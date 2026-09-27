@@ -1,0 +1,150 @@
+@extends('layouts.app')
+
+@section('title', $center->name . ' - KADEFinance')
+
+@section('content')
+@php $days = [1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday', 7 => 'Sunday']; @endphp
+
+<div class="page-header">
+    <div class="page-header-left">
+        <div class="page-header-icon">
+            <i class="fas fa-building"></i>
+        </div>
+        <div>
+            <h1>{{ $center->name }}</h1>
+            <p class="subtitle">{{ $center->code }}</p>
+        </div>
+    </div>
+    <div class="flex items-center gap-2">
+        <a href="{{ route('centers.meetings', $center) }}" class="kade-btn kade-btn-outline">
+            <i class="fas fa-calendar-alt"></i>
+            <span>Meetings</span>
+        </a>
+        <a href="{{ route('centers.edit', $center) }}" class="kade-btn kade-btn-outline">
+            <i class="fas fa-edit"></i>
+            <span>Edit</span>
+        </a>
+        <a href="{{ route('centers.index') }}" class="kade-btn kade-btn-primary">
+            <i class="fas fa-arrow-left"></i>
+            <span>Back</span>
+        </a>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+    <div class="stat-card">
+        <p class="text-xs font-medium text-gray-500 mb-1">Meeting</p>
+        <p class="text-lg font-bold text-gray-900">{{ ucfirst($center->meeting_frequency ?: 'Weekly') }}</p>
+        <p class="text-sm text-gray-400">
+            {{ $days[$center->meeting_day] ?? 'Any day' }}{{ $center->meeting_time ? ' at ' . \Carbon\Carbon::parse($center->meeting_time)->format('H:i') : '' }}
+        </p>
+    </div>
+    <div class="stat-card">
+        <p class="text-xs font-medium text-gray-500 mb-1">Members</p>
+        <p class="text-lg font-bold" style="color:#800020;">{{ $center->members_count }}</p>
+    </div>
+    <div class="stat-card">
+        <p class="text-xs font-medium text-gray-500 mb-1">Status</p>
+        <p><span class="badge {{ $center->is_active ? 'badge-green' : 'badge-gray' }}">{{ $center->is_active ? 'Active' : 'Inactive' }}</span></p>
+        <p class="text-sm text-gray-400 mt-1">{{ $center->address }}</p>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="card lg:col-span-2">
+        <div class="card-header">
+            <h3 class="text-lg font-semibold text-gray-900">Members ({{ $center->members_count }})</h3>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="kade-table">
+                <thead>
+                    <tr>
+                        <th>No.</th>
+                        <th>Client</th>
+                        <th>Phone</th>
+                        <th>Groups</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($center->members as $member)
+                    <tr>
+                        <td class="text-gray-500">{{ $member->client_no }}</td>
+                        <td>
+                            <a href="{{ route('clients.show', $member) }}" class="font-semibold hover:underline" style="color:#800020;">
+                                {{ $member->full_name }}
+                            </a>
+                        </td>
+                        <td class="text-gray-500">{{ $member->phone }}</td>
+                        <td class="text-gray-500">—</td>
+                        <td>
+                            <form method="POST" action="{{ route('centers.members.remove', [$center, $member]) }}" class="inline">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="kade-btn kade-btn-outline kade-btn-sm" data-confirm="Remove {{ $member->full_name }} from {{ $center->name }}?">
+                                    <i class="fas fa-user-minus"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    @empty
+                    <tr>
+                        <td colspan="5" class="text-center py-10 text-gray-400">No members yet.</td>
+                    </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h3 class="text-lg font-semibold text-gray-900">Add Member</h3>
+        </div>
+        <form method="POST" action="{{ route('centers.members.add', $center) }}" class="card-body">
+            @csrf
+            <label class="form-label">Client</label>
+            <x-form.select name="client_id" required>
+                <option value="">Select client...</option>
+                @foreach($clients as $client)
+                    <option value="{{ $client->id }}">{{ $client->full_name }} ({{ $client->client_no }})</option>
+                @endforeach
+            </x-form.select>
+            <button type="submit" class="kade-btn kade-btn-primary w-full mt-3">
+                <i class="fas fa-user-plus"></i> Add to Center
+            </button>
+        </form>
+    </div>
+</div>
+
+<div class="card mt-6">
+    <div class="card-header">
+        <h3 class="text-lg font-semibold text-gray-900">Recent Meetings</h3>
+        <a href="{{ route('centers.meetings', $center) }}" class="text-xs font-semibold hover:underline" style="color:#800020;">View all →</a>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="kade-table">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Status</th>
+                    <th>Attendance</th>
+                    <th>Notes</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($meetings->take(5) as $meeting)
+                <tr>
+                    <td class="text-gray-500">{{ $meeting->meeting_date?->format('d M Y') }}</td>
+                    <td><span class="badge badge-brand">{{ str_replace('_', ' ', $meeting->status) }}</span></td>
+                    <td class="text-gray-500">{{ $meeting->attendance_count }}</td>
+                    <td class="text-gray-500">{{ $meeting->notes ?? '—' }}</td>
+                </tr>
+                @empty
+                <tr><td colspan="4" class="text-center py-8 text-gray-400">No meetings yet.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+</div>
+@endsection

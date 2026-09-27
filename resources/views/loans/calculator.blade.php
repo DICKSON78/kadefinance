@@ -1,0 +1,91 @@
+@extends('layouts.app')
+
+@section('title', 'Loan Calculator - KADEFinance')
+
+@section('content')
+
+@include('partials.module-tabs', ['module' => 'loans'])
+
+<x-page-head icon="fa-calculator" icon-tone="gold" title="Loan Calculator" subtitle="Estimate the repayment schedule for a loan">
+    <x-slot:actions>
+        <a href="{{ route('loans.index') }}" class="kade-btn kade-btn-outline">
+            <i class="fas fa-arrow-left"></i> Back to Loans
+        </a>
+    </x-slot:actions>
+</x-page-head>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <x-section icon="fa-sliders" title="Loan Parameters" subtitle="Adjust the inputs to recalculate">
+        <form method="GET" class="space-y-4">
+            <div>
+                <label class="form-label">Loan Product</label>
+                <x-form.select name="product_id" id="product_id" required>
+                    <option value="">Select product...</option>
+                    @foreach($products as $product)
+                        <option value="{{ $product->id }}" {{ request('product_id') == $product->id ? 'selected' : '' }}
+                            data-rate="{{ $product->interest_rate }}" data-method="{{ $product->interest_method }}"
+                            data-pfee="{{ $product->processing_fee_pct ?? 0 }}" data-ifee="{{ $product->insurance_pct ?? 0 }}">
+                            {{ $product->name }} ({{ $product->interest_rate }}%/mo - {{ $product->interest_method }})
+                        </option>
+                    @endforeach
+                </x-form.select>
+            </div>
+            <div>
+                <label class="form-label">Loan Amount (TZS)</label>
+                <x-form.input type="number" name="applied_amount" min="1000" step="1000" value="{{ request('applied_amount') }}" placeholder="e.g. 1,000,000" />
+            </div>
+            <div>
+                <label class="form-label">Tenor (months)</label>
+                <x-form.input type="number" name="tenor" min="1" value="{{ request('tenor') }}" placeholder="e.g. 12" />
+            </div>
+            <button type="submit" class="kade-btn kade-btn-gold w-full justify-center">
+                <i class="fas fa-calculator"></i> Calculate
+            </button>
+            <p class="text-xs text-gray-400 mt-2">
+                Principal is amortised evenly across the tenor. For the reducing-balance method the interest is computed on the remaining balance.
+            </p>
+        </form>
+    </x-section>
+
+    <div class="lg:col-span-2">
+        @if($summary && $rows)
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6">
+            <x-stat-card icon="fa-percent" tone="brand" label="Total Interest" value="TZS {{ number_format($summary['total_interest']) }}" />
+            <x-stat-card icon="fa-coins" tone="gold" label="Total Repayable" value="TZS {{ number_format($summary['total_repayable']) }}" />
+            <x-stat-card icon="fa-money-bill-wave" tone="green" label="Net Disbursement" value="TZS {{ number_format($summary['net_disbursement']) }}" />
+            <x-stat-card icon="fa-receipt" tone="blue" label="Processing Fee" value="TZS {{ number_format($summary['processing_fee']) }}" />
+            <x-stat-card icon="fa-shield-halved" tone="blue" label="Insurance Fee" value="TZS {{ number_format($summary['insurance_fee']) }}" />
+        </div>
+
+        <x-data-card title="Repayment Schedule" subtitle="{{ $institution?->name ?? 'Institution' }} · {{ $summary['interest_method'] }} interest method">
+            <table class="kade-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th class="text-right">Principal</th>
+                        <th class="text-right">Interest</th>
+                        <th class="text-right">Total Due</th>
+                        <th class="text-right">Outstanding Balance</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($rows as $row)
+                    <tr>
+                        <td>{{ $row['no'] }}</td>
+                        <td class="text-right tabular-nums">TZS {{ number_format($row['principal']) }}</td>
+                        <td class="text-right tabular-nums">TZS {{ number_format($row['interest']) }}</td>
+                        <td class="text-right tabular-nums font-semibold">TZS {{ number_format($row['total']) }}</td>
+                        <td class="text-right tabular-nums">TZS {{ number_format($row['balance']) }}</td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </x-data-card>
+        @else
+        <div class="card hidden lg:flex items-center justify-center" style="min-height: 300px;">
+            <x-empty icon="fa-calculator" title="No schedule yet" subtitle="Select a product, amount and tenor to see the repayment schedule." />
+        </div>
+        @endif
+    </div>
+</div>
+@endsection

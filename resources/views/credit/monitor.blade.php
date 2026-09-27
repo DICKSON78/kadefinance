@@ -1,0 +1,97 @@
+@extends('layouts.app')
+
+@section('title', 'Credit Watchlist - KADEFinance')
+
+@section('content')
+<div class="page-header">
+    <div class="page-header-left">
+        <div class="page-header-icon">
+            <i class="fas fa-bell"></i>
+        </div>
+        <div>
+            <h1>Credit Watchlist</h1>
+            <p class="subtitle">Early-warning: active loans sliding toward default</p>
+        </div>
+    </div>
+    <div class="flex gap-3">
+        <a href="{{ route('credit.index') }}" class="kade-btn kade-btn-outline">
+            <i class="fas fa-brain"></i> AI Assessment
+        </a>
+        <a href="{{ route('credit.monitor', ['export' => 'csv']) }}" class="kade-btn kade-btn-outline">
+            <i class="fas fa-file-csv"></i> CSV
+        </a>
+        <button onclick="window.print()" class="kade-btn kade-btn-outline">
+            <i class="fas fa-print"></i> Print
+        </button>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h3 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
+            <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background: rgba(128,0,32,0.08);">
+                <i class="fas fa-triangle-exclamation text-sm" style="color:#800020;"></i>
+            </div>
+            Loans Past Due ({{ count($watchlist) }})
+        </h3>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Loan</th>
+                    <th>Client</th>
+                    <th>Product</th>
+                    <th class="text-right">Principal</th>
+                    <th class="text-right">Outstanding</th>
+                    <th class="text-right">Overdue</th>
+                    <th class="text-center">DPD</th>
+                    <th class="text-center">AI Score</th>
+                    <th class="text-center">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($watchlist as $w)
+                    @php
+                        $worst = $w->dpd;
+                        $level = $worst > 90 ? 'Critical' : ($worst > 30 ? 'Watch' : 'Monitor');
+                        $color = $worst > 90 ? '#b91c1c' : ($worst > 30 ? '#b45309' : '#0f766e');
+                        $score = $w->score;
+                    @endphp
+                    <tr>
+                        <td><a href="{{ route('loans.show', $w->loan->id) }}" class="font-semibold" style="color:#800020;">{{ $w->loan->loan_no }}</a></td>
+                        <td>{{ $w->loan->client->full_name ?? '—' }}<br><span class="text-xs text-gray-400">{{ $w->loan->client->client_no ?? '' }}</span></td>
+                        <td>{{ $w->loan->product->name ?? '—' }}</td>
+                        <td class="text-right">{{ number_format($w->loan->principal, 0) }}</td>
+                        <td class="text-right">{{ number_format($w->loan->outstandingBalance, 0) }}</td>
+                        <td class="text-right font-semibold" style="color:{{ $color }};">{{ number_format($w->overdue, 0) }}</td>
+                        <td class="text-center">
+                            <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold" style="background:{{ $color }}22; color:{{ $color }};">{{ $w->dpd }}d</span>
+                        </td>
+                        <td class="text-center">
+                            @if($score)
+                                <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold" style="background:#80002014; color:#800020;">
+                                    {{ $score->score }} · {{ str_replace('_', ' ', $score->rating) }}
+                                </span>
+                            @else
+                                <span class="text-xs text-gray-400">no score</span>
+                            @endif
+                        </td>
+                        <td class="text-center">
+                            <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold" style="background:{{ $color }}22; color:{{ $color }};">
+                                {{ $level }}
+                            </span>
+                        </td>
+                    </tr>
+                @empty
+                    <tr><td colspan="9" class="text-center text-gray-400 py-8">No overdue active loans — portfolio is healthy.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<style media="print">
+    .kade-btn { display: none; }
+</style>
+@endsection

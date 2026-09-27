@@ -1,0 +1,106 @@
+@extends('layouts.app')
+
+@section('title', $editing ? 'Edit User' : 'Add User')
+
+@section('content')
+<div class="max-w-2xl mx-auto">
+    <div class="flex items-center justify-between mb-6">
+        <h1 class="text-2xl font-bold text-gray-900">{{ $editing ? 'Edit User' : 'Add New User' }}</h1>
+        <a href="{{ route('users.index') }}" class="kade-btn-outline">
+            Back
+        </a>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <form method="POST" action="{{ $editing ? route('users.update', $user) : route('users.store') }}">
+                @csrf
+                @if($editing)
+                    @method('PUT')
+                @endif
+
+                <div class="space-y-4">
+                    <div>
+                        <label for="name" class="form-label">Full Name</label>
+                        <x-form.input type="text" name="name" id="name" value="{{ old('name', $user->name ?? '') }}" required />
+                        @error('name')
+                            <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div>
+                        <label for="email" class="form-label">Email</label>
+                        <x-form.input type="email" name="email" id="email" value="{{ old('email', $user->email ?? '') }}" required />
+                        @error('email')
+                            <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    @unless($editing)
+                    <div>
+                        <label for="password" class="form-label">Password</label>
+                        <x-form.input type="password" name="password" id="password" required />
+                        @error('password')
+                            <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div>
+                        <label for="password_confirmation" class="form-label">Confirm Password</label>
+                        <x-form.input type="password" name="password_confirmation" id="password_confirmation" required />
+                    </div>
+                    @endunless
+
+                    <div>
+                        <label for="branch_id" class="form-label">Branch</label>
+                        <x-form.select name="branch_id" id="branch_id">
+                            <option value="">Select Branch</option>
+                            @foreach($branches as $branch)
+                                <option value="{{ $branch->id }}" {{ old('branch_id', $user->branch_id ?? '') == $branch->id ? 'selected' : '' }}>
+                                    {{ $branch->name }}
+                                </option>
+                            @endforeach
+                        </x-form.select>
+                        @error('branch_id')
+                            <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div>
+                        <label class="form-label">Role</label>
+                        <div class="space-y-2">
+                            @foreach($roles as $role)
+                                <label class="flex items-center gap-2">
+                                    <input type="checkbox" name="roles[]" value="{{ $role->id }}"
+                                        {{ in_array($role->id, old('roles', $currentRoles ?? [])) ? 'checked' : '' }}
+                                        class="rounded border-gray-300 text-[#800020] focus:ring-[#800020]">
+                                    <span class="text-sm text-gray-700">{{ $role->name }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+                        @error('roles')
+                            <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div>
+                        <label class="flex items-center gap-2">
+                            <input type="checkbox" name="is_active" value="1"
+                                {{ old('is_active', $user->is_active ?? true) ? 'checked' : '' }}
+                                class="rounded border-gray-300 text-[#800020] focus:ring-[#800020]">
+                            <span class="text-sm text-gray-700">User is active</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-3 mt-6">
+                    <a href="{{ route('users.index') }}" class="kade-btn-outline">Cancel</a>
+                    <button type="submit" class="kade-btn-primary">
+                        {{ $editing ? 'Update User' : 'Save User' }}
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+@endsection

@@ -1,0 +1,191 @@
+@extends('layouts.app')
+
+@section('title', 'Settings')
+
+@section('content')
+<div class="max-w-2xl mx-auto space-y-6">
+    <div class="flex items-center justify-between">
+        <h1 class="text-2xl font-bold text-gray-900">System Settings</h1>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h2 class="text-lg font-semibold text-gray-900">Institution Details</h2>
+        </div>
+        <div class="card-body">
+            <form method="POST" action="{{ route('settings.save') }}">
+                @csrf
+
+                <div class="space-y-4">
+                    <div>
+                        <label for="company_name" class="form-label">Company Name</label>
+                        <x-form.input type="text" name="company_name" id="company_name" value="{{ old('company_name', $settings['company_name'] ?? ($institution?->company_name ?? '')) }}" />
+                        @error('company_name')
+                            <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label for="company_phone" class="form-label">Company Phone</label>
+                            <x-form.input type="text" name="company_phone" id="company_phone" value="{{ old('company_phone', $settings['company_phone'] ?? ($institution?->company_phone ?? '')) }}" />
+                            @error('company_phone')
+                                <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
+                            @enderror
+                        </div>
+
+                        <div>
+                            <label for="company_email" class="form-label">Company Email</label>
+                            <x-form.input type="email" name="company_email" id="company_email" value="{{ old('company_email', $settings['company_email'] ?? ($institution?->company_email ?? '')) }}" />
+                            @error('company_email')
+                                <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="company_address" class="form-label">Company Address</label>
+                        <x-form.textarea name="company_address" id="company_address" rows="2">{{ old('company_address', $settings['company_address'] ?? ($institution?->company_address ?? '')) }}</x-form.textarea>
+                        @error('company_address')
+                            <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label for="currency_code" class="form-label">Currency</label>
+                            <x-form.select name="currency_code" id="currency_code">
+                                <option value="TZS" {{ old('currency_code', $settings['currency_code'] ?? 'TZS') === 'TZS' ? 'selected' : '' }}>TZS - Tanzanian Shilling</option>
+                                <option value="USD" {{ old('currency_code', $settings['currency_code'] ?? '') === 'USD' ? 'selected' : '' }}>USD - US Dollar</option>
+                                <option value="KES" {{ old('currency_code', $settings['currency_code'] ?? '') === 'KES' ? 'selected' : '' }}>KES - Kenyan Shilling</option>
+                                <option value="UGX" {{ old('currency_code', $settings['currency_code'] ?? '') === 'UGX' ? 'selected' : '' }}>UGX - Ugandan Shilling</option>
+                            </x-form.select>
+                            @error('currency_code')
+                                <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
+                            @enderror
+                        </div>
+
+                        <div>
+                            <label for="default_country" class="form-label">Default Country</label>
+                            <x-form.select name="default_country" id="default_country">
+                                <option value="TZ" {{ old('default_country', $settings['default_country'] ?? 'TZ') === 'TZ' ? 'selected' : '' }}>Tanzania</option>
+                                <option value="KE" {{ old('default_country', $settings['default_country'] ?? '') === 'KE' ? 'selected' : '' }}>Kenya</option>
+                                <option value="UG" {{ old('default_country', $settings['default_country'] ?? '') === 'UG' ? 'selected' : '' }}>Uganda</option>
+                            </x-form.select>
+                            @error('default_country')
+                                <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="timezone" class="form-label">Timezone</label>
+                        <x-form.select name="timezone" id="timezone">
+                            <option value="Africa/Dar_es_Salaam" {{ old('timezone', $settings['timezone'] ?? 'Africa/Dar_es_Salaam') === 'Africa/Dar_es_Salaam' ? 'selected' : '' }}>Africa/Dar_es_Salaam (EAT)</option>
+                            <option value="Africa/Nairobi" {{ old('timezone', $settings['timezone'] ?? '') === 'Africa/Nairobi' ? 'selected' : '' }}>Africa/Nairobi (EAT)</option>
+                            <option value="Africa/Kampala" {{ old('timezone', $settings['timezone'] ?? '') === 'Africa/Kampala' ? 'selected' : '' }}>Africa/Kampala (EAT)</option>
+                            <option value="UTC" {{ old('timezone', $settings['timezone'] ?? '') === 'UTC' ? 'selected' : '' }}>UTC</option>
+                        </x-form.select>
+                        @error('timezone')
+                            <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
+                        @enderror
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end mt-6">
+                    <button type="submit" class="kade-btn-primary">
+                        Save Settings
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h2 class="text-lg font-semibold text-gray-900">SMTP / Email Settings</h2>
+        </div>
+        <div class="card-body">
+            <form method="POST" action="{{ route('settings.save') }}">
+                @csrf
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label for="smtp_host" class="form-label">SMTP Host</label>
+                        <x-form.input type="text" name="smtp_host" id="smtp_host" value="{{ old('smtp_host', $settings['smtp_host'] ?? '') }}" placeholder="smtp.gmail.com" />
+                    </div>
+                    <div>
+                        <label for="smtp_port" class="form-label">SMTP Port</label>
+                        <x-form.input type="text" name="smtp_port" id="smtp_port" value="{{ old('smtp_port', $settings['smtp_port'] ?? '587') }}" />
+                    </div>
+                    <div>
+                        <label for="smtp_username" class="form-label">SMTP Username</label>
+                        <x-form.input type="text" name="smtp_username" id="smtp_username" value="{{ old('smtp_username', $settings['smtp_username'] ?? '') }}" />
+                    </div>
+                    <div>
+                        <label for="smtp_password" class="form-label">SMTP Password</label>
+                        <x-form.input type="password" name="smtp_password" id="smtp_password" value="{{ old('smtp_password', $settings['smtp_password'] ?? '') }}" />
+                    </div>
+                    <div>
+                        <label for="smtp_from_address" class="form-label">From Address</label>
+                        <x-form.input type="email" name="smtp_from_address" id="smtp_from_address" value="{{ old('smtp_from_address', $settings['smtp_from_address'] ?? '') }}" placeholder="noreply@yourdomain.com" />
+                    </div>
+                    <div>
+                        <label for="smtp_from_name" class="form-label">From Name</label>
+                        <x-form.input type="text" name="smtp_from_name" id="smtp_from_name" value="{{ old('smtp_from_name', $settings['smtp_from_name'] ?? '') }}" />
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end mt-6">
+                    <button type="submit" class="kade-btn-primary">
+                        Save SMTP Settings
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h2 class="text-lg font-semibold text-gray-900">SMS Gateway Settings</h2>
+        </div>
+        <div class="card-body">
+            <form method="POST" action="{{ route('settings.save') }}">
+                @csrf
+
+                <div class="space-y-4">
+                    <div>
+                        <label for="sms_gateway" class="form-label">SMS Gateway</label>
+                        <x-form.select name="sms_gateway" id="sms_gateway">
+                            <option value="log" {{ old('sms_gateway', $settings['sms_gateway'] ?? 'log') === 'log' ? 'selected' : '' }}>Log only (no real send)</option>
+                            <option value="africastalking" {{ old('sms_gateway', $settings['sms_gateway'] ?? '') === 'africastalking' ? 'selected' : '' }}>Africa's Talking</option>
+                            <option value="twilio" {{ old('sms_gateway', $settings['sms_gateway'] ?? '') === 'twilio' ? 'selected' : '' }}>Twilio</option>
+                        </x-form.select>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label for="sms_api_key" class="form-label">API Key / Auth Token</label>
+                            <x-form.input type="password" name="sms_api_key" id="sms_api_key" value="{{ old('sms_api_key', $settings['sms_api_key'] ?? '') }}" />
+                        </div>
+                        <div>
+                            <label for="sms_sender_id" class="form-label">Sender ID</label>
+                            <x-form.input type="text" name="sms_sender_id" id="sms_sender_id" value="{{ old('sms_sender_id', $settings['sms_sender_id'] ?? 'KADEFIN') }}" />
+                        </div>
+                    </div>
+                    <div>
+                        <label for="sms_phone_whitelist" class="form-label">Test Phone Whitelist <span class="text-xs text-gray-500">(comma-separated, e.g. +2557...)</span></label>
+                        <x-form.input type="text" name="sms_phone_whitelist" id="sms_phone_whitelist" value="{{ old('sms_phone_whitelist', $settings['sms_phone_whitelist'] ?? '') }}" placeholder="+255712345678" />
+                        <p class="text-xs text-gray-500 mt-1">Leave blank to send to all clients. When set, only these numbers receive SMS.</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end mt-6">
+                    <button type="submit" class="kade-btn-primary">
+                        Save SMS Settings
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+@endsection
