@@ -20,7 +20,7 @@ class CrbExportTest extends TestCase
 
         return User::create([
             'name' => 'CRB Admin', 'username' => 'crb-admin', 'email' => 'crb@test.co.tz',
-            'password' => bcrypt('password'), 'institution_id' => $institution->id, 'is_active' => true,
+            'password' => bcrypt('password'), 'account_type' => 'Director', 'institution_id' => $institution->id, 'is_active' => true,
         ]);
     }
 

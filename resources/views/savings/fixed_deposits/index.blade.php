@@ -6,21 +6,23 @@
 
 @include('partials.module-tabs', ['module' => 'savings'])
 
-<x-page-head icon="fa-clock" title="Fixed Deposits" subtitle="Management of fixed deposits and their interest">
+<x-page-head icon="ph-clock" title="Fixed Deposits" subtitle="Management of fixed deposits and their interest">
     <x-slot:actions>
+        @can('savings.transact')
         <a href="{{ route('savings.fixed_deposits.create') }}" class="kade-btn kade-btn-primary">
-            <i class="fas fa-plus"></i>
+            <i class="ph ph-plus"></i>
             <span>Open Fixed Deposit</span>
         </a>
+        @endcan
     </x-slot:actions>
 </x-page-head>
 
 <!-- Stats -->
-<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="fa-clock" tone="brand" label="Total" value="{{ number_format($stats['total']) }}" />
-    <x-stat-card icon="fa-user-check" tone="green" label="Active/Matured" value="{{ number_format($stats['active']) }}" />
-    <x-stat-card icon="fa-coins" tone="gold" label="Total Principal" value="TZS {{ number_format($stats['principal']) }}" />
-    <x-stat-card icon="fa-percent" tone="blue" label="Expected Interest" value="TZS {{ number_format($stats['expected_interest']) }}" />
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <x-stat-card icon="ph-clock" tone="brand" label="Total" value="{{ number_format($stats['total']) }}" />
+    <x-stat-card icon="ph-user-check" tone="green" label="Active/Matured" value="{{ number_format($stats['active']) }}" />
+    <x-stat-card icon="ph-coins" tone="gold" label="Total Principal" value="TZS {{ number_format($stats['principal']) }}" />
+    <x-stat-card icon="ph-percent" tone="blue" label="Expected Interest" value="TZS {{ number_format($stats['expected_interest']) }}" />
 </div>
 
 <!-- Filters -->
@@ -28,7 +30,7 @@
     <form method="GET" class="flex flex-wrap items-end gap-4">
         <div class="flex-1 min-w-[200px]">
             <label class="form-label">Search</label>
-            <x-form.input icon="fa-search" type="text" name="search" value="{{ request('search') }}" placeholder="Deposit number, client name..." />
+            <x-form.input icon="ph-magnifying-glass" type="text" name="search" value="{{ request('search') }}" placeholder="Deposit number, client name..." />
         </div>
         <div class="w-48">
             <label class="form-label">Status</label>
@@ -40,11 +42,11 @@
             </x-form.select>
         </div>
         <button type="submit" class="kade-btn kade-btn-gold">
-            <i class="fas fa-search"></i> Filter
+            <i class="ph ph-magnifying-glass"></i> Filter
         </button>
         @if(request()->has('search') || request()->has('status'))
             <a href="{{ route('savings.fixed_deposits') }}" class="kade-btn kade-btn-outline">
-                <i class="fas fa-times"></i> Reset
+                <i class="ph ph-x"></i> Reset
             </a>
         @endif
     </form>
@@ -74,7 +76,7 @@
         <tbody>
             @forelse($deposits as $deposit)
             <tr>
-                <td class="font-semibold" style="color:#800020;">{{ $deposit->deposit_no }}</td>
+                <td class="font-semibold" style="color:#2F5D5B;">{{ $deposit->deposit_no }}</td>
                 <td>
                     <div class="cell-client">
                         <x-avatar :name="$deposit->client?->full_name ?? '—'" tone="brand" />
@@ -89,14 +91,14 @@
                 <td>{{ number_format($deposit->tenor_days) }} days</td>
                 <td class="text-gray-500">{{ $deposit->start_date?->format('d M Y') }}</td>
                 <td class="text-gray-500">{{ $deposit->maturity_date?->format('d M Y') }}</td>
-                <td class="text-right tabular-nums font-semibold" style="color:#800020;">TZS {{ number_format($deposit->maturity_amount) }}</td>
+                <td class="text-right tabular-nums font-semibold" style="color:#2F5D5B;">TZS {{ number_format($deposit->maturity_amount) }}</td>
                 <td>
                     <span class="badge badge-{{ $statusMap[$deposit->status] ?? 'gray' }}">{{ $deposit->status }}</span>
                 </td>
                 <td class="text-right">
                     <div class="flex items-center justify-end gap-1.5">
                         <a href="{{ route('savings.fixed_deposits.show', $deposit) }}" class="kade-icon-btn kade-icon-btn-brand" title="View">
-                            <i class="fas fa-eye"></i>
+                            <i class="ph ph-eye"></i>
                         </a>
                     </div>
                 </td>
@@ -104,7 +106,7 @@
             @empty
             <tr>
                 <td colspan="10">
-                    <x-empty icon="fa-clock" title="No fixed deposits yet" subtitle='Click "Open Fixed Deposit" to add one.' />
+                    <x-empty icon="ph-clock" title="No fixed deposits yet" subtitle='Click "Open Fixed Deposit" to add one.' />
                 </td>
             </tr>
             @endforelse

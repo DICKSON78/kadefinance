@@ -9,7 +9,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-percent"></i>
+            <i class="ph ph-percent"></i>
         </div>
         <div>
             <h1>Lending Rates Return</h1>
@@ -20,15 +20,15 @@
 
 <div class="card mb-6 no-print">
     <div class="card-body flex gap-2 ml-auto justify-end">
-        <a href="{{ route('compliance.rates') }}" class="kade-btn kade-btn-outline"><i class="fas fa-print"></i> Print</a>
-        <a href="{{ route('compliance.rates', ['view' => 'csv']) }}" class="kade-btn kade-btn-primary"><i class="fas fa-file-csv"></i> CSV</a>
+        <a href="{{ route('compliance.rates') }}" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</a>
+        <a href="{{ route('compliance.rates', ['view' => 'csv']) }}" class="kade-btn kade-btn-primary"><i class="ph ph-file-csv"></i> CSV</a>
     </div>
 </div>
 
 <div class="card">
     <div class="print-header no-print">
         <div style="text-align:center; margin:0 0 12px;">
-            <h1 style="font-size:20px; color:#800020; margin:0;">{{ $institution?->name }}</h1>
+            <h1 style="font-size:20px; color:#2F5D5B; margin:0;">{{ $institution?->name }}</h1>
             <p style="margin:2px 0; font-size:13px;">Lending Rates by Product — As at {{ now()->format('d M Y') }}</p>
         </div>
     </div>

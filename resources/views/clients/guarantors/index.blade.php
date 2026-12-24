@@ -3,10 +3,10 @@
 @section('title', 'Guarantors - KADEFinance')
 
 @section('content')
-<x-page-head icon="fa-handshake" title="Guarantors" subtitle="Loan guarantors and their information">
+<x-page-head icon="ph-handshake" title="Guarantors" subtitle="Loan guarantors and their information">
     <x-slot:actions>
         <button onclick="openModal('addGuarantorModal')" class="kade-btn kade-btn-primary">
-            <i class="fas fa-user-plus"></i>
+            <i class="ph ph-user-plus"></i>
             <span>Add Guarantor</span>
         </button>
     </x-slot:actions>
@@ -15,7 +15,7 @@
 @if($errors->any())
     <div class="filter-bar mb-6" style="background:#fef2f2; border-color:#fecaca;">
         <div class="flex items-start gap-3">
-            <i class="fas fa-exclamation-triangle mt-0.5" style="color:#dc2626;"></i>
+            <i class="ph ph-warning mt-0.5" style="color:#dc2626;"></i>
             <div>
                 <p class="text-sm font-semibold" style="color:#b91c1c;">Please fix the following errors:</p>
                 <ul class="list-disc ml-6 text-sm" style="color:#b91c1c;">
@@ -29,7 +29,8 @@
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <!-- Add guarantor -->
     <div class="lg:col-span-1 h-fit">
-        <x-section icon="fa-user-plus" title="Add Guarantor" subtitle="Register a loan guarantor">
+        <x-section icon="ph-user-plus" title="Add Guarantor" subtitle="Register a loan guarantor">
+            @can('clients.manage')
             <form action="{{ route('clients.guarantors.store') }}" method="POST" class="space-y-4">
                 @csrf
                 <div class="grid grid-cols-2 gap-3">
@@ -66,10 +67,11 @@
                     </x-field>
                 </div>
                 <button type="submit" class="kade-btn kade-btn-primary w-full justify-center">
-                    <i class="fas fa-save"></i>
+                    <i class="ph ph-floppy-disk"></i>
                     <span>Save Guarantor</span>
                 </button>
             </form>
+            @endcan
         </x-section>
     </div>
 
@@ -80,14 +82,14 @@
             <form method="GET" class="flex flex-wrap items-end gap-4">
                 <div class="flex-1 min-w-[200px]">
                     <label class="form-label">Search</label>
-                    <x-form.input icon="fa-search" type="text" name="search" value="{{ request('search') }}" placeholder="Name, phone, ID..." />
+                    <x-form.input icon="ph-magnifying-glass" type="text" name="search" value="{{ request('search') }}" placeholder="Name, phone, ID..." />
                 </div>
                 <button type="submit" class="kade-btn kade-btn-gold">
-                    <i class="fas fa-search"></i> Filter
+                    <i class="ph ph-magnifying-glass"></i> Filter
                 </button>
                 @if(request()->has('search'))
                     <a href="{{ route('clients.guarantors') }}" class="kade-btn kade-btn-outline">
-                        <i class="fas fa-times"></i> Reset
+                        <i class="ph ph-x"></i> Reset
                     </a>
                 @endif
             </form>
@@ -127,23 +129,25 @@
                             <div class="flex items-center justify-end gap-1.5">
                                 <button onclick="openModal('guarantorEdit{{ $guarantor->id }}')"
                                    class="kade-icon-btn kade-icon-btn-blue" title="Edit">
-                                    <i class="fas fa-pen"></i>
+                                    <i class="ph ph-pencil-simple"></i>
                                 </button>
+                                @can('clients.manage')
                                 <form action="{{ route('clients.guarantors.destroy', $guarantor) }}" method="POST"
                                       data-confirm="Are you sure?" class="inline">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="kade-icon-btn kade-icon-btn-red" title="Delete">
-                                        <i class="fas fa-trash"></i>
+                                        <i class="ph ph-trash"></i>
                                     </button>
                                 </form>
+                                @endcan
                             </div>
                         </td>
                     </tr>
                     @empty
                     <tr>
                         <td colspan="5">
-                            <x-empty icon="fa-handshake" title="No guarantors yet" subtitle="Guarantors will appear here once added." />
+                            <x-empty icon="ph-handshake" title="No guarantors yet" subtitle="Guarantors will appear here once added." />
                         </td>
                     </tr>
                     @endforelse
@@ -159,7 +163,7 @@
 
 <!-- Edit guarantor modals -->
 @foreach($guarantors as $guarantor)
-<x-modal id="guarantorEdit{{ $guarantor->id }}" icon="fa-user-pen" title="Edit Guarantor" subtitle="{{ $guarantor->full_name }}">
+<x-modal id="guarantorEdit{{ $guarantor->id }}" icon="ph-user-gear" title="Edit Guarantor" subtitle="{{ $guarantor->full_name }}">
     <form action="{{ route('clients.guarantors.update', $guarantor) }}" method="POST" class="space-y-4">
         @csrf
         @method('PUT')
@@ -179,14 +183,14 @@
         </x-field>
         <x-field label="Status" name="is_active">
             <label class="inline-flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
-                <input type="checkbox" name="is_active" value="1" class="rounded" style="accent-color:#800020" {{ $guarantor->is_active ? 'checked' : '' }}>
+                <input type="checkbox" name="is_active" value="1" class="rounded" style="accent-color:#2F5D5B" {{ $guarantor->is_active ? 'checked' : '' }}>
                 Active guarantor
             </label>
         </x-field>
         <div class="flex items-center justify-end gap-3 pt-2">
             <button type="button" onclick="closeModal('guarantorEdit{{ $guarantor->id }}')" class="kade-btn kade-btn-outline">Cancel</button>
             <button type="submit" class="kade-btn kade-btn-primary">
-                <i class="fas fa-save"></i> Save
+                <i class="ph ph-floppy-disk"></i> Save
             </button>
         </div>
     </form>

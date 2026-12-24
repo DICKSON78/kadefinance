@@ -13,18 +13,18 @@
         ->sum('amount');
 @endphp
 
-<x-page-head icon="fa-piggy-bank" title="Account {{ $account->account_no }}" subtitle="{{ $account->client?->full_name ?? '—' }}">
+<x-page-head icon="ph-piggy-bank" title="Account {{ $account->account_no }}" subtitle="{{ $account->client?->full_name ?? '—' }}">
     <x-slot:actions>
-        @if($account->status === 'Active')
+        @if($account->status === 'Active' && auth()->user()->can('savings.transact'))
             <button onclick="openModal('depositModal')" class="kade-btn kade-btn-gold">
-                <i class="fas fa-arrow-down"></i> Deposit
+                <i class="ph ph-arrow-down"></i> Deposit
             </button>
             <button onclick="openModal('withdrawModal')" class="kade-btn kade-btn-primary">
-                <i class="fas fa-arrow-up"></i> Withdraw
+                <i class="ph ph-arrow-up"></i> Withdraw
             </button>
         @endif
         <a href="{{ route('savings.transactions', $account) }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-list"></i> All Transactions
+            <i class="ph ph-list-bullets"></i> All Transactions
         </a>
     </x-slot:actions>
 </x-page-head>
@@ -32,7 +32,7 @@
 @if($errors->any())
     <div class="filter-bar mb-6" style="background:#fef2f2; border-color:#fecaca;">
         <div class="flex items-start gap-3">
-            <i class="fas fa-exclamation-triangle mt-0.5" style="color:#dc2626;"></i>
+            <i class="ph ph-warning mt-0.5" style="color:#dc2626;"></i>
             <div>
                 <p class="text-sm font-semibold" style="color:#b91c1c;">Please fix the following errors:</p>
                 <ul class="list-disc ml-6 text-sm" style="color:#b91c1c;">
@@ -46,15 +46,15 @@
 <!-- Status hero -->
 <div class="hero-card mb-6">
     <div class="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-        <div class="hero-avatar"><i class="fas fa-piggy-bank"></i></div>
+        <div class="hero-avatar"><i class="ph ph-piggy-bank"></i></div>
         <div class="flex-1">
             <p class="hero-subtitle mb-1">{{ strtoupper($account->status) }} SAVINGS ACCOUNT</p>
             <h2 class="hero-title">{{ $account->account_no }}</h2>
             <div class="hero-meta">
-                <span><i class="fas fa-user"></i> {{ $account->client?->full_name ?? '—' }}</span>
-                <span><i class="fas fa-box-open"></i> {{ $account->product?->name ?? '—' }}</span>
-                <span><i class="fas fa-calendar-alt"></i> {{ $account->opened_at?->format('d M Y') }}</span>
-                <span><i class="fas fa-phone"></i> {{ $account->client?->phone ?? '—' }}</span>
+                <span><i class="ph ph-user"></i> {{ $account->client?->full_name ?? '—' }}</span>
+                <span><i class="ph ph-package"></i> {{ $account->product?->name ?? '—' }}</span>
+                <span><i class="ph ph-calendar-blank"></i> {{ $account->opened_at?->format('d M Y') }}</span>
+                <span><i class="ph ph-phone"></i> {{ $account->client?->phone ?? '—' }}</span>
             </div>
         </div>
         <div class="hero-actions flex items-center gap-2">
@@ -65,34 +65,34 @@
 
 <!-- Stats -->
 <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="fa-wallet" tone="brand" label="Balance" value="TZS {{ number_format($account->balance) }}" />
-    <x-stat-card icon="fa-percent" tone="blue" label="Interest Accrued" value="TZS {{ number_format($account->interest_accrued) }}" />
-    <x-stat-card icon="fa-arrow-down" tone="green" label="Total Deposits" value="TZS {{ number_format($dailyDeposits) }}" />
-    <x-stat-card icon="fa-arrow-up" tone="red" label="Total Withdrawals" value="TZS {{ number_format($dailyWithdrawals) }}" />
+    <x-stat-card icon="ph-wallet" tone="brand" label="Balance" value="TZS {{ number_format($account->balance) }}" />
+    <x-stat-card icon="ph-percent" tone="blue" label="Interest Accrued" value="TZS {{ number_format($account->interest_accrued) }}" />
+    <x-stat-card icon="ph-arrow-down" tone="green" label="Total Deposits" value="TZS {{ number_format($dailyDeposits) }}" />
+    <x-stat-card icon="ph-arrow-up" tone="red" label="Total Withdrawals" value="TZS {{ number_format($dailyWithdrawals) }}" />
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <!-- Account details -->
     <div class="lg:col-span-1 space-y-6">
-        <x-section icon="fa-info-circle" title="Account Details" subtitle="Account and client information">
-            <x-show-row icon="fa-user" tone="brand" label="Client" value="{{ $account->client?->full_name ?? '—' }}" />
-            <x-show-row icon="fa-phone" tone="green" label="Phone" value="{{ $account->client?->phone ?? '—' }}" />
-            <x-show-row icon="fa-box-open" tone="gold" label="Product" value="{{ $account->product?->name ?? '—' }}" />
-            <x-show-row icon="fa-percent" tone="blue" label="Interest Rate" value="{{ number_format($account->interest_rate ?? 0, 2) }}%" />
-            <x-show-row icon="fa-calendar-check" tone="green" label="Opened" value="{{ $account->opened_at?->format('d M Y') }}" />
-            <x-show-row icon="fa-calendar-day" tone="blue" label="Maturity" value="{{ $account->maturity_date?->format('d M Y') ?? '—' }}" />
-            <x-show-row icon="fa-clock" tone="amber" label="Tenor (Days)" value="{{ $account->tenor_days ?? '—' }}" />
-            <x-show-row icon="fa-coins" tone="brand" label="Maturity Amount" value="{{ $account->maturity_amount ? 'TZS ' . number_format($account->maturity_amount) : '—' }}" />
-            <x-show-row icon="fa-redo" tone="gray" label="Auto Renewal" value="{{ $account->auto_renewal ? 'Yes' : 'No' }}" />
+        <x-section icon="ph-info" title="Account Details" subtitle="Account and client information">
+            <x-show-row icon="ph-user" tone="brand" label="Client" value="{{ $account->client?->full_name ?? '—' }}" />
+            <x-show-row icon="ph-phone" tone="green" label="Phone" value="{{ $account->client?->phone ?? '—' }}" />
+            <x-show-row icon="ph-package" tone="gold" label="Product" value="{{ $account->product?->name ?? '—' }}" />
+            <x-show-row icon="ph-percent" tone="blue" label="Interest Rate" value="{{ number_format($account->interest_rate ?? 0, 2) }}%" />
+            <x-show-row icon="ph-calendar-check" tone="green" label="Opened" value="{{ $account->opened_at?->format('d M Y') }}" />
+            <x-show-row icon="ph-calendar-dot" tone="blue" label="Maturity" value="{{ $account->maturity_date?->format('d M Y') ?? '—' }}" />
+            <x-show-row icon="ph-clock" tone="amber" label="Tenor (Days)" value="{{ $account->tenor_days ?? '—' }}" />
+            <x-show-row icon="ph-coins" tone="brand" label="Maturity Amount" value="{{ $account->maturity_amount ? 'TZS ' . number_format($account->maturity_amount) : '—' }}" />
+            <x-show-row icon="ph-arrow-clockwise" tone="gray" label="Auto Renewal" value="{{ $account->auto_renewal ? 'Yes' : 'No' }}" />
         </x-section>
 
-        <x-section icon="fa-scale-balanced" title="Product Terms" subtitle="Rules and limits of the selected product">
-            <x-show-row icon="fa-arrow-down" tone="green" label="Minimum Deposit" value="{{ $account->product?->min_deposit ? 'TZS ' . number_format($account->product->min_deposit) : '—' }}" />
-            <x-show-row icon="fa-arrow-up" tone="red" label="Minimum Withdrawal" value="{{ $account->product?->min_withdrawal ? 'TZS ' . number_format($account->product->min_withdrawal) : '—' }}" />
-            <x-show-row icon="fa-ban" tone="amber" label="Maximum Withdrawal/day" value="{{ $account->product?->max_withdrawal_per_day ? 'TZS ' . number_format($account->product->max_withdrawal_per_day) : '—' }}" />
-            <x-show-row icon="fa-layer-group" tone="brand" label="Min Balance for Interest" value="{{ $account->product?->min_balance_for_interest ? 'TZS ' . number_format($account->product->min_balance_for_interest) : '—' }}" />
-            <x-show-row icon="fa-chart-line" tone="blue" label="Interest Frequency" value="{{ ucfirst($account->product?->interest_frequency ?? '—') }}" />
-            <x-show-row icon="fa-calendar-alt" tone="gold" label="Interest Posting" value="{{ ucfirst($account->product?->interest_posting_frequency ?? '—') }}" />
+        <x-section icon="ph-scales" title="Product Terms" subtitle="Rules and limits of the selected product">
+            <x-show-row icon="ph-arrow-down" tone="green" label="Minimum Deposit" value="{{ $account->product?->min_deposit ? 'TZS ' . number_format($account->product->min_deposit) : '—' }}" />
+            <x-show-row icon="ph-arrow-up" tone="red" label="Minimum Withdrawal" value="{{ $account->product?->min_withdrawal ? 'TZS ' . number_format($account->product->min_withdrawal) : '—' }}" />
+            <x-show-row icon="ph-prohibit" tone="amber" label="Maximum Withdrawal/day" value="{{ $account->product?->max_withdrawal_per_day ? 'TZS ' . number_format($account->product->max_withdrawal_per_day) : '—' }}" />
+            <x-show-row icon="ph-stack" tone="brand" label="Min Balance for Interest" value="{{ $account->product?->min_balance_for_interest ? 'TZS ' . number_format($account->product->min_balance_for_interest) : '—' }}" />
+            <x-show-row icon="ph-chart-line-up" tone="blue" label="Interest Frequency" value="{{ ucfirst($account->product?->interest_frequency ?? '—') }}" />
+            <x-show-row icon="ph-calendar-blank" tone="gold" label="Interest Posting" value="{{ ucfirst($account->product?->interest_posting_frequency ?? '—') }}" />
         </x-section>
     </div>
 
@@ -100,7 +100,7 @@
     <div class="lg:col-span-2">
         <x-data-card title="Recent Transactions" :count="$account->transactions->take(15)->count()">
             <x-slot:actions>
-                <a href="{{ route('savings.transactions', $account) }}" class="text-sm font-medium" style="color:#800020;">View all →</a>
+                <a href="{{ route('savings.transactions', $account) }}" class="text-sm font-medium" style="color:#2F5D5B;">View all →</a>
             </x-slot:actions>
 
             <table class="kade-table">
@@ -120,10 +120,10 @@
                     @endphp
                     @forelse($recent as $tx)
                     <tr>
-                        <td class="font-semibold" style="color:#800020;">{{ $tx->reference }}</td>
+                        <td class="font-semibold" style="color:#2F5D5B;">{{ $tx->reference }}</td>
                         <td>
                             <span class="badge badge-{{ $tx->type === 'Deposit' ? 'green' : 'red' }}">
-                                <i class="fas fa-{{ $tx->type === 'Deposit' ? 'arrow-down' : 'arrow-up' }}"></i>
+                                <i class="ph ph-{{ $tx->type === 'Deposit' ? 'arrow-down' : 'arrow-up' }}"></i>
                                 {{ $tx->type }}
                             </span>
                         </td>
@@ -137,7 +137,7 @@
                     @empty
                     <tr>
                         <td colspan="6">
-                            <x-empty icon="fa-receipt" title="No transactions yet" subtitle="Transactions will appear here once recorded." />
+                            <x-empty icon="ph-receipt" title="No transactions yet" subtitle="Transactions will appear here once recorded." />
                         </td>
                     </tr>
                     @endforelse
@@ -147,8 +147,9 @@
     </div>
 </div>
 
+@can('savings.transact')
 <!-- Deposit modal -->
-<x-modal id="depositModal" icon="fa-arrow-down" title="Receive Deposit" subtitle="Current balance: TZS {{ number_format($account->balance) }}">
+<x-modal id="depositModal" icon="ph-arrow-down" title="Receive Deposit" subtitle="Current balance: TZS {{ number_format($account->balance) }}">
     <form action="{{ route('savings.deposit', $account) }}" method="POST" class="space-y-4">
         @csrf
         <div>
@@ -162,20 +163,20 @@
         </div>
         <label class="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
             <input type="hidden" name="product_deposit" value="0">
-            <input type="checkbox" name="product_deposit" value="1" class="rounded" style="accent-color:#800020">
+            <input type="checkbox" name="product_deposit" value="1" class="rounded" style="accent-color:#2F5D5B">
             This deposit is a product deposit (product contribution)
         </label>
         <div class="flex items-center justify-end gap-3 pt-2">
             <button type="button" onclick="closeModal('depositModal')" class="kade-btn kade-btn-outline">Cancel</button>
             <button type="submit" class="kade-btn kade-btn-primary">
-                <i class="fas fa-save"></i> Save Deposit
+                <i class="ph ph-floppy-disk"></i> Save Deposit
             </button>
         </div>
     </form>
 </x-modal>
 
 <!-- Withdraw modal -->
-<x-modal id="withdrawModal" icon="fa-arrow-up" title="Savings Withdrawal" subtitle="Today's withdrawals: TZS {{ number_format($todayWithdrawals) }}">
+<x-modal id="withdrawModal" icon="ph-arrow-up" title="Savings Withdrawal" subtitle="Today's withdrawals: TZS {{ number_format($todayWithdrawals) }}">
     <form action="{{ route('savings.withdraw', $account) }}" method="POST" class="space-y-4">
         @csrf
         <div>
@@ -183,7 +184,7 @@
             <x-form.input type="number" name="amount" min="500" step="500" required placeholder="0" />
             <p class="text-xs text-gray-400 mt-1">
                 Min: TZS {{ number_format($account->product?->min_withdrawal ?? 500) }} ·
-                Max per day: TZS {{ number_format($account->product?->max_withdrawal_per_day ?? 0) }}
+                Max per day: {{ (float) $account->product?->max_withdrawal_per_day ? 'TZS ' . number_format($account->product->max_withdrawal_per_day) : 'no limit' }}
             </p>
         </div>
         <div>
@@ -193,9 +194,10 @@
         <div class="flex items-center justify-end gap-3 pt-2">
             <button type="button" onclick="closeModal('withdrawModal')" class="kade-btn kade-btn-outline">Cancel</button>
             <button type="submit" class="kade-btn kade-btn-primary">
-                <i class="fas fa-save"></i> Save Withdrawal
+                <i class="ph ph-floppy-disk"></i> Save Withdrawal
             </button>
         </div>
     </form>
 </x-modal>
+@endcan
 @endsection

@@ -10,7 +10,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-brain"></i>
+            <i class="ph ph-brain"></i>
         </div>
         <div>
             <h1>AI Credit Assessment</h1>
@@ -19,10 +19,10 @@
     </div>
     <div class="flex gap-3">
         <a href="{{ route('credit.monitor') }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-bell"></i> Watchlist ({{ $atRisk }})
+            <i class="ph ph-bell"></i> Watchlist ({{ $atRisk }})
         </a>
         <button onclick="window.print()" class="kade-btn kade-btn-outline">
-            <i class="fas fa-print"></i> Print
+            <i class="ph ph-printer"></i> Print
         </button>
     </div>
 </div>
@@ -39,8 +39,8 @@
         <div class="card">
             <div class="card-header">
                 <h3 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                    <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background: rgba(128,0,32,0.08);">
-                        <i class="fas fa-user-check text-sm" style="color:#800020;"></i>
+                    <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background: rgba(47,93,91,0.08);">
+                        <i class="ph ph-user-check text-sm" style="color:#2F5D5B;"></i>
                     </div>
                     Select Client
                 </h3>
@@ -58,7 +58,7 @@
                         @endforeach
                     </x-form.select>
                     <button type="submit" class="kade-btn kade-btn-block mt-4">
-                        <i class="fas fa-chart-line"></i> Run Assessment
+                        <i class="ph ph-chart-line-up"></i> Run Assessment
                     </button>
                 </form>
 
@@ -67,7 +67,7 @@
                         @csrf
                         <input type="hidden" name="client_id" value="{{ $selected->id }}">
                         <button type="submit" class="kade-btn kade-btn-outline kade-btn-block">
-                            <i class="fas fa-save"></i> Save to Credit File
+                            <i class="ph ph-floppy-disk"></i> Save to Credit File
                         </button>
                     </form>
                 @endif
@@ -78,8 +78,8 @@
             <div class="card">
                 <div class="card-header">
                     <h3 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                        <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background: rgba(128,0,32,0.08);">
-                            <i class="fas fa-history text-sm" style="color:#800020;"></i>
+                        <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background: rgba(47,93,91,0.08);">
+                            <i class="ph ph-clock-counter-clockwise text-sm" style="color:#2F5D5B;"></i>
                         </div>
                         Assessment History
                     </h3>
@@ -89,7 +89,7 @@
                         @foreach($history as $h)
                             <li class="flex items-center justify-between text-sm py-1 border-b border-gray-100">
                                 <span class="text-gray-600">{{ $h->created_at->format('d M Y H:i') }}</span>
-                                <span class="font-semibold" style="color:#800020;">{{ $h->score }} · {{ str_replace('_', ' ', $h->rating) }}</span>
+                                <span class="font-semibold" style="color:#2F5D5B;">{{ $h->score }} · {{ str_replace('_', ' ', $h->rating) }}</span>
                             </li>
                         @endforeach
                     </ul>
@@ -103,7 +103,7 @@
         @if(!$result)
             <div class="card">
                 <div class="card-body py-16 text-center">
-                    <i class="fas fa-robot text-4xl mb-4" style="color:#d1d5db;"></i>
+                    <i class="ph ph-robot text-4xl mb-4" style="color:#d1d5db;"></i>
                     <h3 class="text-lg font-semibold text-gray-700">No assessment yet</h3>
                     <p class="text-sm text-gray-500 mt-2">Choose a client to compute the AI decision-support score.<br>Scoring factors: repayment history, current standing, savings culture, relationship, VICOBA and group support.</p>
                 </div>
@@ -122,7 +122,7 @@
                                     stroke-dasharray="{{ $pct / 100 * 326.7 }} 326.7" />
                             </svg>
                             <div class="absolute inset-0 flex flex-col items-center justify-center">
-                                <span class="text-3xl font-bold" style="color:#800020;">{{ $pct }}</span>
+                                <span class="text-3xl font-bold" style="color:#2F5D5B;">{{ $pct }}</span>
                                 <span class="text-xs uppercase tracking-wider" style="color:{{ $result['rating_class'] === 'green' ? '#15803d' : ($result['rating_class'] === 'teal' ? '#0f766e' : ($result['rating_class'] === 'amber' ? '#b45309' : '#b91c1c')) }};">{{ str_replace('_', ' ', $result['rating']) }}</span>
                             </div>
                         </div>
@@ -134,7 +134,7 @@
                                 <div class="mt-3 space-y-1">
                                     @foreach($result['flags'] as $flag)
                                         <div class="flex items-start gap-2 text-sm rounded-lg px-3 py-2" style="background:#fef2f2; border:1px solid #fecaca; color:#b91c1c;">
-                                            <i class="fas fa-triangle-exclamation mt-0.5"></i>
+                                            <i class="ph ph-warning mt-0.5"></i>
                                             <span>{{ $flag }}</span>
                                         </div>
                                     @endforeach
@@ -149,8 +149,8 @@
             <div class="card">
                 <div class="card-header">
                     <h3 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                        <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background: rgba(128,0,32,0.08);">
-                            <i class="fas fa-sliders text-sm" style="color:#800020;"></i>
+                        <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background: rgba(47,93,91,0.08);">
+                            <i class="ph ph-sliders-horizontal text-sm" style="color:#2F5D5B;"></i>
                         </div>
                         Scoring Factors
                     </h3>
@@ -163,10 +163,10 @@
                                     <span class="text-sm font-semibold text-gray-800">{{ $factor['label'] }}</span>
                                     <span class="text-xs text-gray-400 ml-2">{{ $factor['detail'] }}</span>
                                 </div>
-                                <span class="text-sm font-bold" style="color:#800020;">{{ $factor['points'] }} / {{ $factor['max'] }}</span>
+                                <span class="text-sm font-bold" style="color:#2F5D5B;">{{ $factor['points'] }} / {{ $factor['max'] }}</span>
                             </div>
                             <div class="w-full h-2 rounded-full bg-gray-200 overflow-hidden">
-                                <div class="h-full rounded-full" style="width: {{ $factor['max'] ? $factor['points'] / $factor['max'] * 100 : 0 }}%; background: #800020;"></div>
+                                <div class="h-full rounded-full" style="width: {{ $factor['max'] ? $factor['points'] / $factor['max'] * 100 : 0 }}%; background:#6E72A8;"></div>
                             </div>
                         </div>
                     @endforeach

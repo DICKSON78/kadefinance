@@ -16,6 +16,7 @@ class PayrollExportTest extends TestCase
     use RefreshDatabase;
 
     private User $user;
+
     private Institution $institution;
 
     protected function setUp(): void
@@ -23,7 +24,7 @@ class PayrollExportTest extends TestCase
         parent::setUp();
         Tenant::clear();
         $this->institution = Institution::create(['name' => 'Payroll MFI', 'code' => 'PAY', 'is_active' => true]);
-        $this->user = User::create(['name' => 'Admin', 'email' => 'admin@pay.tz', 'password' => bcrypt('password'), 'institution_id' => $this->institution->id]);
+        $this->user = User::create(['name' => 'Admin', 'email' => 'admin@pay.tz', 'password' => bcrypt('password'), 'account_type' => 'Director', 'institution_id' => $this->institution->id]);
         $this->actingAs($this->user);
     }
 

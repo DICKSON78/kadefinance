@@ -22,9 +22,9 @@
             <p class="text-sm text-gray-600">Prepare the {{ $schema['id'] }} return on A4 for filing with the Bank of Tanzania.</p>
         </div>
         <div class="flex gap-2">
-            <a href="{{ route('compliance.bot.editor', ['report' => $schema['id'], 'year' => $botReturn->year, 'quarter' => $botReturn->quarter]) }}" class="kade-btn kade-btn-outline"><i class="fas fa-pen"></i> Back to Editor</a>
-            <button onclick="window.print()" class="kade-btn kade-btn-primary"><i class="fas fa-print"></i> Print</button>
-            <a href="{{ route('compliance.bot.print', ['report' => $schema['id'], 'year' => $botReturn->year, 'quarter' => $botReturn->quarter, 'view' => 'pdf']) }}" class="kade-btn kade-btn-gold"><i class="fas fa-file-pdf"></i> PDF</a>
+            <a href="{{ route('compliance.bot.editor', ['report' => $schema['id'], 'year' => $botReturn->year, 'quarter' => $botReturn->quarter]) }}" class="kade-btn kade-btn-outline"><i class="ph ph-pencil-simple"></i> Back to Editor</a>
+            <button onclick="window.print()" class="kade-btn kade-btn-primary"><i class="ph ph-printer"></i> Print</button>
+            <a href="{{ route('compliance.bot.print', ['report' => $schema['id'], 'year' => $botReturn->year, 'quarter' => $botReturn->quarter, 'view' => 'pdf']) }}" class="kade-btn kade-btn-gold"><i class="ph ph-file-pdf"></i> PDF</a>
         </div>
     </div>
 </div>
@@ -32,7 +32,7 @@
 <div class="card bot-print-sheet">
     <div class="card-body">
         <div style="text-align:center; margin-bottom:18px;">
-            <h1 style="font-size:15px; margin:0; color:#800020;">BANK OF TANZANIA</h1>
+            <h1 style="font-size:15px; margin:0; color:#2F5D5B;">BANK OF TANZANIA</h1>
             <h2 style="font-size:13px; margin:4px 0 12px; letter-spacing:.1em;">RECOMMENDED REPORTING TOOL</h2>
             <h3 style="font-size:17px; margin:0 0 4px; text-transform:uppercase;">{{ $schema['title'] }}</h3>
             <p style="margin:2px 0; font-size:13px;">{{ $schema['subtitle'] }}</p>
@@ -48,13 +48,13 @@
         @if($schema['kind'] === 'single')
             @php $d = $entries->first()?->data ?? []; @endphp
             @if(!count($d))
-                <p class="text-center text-gray-400 py-6"><i class="fas fa-circle-info"></i> No figures entered for this quarter yet.</p>
+                <p class="text-center text-gray-400 py-6"><i class="ph ph-info"></i> No figures entered for this quarter yet.</p>
             @else
             <table class="kade-table">
                 <tbody>
                     @foreach ($schema['sections'] as $section)
                         <tr>
-                            <td colspan="2" style="background:#faf8f5; font-weight:700; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:#4b5563;">{{ $section['label'] }}</td>
+                            <td colspan="2" style="background:#F7F8FC; font-weight:700; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:#4b5563;">{{ $section['label'] }}</td>
                         </tr>
                         @foreach ($section['fields'] as [$k, $l, $t])
                             <tr>
@@ -68,7 +68,7 @@
             @endif
         @elseif($schema['id'] === 'msp2_07')
             @if(!count($entries))
-                <p class="text-center text-gray-400 py-6"><i class="fas fa-circle-info"></i> No entries recorded for this quarter yet.</p>
+                <p class="text-center text-gray-400 py-6"><i class="ph ph-info"></i> No entries recorded for this quarter yet.</p>
             @else
             <div class="overflow-x-auto">
                 <table class="kade-table">
@@ -95,7 +95,7 @@
             @endif
         @else
             @if(!count($entries))
-                <p class="text-center text-gray-400 py-6"><i class="fas fa-circle-info"></i> No line items recorded for this quarter yet.</p>
+                <p class="text-center text-gray-400 py-6"><i class="ph ph-info"></i> No line items recorded for this quarter yet.</p>
             @else
             <div class="overflow-x-auto">
                 <table class="kade-table">

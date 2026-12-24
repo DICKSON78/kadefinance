@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\Tenant;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -21,9 +23,36 @@ class JournalEntry extends Model
         'approved_at' => 'datetime',
     ];
 
+    /** Nothing may enter, leave or move within a closed period, whoever writes the journal. */
+    protected static function booted(): void
+    {
+        static::saving(function (self $entry): void {
+            if ($entry->exists && ! $entry->isDirty(['status', 'entry_date'])) {
+                return;
+            }
+
+            $institutionId = $entry->institution_id ?? Tenant::currentId();
+            AccountingPeriod::assertOpen($institutionId, $entry->entry_date);
+
+            if ($entry->exists && $entry->isDirty('entry_date')) {
+                AccountingPeriod::assertOpen($institutionId, $entry->getOriginal('entry_date'));
+            }
+        });
+    }
+
     public function lines()
     {
         return $this->hasMany(JournalEntryLine::class, 'journal_id');
+    }
+
+    protected function totalDebit(): Attribute
+    {
+        return Attribute::get(fn (): float => (float) $this->lines->sum('debit'));
+    }
+
+    protected function totalCredit(): Attribute
+    {
+        return Attribute::get(fn (): float => (float) $this->lines->sum('credit'));
     }
 
     public function createdBy()

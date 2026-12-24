@@ -3,10 +3,10 @@
 @section('title', 'New Journal Entry')
 
 @section('content')
-<x-page-head icon="fa-book-open" title="New Journal Entry" subtitle="Create a balanced debits and credits journal entry">
+<x-page-head icon="ph-book-open" title="New Journal Entry" subtitle="Create a balanced debits and credits journal entry">
     <x-slot:actions>
         <a href="{{ route('accounting.journals') }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-arrow-left"></i> Back to Journals
+            <i class="ph ph-arrow-left"></i> Back to Journals
         </a>
     </x-slot:actions>
 </x-page-head>
@@ -29,7 +29,7 @@
         @csrf
 
         {{-- Header Info --}}
-        <x-section icon="fa-file-lines" title="Entry Information" subtitle="Date and description of the journal entry">
+        <x-section icon="ph-file-text" title="Entry Information" subtitle="Date and description of the journal entry">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
                     <label class="form-label">Entry Date <span class="req">*</span></label>
@@ -43,7 +43,7 @@
         </x-section>
 
         {{-- Line Items --}}
-        <x-section icon="fa-table-list" title="Line Items" subtitle="Add at least one debit and one credit line">
+        <x-section icon="ph-table" title="Line Items" subtitle="Add at least one debit and one credit line">
             <x-slot:actions>
                 <button type="button" id="addLineBtn" class="kade-btn kade-btn-primary kade-btn-sm">+ Add Line</button>
             </x-slot:actions>
@@ -144,19 +144,19 @@
         const template = `
             <tr class="journal-line">
                 <td class="py-2 pr-4">
-                    <select name="lines[${lineIndex}][coa_id]" class="coa-select w-full appearance-none rounded-xl border border-gray-200 bg-white py-2 pr-10 pl-3 text-sm text-gray-900 outline-none transition-all duration-200 focus:ring-2 focus:ring-[#800020] focus:border-[#800020]" required>
+                    <select name="lines[${lineIndex}][coa_id]" class="coa-select w-full appearance-none rounded-xl border border-gray-200 bg-white py-2 pr-10 pl-3 text-sm text-gray-900 outline-none transition-all duration-200 focus:ring-2 focus:ring-[#6E72A8] focus:border-[#6E72A8]" required>
                         <option value="">Select Account</option>
                         ${coaOptions}
                     </select>
                 </td>
                 <td class="py-2 pr-4">
-                    <input type="number" step="0.01" min="0" name="lines[${lineIndex}][debit]" class="debit-input text-right w-full rounded-xl border border-gray-200 bg-white py-2 px-3 text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-2 focus:ring-[#800020] focus:border-[#800020]" placeholder="0.00">
+                    <input type="number" step="0.01" min="0" name="lines[${lineIndex}][debit]" class="debit-input text-right w-full rounded-xl border border-gray-200 bg-white py-2 px-3 text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-2 focus:ring-[#6E72A8] focus:border-[#6E72A8]" placeholder="0.00">
                 </td>
                 <td class="py-2 pr-4">
-                    <input type="number" step="0.01" min="0" name="lines[${lineIndex}][credit]" class="credit-input text-right w-full rounded-xl border border-gray-200 bg-white py-2 px-3 text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-2 focus:ring-[#800020] focus:border-[#800020]" placeholder="0.00">
+                    <input type="number" step="0.01" min="0" name="lines[${lineIndex}][credit]" class="credit-input text-right w-full rounded-xl border border-gray-200 bg-white py-2 px-3 text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-2 focus:ring-[#6E72A8] focus:border-[#6E72A8]" placeholder="0.00">
                 </td>
                 <td class="py-2 pr-4">
-                    <input type="text" name="lines[${lineIndex}][memo]" class="w-full rounded-xl border border-gray-200 bg-white py-2 px-3 text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-2 focus:ring-[#800020] focus:border-[#800020]" placeholder="Optional note">
+                    <input type="text" name="lines[${lineIndex}][memo]" class="w-full rounded-xl border border-gray-200 bg-white py-2 px-3 text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-2 focus:ring-[#6E72A8] focus:border-[#6E72A8]" placeholder="Optional note">
                 </td>
                 <td class="py-2 text-center">
                     <button type="button" class="remove-line text-red-500 hover:text-red-700" title="Remove line">

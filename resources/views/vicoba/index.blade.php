@@ -1,181 +1,88 @@
 @extends('layouts.app')
 
-@section('title', 'VICOBA Groups - KADEFinance')
+@section('title', 'VICOBA - KADEFinance')
 
 @section('content')
-@include('partials.module-tabs', ['module' => 'vicoba', 'vicobaGroup' => $groups->first()])
+@php
+    use App\Support\Money;
+    $active = $groups->where('cycle_status', 'Active');
+    $members = $groups->sum('members_count');
+@endphp
+@include('partials.module-tabs', ['module' => 'vicoba', 'vicobaGroup' => null])
 
-<div class="page-header">
-    <div class="page-header-left">
-        <div class="page-header-icon">
-            <i class="fas fa-people-roof"></i>
-        </div>
-        <div>
-            <h1>VICOBA Mkuu</h1>
-            <p class="subtitle">Village Community Banks — weekly meetings, share capital, social fund &amp; internal loans</p>
-        </div>
-    </div>
-    <div class="page-header-right">
-        <button type="button" class="kade-btn kade-btn-primary" onclick="openModal('vicobaModal')">
-            <i class="fas fa-plus"></i>
-            <span>Start a New VICOBA</span>
-        </button>
-    </div>
-</div>
+<x-dashboard title="VICOBA">
+    <x-slot:actions>
+        <button type="button" class="kade-btn kade-btn-primary" onclick="openModal('vicobaModal')"><i class="ph ph-plus"></i> New group</button>
+    </x-slot:actions>
 
-<div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(128,0,32,0.1);"><i class="fas fa-people-roof" style="color:#800020;"></i></div>
-        <div>
-            <p class="stat-label">VICOBA Groups</p>
-            <p class="stat-value">{{ $groups->count() }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(59,130,246,0.1);"><i class="fas fa-users" style="color:#3b82f6;"></i></div>
-        <div>
-            <p class="stat-label">Total Members</p>
-            <p class="stat-value">{{ $totalMembers }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(22,163,74,0.1);"><i class="fas fa-piggy-bank" style="color:#16a34a;"></i></div>
-        <div>
-            <p class="stat-label">Loan Fund</p>
-            <p class="stat-value">TZS {{ number_format($totalLoanFund) }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(232,180,76,0.15);"><i class="fas fa-shield-heart" style="color:#d99a2b;"></i></div>
-        <div>
-            <p class="stat-label">Social Fund</p>
-            <p class="stat-value">TZS {{ number_format($totalSocialFund) }}</p>
-        </div>
-    </div>
-</div>
+    <x-slot:figures>
+        <x-stat-card icon="ph-house-line" label="Groups" :value="number_format($groups->count())" :hint2="number_format($active->count()).' in an open cycle'" />
+        <x-stat-card icon="ph-users-three" label="Members" :value="number_format($members)" hint2="Active in their group" />
+        <x-stat-card icon="ph-hand-coins" label="Loan fund" :value="Money::short($groups->sum('loan_fund'))" hint2="Ready to lend" />
+        <x-stat-card icon="ph-first-aid-kit" label="Social fund" :value="Money::short($groups->sum('social_fund'))" hint2="Held for hardship" />
+    </x-slot:figures>
 
-<div class="space-y-8">
-    {{-- Existing groups --}}
-    <div class="space-y-4">
-        <div class="flex items-center justify-between">
-            <h2 class="text-lg font-semibold text-gray-900">VICOBA Groups</h2>
-            <span class="text-xs text-gray-500">{{ $groups->count() }} group{{ $groups->count() === 1 ? '' : 's' }}</span>
-        </div>
-        @forelse ($groups as $g)
-        <a href="{{ route('vicoba.show', $g->id) }}" class="card p-5 block hoverable-card">
-            <div class="flex items-start justify-between gap-4">
-                <div class="flex items-center gap-3">
-                    <div class="stat-icon" style="background:rgba(128,0,32,0.1);">
-                        <i class="fas fa-people-roof" style="color:#800020;"></i>
-                    </div>
-                    <div>
-                        <h3 class="font-semibold text-gray-900">{{ $g->name }}</h3>
-                        <p class="text-xs text-gray-500">{{ $g->code }} · {{ $g->members->count() }} members · meets {{ $g->config['meeting_day'] }}</p>
-                    </div>
-                </div>
-                <div class="text-right text-xs">
-                    <span class="inline-block px-2 py-1 rounded-full {{ $g->is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500' }}">
-                        {{ $g->is_active ? 'Active' : 'Closed' }}
-                    </span>
-                </div>
-            </div>
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4 text-center">
-                <div class="rounded-lg p-3" style="background:#f8fafc;">
-                    <p class="text-xs text-gray-500">Loan Fund</p>
-                    <p class="text-sm font-bold text-gray-900">TZS {{ number_format($g->loan_fund) }}</p>
-                </div>
-                <div class="rounded-lg p-3" style="background:#f8fafc;">
-                    <p class="text-xs text-gray-500">Social Fund</p>
-                    <p class="text-sm font-bold text-gray-900">TZS {{ number_format($g->social_fund) }}</p>
-                </div>
-                <div class="rounded-lg p-3" style="background:#f8fafc;">
-                    <p class="text-xs text-gray-500">Member Shares</p>
-                    <p class="text-sm font-bold text-gray-900">TZS {{ number_format($g->membersShareCapital) }}</p>
-                </div>
-                <div class="rounded-lg p-3" style="background:#f8fafc;">
-                    <p class="text-xs text-gray-500">Active Members</p>
-                    <p class="text-sm font-bold text-gray-900">{{ $g->members->filter(fn ($m) => (bool) $m->pivot->is_active)->count() }}</p>
-                </div>
-            </div>
-        </a>
-        @empty
-        <div class="card p-10 text-center text-gray-400">
-            <i class="fas fa-people-roof text-3xl mb-3"></i>
-            <p>No VICOBA groups yet. Create your first group to begin weekly meetings and member onboarding.</p>
-        </div>
-        @endforelse
+    <div class="grid lg:grid-cols-2 gap-4">
+        <x-chart-card title="Money in" :total="Money::short($moneyIn->sum())" :labels="$moneyIn->keys()" :values="$moneyIn" />
+        <x-chart-card title="Money out" :total="Money::short($moneyOut->sum())" type="line" color="#F69872" :labels="$moneyOut->keys()" :values="$moneyOut" />
     </div>
 
-    {{-- Charts (replaces the old inline create form) --}}
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div class="card">
-            <div class="card-header">
-                <h3 class="text-lg font-semibold text-gray-900">Group Funds</h3>
-                <span class="text-xs text-gray-400">Loan fund, social fund &amp; member shares per group</span>
-            </div>
-            <div class="card-body">
-                <canvas id="groupFundsChart" style="height:260px;"></canvas>
-            </div>
-        </div>
-        <div class="card">
-            <div class="card-header">
-                <h3 class="text-lg font-semibold text-gray-900">Fund Flow</h3>
-                <span class="text-xs text-gray-400">Cash in vs out over the last 6 months</span>
-            </div>
-            <div class="card-body">
-                <canvas id="fundFlowChart" style="height:260px;"></canvas>
-            </div>
-        </div>
+    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <x-figure-card title="Meetings" :value="number_format($meetingsThisMonth)" caption="Held this month" />
+        <x-figure-card title="Owed by members" :value="Money::short($openBalance)" :caption="'On '.number_format($openLoans).' internal loans'" />
+        <x-start-card :items="array_filter([
+            ['Start a new group', '#vicobaModal'],
+            ['Register a borrower', route('clients.create'), 'clients.manage'],
+            ['Groups ready for a council loan', route('vicoba.council.index')],
+            ($next = $active->first()) ? ['Record a meeting', route('vicoba.meeting.create', $next)] : null,
+        ])" />
     </div>
-</div>
 
-@push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script>
-    const groupFunds = @json($groupFunds);
-    new Chart(document.getElementById('groupFundsChart'), {
-        type: 'bar',
-        data: {
-            labels: groupFunds.labels,
-            datasets: [
-                { label: 'Loan Fund', data: groupFunds.loan, backgroundColor: 'rgba(128,0,32,0.75)', borderColor: '#800020', borderWidth: 1, borderRadius: 5 },
-                { label: 'Social Fund', data: groupFunds.social, backgroundColor: 'rgba(232,180,76,0.7)', borderColor: '#e8b44c', borderWidth: 1, borderRadius: 5 },
-                { label: 'Member Shares', data: groupFunds.shares, backgroundColor: 'rgba(59,130,246,0.5)', borderColor: '#3b82f6', borderWidth: 1, borderRadius: 5 },
-            ]
-        },
-        options: {
-            responsive: true, maintainAspectRatio: false,
-            plugins: {
-                legend: { position: 'bottom' },
-                tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': TZS ' + ctx.parsed.y.toLocaleString() } }
-            },
-            scales: { y: { beginAtZero: true, ticks: { callback: v => 'TZS ' + v.toLocaleString() } } }
-        }
-    });
+    <section class="card">
+        <div class="card-header"><h2 class="font-semibold">Groups</h2></div>
+        <div class="overflow-x-auto [&_td]:whitespace-nowrap">
+            <table class="kade-table kade-table-dense">
+                <thead>
+                    <tr>
+                        <th>Group</th>
+                        <th class="text-right">Members</th>
+                        <th class="text-right">Shares</th>
+                        <th class="text-right">Loan fund</th>
+                        <th class="text-right">Social fund</th>
+                        <th>Meets</th>
+                        <th>Cycle</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($groups as $group)
+                        <tr>
+                            <td><a href="{{ route('vicoba.show', $group) }}" class="font-semibold text-[#2F5D5B] hover:underline">{{ $group->name }}</a> <span class="text-gray-500">{{ $group->code }}</span></td>
+                            <td class="text-right tabular-nums">{{ number_format($group->members_count) }}</td>
+                            <td class="text-right tabular-nums">{{ number_format($group->shares_total) }}</td>
+                            <td class="text-right tabular-nums">{{ number_format($group->loan_fund) }}</td>
+                            <td class="text-right tabular-nums">{{ number_format($group->social_fund) }}</td>
+                            <td class="text-gray-500">{{ $group->config['meeting_day'] }}</td>
+                            <td><span class="badge badge-{{ $group->cycle_status === 'Active' ? 'green' : 'amber' }}">{{ $group->cycle_status === 'Active' ? 'Cycle '.$group->cycle_number : 'Shared out' }}</span></td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="7" class="text-center py-8 text-gray-500">No groups yet. Start the first one, then add its members.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </section>
 
-    const fundFlow = @json($fundFlow);
-    new Chart(document.getElementById('fundFlowChart'), {
-        type: 'bar',
-        data: {
-            labels: fundFlow.months,
-            datasets: [
-                { label: 'Cash In', data: fundFlow.in, backgroundColor: 'rgba(22,163,74,0.7)', borderColor: '#16a34a', borderWidth: 1, borderRadius: 5 },
-                { label: 'Cash Out', data: fundFlow.out, backgroundColor: 'rgba(239,68,68,0.6)', borderColor: '#ef4444', borderWidth: 1, borderRadius: 5 },
-            ]
-        },
-        options: {
-            responsive: true, maintainAspectRatio: false,
-            plugins: {
-                legend: { position: 'bottom' },
-                tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': TZS ' + ctx.parsed.y.toLocaleString() } }
-            },
-            scales: { y: { beginAtZero: true, ticks: { callback: v => 'TZS ' + v.toLocaleString() } } }
-        }
-    });
-</script>
-@endpush
+    <x-slot:rail>
+        <x-rail-figures title="Shares and lending" :rows="[
+            ['ph-coins', '#2F5D5B', Money::short($groups->sum('shares_total')), 'Member shares'],
+            ['ph-hand-coins', '#C2552F', Money::short($openBalance), 'Owed by members'],
+        ]" />
+        <x-rail-counts title="Council loans" :rows="collect(\App\Http\Controllers\CouncilLoanController::STATUSES)->map(fn ($label, $key) => [$label, number_format($readiness[$key] ?? 0), route('vicoba.council.index')])->values()" />
+        <x-donut-card title="Internal loans at risk" :percent="$lateRatio" :caption="$lateRatio === null ? 'No internal loans are open' : 'of what members owe is on late loans'" />
+    </x-slot:rail>
+</x-dashboard>
 
-<x-modal id="vicobaModal" icon="fa-people-roof" title="Start a New VICOBA" subtitle="SACCOS / community bank setup" size="xl">
+<x-modal id="vicobaModal" icon="ph-house-line" title="Start a New VICOBA" subtitle="SACCOS / community bank setup" size="xl">
     <form method="POST" action="{{ route('vicoba.store') }}" class="space-y-4">
         @csrf
         <div>
@@ -244,7 +151,7 @@
                 </x-form.select>
             </div>
         </div>
-        <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-plus"></i> Create VICOBA Group</button>
+        <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-plus"></i> Create VICOBA Group</button>
     </form>
 </x-modal>
 @endsection

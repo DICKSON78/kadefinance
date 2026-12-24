@@ -15,8 +15,9 @@ use App\Models\Plan;
 use App\Models\RepaymentSchedule;
 use App\Models\Subscription;
 use App\Models\User;
-use Carbon\Carbon;
+use App\Support\AppRegistry;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
 /**
  * SaaS console for the platform owner. Reads across all tenant institutions,
@@ -33,7 +34,7 @@ class SaasController extends Controller
         $clients = Client::withoutGlobalScopes()->count();
         $loans = Loan::withoutGlobalScopes()->count();
         $loansDisbursed = Loan::withoutGlobalScopes()->whereNotNull('disbursement_date')->sum('disbursed_amount');
-        $collected = LoanRepayment::withoutGlobalScopes()->sum('amount');
+        $collected = LoanRepayment::withoutGlobalScopes()->whereNull('reversed_at')->sum('amount');
         $outstanding = RepaymentSchedule::withoutGlobalScopes()->whereIn('status', ['Pending', 'Partially_Paid'])->sum('balance');
 
         $activeSubscriptions = Subscription::withoutGlobalScopes()->where('status', 'Active')->count();
@@ -43,11 +44,15 @@ class SaasController extends Controller
             ->where('trial_ends_at', '<=', now()->addDays(30))
             ->where('trial_ends_at', '>=', now())
             ->count();
-        $invoicesOutstanding = BillingInvoice::withoutGlobalScopes()->where('status', 'Pending')->sum('amount');
+        $invoicesOutstanding = BillingInvoice::withoutGlobalScopes()->whereIn('status', ['Pending', 'Overdue'])->sum('amount');
 
         $mobilePayments = ClickpesaTransaction::withoutGlobalScopes()->count();
         $mobilePaymentsProcessing = ClickpesaTransaction::withoutGlobalScopes()->whereIn('status', ['Pending', 'Processing'])->count();
         $mobilePaymentsSuccess = ClickpesaTransaction::withoutGlobalScopes()->where('status', 'Success')->sum('amount');
+
+        $since = now()->startOfMonth()->subMonths(5);
+        $signups = $this->monthly(Institution::where('created_at', '>=', $since)->get(['created_at']), 'created_at');
+        $billed = $this->monthly(BillingInvoice::withoutGlobalScopes()->where('status', 'Paid')->where('paid_at', '>=', $since)->get(['paid_at', 'amount']), 'paid_at', 'amount');
 
         $topInstitutions = Institution::withCount([])->get()
             ->map(function (Institution $institution) {
@@ -67,8 +72,25 @@ class SaasController extends Controller
             'loansDisbursed', 'collected', 'outstanding',
             'activeSubscriptions', 'mrr', 'trialsEndingSoon', 'invoicesOutstanding',
             'mobilePayments', 'mobilePaymentsProcessing', 'mobilePaymentsSuccess',
-            'topInstitutions',
+            'topInstitutions', 'signups', 'billed',
         ));
+    }
+
+    /**
+     * The last six months, this one included: a sum of one column, or a count of the rows.
+     *
+     * @return Collection<string, float|int>
+     */
+    private function monthly(Collection $rows, string $date, ?string $amount = null): Collection
+    {
+        $groups = $rows->groupBy(fn ($row) => $row->{$date}->format('Y-m'));
+
+        return collect(range(5, 0))->mapWithKeys(function (int $ago) use ($groups, $amount): array {
+            $month = now()->startOfMonth()->subMonths($ago);
+            $found = $groups->get($month->format('Y-m'), collect());
+
+            return [$month->format('M') => $amount ? (float) $found->sum($amount) : $found->count()];
+        });
     }
 
     public function institutions(Request $request)
@@ -83,11 +105,7 @@ class SaasController extends Controller
             $institution->client_count = Client::withoutGlobalScopes()->where('institution_id', $institution->id)->count();
             $institution->loan_count = Loan::withoutGlobalScopes()->where('institution_id', $institution->id)->count();
             $institution->user_count = User::where('institution_id', $institution->id)->count();
-            $institution->subscription = Subscription::withoutGlobalScopes()
-                ->with(['plan'])
-                ->where('institution_id', $institution->id)
-                ->latest('start_date')
-                ->first();
+            $institution->subscription = $institution->currentSubscription()->with('plan')->first();
 
             return $institution;
         });
@@ -102,11 +120,7 @@ class SaasController extends Controller
         $institution->loan_count = Loan::withoutGlobalScopes()->where('institution_id', $institution->id)->count();
         $institution->outstanding = RepaymentSchedule::withoutGlobalScopes()->where('institution_id', $institution->id)->whereIn('status', ['Pending', 'Partially_Paid'])->sum('balance');
 
-        $subscription = Subscription::withoutGlobalScopes()
-            ->with(['plan'])
-            ->where('institution_id', $institution->id)
-            ->latest('start_date')
-            ->first();
+        $subscription = $institution->currentSubscription()->with('plan')->first();
 
         $subscriptions = Subscription::withoutGlobalScopes()
             ->with(['plan'])
@@ -161,7 +175,7 @@ class SaasController extends Controller
         InstitutionSetting::setValue($institution->id, 'clickpesa_api_key', trim((string) $request->clickpesa_api_key));
         InstitutionSetting::setValue($institution->id, 'clickpesa_webhook_secret', trim((string) $request->clickpesa_webhook_secret));
 
-        return back()->with('success', 'Mobile payment (Clickpesa) settings saved for ' . $institution->name . '.');
+        return back()->with('success', 'Mobile payment (Clickpesa) settings saved for '.$institution->name.'.');
     }
 
     public function payments(Request $request)
@@ -265,24 +279,18 @@ class SaasController extends Controller
     {
         $plan->update(['is_active' => ! $plan->is_active]);
 
-        return back()->with('success', "Plan '{$plan->name}' " . ($plan->is_active ? 'activated' : 'deactivated') . '.');
+        return back()->with('success', "Plan '{$plan->name}' ".($plan->is_active ? 'activated' : 'deactivated').'.');
     }
 
     private function featuresFromRequest(Request $request): array
     {
-        $boolFeatures = [
-            'payroll', 'compliance', 'vicoba', 'savings', 'reports',
-            'csv_export', 'pdf_reports', 'ai_credit_score', 'billing_saas',
-        ];
+        $features = [];
 
-        $features = [
-            'clients_limit' => (int) max(0, $request->input('limit_clients', 0)),
-            'branches_limit' => (int) max(0, $request->input('limit_branches', 0)),
-            'users_limit' => (int) max(0, $request->input('limit_users', 0)),
-        ];
-
-        foreach ($boolFeatures as $key) {
-            $features[$key] = $request->boolean('feature_' . $key);
+        foreach (array_keys(Plan::LIMITS) as $limit) {
+            $features[$limit] = max(0, $request->integer("limit_{$limit}"));
+        }
+        foreach (array_keys(Plan::featureLabels()) as $feature) {
+            $features[$feature] = $request->boolean("feature_{$feature}");
         }
 
         return $features;
@@ -291,11 +299,14 @@ class SaasController extends Controller
     /** App catalogue: install/uninstall any mini-app per institution platform-wide. */
     public function apps()
     {
-        $catalogue = collect(config('apps'))->sortBy(fn ($app) => $app['menu-order'] ?? 999);
+        $catalogue = collect(AppRegistry::forInstitutions());
         $institutions = Institution::withoutGlobalScopes()->orderBy('name')->get(['id', 'name']);
-        $rows = InstitutionApps::withoutGlobalScopes()->get(['institution_id', 'app_key', 'installed']);
+        $installed = Institution::withoutGlobalScopes()->with('currentSubscription.plan', 'apps')->orderBy('name')->get()
+            ->flatMap(fn (Institution $institution) => $catalogue->keys()->filter(fn ($key) => $institution->appInstalled($key))
+                ->map(fn ($key) => ['app' => $key, 'institution' => $institution->name]))
+            ->groupBy('app')->map->pluck('institution');
 
-        return view('saas.apps', compact('catalogue', 'institutions', 'rows'));
+        return view('saas.apps', compact('catalogue', 'institutions', 'installed'));
     }
 
     public function appToggle(Request $request)
@@ -305,25 +316,18 @@ class SaasController extends Controller
             'app_key' => ['required', 'string'],
         ]);
 
-        if (! config('apps.' . $request->app_key)) {
-            return back()->with('error', 'Unknown app "' . $request->app_key . '".');
+        if (! isset(AppRegistry::forInstitutions()[$request->app_key]) || AppRegistry::isCore($request->app_key)) {
+            return back()->with('error', '"'.$request->app_key.'" cannot be installed or removed.');
         }
 
-        $install = (bool) $request->input('installed');
+        $install = $request->boolean('installed');
         $institution = Institution::withoutGlobalScopes()->findOrFail($request->institution_id);
 
-        InstitutionApps::withoutGlobalScopes()->updateOrCreate(
-            ['institution_id' => $institution->id, 'app_key' => $request->app_key],
-            [
-                'installed' => $install,
-                'installed_at' => $install ? now() : null,
-                'uninstalled_at' => $install ? null : now(),
-            ]
-        );
+        $institution->toggleApp($request->app_key, $install);
 
         return back()->with(
             'success',
-            "'" . config("apps.{$request->app_key}.name") . "' " . ($install ? 'installed for' : 'removed from') . " {$institution->name}."
+            "'".config("apps.{$request->app_key}.name")."' ".($install ? 'installed for' : 'removed from')." {$institution->name}."
         );
     }
 
@@ -334,15 +338,15 @@ class SaasController extends Controller
         $institution = Institution::withoutGlobalScopes()->findOrFail($request->institution_id);
         session(['hq_tenant_id' => $institution->id]);
 
-        return redirect()->route('dashboard')
-            ->with('success', 'HQ context: now operating ' . $institution->name . '.');
+        return redirect()->route('home')
+            ->with('success', 'HQ context: now operating '.$institution->name.'.');
     }
 
     public function contextClear()
     {
         session()->forget('hq_tenant_id');
 
-        return redirect()->route('dashboard')
+        return redirect()->route('home')
             ->with('success', 'HQ context cleared — back to platform-wide view.');
     }
 }

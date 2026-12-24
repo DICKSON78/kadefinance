@@ -9,7 +9,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-shield-halved"></i>
+            <i class="ph ph-shield-check"></i>
         </div>
         <div>
             <h1>Compliance Centre</h1>
@@ -65,16 +65,16 @@
         </div>
         <div class="mt-5 flex gap-3">
             <button type="submit" class="kade-btn kade-btn-primary">Save Profile</button>
-            <button type="button" class="kade-btn kade-btn-outline" onclick="window.print()"><i class="fas fa-print"></i> Print Letterhead</button>
+            <button type="button" class="kade-btn kade-btn-outline" onclick="window.print()"><i class="ph ph-printer"></i> Print Letterhead</button>
         </div>
     </form>
 </div>
 @else
 <div class="card mb-6 px-6 py-5 flex items-center gap-4">
-    <div class="section-icon"><i class="fas fa-globe"></i></div>
+    <div class="section-icon"><i class="ph ph-globe"></i></div>
     <div>
         <p class="font-semibold text-gray-900">Super Admin view</p>
-        <p class="text-sm text-gray-500 mt-0.5">The BOT compliance profile belongs to each tenant institution. Open an institution from the <a href="{{ route('saas.institutions') }}" class="font-semibold" style="color:#800020;">SaaS Console</a> to view its licensing details. Compliance returns below are platform-wide across all institutions.</p>
+        <p class="text-sm text-gray-500 mt-0.5">The BOT compliance profile belongs to each tenant institution. Open an institution from the <a href="{{ route('saas.institutions') }}" class="font-semibold" style="color:#2F5D5B;">SaaS Console</a> to view its licensing details. Compliance returns below are platform-wide across all institutions.</p>
     </div>
 </div>
 @endif
@@ -83,38 +83,38 @@
 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
     @php
         $cards = [
-            ['blade' => 'classification', 'color' => '#7c3aed', 'icon' => 'fa-scale-balanced', 'label' => 'Loan Classification (BOT)',
+            ['blade' => 'classification', 'color' => '#7c3aed', 'icon' => 'ph-scales', 'label' => 'Loan Classification (BOT)',
              'desc' => 'Provisioning return: Pass, Watch, Substandard, Doubtful, Loss with required provisions.', 'meta' => 'NPL >90d: '. $nplLoans .' loans'],
-            ['blade' => 'statistical', 'color' => '#0891b2', 'icon' => 'fa-table-columns', 'label' => 'Quarterly Statistical Return',
+            ['blade' => 'statistical', 'color' => '#0891b2', 'icon' => 'ph-columns', 'label' => 'Quarterly Statistical Return',
              'desc' => 'Portfolio, clients, savings, deposits and rates for the BOT quarterly return.', 'meta' => 'Gross portfolio & metrics by quarter'],
-            ['blade' => 'ctr', 'color' => '#dc2626', 'icon' => 'fa-money-bill-wave', 'label' => 'CTR Register (FIU)',
+            ['blade' => 'ctr', 'color' => '#dc2626', 'icon' => 'ph-money-wavy', 'label' => 'CTR Register (FIU)',
              'desc' => 'Currency Transaction Report: cash payments above the reporting threshold.', 'meta' => 'Auto-sourced from repayments & savings'],
-            ['blade' => 'str', 'color' => '#d97706', 'icon' => 'fa-triangle-exclamation', 'label' => 'STR Log (AML Act 2021)',
+            ['blade' => 'str', 'color' => '#d97706', 'icon' => 'ph-warning', 'label' => 'STR Log (AML Act 2021)',
              'desc' => 'Suspicious Transaction Reports logged and tracked for FIU submission.', 'meta' => $strLogged .' logged STRs'],
-            ['blade' => 'dormant', 'color' => '#64748b', 'icon' => 'fa-moon', 'label' => 'Dormant Accounts',
+            ['blade' => 'dormant', 'color' => '#64748b', 'icon' => 'ph-moon', 'label' => 'Dormant Accounts',
              'desc' => 'Inactive savings accounts for escheatment and customer due-diligence follow-up.', 'meta' => $dormantCount .' dormant accounts'],
-            ['blade' => 'complaints', 'color' => '#14b8a6', 'icon' => 'fa-headset', 'label' => 'Consumer Complaints',
+            ['blade' => 'complaints', 'color' => '#14b8a6', 'icon' => 'ph-headset', 'label' => 'Consumer Complaints',
              'desc' => 'Complaint register with BOT consumer-protection SLA tracking.', 'meta' => $openComplaints .' open complaints'],
-            ['blade' => 'rates', 'color' => '#059669', 'icon' => 'fa-percent', 'label' => 'Lending Rates Return',
+            ['blade' => 'rates', 'color' => '#059669', 'icon' => 'ph-percent', 'label' => 'Lending Rates Return',
              'desc' => 'Effective lending rates by product for pricing supervision.', 'meta' => 'Rate & portfolio by product'],
-            ['blade' => 'fiu', 'color' => '#1d4ed8', 'icon' => 'fa-landmark', 'label' => 'FIU Submission',
+            ['blade' => 'fiu', 'color' => '#1d4ed8', 'icon' => 'ph-bank', 'label' => 'FIU Submission',
              'desc' => 'Consolidated CTR + STR file for the Financial Intelligence Unit (AML Act 2021).', 'meta' => 'One CSV: CTR & STR sections'],
-            ['blade' => 'crb', 'color' => '#0f766e', 'icon' => 'fa-file-contract', 'label' => 'CRB Credit Information',
+            ['blade' => 'crb', 'color' => '#0f766e', 'icon' => 'ph-file-text', 'label' => 'CRB Credit Information',
              'desc' => 'Consented borrower credit data export for Credit Reference Bureau reporting (Reg 38).', 'meta' => 'Only consented clients reported'],
-            ['blade' => 'bot.index', 'color' => '#166534', 'icon' => 'fa-file-invoice-dollar', 'label' => 'BOT MSP2 Returns',
+            ['blade' => 'bot.index', 'color' => '#166534', 'icon' => 'ph-invoice', 'label' => 'BOT MSP2 Returns',
              'desc' => 'Statutory quarterly returns MSP2_01–MSP2_10: Balance Sheet, Income, Sectoral Loans, Rates, Liquid Assets, Complaints, Deposits & Borrowings, Agent Balances, Disbursements and Geography.', 'meta' => 'Draft & submit workflow per calendar quarter'],
-            ['blade' => 'index', 'color' => '#800020', 'icon' => 'fa-print', 'label' => 'Print All Reports',
+            ['blade' => 'index', 'color' => '#2F5D5B', 'icon' => 'ph-printer', 'label' => 'Print All Reports',
              'desc' => 'Every report prints to A4/BOT format via your browser or PDF export.', 'meta' => 'Use the Print button on each report'],
         ];
     @endphp
     @foreach ($cards as $card)
     <a href="{{ route('compliance.'.$card['blade']) }}" class="card p-5 block hoverable-card">
         <div class="flex items-start gap-3">
-            <div class="stat-icon" style="background:{{ $card['color'] }}18;"><i class="fas {{ $card['icon'] }}" style="color:{{ $card['color'] }};"></i></div>
+            <div class="stat-icon" style="background:{{ $card['color'] }}18;"><i class="ph {{ $card['icon'] }}" style="color:{{ $card['color'] }};"></i></div>
             <div class="flex-1">
                 <h3 class="font-semibold text-gray-900">{{ $card['label'] }}</h3>
                 <p class="text-xs text-gray-500 mt-1 leading-relaxed">{{ $card['desc'] }}</p>
-                <p class="text-xs font-medium mt-2" style="color:{{ $card['color'] }};"><i class="fas fa-circle-info"></i> {{ $card['meta'] }}</p>
+                <p class="text-xs font-medium mt-2" style="color:{{ $card['color'] }};"><i class="ph ph-info"></i> {{ $card['meta'] }}</p>
             </div>
         </div>
     </a>

@@ -5,14 +5,14 @@
 @section('content')
 <div class="page-header">
     <div class="page-header-left">
-        <div class="page-header-icon"><i class="fas fa-cogs"></i></div>
+        <div class="page-header-icon"><i class="ph ph-gear-six"></i></div>
         <div>
             <h1>Pay Structure</h1>
             <p class="subtitle">{{ $employee->full_name }} · <span class="font-mono text-xs">{{ $employee->emp_no }}</span></p>
         </div>
     </div>
     <div class="page-header-right">
-        <a href="{{ route('payroll.employees.show', $employee) }}" class="kade-btn kade-btn-outline"><i class="fas fa-arrow-left"></i> Back</a>
+        <a href="{{ route('payroll.employees.show', $employee) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-left"></i> Back</a>
     </div>
 </div>
 
@@ -68,7 +68,7 @@
                 </div>
             </div>
             <div class="card-footer">
-                <button type="submit" class="kade-btn kade-btn-primary w-full"><i class="fas fa-plus"></i> Assign</button>
+                <button type="submit" class="kade-btn kade-btn-primary w-full"><i class="ph ph-plus"></i> Assign</button>
             </div>
         </form>
     </div>

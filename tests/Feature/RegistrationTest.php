@@ -2,13 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Mail\Auth\WelcomeEmail;
 use App\Models\District;
 use App\Models\Institution;
 use App\Models\Plan;
 use App\Models\Region;
+use App\Models\Role;
 use App\Models\Subscription;
 use App\Models\User;
-use App\Mail\Auth\WelcomeEmail;
 use Database\Seeders\RegistrationOptionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
@@ -71,7 +72,7 @@ class RegistrationTest extends TestCase
 
         $response = $this->post(route('register.post'), $this->validPayload());
 
-        $response->assertRedirect(route('dashboard'));
+        $response->assertRedirect(route('home'));
         $this->assertAuthenticated();
 
         $user = User::where('email', 'grace@kisavings.co.tz')->first();
@@ -170,7 +171,7 @@ class RegistrationTest extends TestCase
             'price_per_month' => 0,
         ]);
 
-        $role = \App\Models\Role::create(['name' => 'Super Admin', 'code' => 'super_admin', 'is_system' => true, 'is_active' => true]);
+        $role = Role::firstOrCreate(['code' => 'super_admin'], ['name' => 'Super Admin', 'code' => 'super_admin', 'is_system' => true, 'is_active' => true]);
         $user = User::create([
             'name' => 'Owner', 'email' => 'owner@platform.co.tz', 'password' => 'StrongPass1',
             'account_type' => 'Admin', 'institution_id' => $institution->id, 'is_active' => true,

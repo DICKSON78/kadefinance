@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Client;
 use App\Models\CreditScore;
 use App\Services\CreditScoringService;
+use App\Support\Tenant;
 use Illuminate\Http\Request;
 
 class CreditController extends Controller
@@ -17,7 +18,7 @@ class CreditController extends Controller
             ->withCount(['loans', 'activeLoans'])
             ->orderBy('last_name')->orderBy('first_name')
             ->get()
-            ->map(fn($c) => [
+            ->map(fn ($c) => [
                 'id' => $c->id,
                 'name' => $c->full_name,
                 'client_no' => $c->client_no,
@@ -59,7 +60,7 @@ class CreditController extends Controller
     public function assess(Request $request)
     {
         $request->validate([
-            'client_id' => ['required', 'integer', 'exists:clients,id'],
+            'client_id' => ['required', 'integer', Tenant::exists('clients')],
         ]);
 
         $client = Client::find($request->integer('client_id'));
@@ -71,11 +72,12 @@ class CreditController extends Controller
     public function saveAssessment(Request $request)
     {
         $request->validate([
-            'client_id' => ['required', 'integer', 'exists:clients,id'],
+            'client_id' => ['required', 'integer', Tenant::exists('clients')],
         ]);
         $client = Client::find($request->integer('client_id'));
         $this->scoring->assessAndStore($client, null, $request->input('source', 'scorecard'));
-        return back()->with('success', 'AI credit assessment saved for ' . $client->full_name . '.');
+
+        return back()->with('success', 'AI credit assessment saved for '.$client->full_name.'.');
     }
 
     public function monitor(Request $request)
@@ -84,9 +86,10 @@ class CreditController extends Controller
 
         if ($request->query('export') === 'csv') {
             $csv = $this->scoring->makeCsv($watchlist);
+
             return response($csv, 200, [
                 'Content-Type' => 'text/csv; charset=UTF-8',
-                'Content-Disposition' => 'attachment; filename="credit-watchlist-' . now()->format('Y-m-d') . '.csv"',
+                'Content-Disposition' => 'attachment; filename="credit-watchlist-'.now()->format('Y-m-d').'.csv"',
             ])->header('Content-Length', strlen($csv));
         }
 

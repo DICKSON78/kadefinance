@@ -4,21 +4,21 @@
     <meta charset="utf-8">
     <style>
         body { font-family: 'DejaVu Sans', sans-serif; font-size: 11px; color: #1a1a1a; line-height: 1.5; }
-        .header { border-bottom: 3px solid #800020; padding-bottom: 10px; margin-bottom: 14px; }
-        .header h1 { color: #800020; margin: 0; font-size: 18px; }
+        .header { border-bottom: 3px solid #2F5D5B; padding-bottom: 10px; margin-bottom: 14px; }
+        .header h1 { color: #2F5D5B; margin: 0; font-size: 18px; }
         .header .sub { color: #555; font-size: 11px; }
-        .title { text-align: center; font-size: 14px; font-weight: bold; color: #800020; margin: 6px 0 12px; }
-        h2 { font-size: 12px; color: #800020; border-bottom: 1px solid #e3d5d8; padding-bottom: 3px; margin: 16px 0 8px; }
+        .title { text-align: center; font-size: 14px; font-weight: bold; color: #2F5D5B; margin: 6px 0 12px; }
+        h2 { font-size: 12px; color: #2F5D5B; border-bottom: 1px solid #e3d5d8; padding-bottom: 3px; margin: 16px 0 8px; }
         table { width: 100%; border-collapse: collapse; margin: 6px 0; }
         th, td { border: 1px solid #ccc; padding: 4px 6px; text-align: left; font-size: 10px; }
-        th { background: #800020; color: #fff; }
+        th { background: #2F5D5B; color: #fff; }
         .left-col td, .left-col th { text-align: right; }
         .muted { color: #666; font-size: 10px; }
         .sign { margin-top: 30px; }
         .sign-box { width: 30%; display: inline-block; vertical-align: top; }
         .sign-line { border-top: 1px solid #000; margin-top: 40px; padding-top: 4px; font-size: 10px; }
-        .note { background: #fff7f8; border: 1px solid #f3c4c9; padding: 8px; font-size: 10px; color: #800020; margin: 8px 0; }
-        .totals td { font-weight: bold; background: #fff7f8; }
+        .note { background: #F3F8F7; border: 1px solid #B5D0CD; padding: 8px; font-size: 10px; color: #2F5D5B; margin: 8px 0; }
+        .totals td { font-weight: bold; background: #F3F8F7; }
     </style>
 </head>
 <body>
@@ -57,8 +57,12 @@
         <tr><th style="width:35%">Loan Reference</th><td>{{ $loan->loan_no }}</td></tr>
         <tr><th>Loan Product</th><td>{{ $loan->product?->name }}</td></tr>
         <tr><th>Principal Amount (TZS)</th><td>{{ number_format($loan->disbursed_amount ?? $loan->applied_amount, 2) }}</td></tr>
-        <tr><th>Interest Rate</th><td>{{ $loan->interest_rate }}% ({{ $loan->product?->interest_method ?? 'declining' }} balance, {{ $loan->product?->rate_frequency ?? 'monthly' }})</td></tr>
-        <tr><th>Penalty Rate</th><td>{{ $loan->product?->penalty_rate ?? 0 }}% per {{ $loan->product?->penalty_type ?? 'month' }} on arrears</td></tr>
+        <tr><th>Interest Rate</th><td>{{ $loan->rate_description }}</td></tr>
+        <tr><th>Interest Rate per Year (nominal)</th><td>{{ number_format($nominalRate, 2) }}%</td></tr>
+        @if($effectiveRate !== null)
+        <tr><th>Effective Annual Rate (fees included)</th><td>{{ number_format($effectiveRate, 2) }}%</td></tr>
+        @endif
+        <tr><th>Late Payment Penalty</th><td>{{ $loan->penalty_description }}</td></tr>
         <tr><th>Tenor</th><td>{{ $loan->tenor }} {{ $loan->tenor_unit ?? 'month(s)' }}</td></tr>
         <tr><th>Disbursement Date</th><td>{{ $loan->disbursement_date?->format('d M Y') ?? '—' }}</td></tr>
         <tr><th>Maturity Date</th><td>{{ $loan->maturity_date?->format('d M Y') ?? '—' }}</td></tr>
@@ -66,23 +70,31 @@
         <tr><th>Insurance Fee</th><td>TZS {{ number_format((float) $loan->insurance_fee, 2) }}</td></tr>
         <tr><th>Total Interest</th><td>TZS {{ number_format($loan->schedules->sum('interest'), 2) }}</td></tr>
         <tr><th>Total Repayable (TZS)</th><td>{{ number_format($loan->totalDue, 2) }}</td></tr>
+        <tr><th>Collateral</th><td>
+            @forelse($loan->collaterals->where('status', 'Active') as $collateral)
+                {{ $collateral->type?->name }}: {{ $collateral->description }} (TZS {{ number_format($collateral->value) }})@if(! $loop->last)<br>@endif
+            @empty
+                None
+            @endforelse
+        </td></tr>
         <tr><th>Purpose of Loan</th><td>{{ $loan->purpose ?? '—' }}</td></tr>
     </table>
 
     <div class="note">
-        Effective annual rate and the complete repayment-schedule table are shown in Section 3. The
+        The complete repayment schedule is shown in Section 3. The
         Borrower acknowledges they have received a copy of this agreement and the repayment schedule.
     </div>
 
     <h2>3. Repayment Schedule</h2>
     <table>
-        <tr><th style="width:6%">#</th><th>Due Date</th><th style="text-align:right">Principal</th><th style="text-align:right">Interest</th><th style="text-align:right">Total</th><th style="text-align:right">Balance</th></tr>
+        <tr><th style="width:6%">#</th><th>Due Date</th><th style="text-align:right">Principal</th><th style="text-align:right">Interest</th><th style="text-align:right">Fees</th><th style="text-align:right">Total</th><th style="text-align:right">Balance</th></tr>
         @foreach($loan->schedules as $s)
             <tr>
                 <td>{{ $s->installment_no }}</td>
                 <td>{{ $s->due_date?->format('d M Y') }}</td>
                 <td style="text-align:right">{{ number_format($s->principal, 2) }}</td>
                 <td style="text-align:right">{{ number_format($s->interest, 2) }}</td>
+                <td style="text-align:right">{{ number_format($s->fees, 2) }}</td>
                 <td style="text-align:right">{{ number_format($s->total, 2) }}</td>
                 <td style="text-align:right">{{ number_format($s->balance, 2) }}</td>
             </tr>
@@ -91,6 +103,7 @@
             <td colspan="2">TOTAL</td>
             <td style="text-align:right">{{ number_format($loan->schedules->sum('principal'), 2) }}</td>
             <td style="text-align:right">{{ number_format($loan->schedules->sum('interest'), 2) }}</td>
+            <td style="text-align:right">{{ number_format($loan->schedules->sum('fees'), 2) }}</td>
             <td style="text-align:right">{{ number_format($loan->schedules->sum('total'), 2) }}</td>
             <td></td>
         </tr>
@@ -100,7 +113,8 @@
     <ul>
         <li>The Borrower has the right to a written copy of this agreement and repayment schedule (BOT Reg. 39).</li>
         <li>All fees, charges and the interest method were disclosed before disbursement; no other charge shall be imposed unless agreed in writing.</li>
-        <li>The Borrower may repay the loan early in full or in part; the Lender shall not impose a penalty for prepayment.</li>
+        <li>The Borrower may repay the loan early in full or in part; the Lender shall not impose a penalty for prepayment. If the loan is repaid in full early, no interest is charged for the remaining period (Reg. 42).</li>
+        <li>Each payment settles interest due first, then fees and penalties, then principal (Reg. 42).</li>
         <li>Any complaint may be lodged with the Lender's client-complaints process, and unresolved complaints may be escalated to the Bank of Tanzania.</li>
         <li>The Lender shall not require or seize the Borrower's identification document, passbook or similar items as collateral.</li>
         <li>This loan is non-deposit-secured unless expressly agreed otherwise.</li>

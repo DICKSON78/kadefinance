@@ -1,10 +1,10 @@
 @extends('layouts.app')
 @section('title', (isset($editing) ? 'Edit' : 'Add') . ' Loan Product - KADEFinance')
 @section('content')
-<x-page-head icon="fa-box" title="{{ isset($editing) ? 'Edit Product' : 'Add Loan Product' }}" subtitle="{{ $product->name ?? 'New product' }}">
+<x-page-head icon="ph-package" title="{{ isset($editing) ? 'Edit Product' : 'Add Loan Product' }}" subtitle="{{ $product->name ?? 'New product' }}">
     <x-slot:actions>
         <a href="{{ route('loans.products') }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-arrow-left"></i> Back
+            <i class="ph ph-arrow-left"></i> Back
         </a>
     </x-slot:actions>
 </x-page-head>
@@ -12,7 +12,7 @@
 @if($errors->any())
     <div class="filter-bar" style="background:#fef2f2; border-color:#fecaca;">
         <div class="flex items-start gap-3">
-            <i class="fas fa-exclamation-triangle mt-0.5" style="color:#dc2626;"></i>
+            <i class="ph ph-warning mt-0.5" style="color:#dc2626;"></i>
             <div>
                 <p class="text-sm font-semibold" style="color:#b91c1c;">Please fix the following errors:</p>
                 <ul class="list-disc ml-6 text-sm" style="color:#b91c1c;">
@@ -27,7 +27,7 @@
     @csrf
     @if(isset($editing)) @method('PUT') @endif
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <x-section icon="fa-info-circle" title="Basic Details" subtitle="Name, method and interest terms of the product">
+        <x-section icon="ph-info" title="Basic Details" subtitle="Name, method and interest terms of the product">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div class="md:col-span-2">
                     <x-field label="Product Name" name="name" required>
@@ -54,20 +54,20 @@
                 <x-field label="Repayment Type" name="amortization_type">
                     <x-form.select name="amortization_type">
                         <option value="equal_installments" {{ old('amortization_type', $product->amortization_type ?? 'equal_installments') === 'equal_installments' ? 'selected' : '' }}>Equal Payments</option>
-                        <option value="equal_principal" {{ old('amortization_type') === 'equal_principal' ? 'selected' : '' }}>Equal Principal</option>
+                        <option value="equal_principal" {{ old('amortization_type', $product->amortization_type) === 'equal_principal' ? 'selected' : '' }}>Equal Principal</option>
                     </x-form.select>
                 </x-field>
                 <x-field label="Interest Frequency" name="rate_frequency">
                     <x-form.select name="rate_frequency">
                         <option value="monthly" {{ old('rate_frequency', $product->rate_frequency ?? 'monthly') === 'monthly' ? 'selected' : '' }}>Monthly</option>
-                        <option value="annually" {{ old('rate_frequency') === 'annually' ? 'selected' : '' }}>Annually</option>
+                        <option value="annually" {{ old('rate_frequency', $product->rate_frequency) === 'annually' ? 'selected' : '' }}>Annually</option>
                     </x-form.select>
                 </x-field>
             </div>
         </x-section>
 
         <div class="space-y-6">
-            <x-section icon="fa-sliders-h" title="Standards" subtitle="Amount, tenure, fees and guarantee rules">
+            <x-section icon="ph-sliders-horizontal" title="Standards" subtitle="Amount, tenure, fees and guarantee rules">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                     <x-field label="Minimum Amount (TZS)" name="min_amount" required>
                         <x-form.input type="number" name="min_amount" value="{{ old('min_amount', $product->min_amount ?? 50000) }}" required/>
@@ -83,8 +83,8 @@
                     </x-field>
                     <x-field label="Unit" name="duration_unit">
                         <x-form.select name="duration_unit">
-                            <option value="months">Months</option>
-                            <option value="weeks">Weeks</option>
+                            <option value="months" @selected(old('duration_unit', $product->duration_unit) !== 'weeks')>Months (monthly installments)</option>
+                            <option value="weeks" @selected(old('duration_unit', $product->duration_unit) === 'weeks')>Weeks (weekly installments)</option>
                         </x-form.select>
                     </x-field>
                     <x-field label="Processing Fee (%)" name="processing_fee_pct">
@@ -93,40 +93,40 @@
                     <x-field label="Insurance Fee (%)" name="insurance_pct">
                         <x-form.input type="number" name="insurance_pct" value="{{ old('insurance_pct', $product->insurance_pct ?? 0) }}" step="0.01"/>
                     </x-field>
-                    <x-field label="Penalty (%)" name="penalty_rate">
+                    <x-field label="Penalty (% per 30 days, or TZS if flat)" name="penalty_rate">
                         <x-form.input type="number" name="penalty_rate" value="{{ old('penalty_rate', $product->penalty_rate ?? 0) }}" step="0.01"/>
                     </x-field>
                     <x-field label="Penalty Type" name="penalty_type">
                         <x-form.select name="penalty_type">
-                            <option value="percentage" {{ ($product->penalty_type ?? 'percentage') === 'percentage' ? 'selected' : '' }}>% of Debt</option>
-                            <option value="flat" {{ ($product->penalty_type ?? '') === 'flat' ? 'selected' : '' }}>Flat Amount</option>
+                            <option value="percentage" {{ old('penalty_type', $product->penalty_type ?? 'percentage') === 'percentage' ? 'selected' : '' }}>% of late principal</option>
+                            <option value="flat" {{ old('penalty_type', $product->penalty_type) === 'flat' ? 'selected' : '' }}>Flat amount (TZS) per late installment</option>
                         </x-form.select>
                     </x-field>
-                    <x-field label="Grace Period (Principal)" name="grace_period_principal">
+                    <x-field label="Principal Grace (installments with interest only)" name="grace_period_principal">
                         <x-form.input type="number" name="grace_period_principal" value="{{ old('grace_period_principal', $product->grace_period_principal ?? 0) }}"/>
                     </x-field>
-                    <x-field label="Grace Period (Interest)" name="grace_period_interest">
+                    <x-field label="Interest Grace (installments; interest is collected after)" name="grace_period_interest">
                         <x-form.input type="number" name="grace_period_interest" value="{{ old('grace_period_interest', $product->grace_period_interest ?? 0) }}"/>
                     </x-field>
                     <div class="md:col-span-2 flex items-center gap-3 mt-1">
                         <input type="hidden" name="requires_collateral" value="0">
-                        <input type="checkbox" name="requires_collateral" value="1" class="rounded" style="accent-color:#800020" {{ old('requires_collateral', $product->requires_collateral ?? false) ? 'checked' : '' }}>
+                        <input type="checkbox" name="requires_collateral" value="1" class="rounded" style="accent-color:#2F5D5B" {{ old('requires_collateral', $product->requires_collateral ?? false) ? 'checked' : '' }}>
                         <label class="text-sm text-gray-600">Requires collateral</label>
                     </div>
                     <x-field label="Number of Guarantors" name="requires_guarantors">
-                        <x-form.input type="number" name="requires_guarantors" value="{{ old('requires_guarantors', $product->requires_guarantors ?? 0) }}" min="0" max="3"/>
+                        <x-form.input type="number" name="requires_guarantors" value="{{ old('requires_guarantors', $product->requires_guarantors ?? 0) }}" min="0" max="2"/>
                     </x-field>
                     <div class="md:col-span-2 mt-1">
                         <label class="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
                             <input type="hidden" name="is_active" value="0">
-                            <input type="checkbox" name="is_active" value="1" class="rounded" style="accent-color:#800020" {{ old('is_active', $product->is_active ?? true) ? 'checked' : '' }}>
+                            <input type="checkbox" name="is_active" value="1" class="rounded" style="accent-color:#2F5D5B" {{ old('is_active', $product->is_active ?? true) ? 'checked' : '' }}>
                             Active product
                         </label>
                     </div>
                 </div>
             </x-section>
             <button type="submit" class="kade-btn kade-btn-primary w-full justify-center py-3 text-base">
-                <i class="fas fa-save"></i>
+                <i class="ph ph-floppy-disk"></i>
                 <span>Save Product</span>
             </button>
         </div>

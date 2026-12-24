@@ -7,7 +7,9 @@ use App\Models\BankReconciliation;
 use App\Models\Coa;
 use App\Models\JournalEntry;
 use App\Models\JournalEntryLine;
-use App\Models\User;
+use App\Services\JournalPoster;
+use App\Support\Tenant;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -36,6 +38,7 @@ class JournalController extends Controller
     public function create()
     {
         $coas = Coa::where('is_active', true)->orderBy('code')->get();
+
         return view('accounting.journals.create', ['coas' => $coas]);
     }
 
@@ -45,7 +48,7 @@ class JournalController extends Controller
             'entry_date' => ['required', 'date'],
             'description' => ['required', 'string', 'max:255'],
             'lines' => ['required', 'array', 'min:2'],
-            'lines.*.coa_id' => ['required', 'exists:coas,id'],
+            'lines.*.coa_id' => ['required', Tenant::exists('coas')],
             'lines.*.debit' => ['required', 'numeric', 'min:0'],
             'lines.*.credit' => ['required', 'numeric', 'min:0'],
             'lines.*.memo' => ['nullable', 'string'],
@@ -54,8 +57,8 @@ class JournalController extends Controller
         $totalDebit = array_sum(array_column($request->lines, 'debit'));
         $totalCredit = array_sum(array_column($request->lines, 'credit'));
 
-        if (round($totalDebit, 0) !== round($totalCredit, 0)) {
-            return back()->withErrors(['general' => 'Debit (TZS ' . number_format($totalDebit, 2) . ') does not match Credit (TZS ' . number_format($totalCredit, 2) . ')']);
+        if (round($totalDebit, 2) !== round($totalCredit, 2)) {
+            return back()->withErrors(['general' => 'Debit (TZS '.number_format($totalDebit, 2).') does not match Credit (TZS '.number_format($totalCredit, 2).')']);
         }
 
         $linesData = collect($request->lines)->filter(fn ($l) => $l['debit'] > 0 || $l['credit'] > 0);
@@ -65,7 +68,7 @@ class JournalController extends Controller
 
         DB::transaction(function () use ($request, $linesData) {
             $entry = JournalEntry::create([
-                'journal_no' => 'JE-' . date('Y') . '-' . str_pad((JournalEntry::max('id') ?? 0) + 1, 5, '0', STR_PAD_LEFT),
+                'journal_no' => 'JE-'.date('Y').'-'.str_pad((JournalEntry::withoutGlobalScopes()->max('id') ?? 0) + 1, 5, '0', STR_PAD_LEFT),
                 'entry_date' => $request->entry_date,
                 'description' => $request->description,
                 'status' => 'Draft',
@@ -90,6 +93,7 @@ class JournalController extends Controller
     public function show(JournalEntry $journal)
     {
         $journal->load(['lines.coa', 'createdBy', 'approvedBy']);
+
         return view('accounting.journals.show', compact('journal'));
     }
 
@@ -112,9 +116,13 @@ class JournalController extends Controller
 
         $request->validate(['reason' => ['required', 'string']]);
 
+        if (in_array($journal->reference_type, JournalPoster::AUTOMATIC_TYPES, true)) {
+            return back()->withErrors(['general' => 'This journal was posted by a loan or deposit movement. Correct that movement (for a repayment, reverse it on the loan page) so that both records stay equal.']);
+        }
+
         $journal->update([
             'status' => 'Voided',
-            'description' => $journal->description . ' [VOIDED: ' . $request->reason . ']',
+            'description' => $journal->description.' [VOIDED: '.$request->reason.']',
         ]);
 
         return back()->with('info', 'The journal entry has been voided.');
@@ -122,19 +130,14 @@ class JournalController extends Controller
 
     public function trialBalance(Request $request)
     {
-        $query = Coa::query()
-            ->where('is_active', true)
-            ->whereHas('journalLines', fn ($q) => $q->whereHas('journal', fn ($jq) => $jq->where('status', 'Posted')))
-            ->withSum(['journalLines' => fn ($q) => $q->whereHas('journal', fn ($jq) => $jq->where('status', 'Posted'))], 'debit')
-            ->withSum(['journalLines' => fn ($q) => $q->whereHas('journal', fn ($jq) => $jq->where('status', 'Posted'))], 'credit')
-            ->orderBy('code');
+        // The dates limit the movements that are added up, not only which accounts are listed.
+        $posted = fn ($q) => $q->whereHas('journal', fn ($journal) => $journal->where('status', 'Posted')
+            ->when($request->filled('from'), fn ($dated) => $dated->whereDate('entry_date', '>=', $request->from))
+            ->when($request->filled('to'), fn ($dated) => $dated->whereDate('entry_date', '<=', $request->to)));
 
-        if ($request->filled('from')) {
-            $query->whereHas('journalLines', fn ($q) => $q->whereHas('journal', fn ($jq) => $jq->whereDate('entry_date', '>=', $request->from)));
-        }
-        if ($request->filled('to')) {
-            $query->whereHas('journalLines', fn ($q) => $q->whereHas('journal', fn ($jq) => $jq->whereDate('entry_date', '<=', $request->to)));
-        }
+        $query = Coa::withSum(['journalLines' => $posted], 'debit')
+            ->withSum(['journalLines' => $posted], 'credit')
+            ->orderBy('code');
 
         $accounts = $query->get()
             ->filter(fn ($a) => $a->journal_lines_sum_debit > 0 || $a->journal_lines_sum_credit > 0)
@@ -148,27 +151,28 @@ class JournalController extends Controller
 
     public function incomeStatement(Request $request)
     {
-        $from = $request->from ? \Carbon\Carbon::parse($request->from)->startOfDay() : now()->startOfYear();
-        $to = $request->to ? \Carbon\Carbon::parse($request->to)->endOfDay() : now();
+        $from = $request->from ? Carbon::parse($request->from)->startOfDay() : now()->startOfYear();
+        $to = $request->to ? Carbon::parse($request->to)->endOfDay() : now();
 
-        $income = Coa::where('type', 'Income')
-            ->where('is_active', true)
-            ->withSum(['journalLines' => fn ($q) => $q->whereHas('journal', fn ($jq) => $jq->where('status', 'Posted')->whereDate('entry_date', '>=', $from)->whereDate('entry_date', '<=', $to))], 'credit')
+        $posted = fn ($q) => $q->whereHas('journal', fn ($journal) => $journal->where('status', 'Posted')
+            ->whereDate('entry_date', '>=', $from)->whereDate('entry_date', '<=', $to));
+
+        // Net of both sides, so a reversed payment also takes its income back.
+        $accounts = Coa::whereIn('type', ['Income', 'Expense'])
+            ->withSum(['journalLines' => $posted], 'debit')
+            ->withSum(['journalLines' => $posted], 'credit')
             ->orderBy('code')
             ->get()
-            ->filter(fn ($c) => $c->journal_lines_sum_credit > 0)
-            ->values();
+            ->each(function (Coa $account): void {
+                $net = round($account->journal_lines_sum_credit - $account->journal_lines_sum_debit, 2);
+                $account->balance = $account->type === 'Income' ? $net : -$net;
+            })
+            ->filter(fn (Coa $account) => $account->balance != 0);
 
-        $expenses = Coa::where('type', 'Expense')
-            ->where('is_active', true)
-            ->withSum(['journalLines' => fn ($q) => $q->whereHas('journal', fn ($jq) => $jq->where('status', 'Posted')->whereDate('entry_date', '>=', $from)->whereDate('entry_date', '<=', $to))], 'debit')
-            ->orderBy('code')
-            ->get()
-            ->filter(fn ($c) => $c->journal_lines_sum_debit > 0)
-            ->values();
-
-        $totalIncome = $income->sum('journal_lines_sum_credit');
-        $totalExpenses = $expenses->sum('journal_lines_sum_debit');
+        $income = $accounts->where('type', 'Income')->values();
+        $expenses = $accounts->where('type', 'Expense')->values();
+        $totalIncome = $income->sum('balance');
+        $totalExpenses = $expenses->sum('balance');
         $netIncome = $totalIncome - $totalExpenses;
 
         return view('accounting.income_statement', compact('income', 'expenses', 'totalIncome', 'totalExpenses', 'netIncome', 'from', 'to'));
@@ -176,36 +180,32 @@ class JournalController extends Controller
 
     public function balanceSheet(Request $request)
     {
-        $assets = Coa::where('type', 'Asset')
-            ->where('is_active', true)
-            ->withSum(['journalLines' => fn ($q) => $q->whereHas('journal', fn ($jq) => $jq->where('status', 'Posted'))], 'debit')
-            ->withSum(['journalLines' => fn ($q) => $q->whereHas('journal', fn ($jq) => $jq->where('status', 'Posted'))], 'credit')
+        $posted = fn ($q) => $q->whereHas('journal', fn ($jq) => $jq->where('status', 'Posted'));
+
+        // Each account carries its balance on the side its type normally has.
+        $accounts = Coa::withSum(['journalLines' => $posted], 'debit')
+            ->withSum(['journalLines' => $posted], 'credit')
             ->orderBy('code')
             ->get()
             ->filter(fn ($c) => $c->journal_lines_sum_debit > 0 || $c->journal_lines_sum_credit > 0)
-            ->values();
+            ->each(function ($c) {
+                $net = round($c->journal_lines_sum_debit - $c->journal_lines_sum_credit, 2);
+                $c->balance = in_array($c->type, ['Asset', 'Expense'], true) ? $net : -$net;
+            })
+            ->groupBy('type');
 
-        $liabilities = Coa::where('type', 'Liability')
-            ->where('is_active', true)
-            ->withSum(['journalLines' => fn ($q) => $q->whereHas('journal', fn ($jq) => $jq->where('status', 'Posted'))], 'credit')
-            ->orderBy('code')
-            ->get()
-            ->filter(fn ($c) => $c->journal_lines_sum_credit > 0)
-            ->values();
+        $assets = $accounts->get('Asset', collect());
+        $liabilities = $accounts->get('Liability', collect());
+        $equity = $accounts->get('Equity', collect());
 
-        $equity = Coa::where('type', 'Equity')
-            ->where('is_active', true)
-            ->withSum(['journalLines' => fn ($q) => $q->whereHas('journal', fn ($jq) => $jq->where('status', 'Posted'))], 'credit')
-            ->orderBy('code')
-            ->get()
-            ->filter(fn ($c) => $c->journal_lines_sum_credit > 0)
-            ->values();
+        // Profit not yet closed to retained earnings belongs to equity.
+        $currentEarnings = $accounts->get('Income', collect())->sum('balance') - $accounts->get('Expense', collect())->sum('balance');
 
-        $totalAssets = $assets->sum(fn ($a) => $a->journal_lines_sum_debit - $a->journal_lines_sum_credit);
-        $totalLiabilities = $liabilities->sum('journal_lines_sum_credit');
-        $totalEquity = $equity->sum('journal_lines_sum_credit');
+        $totalAssets = $assets->sum('balance');
+        $totalLiabilities = $liabilities->sum('balance');
+        $totalEquity = $equity->sum('balance') + $currentEarnings;
 
-        return view('accounting.balance_sheet', compact('assets', 'liabilities', 'equity', 'totalAssets', 'totalLiabilities', 'totalEquity'));
+        return view('accounting.balance_sheet', compact('assets', 'liabilities', 'equity', 'currentEarnings', 'totalAssets', 'totalLiabilities', 'totalEquity'));
     }
 
     /**
@@ -273,9 +273,10 @@ class JournalController extends Controller
             }
             rewind($fh);
             $csv = stream_get_contents($fh);
+
             return response($csv, 200, [
                 'Content-Type' => 'text/csv; charset=UTF-8',
-                'Content-Disposition' => 'attachment; filename="general-ledger-' . now()->format('Ymd') . '.csv"',
+                'Content-Disposition' => 'attachment; filename="general-ledger-'.now()->format('Ymd').'.csv"',
             ])->header('Content-Length', strlen($csv));
         }
 
@@ -334,7 +335,7 @@ class JournalController extends Controller
         }
 
         foreach ($sections as $s => $rows) {
-            $sections[$s . 'Total'] = collect($rows)->sum('amount');
+            $sections[$s.'Total'] = collect($rows)->sum('amount');
         }
         $net = $sections['OperatingTotal'] + $sections['InvestingTotal'] + $sections['FinancingTotal'];
         $closing = $opening + $net;
@@ -380,7 +381,7 @@ class JournalController extends Controller
     public function reconciliationStore(Request $request)
     {
         $request->validate([
-            'coa_id' => ['required', 'integer', 'exists:coas,id'],
+            'coa_id' => ['required', 'integer', Tenant::exists('coas')],
             'started_at' => ['required', 'date'],
             'ended_at' => ['required', 'date', 'after_or_equal:started_at'],
             'closing_balance' => ['required', 'numeric', 'min:0'],
@@ -395,7 +396,7 @@ class JournalController extends Controller
         ]));
 
         return redirect()->route('accounting.reconciliation.index')
-            ->with('success', 'Reconciliation for ' . $data['started_at'] . ' to ' . $data['ended_at'] . ' has been saved.');
+            ->with('success', 'Reconciliation for '.$data['started_at'].' to '.$data['ended_at'].' has been saved.');
     }
 
     public function reconciliationEdit(BankReconciliation $recon)
@@ -423,7 +424,7 @@ class JournalController extends Controller
     public function reconciliationUpdate(BankReconciliation $recon, Request $request)
     {
         $request->validate([
-            'coa_id' => ['required', 'integer', 'exists:coas,id'],
+            'coa_id' => ['required', 'integer', Tenant::exists('coas')],
             'started_at' => ['required', 'date'],
             'ended_at' => ['required', 'date', 'after_or_equal:started_at'],
             'closing_balance' => ['required', 'numeric', 'min:0'],
@@ -484,6 +485,7 @@ class JournalController extends Controller
         if (! $coaId) {
             return 0;
         }
+
         return (float) JournalEntryLine::where('coa_id', $coaId)
             ->whereHas('journal', fn ($j) => $j->where('status', 'Posted')->whereDate('entry_date', '<', $startedAt))
             ->get()
@@ -495,6 +497,7 @@ class JournalController extends Controller
         if (! $coaId) {
             return collect();
         }
+
         return JournalEntryLine::with(['journal', 'coa'])
             ->where('coa_id', $coaId)
             ->whereHas('journal', fn ($j) => $j->where('status', 'Posted')->whereBetween('entry_date', [$startedAt, $endedAt]))
@@ -506,6 +509,7 @@ class JournalController extends Controller
     {
         $d = (float) collect($lines)->sum('debit');
         $c = (float) collect($lines)->sum('credit');
+
         return $normalBalance === 'Credit' ? $c - $d : $d - $c;
     }
 
@@ -520,6 +524,7 @@ class JournalController extends Controller
         if (preg_match('/^3/', $code) || preg_match('/^27/', $code)) {
             return 'Financing';
         }
+
         return 'Operating';
     }
 }

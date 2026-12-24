@@ -4,37 +4,39 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>@yield('title', 'KADEFinance')</title>
+    <link rel="icon" type="image/svg+xml" href="/images/mark.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/regular/style.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/fill/style.css">
     @vite(['resources/css/app.css'])
     <style>
-        body { margin:0; background:#ffffff; font-family:'Outfit',system-ui,sans-serif; color:#27272a; }
-        .pub-top { background:#1a0a0e; padding:18px 0; border-bottom:2px solid #e8b44c; }
+        body { margin:0; background:#ffffff; font-family:'Poppins',system-ui,sans-serif; color:#27272a; }
+        .pub-top { background:#2F5D5B; padding:14px 0; }
         .pub-wrap { max-width:860px; margin:0 auto; padding:0 24px; }
         .pub-brand { display:flex; align-items:center; gap:10px; text-decoration:none; }
-        .pub-brand-badge { width:38px; height:38px; border-radius:50%; border:2px solid #e8b44c; display:flex; align-items:center; justify-content:center; background:#fff; overflow:hidden; box-shadow:0 2px 8px rgba(232,180,76,.4); }
-        .pub-brand img { width:20px; height:20px; }
+        .pub-brand-badge { display:flex; }
+        .pub-brand img { width:30px; height:30px; }
         .pub-brand-name { font-size:17px; font-weight:700; }
-        .pub-brand-a { color:#e8b44c; }
+        .pub-brand-a { color:#ffffff; }
         .pub-brand-b { color:#ffffff; }
-        .pub-title { font-size:28px; font-weight:800; margin:36px 0 4px; color:#1a0a0e; }
+        .pub-title { font-size:28px; font-weight:800; margin:36px 0 4px; color:#122827; }
         .pub-meta { font-size:13px; color:#8a8a8a; margin-bottom:24px; }
         .pub-body { line-height:1.75; font-size:15px; }
-        .pub-body h2 { font-size:19px; font-weight:700; color:#800020; margin:28px 0 8px; }
+        .pub-body h2 { font-size:19px; font-weight:700; color:#2F5D5B; margin:28px 0 8px; }
         .pub-body p { margin:0 0 14px; }
         .pub-body ul { margin:0 0 14px; padding-left:22px; }
-        .pub-body a { color:#800020; }
+        .pub-body a { color:#2F5D5B; }
         .pub-footer { border-top:1px solid #e4e4e7; margin-top:48px; padding:22px 0 34px; font-size:13px; color:#8a8a8a; display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; }
-        .pub-footer a { color:#800020; text-decoration:none; margin-left:18px; }
+        .pub-footer a { color:#2F5D5B; text-decoration:none; margin-left:18px; }
     </style>
 </head>
 <body>
     <div class="pub-top">
         <div class="pub-wrap">
             <a class="pub-brand" href="{{ route('landing') }}">
-                <span class="pub-brand-badge"><img src="/images/icon_gold.svg" alt=""></span>
+                <span class="pub-brand-badge"><img src="/images/mark.svg" alt=""></span>
                 <span class="pub-brand-name"><span class="pub-brand-a">KADE</span><span class="pub-brand-b">Finance</span></span>
             </a>
         </div>

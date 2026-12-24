@@ -6,14 +6,14 @@
 
 @include('partials.module-tabs', ['module' => 'accounting'])
 
-<x-page-head icon="fa-coins" title="Loan Fund" subtitle="Capital available for lending">
+<x-page-head icon="ph-coins" title="Loan Fund" subtitle="Capital available for lending">
     <x-slot:actions>
         <button type="button" class="kade-btn kade-btn-outline" onclick="openModal('accountModal')">
-            <i class="fas fa-plus"></i>
+            <i class="ph ph-plus"></i>
             <span>New Account</span>
         </button>
         <a href="{{ route('accounting.loan_fund.history') }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-history"></i>
+            <i class="ph ph-clock-counter-clockwise"></i>
             <span>History</span>
         </a>
     </x-slot:actions>
@@ -21,12 +21,12 @@
 
 <div class="space-y-6">
     <!-- Stats -->
-    <div class="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-        <x-stat-card icon="fa-arrow-down" tone="green" label="Total Deposited" value="TZS {{ number_format($stats['total_fund']) }}" hint2="Capital injected" />
-        <x-stat-card icon="fa-arrow-up" tone="red" label="Total Withdrawals" value="TZS {{ number_format($stats['total_withdrawals']) }}" hint2="Funds removed" />
-        <x-stat-card icon="fa-hand-holding-usd" tone="brand" label="Total Disbursed" value="TZS {{ number_format($stats['total_disbursed']) }}" hint2="Out in loans" />
-        <x-stat-card icon="fa-wallet" tone="blue" label="Account Balance" value="TZS {{ number_format($stats['account_balance']) }}" hint2="Held in cash accounts" />
-        <x-stat-card icon="fa-hand-holding-dollar" tone="gold" label="Available for Lending" value="TZS {{ number_format($stats['available']) }}" hint2="Deposits − disbursed − withdrawals" />
+    <div class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+        <x-stat-card icon="ph-arrow-down" tone="green" label="Total Deposited" value="TZS {{ number_format($stats['total_fund']) }}" hint2="Capital injected" />
+        <x-stat-card icon="ph-arrow-up" tone="red" label="Total Withdrawals" value="TZS {{ number_format($stats['total_withdrawals']) }}" hint2="Funds removed" />
+        <x-stat-card icon="ph-hand-coins" tone="brand" label="Total Disbursed" value="TZS {{ number_format($stats['total_disbursed']) }}" hint2="Out in loans" />
+        <x-stat-card icon="ph-wallet" tone="blue" label="Account Balance" value="TZS {{ number_format($stats['account_balance']) }}" hint2="Held in cash accounts" />
+        <x-stat-card icon="ph-hand-coins" tone="gold" label="Available for Lending" value="TZS {{ number_format($stats['available']) }}" hint2="Deposits − disbursed − withdrawals" />
     </div>
 
     <!-- Cash Accounts + Operations -->
@@ -47,7 +47,7 @@
                     <tbody>
                         @forelse($accounts as $account)
                         <tr>
-                            <td class="font-semibold" style="color:#800020;">{{ $account->account_no }}</td>
+                            <td class="font-semibold" style="color:#2F5D5B;">{{ $account->account_no }}</td>
                             <td class="font-semibold text-gray-900">{{ $account->name }}</td>
                             <td class="text-gray-500">{{ ucfirst($account->source) }}</td>
                             <td class="text-right tabular-nums font-semibold">TZS {{ number_format($account->balance) }}</td>
@@ -59,7 +59,7 @@
                         @empty
                         <tr>
                             <td colspan="6">
-                                <x-empty icon="fa-wallet" title="No accounts" subtitle="Create one to start funding loans." />
+                                <x-empty icon="ph-wallet" title="No accounts" subtitle="Create one to start funding loans." />
                             </td>
                         </tr>
                         @endforelse
@@ -68,7 +68,7 @@
             </x-data-card>
         </div>
 
-        <x-section icon="fa-exchange-alt" title="Deposit / Withdraw" subtitle="Move funds in and out of the loan fund">
+        <x-section icon="ph-arrows-left-right" title="Deposit / Withdraw" subtitle="Move funds in and out of the loan fund">
             @if($accounts->where('status', 'Active')->isEmpty())
                 <p class="text-sm text-gray-400">No active accounts. Create one first.</p>
             @else
@@ -103,7 +103,7 @@
                         </div>
                     </div>
                     <button type="submit" class="kade-btn kade-btn-primary w-full">
-                        <i class="fas fa-arrow-down"></i> Deposit to Fund
+                        <i class="ph ph-arrow-down"></i> Deposit to Fund
                     </button>
                 </form>
                 <form method="POST" action="{{ route('accounting.loan_fund.withdraw') }}" class="space-y-3 pt-3 border-t border-gray-100">
@@ -125,7 +125,7 @@
                         <x-form.input type="text" name="description" placeholder="e.g., Withdraw capital" />
                     </div>
                     <button type="submit" class="kade-btn kade-btn-outline w-full" data-confirm="Confirm withdrawal?">
-                        <i class="fas fa-arrow-up"></i> Withdraw from Fund
+                        <i class="ph ph-arrow-up"></i> Withdraw from Fund
                     </button>
                 </form>
             @endif
@@ -135,7 +135,7 @@
     <!-- Recent Transactions -->
     <x-data-card title="Recent Transactions">
         <x-slot:actions>
-            <a href="{{ route('accounting.loan_fund.history') }}" class="text-xs font-semibold hover:underline" style="color:#800020;">View All →</a>
+            <a href="{{ route('accounting.loan_fund.history') }}" class="text-xs font-semibold hover:underline" style="color:#2F5D5B;">View All →</a>
         </x-slot:actions>
         <table class="kade-table">
             <thead>
@@ -151,7 +151,7 @@
                 @forelse($recent as $t)
                 <tr>
                     <td class="text-gray-500">{{ $t->transaction_date?->format('d M Y') }}</td>
-                    <td class="font-semibold" style="color:#800020;">{{ $t->account?->account_no ?? '—' }}</td>
+                    <td class="font-semibold" style="color:#2F5D5B;">{{ $t->account?->account_no ?? '—' }}</td>
                     <td>
                         <span class="badge badge-{{ $t->type === 'Deposit' ? 'green' : 'red' }}">{{ $t->type }}</span>
                     </td>
@@ -161,7 +161,7 @@
                 @empty
                 <tr>
                     <td colspan="5">
-                        <x-empty icon="fa-clock-rotate-left" title="No transactions" subtitle="No transactions yet." />
+                        <x-empty icon="ph-clock-counter-clockwise" title="No transactions" subtitle="No transactions yet." />
                     </td>
                 </tr>
                 @endforelse
@@ -171,7 +171,7 @@
 </div>
 
 <!-- New Account Modal -->
-<x-modal id="accountModal" icon="fa-wallet" title="New Loan Fund Account" subtitle="Create a cash account to hold loan fund capital">
+<x-modal id="accountModal" icon="ph-wallet" title="New Loan Fund Account" subtitle="Create a cash account to hold loan fund capital">
     <form method="POST" action="{{ route('accounting.loan_fund.accounts.store') }}" class="space-y-4">
         @csrf
         <div>
@@ -198,7 +198,7 @@
         </div>
         <div class="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
             <button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('accountModal')">Cancel</button>
-            <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-save"></i> Create Account</button>
+            <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Create Account</button>
         </div>
     </form>
 </x-modal>

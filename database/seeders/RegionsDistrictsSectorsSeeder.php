@@ -35,9 +35,15 @@ class RegionsDistrictsSectorsSeeder extends Seeder
             'Ruvuma' => ['Songea', 'Tunduru', 'Mbinga', 'Mazamba'],
             'Simiyu' => ['Bariadi', 'Busega', 'Itilima', 'Meatu', 'Maswa'],
             'Njombe' => ['Njombe', 'Wanging\'ombe', 'Ludewa', 'Makambako'],
-            'Getta' => [],
+            'Katavi' => ['Mlele', 'Mpanda', 'Tanganyika'],
+            'Manyara' => ['Babati', 'Hanang', 'Kiteto', 'Mbulu', 'Simanjiro'],
+            'Mara' => ['Bunda', 'Butiama', 'Musoma', 'Rorya', 'Serengeti', 'Tarime'],
+            'Kaskazini Pemba' => ['Micheweni', 'Wete'],
+            'Kusini Pemba' => ['Chake Chake', 'Mkoani'],
+            'Kaskazini Unguja' => ['Kaskazini A', 'Kaskazini B'],
+            'Kusini Unguja' => ['Kati', 'Kusini'],
+            'Mjini Magharibi' => ['Magharibi', 'Mjini'],
         ];
-        unset($regions['Getta']);
 
         $regionModels = [];
         foreach ($regions as $regionName => $districts) {

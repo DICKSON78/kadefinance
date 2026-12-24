@@ -28,6 +28,26 @@ class LoanProduct extends Model
         'is_active' => 'boolean',
     ];
 
+    /**
+     * The terms a new loan on this product starts with.
+     *
+     * @return array<string, mixed>
+     */
+    public function loanTerms(): array
+    {
+        return [
+            'interest_rate' => $this->interest_rate,
+            'rate_frequency' => $this->rate_frequency ?? 'monthly',
+            'interest_method' => $this->interest_method ?? 'declining_balance',
+            'amortization_type' => $this->amortization_type ?? 'equal_installments',
+            'tenor_unit' => $this->duration_unit ?? 'months',
+            'grace_period_principal' => $this->grace_period_principal ?? 0,
+            'grace_period_interest' => $this->grace_period_interest ?? 0,
+            'penalty_rate' => $this->penalty_rate ?? 0,
+            'penalty_type' => $this->penalty_type ?? 'percentage',
+        ];
+    }
+
     public function loans()
     {
         return $this->hasMany(Loan::class, 'product_id');

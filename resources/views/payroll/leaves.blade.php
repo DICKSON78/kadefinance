@@ -8,7 +8,7 @@
 
 <div class="page-header">
     <div class="page-header-left">
-        <div class="page-header-icon"><i class="fas fa-calendar-minus"></i></div>
+        <div class="page-header-icon"><i class="ph ph-calendar-minus"></i></div>
         <div>
             <h1>Payroll Leaves</h1>
             <p class="subtitle">Approve leaves to reduce payable days (Loss of Pay) during payroll runs</p>
@@ -53,7 +53,7 @@
                 <x-form.input type="date" name="leave_to" required/>
             </div>
             <div class="flex items-end">
-                <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-plus"></i> Submit</button>
+                <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-plus"></i> Submit</button>
             </div>
         </div>
         <div class="px-5 pb-4">
@@ -96,11 +96,11 @@
                         <div class="flex items-center justify-end gap-1">
                             <form method="POST" action="{{ route('payroll.leaves.approve', $leave) }}" data-confirm="Approve this leave? It will reduce payable days in payroll.">
                                 @csrf
-                                <button class="kade-btn kade-btn-primary kade-btn-sm"><i class="fas fa-check"></i> Approve</button>
+                                <button class="kade-btn kade-btn-primary kade-btn-sm"><i class="ph ph-check"></i> Approve</button>
                             </form>
                             <form method="POST" action="{{ route('payroll.leaves.reject', $leave) }}">
                                 @csrf
-                                <button class="kade-btn kade-btn-outline kade-btn-sm"><i class="fas fa-times"></i> Reject</button>
+                                <button class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-x"></i> Reject</button>
                             </form>
                         </div>
                         @else
@@ -111,7 +111,7 @@
                 @empty
                 <tr>
                     <td colspan="8" class="text-center py-12">
-                        <i class="fas fa-calendar-minus text-4xl text-gray-300 block mb-3"></i>
+                        <i class="ph ph-calendar-minus text-4xl text-gray-300 block mb-3"></i>
                         <p class="text-gray-400">No leave requests yet.</p>
                     </td>
                 </tr>

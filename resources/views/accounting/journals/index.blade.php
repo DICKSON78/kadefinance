@@ -6,10 +6,10 @@
 
 @include('partials.module-tabs', ['module' => 'accounting'])
 
-<x-page-head icon="fa-book-open" title="Journal Entries" subtitle="Posted accounting journal entries">
+<x-page-head icon="ph-book-open" title="Journal Entries" subtitle="Posted accounting journal entries">
     <x-slot:actions>
         <a href="{{ route('accounting.journals.create') }}" class="kade-btn kade-btn-gold">
-            <i class="fas fa-plus"></i> New Journal Entry
+            <i class="ph ph-plus"></i> New Journal Entry
         </a>
     </x-slot:actions>
 </x-page-head>
@@ -35,7 +35,7 @@
                     <option value="voided" {{ request('status') === 'voided' ? 'selected' : '' }}>Voided</option>
                 </x-form.select>
             </div>
-            <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-filter"></i> Filter</button>
+            <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-funnel"></i> Filter</button>
             @if(request()->hasAny(['from', 'to', 'status']))
                 <a href="{{ route('accounting.journals') }}" class="kade-btn kade-btn-outline">Clear</a>
             @endif
@@ -60,7 +60,7 @@
                 @forelse($journals as $journal)
                     <tr>
                         <td class="font-mono font-semibold">
-                            <a href="{{ route('accounting.journals.show', $journal) }}" class="hover:underline" style="color:#800020;">
+                            <a href="{{ route('accounting.journals.show', $journal) }}" class="hover:underline" style="color:#2F5D5B;">
                                 {{ $journal->journal_no }}
                             </a>
                         </td>
@@ -80,7 +80,7 @@
                             <div class="flex items-center justify-end gap-1.5">
                                 <a href="{{ route('accounting.journals.show', $journal) }}"
                                    class="kade-icon-btn kade-icon-btn-brand" title="View">
-                                    <i class="fas fa-eye"></i>
+                                    <i class="ph ph-eye"></i>
                                 </a>
                             </div>
                         </td>
@@ -88,7 +88,7 @@
                 @empty
                     <tr>
                         <td colspan="7">
-                            <x-empty icon="fa-book-open" title="No journal entries found" subtitle="Journal entries will appear here once created." />
+                            <x-empty icon="ph-book-open" title="No journal entries found" subtitle="Journal entries will appear here once created." />
                         </td>
                     </tr>
                 @endforelse

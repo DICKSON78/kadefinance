@@ -3,26 +3,34 @@
 @section('title', 'SaaS Console')
 
 @section('content')
-<div class="space-y-6">
-    <x-page-head icon="fa-cloud" icon-tone="gold" title="SaaS Console" subtitle="Platform-wide monitoring across all tenant institutions" />
+@php use App\Support\Money; @endphp
+<x-dashboard title="Platform">
+    <x-slot:figures>
+        <x-stat-card icon="ph-bank" label="Institutions" :value="number_format($institutions)" :hint2="number_format($activeInstitutions).' active'" :href="route('saas.institutions')" />
+        <x-stat-card icon="ph-receipt" label="Monthly income" :value="Money::short($mrr)" :hint2="'From '.number_format($activeSubscriptions).' paid plans'" :href="route('saas.plans')" />
+        <x-stat-card icon="ph-briefcase" label="Portfolio" :value="Money::short($outstanding)" hint2="Outstanding, all tenants" />
+        <x-stat-card icon="ph-hand-coins" label="Collected" :value="Money::short($collected)" hint2="All tenants, all time" />
+    </x-slot:figures>
 
-    <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
-        <x-stat-card icon="fa-university" tone="brand" label="Institutions" :value="number_format($institutions)" :hint2="$activeInstitutions . ' active'" />
-        <x-stat-card icon="fa-users" tone="blue" label="Clients" :value="number_format($clients)" :hint2="number_format($loans) . ' loans'" />
-        <x-stat-card icon="fa-user-cog" tone="purple" label="Users" :value="number_format($users)" />
-        <x-stat-card icon="fa-coins" tone="gold" label="Disbursed" :value="'TZS ' . number_format($loansDisbursed)" />
-        <x-stat-card icon="fa-hand-holding-usd" tone="green" label="Collected" :value="'TZS ' . number_format($collected)" />
-        <x-stat-card icon="fa-chart-pie" tone="red" label="Outstanding" :value="'TZS ' . number_format($outstanding)" />
+    <div class="grid lg:grid-cols-2 gap-4">
+        <x-chart-card title="Paid to the platform" :total="Money::short($billed->sum())" :labels="$billed->keys()" :values="$billed" />
+        <x-chart-card title="New institutions" :total="number_format($signups->sum())" type="line" color="#F69872" :money="false" :labels="$signups->keys()" :values="$signups" />
     </div>
 
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <x-stat-card icon="fa-receipt" tone="brand" label="Active Subs" :value="number_format($activeSubscriptions)" :hint2="'MRR TZS ' . number_format($mrr)" />
-        <x-stat-card icon="fa-hourglass-half" tone="amber" label="Trials ending" :value="number_format($trialsEndingSoon)" :hint2="'next 30 days'" />
-        <x-stat-card icon="fa-file-invoice-dollar" tone="red" label="Invoices due" :value="'TZS ' . number_format($invoicesOutstanding)" :hint2="'pending'" />
-        <x-stat-card icon="fa-mobile-screen-button" tone="green" label="Mobile payments" :value="number_format($mobilePayments)" :hint2="number_format($mobilePaymentsProcessing) . ' processing · TZS ' . number_format($mobilePaymentsSuccess) . ' collected'" />
+    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <x-figure-card title="Trials ending" :value="number_format($trialsEndingSoon)" caption="In the next 30 days" />
+        <x-figure-card title="Invoices due" :value="Money::short($invoicesOutstanding)" caption="Waiting for payment" />
+        <x-start-card title="Go to" :items="[
+            ['Tenants', route('saas.institutions')],
+            ['Plans and pricing', route('saas.plans')],
+            ['App catalogue', route('saas.apps')],
+            ['Payments', route('saas.payments')],
+        ]" />
     </div>
 
-    <x-data-card title="Top institutions by portfolio" :subtitle="'Approved and disbursing tenants — ' . $topInstitutions->count() . ' with loans'">
+    <section class="card">
+        <div class="card-header"><h2 class="font-semibold">Largest institutions by loans</h2><a href="{{ route('saas.institutions') }}" class="text-sm font-medium text-[#2F5D5B] hover:underline">View all</a></div>
+        <div class="overflow-x-auto [&_td]:whitespace-nowrap">
         <table class="kade-table">
             <thead>
                 <tr>
@@ -45,13 +53,13 @@
                         <td>{{ number_format($institution->user_count) }}</td>
                         <td>
                             @if($institution->is_active)
-                                <span class="badge bg-green-100 text-green-800">Active</span>
+                                <span class="badge badge-green">Active</span>
                             @else
-                                <span class="badge bg-red-100 text-red-800">Inactive</span>
+                                <span class="badge badge-red">Inactive</span>
                             @endif
                         </td>
                         <td class="text-right">
-                            <a href="{{ route('saas.institution.show', $institution) }}" class="text-sm text-[#800020] hover:underline">View</a>
+                            <a href="{{ route('saas.institution.show', $institution) }}" class="text-sm text-[#2F5D5B] hover:underline">View</a>
                         </td>
                     </tr>
                 @empty
@@ -61,6 +69,20 @@
                 @endforelse
             </tbody>
         </table>
-    </x-data-card>
-</div>
+        </div>
+    </section>
+
+    <x-slot:rail>
+        <x-rail-figures title="People and lending" :rows="[
+            ['ph-users-three', '#5F6299', number_format($clients), 'Clients'],
+            ['ph-user-gear', '#2F5D5B', number_format($users), 'Staff users'],
+            ['ph-hand-coins', '#C2552F', Money::short($loansDisbursed), 'Lent on '.number_format($loans).' loans'],
+        ]" />
+        <x-rail-counts title="Mobile payments" :rows="[
+            ['All requests', number_format($mobilePayments), route('saas.payments')],
+            ['In progress', number_format($mobilePaymentsProcessing), route('saas.payments')],
+        ]" />
+        <x-donut-card title="On a paid plan" :percent="$institutions ? (int) round($activeSubscriptions / $institutions * 100) : null" color="#6BA8D1" caption="of institutions" />
+    </x-slot:rail>
+</x-dashboard>
 @endsection

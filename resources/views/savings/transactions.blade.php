@@ -6,20 +6,20 @@
 @php
     $statusMap = ['Active' => 'green', 'Matured' => 'amber', 'Dormant' => 'gray', 'Closed' => 'red'];
 @endphp
-<x-page-head icon="fa-list" title="Account Transactions" subtitle="{{ $account->account_no }} · {{ $account->client?->full_name ?? '—' }}">
+<x-page-head icon="ph-list-bullets" title="Account Transactions" subtitle="{{ $account->account_no }} · {{ $account->client?->full_name ?? '—' }}">
     <x-slot:actions>
         <a href="{{ route('savings.show', $account) }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-arrow-left"></i>
+            <i class="ph ph-arrow-left"></i>
             <span>Back to Account</span>
         </a>
     </x-slot:actions>
 </x-page-head>
 
 <!-- Summary -->
-<div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-    <x-stat-card icon="fa-wallet" tone="brand" label="Balance" value="TZS {{ number_format($account->balance) }}" />
-    <x-stat-card icon="fa-arrow-down" tone="green" label="Total Deposits" value="TZS {{ number_format($account->transactions->where('type', 'Deposit')->sum('amount')) }}" />
-    <x-stat-card icon="fa-arrow-up" tone="red" label="Total Withdrawals" value="TZS {{ number_format($account->transactions->where('type', 'Withdrawal')->sum('amount')) }}" />
+<div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6">
+    <x-stat-card icon="ph-wallet" tone="brand" label="Balance" value="TZS {{ number_format($account->balance) }}" />
+    <x-stat-card icon="ph-arrow-down" tone="green" label="Total Deposits" value="TZS {{ number_format($account->transactions->where('type', 'Deposit')->sum('amount')) }}" />
+    <x-stat-card icon="ph-arrow-up" tone="red" label="Total Withdrawals" value="TZS {{ number_format($account->transactions->where('type', 'Withdrawal')->sum('amount')) }}" />
 </div>
 
 <!-- Filter -->
@@ -34,7 +34,7 @@
     </div>
     <div class="flex-1 min-w-[200px]">
         <label class="form-label">Search</label>
-        <x-form.input icon="fa-search" type="text" id="txSearch" placeholder="Reference, description..." />
+        <x-form.input icon="ph-magnifying-glass" type="text" id="txSearch" placeholder="Reference, description..." />
     </div>
 </div>
 
@@ -54,10 +54,10 @@
         <tbody>
             @forelse($account->transactions as $tx)
             <tr data-type="{{ $tx->type }}">
-                <td class="font-semibold" style="color:#800020;">{{ $tx->reference }}</td>
+                <td class="font-semibold" style="color:#2F5D5B;">{{ $tx->reference }}</td>
                 <td>
                     <span class="badge badge-{{ $tx->type === 'Deposit' ? 'green' : 'red' }}">
-                        <i class="fas fa-{{ $tx->type === 'Deposit' ? 'arrow-down' : 'arrow-up' }}"></i>
+                        <i class="ph ph-{{ $tx->type === 'Deposit' ? 'arrow-down' : 'arrow-up' }}"></i>
                         {{ $tx->type }}
                     </span>
                 </td>
@@ -72,7 +72,7 @@
             @empty
             <tr id="txEmpty">
                 <td colspan="7">
-                    <x-empty icon="fa-receipt" title="No transactions" subtitle="No transactions have been recorded for this account." />
+                    <x-empty icon="ph-receipt" title="No transactions" subtitle="No transactions have been recorded for this account." />
                 </td>
             </tr>
             @endforelse

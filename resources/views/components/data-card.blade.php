@@ -4,7 +4,7 @@
     @if($title)
         <div class="card-header">
             <div>
-                <h3 class="text-lg font-bold text-gray-900 flex items-center gap-2">
+                <h3 class="font-semibold text-gray-900 flex items-center gap-2">
                     {{ $title }}
                     @if($count !== null)
                         <span class="badge badge-brand">{{ $count }}</span>

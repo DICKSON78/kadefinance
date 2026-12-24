@@ -6,7 +6,7 @@
 <div class="max-w-2xl mx-auto">
     <div class="flex items-center justify-between mb-6">
         <h1 class="text-2xl font-bold text-gray-900">{{ $editing ? 'Edit User' : 'Add New User' }}</h1>
-        <a href="{{ route('users.index') }}" class="kade-btn-outline">
+        <a href="{{ route('users.index') }}" class="kade-btn kade-btn-outline">
             Back
         </a>
     </div>
@@ -71,31 +71,32 @@
                         <div class="space-y-2">
                             @foreach($roles as $role)
                                 <label class="flex items-center gap-2">
-                                    <input type="checkbox" name="roles[]" value="{{ $role->id }}"
-                                        {{ in_array($role->id, old('roles', $currentRoles ?? [])) ? 'checked' : '' }}
-                                        class="rounded border-gray-300 text-[#800020] focus:ring-[#800020]">
+                                    <input type="radio" name="role_id" value="{{ $role->id }}" required
+                                        {{ (string) old('role_id', $currentRoles[0] ?? '') === (string) $role->id ? 'checked' : '' }}
+                                        class="border-gray-300 text-[#2F5D5B] focus:ring-[#6E72A8]">
                                     <span class="text-sm text-gray-700">{{ $role->name }}</span>
                                 </label>
                             @endforeach
                         </div>
-                        @error('roles')
+                        @error('role_id')
                             <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
                         @enderror
                     </div>
 
                     <div>
                         <label class="flex items-center gap-2">
+                            <input type="hidden" name="is_active" value="0">
                             <input type="checkbox" name="is_active" value="1"
                                 {{ old('is_active', $user->is_active ?? true) ? 'checked' : '' }}
-                                class="rounded border-gray-300 text-[#800020] focus:ring-[#800020]">
+                                class="rounded border-gray-300 text-[#2F5D5B] focus:ring-[#6E72A8]">
                             <span class="text-sm text-gray-700">User is active</span>
                         </label>
                     </div>
                 </div>
 
                 <div class="flex items-center justify-end gap-3 mt-6">
-                    <a href="{{ route('users.index') }}" class="kade-btn-outline">Cancel</a>
-                    <button type="submit" class="kade-btn-primary">
+                    <a href="{{ route('users.index') }}" class="kade-btn kade-btn-outline">Cancel</a>
+                    <button type="submit" class="kade-btn kade-btn-primary">
                         {{ $editing ? 'Update User' : 'Save User' }}
                     </button>
                 </div>

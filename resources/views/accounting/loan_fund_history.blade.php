@@ -3,10 +3,10 @@
 @section('title', 'Loan Fund History - KADEFinance')
 
 @section('content')
-<x-page-head icon="fa-history" title="Loan Fund History" subtitle="All loan fund deposits and withdrawals">
+<x-page-head icon="ph-clock-counter-clockwise" title="Loan Fund History" subtitle="All loan fund deposits and withdrawals">
     <x-slot:actions>
         <a href="{{ route('accounting.loan_fund') }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-arrow-left"></i>
+            <i class="ph ph-arrow-left"></i>
             <span>Back to Loan Fund</span>
         </a>
     </x-slot:actions>
@@ -32,9 +32,9 @@
                     @endforeach
                 </x-form.select>
             </div>
-            <button type="submit" class="kade-btn kade-btn-gold"><i class="fas fa-search"></i> Filter</button>
+            <button type="submit" class="kade-btn kade-btn-gold"><i class="ph ph-magnifying-glass"></i> Filter</button>
             @if(request()->has('type') || request()->has('account_id'))
-                <a href="{{ route('accounting.loan_fund.history') }}" class="kade-btn kade-btn-outline"><i class="fas fa-times"></i> Reset</a>
+                <a href="{{ route('accounting.loan_fund.history') }}" class="kade-btn kade-btn-outline"><i class="ph ph-x"></i> Reset</a>
             @endif
         </form>
     </div>
@@ -55,7 +55,7 @@
                 @forelse($transactions as $t)
                 <tr>
                     <td class="text-gray-500">{{ $t->transaction_date?->format('d M Y') }}</td>
-                    <td class="font-semibold" style="color:#800020;">{{ $t->account?->account_no ?? '—' }}</td>
+                    <td class="font-semibold" style="color:#2F5D5B;">{{ $t->account?->account_no ?? '—' }}</td>
                     <td>
                         <span class="badge badge-{{ $t->type === 'Deposit' ? 'green' : 'red' }}">{{ $t->type }}</span>
                     </td>
@@ -66,7 +66,7 @@
                 @empty
                 <tr>
                     <td colspan="6">
-                        <x-empty icon="fa-clock-rotate-left" title="No transactions found" subtitle="No transactions match the selected filters." />
+                        <x-empty icon="ph-clock-counter-clockwise" title="No transactions found" subtitle="No transactions match the selected filters." />
                     </td>
                 </tr>
                 @endforelse

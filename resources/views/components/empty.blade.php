@@ -1,7 +1,7 @@
-@props(['icon' => 'fa-inbox', 'title' => 'Nothing here yet', 'subtitle' => null])
+@props(['icon' => 'ph-tray', 'title' => 'Nothing here yet', 'subtitle' => null])
 
 <div class="kade-empty">
-    <div class="kade-empty-icon"><i class="fas {{ $icon }}"></i></div>
+    <div class="kade-empty-icon"><i class="ph {{ $icon }}"></i></div>
     <h3>{{ $title }}</h3>
     @if($subtitle)
         <p>{{ $subtitle }}</p>

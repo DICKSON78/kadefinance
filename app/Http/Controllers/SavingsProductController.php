@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\SavingsProduct;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -11,6 +12,7 @@ class SavingsProductController extends Controller
     public function index()
     {
         $products = SavingsProduct::withCount('accounts')->orderByDesc('id')->paginate(20);
+
         return view('savings.products.index', compact('products'));
     }
 
@@ -22,7 +24,7 @@ class SavingsProductController extends Controller
     public function store(Request $request)
     {
         $data = $this->validateData($request);
-        $data['code'] = $request->code ?? 'SP-' . str_pad((SavingsProduct::max('id') ?? 0) + 1, 3, '0', STR_PAD_LEFT);
+        $data['code'] = $request->code ?? 'SP-'.str_pad((SavingsProduct::withoutGlobalScopes()->max('id') ?? 0) + 1, 3, '0', STR_PAD_LEFT);
         $data['is_active'] = $request->boolean('is_active', true);
         $data['created_by'] = Auth::id();
 
@@ -30,6 +32,15 @@ class SavingsProductController extends Controller
 
         return redirect()->route('savings.products')
             ->with('success', 'Savings product created successfully.');
+    }
+
+    public function show(SavingsProduct $product): View
+    {
+        return view('savings.products.show', [
+            'product' => $product->loadCount(['accounts', 'accounts as active_accounts_count' => fn ($query) => $query->where('status', 'Active')])
+                ->loadSum('accounts', 'balance'),
+            'accounts' => $product->accounts()->with('client')->latest('id')->paginate(20),
+        ]);
     }
 
     public function edit(SavingsProduct $product)

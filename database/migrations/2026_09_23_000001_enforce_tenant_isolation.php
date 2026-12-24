@@ -83,10 +83,11 @@ return new class extends Migration
 
         if ($this->isMysql()) {
             DB::statement(
-                "UPDATE {$child} c
-                 JOIN {$parent} p ON p.id = c.{$fk}
+                "UPDATE `{$child}` c
+                 JOIN `{$parent}` p ON p.id = c.{$fk}
                  SET c.institution_id = COALESCE(c.institution_id, p.institution_id)"
             );
+
             return;
         }
 
@@ -114,6 +115,7 @@ return new class extends Migration
                  JOIN payroll_employees e ON e.id = s.employee_id
                  SET b.institution_id = COALESCE(b.institution_id, e.institution_id)"
             );
+
             return;
         }
 

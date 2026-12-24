@@ -5,7 +5,7 @@
 @section('content')
 <div class="page-header">
     <div class="page-header-left">
-        <div class="page-header-icon"><i class="fas fa-user-plus"></i></div>
+        <div class="page-header-icon"><i class="ph ph-user-plus"></i></div>
         <div>
             <h1>Add Payroll Employee</h1>
             <p class="subtitle"></p>
@@ -111,7 +111,7 @@
     </div>
     <div class="card-footer flex items-center justify-end gap-2">
         <a href="{{ route('payroll.employees') }}" class="kade-btn kade-btn-outline">Cancel</a>
-        <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-save"></i> Save Employee</button>
+        <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Save Employee</button>
     </div>
 </form>
 @endsection

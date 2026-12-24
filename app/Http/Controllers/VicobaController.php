@@ -4,14 +4,19 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\Client;
-use App\Models\Coa;
 use App\Models\Group;
-use App\Models\JournalEntry;
-use App\Models\JournalEntryLine;
 use App\Models\VicobaFundLedger;
+use App\Models\VicobaLoan;
+use App\Models\VicobaLoanRepayment;
 use App\Models\VicobaMeeting;
+use App\Models\VicobaMeetingItem;
 use App\Models\VicobaMember;
+use App\Services\GroupReadiness;
+use App\Services\JournalPoster;
+use App\Support\Tenant;
+use Dompdf\Dompdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -20,45 +25,56 @@ class VicobaController extends Controller
 {
     protected function institution()
     {
-        return \App\Support\Tenant::institution()
+        return Tenant::institution()
             ?? Auth::user()?->institution;
     }
 
-    public function index()
+    public function index(GroupReadiness $readiness)
     {
-        $groups = Group::where('is_vicoba', true)->with('members')->orderBy('name')->get();
+        $groups = Group::where('is_vicoba', true)
+            ->withCount(['vicobaMembers as members_count' => fn ($query) => $query->where('is_active', true)])
+            ->withSum('vicobaMembers as shares_total', 'share_capital')
+            ->orderBy('name')->get();
 
-        $chartLabels = $groups->map(fn ($g) => \Illuminate\Support\Str::limit($g->name, 16))->values();
-        $groupFunds = [
-            'labels' => $chartLabels,
-            'loan' => $groups->map(fn ($g) => round((float) $g->loan_fund))->values(),
-            'social' => $groups->map(fn ($g) => round((float) $g->social_fund))->values(),
-            'shares' => $groups->map(fn ($g) => round((float) $g->membersShareCapital))->values(),
-        ];
+        $openLoans = VicobaLoan::whereIn('group_id', $groups->modelKeys())->where('status', 'Open')->with('repayments')->get();
+        $openBalance = (float) $openLoans->sum('balance');
+        $lateBalance = (float) $openLoans->filter(fn (VicobaLoan $loan) => $loan->arrears > 0)->sum('balance');
 
-        $instId = $groups->first()?->institution_id ?? $this->institution()?->id;
-        $since = now()->subMonths(5)->startOfMonth();
-        $ledgerRows = VicobaFundLedger::query()
-            ->when($instId, fn ($q) => $q->where('institution_id', $instId))
-            ->where('created_at', '>=', $since)
-            ->get(['created_at', 'direction', 'amount']);
-        $months = collect(range(5, 0))->map(fn ($i) => now()->subMonths($i)->format('M y'))->values();
-        $yms = collect(range(5, 0))->map(fn ($i) => now()->subMonths($i)->format('Y-m'))->values();
-        $fundFlow = [
-            'months' => $months,
-            'in' => $yms->map(fn ($m) => round((float) $ledgerRows->filter(fn ($r) => $r->created_at?->format('Y-m') === $m && $r->direction === 'in')->sum('amount')))->values(),
-            'out' => $yms->map(fn ($m) => round((float) $ledgerRows->filter(fn ($r) => $r->created_at?->format('Y-m') === $m && $r->direction === 'out')->sum('amount')))->values(),
-        ];
+        // An entry belongs to the day of its meeting, which may be typed in later.
+        $since = now()->startOfMonth()->subMonths(5);
+        $entries = VicobaFundLedger::whereIn('group_id', $groups->modelKeys())
+            ->where(fn ($query) => $query->where('created_at', '>=', $since)->orWhereHas('meeting', fn ($meeting) => $meeting->whereDate('meeting_date', '>=', $since)))
+            ->with('meeting:id,meeting_date')->get(['meeting_id', 'created_at', 'direction', 'amount'])
+            ->each(fn ($entry) => $entry->happened_on = $entry->meeting?->meeting_date ?? $entry->created_at);
+        $meetings = VicobaMeeting::whereIn('group_id', $groups->modelKeys())
+            ->whereDate('meeting_date', '>=', now()->startOfMonth())->count();
 
         return view('vicoba.index', [
-            'institution' => $this->institution(),
             'groups' => $groups,
-            'totalMembers' => $groups->sum(fn ($g) => $g->members->count()),
-            'totalLoanFund' => round($groups->sum('loan_fund')),
-            'totalSocialFund' => round($groups->sum('social_fund')),
-            'groupFunds' => $groupFunds,
-            'fundFlow' => $fundFlow,
+            'moneyIn' => $this->monthly($entries->where('direction', 'in'), 'happened_on', 'amount'),
+            'moneyOut' => $this->monthly($entries->where('direction', 'out'), 'happened_on', 'amount'),
+            'openBalance' => $openBalance,
+            'openLoans' => $openLoans->count(),
+            'lateRatio' => $openBalance > 0 ? round($lateBalance / $openBalance * 100, 1) : null,
+            'meetingsThisMonth' => $meetings,
+            'readiness' => $readiness->forGroups($groups)->countBy('status'),
         ]);
+    }
+
+    /**
+     * Totals for the last six months, this one included. A month without activity shows as zero.
+     *
+     * @return Collection<string, float>
+     */
+    private function monthly(Collection $rows, string $date, string $amount): Collection
+    {
+        $totals = $rows->groupBy(fn ($row) => $row->{$date}->format('Y-m'))->map(fn ($month) => (float) $month->sum($amount));
+
+        return collect(range(5, 0))->mapWithKeys(function (int $ago) use ($totals): array {
+            $month = now()->startOfMonth()->subMonths($ago);
+
+            return [$month->format('M') => $totals->get($month->format('Y-m'), 0.0)];
+        });
     }
 
     public function store(Request $request)
@@ -66,8 +82,8 @@ class VicobaController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
-            'branch_id' => ['nullable', 'exists:branches,id'],
-            'center_id' => ['nullable', 'exists:centers,id'],
+            'branch_id' => ['nullable', Tenant::exists('branches')],
+            'center_id' => ['nullable', Tenant::exists('centers')],
             'share_value' => ['required', 'numeric', 'min:100'],
             'social_fund_amount' => ['required', 'numeric', 'min:0'],
             'fine_amount' => ['nullable', 'numeric', 'min:0'],
@@ -82,9 +98,9 @@ class VicobaController extends Controller
 
         $group = Group::create([
             'name' => $data['name'],
-            'code' => 'VG-' . $seq,
+            'code' => 'VG-'.$seq,
             'description' => $data['description'] ?? 'VICOBA group',
-            'institution_id' => \App\Support\Tenant::idForCreate(),
+            'institution_id' => Tenant::idForCreate(),
             'branch_id' => $data['branch_id'] ?? null,
             'center_id' => $data['center_id'] ?? null,
             'is_vicoba' => true,
@@ -107,34 +123,38 @@ class VicobaController extends Controller
             'user_id' => Auth::id(), 'username' => Auth::user()->name,
             'action' => 'CREATE', 'entity_type' => 'VicobaGroup',
             'entity_id' => $group->id, 'entity_code' => $group->code,
-            'summary' => 'Created VICOBA group ' . $group->name,
+            'summary' => 'Created VICOBA group '.$group->name,
             'new_values' => ['name' => $group->name, 'code' => $group->code],
             'ip_address' => $request->ip(), 'user_agent' => $request->header('User-Agent'),
-            'institution_id' => \App\Support\Tenant::idForCreate(),
+            'institution_id' => Tenant::idForCreate(),
         ]);
 
-        return redirect()->route('vicoba.show', $group->id)->with('success', 'VICOBA group created (' . $group->code . '). Add members to begin.');
+        return redirect()->route('vicoba.show', $group->id)->with('success', 'VICOBA group created ('.$group->code.'). Add members to begin.');
     }
 
+    /** The name and the rules are separate forms, so a form changes only what it sent. */
     public function update(Request $request, Group $group)
     {
         if (! $group->is_vicoba) {
             abort(404);
         }
 
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
-            'branch_id' => ['nullable', 'exists:branches,id'],
-            'center_id' => ['nullable', 'exists:centers,id'],
-            'share_value' => ['required', 'numeric', 'min:100'],
-            'social_fund_amount' => ['required', 'numeric', 'min:0'],
+        $rules = [
+            'share_value' => ['sometimes', 'required', 'numeric', 'min:100'],
+            'social_fund_amount' => ['sometimes', 'required', 'numeric', 'min:0'],
             'fine_amount' => ['nullable', 'numeric', 'min:0'],
             'max_loan_multiple' => ['nullable', 'numeric', 'min:1'],
             'interest_rate' => ['nullable', 'numeric', 'min:0'],
             'cycle_months' => ['nullable', 'integer', 'min:1'],
             'cycle_weeks' => ['nullable', 'integer', 'min:1'],
             'meeting_day' => ['nullable', 'string', 'max:20'],
+        ];
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string'],
+            'branch_id' => ['nullable', Tenant::exists('branches')],
+            'center_id' => ['nullable', Tenant::exists('centers')],
+            ...$rules,
         ]);
 
         $group->update([
@@ -142,23 +162,14 @@ class VicobaController extends Controller
             'description' => $data['description'] ?? $group->description,
             'branch_id' => $data['branch_id'] ?? null,
             'center_id' => $data['center_id'] ?? null,
-            'vicoba_config' => [
-                'share_value' => $data['share_value'],
-                'social_fund_amount' => $data['social_fund_amount'],
-                'fine_amount' => $data['fine_amount'] ?? 0,
-                'max_loan_multiple' => $data['max_loan_multiple'] ?? 3,
-                'interest_rate' => $data['interest_rate'] ?? 10,
-                'cycle_months' => $data['cycle_months'] ?? 12,
-                'cycle_weeks' => $data['cycle_weeks'] ?? 52,
-                'meeting_day' => $data['meeting_day'] ?? 'Saturday',
-            ],
+            'vicoba_config' => array_merge($group->config, array_filter(array_intersect_key($data, $rules), fn ($value) => $value !== null)),
         ]);
 
         AuditLog::create([
             'user_id' => Auth::id(), 'username' => Auth::user()->name,
             'action' => 'UPDATE', 'entity_type' => 'VicobaGroup',
             'entity_id' => $group->id, 'entity_code' => $group->code,
-            'summary' => 'Updated VICOBA group ' . $group->name,
+            'summary' => 'Updated VICOBA group '.$group->name,
             'new_values' => ['name' => $group->name],
             'ip_address' => $request->ip(), 'user_agent' => $request->header('User-Agent'),
             'institution_id' => $group->institution_id,
@@ -202,7 +213,7 @@ class VicobaController extends Controller
             'user_id' => Auth::id(), 'username' => Auth::user()->name,
             'action' => 'UPDATE', 'entity_type' => 'VicobaMember',
             'entity_id' => $member->id, 'entity_code' => $member->member_no,
-            'summary' => 'Updated VICOBA member ' . $member->member_no,
+            'summary' => 'Updated VICOBA member '.$member->member_no,
             'new_values' => ['role' => $member->role, 'is_active' => (bool) $member->is_active],
             'ip_address' => $request->ip(), 'user_agent' => $request->header('User-Agent'),
             'institution_id' => $group->institution_id,
@@ -211,18 +222,26 @@ class VicobaController extends Controller
         return back()->with('success', 'Member updated.');
     }
 
-    public function show(Group $group)
+    public function show(Group $group, GroupReadiness $readiness)
     {
         if (! $group->is_vicoba) {
             abort(404);
         }
 
-        $group->load(['members', 'meetings.items', 'fundLedger', 'loans']);
+        $group->load(['members', 'meetings' => fn ($query) => $query->withCount('items')->orderByDesc('meeting_date')->orderByDesc('id'), 'loans']);
+
+        $openLoans = $group->openVicobaLoans()->with('repayments')->get();
+        $openBalance = (float) $openLoans->sum('balance');
 
         return view('vicoba.show', [
-            'institution' => $this->institution(),
             'group' => $group,
-            'availableClients' => Client::orderBy('first_name')->get(),
+            'availableClients' => Client::whereNotIn('id', $group->members->modelKeys())->orderBy('first_name')->get(),
+            'loanBalances' => $openLoans->groupBy('member_id')->map(fn ($loans) => (float) $loans->sum('balance')),
+            'openBalance' => $openBalance,
+            'lateRatio' => $openBalance > 0 ? round($openLoans->filter(fn ($loan) => $loan->arrears > 0)->sum('balance') / $openBalance * 100, 1) : null,
+            'savedMonthly' => $this->monthly($group->meetings, 'meeting_date', 'shares_collected'),
+            'repaidMonthly' => $this->monthly($group->meetings, 'meeting_date', 'loan_repayments_collected'),
+            'readiness' => $readiness->assess($group),
         ]);
     }
 
@@ -233,7 +252,7 @@ class VicobaController extends Controller
         }
 
         $request->validate([
-            'client_id' => ['required', 'exists:clients,id'],
+            'client_id' => ['required', Tenant::exists('clients')],
             'role' => ['nullable', 'string', 'max:40'],
         ]);
 
@@ -245,14 +264,14 @@ class VicobaController extends Controller
 
         $group->members()->attach($request->input('client_id'), [
             'role' => $request->input('role') ?? 'Member',
-            'member_no' => 'MB-' . $group->code . '-' . $seq,
+            'member_no' => 'MB-'.$group->code.'-'.$seq,
             'share_capital' => 0,
             'social_fund' => 0,
             'joined_at' => today(),
             'institution_id' => $group->institution_id,
         ]);
 
-        return back()->with('success', 'Member added to ' . $group->name . '.');
+        return back()->with('success', 'Member added to '.$group->name.'.');
     }
 
     public function memberDestroy(Request $request, Group $group, VicobaMember $member)
@@ -383,8 +402,8 @@ class VicobaController extends Controller
             throw ValidationException::withMessages(['items' => sprintf('Insufficient loan fund. Available: TZS %s; requested disbursements: TZS %s.', number_format($available), number_format($cashOut))]);
         }
 
-        $meetingNo = 'M-' . str_pad($group->meetings()->count() + 1, 3, '0', STR_PAD_LEFT);
-        $institutionId = \App\Support\Tenant::idForCreate();
+        $meetingNo = 'M-'.str_pad($group->meetings()->count() + 1, 3, '0', STR_PAD_LEFT);
+        $institutionId = $group->institution_id;
 
         $saved = DB::transaction(function () use ($group, $request, $meetingNo, $memberRows, $totals, $cashIn, $cashOut, $institutionId, $config) {
             $meeting = VicobaMeeting::create([
@@ -404,13 +423,15 @@ class VicobaController extends Controller
                 'opened_by' => Auth::id(),
             ]);
 
+            $principalRepaid = 0.0;
+
             foreach ($memberRows as $row) {
                 $hasFields = $row['shares'] || $row['social'] || $row['fine'] || $row['repay'] || $row['disb'];
                 if (! $hasFields) {
                     continue;
                 }
 
-                \App\Models\VicobaMeetingItem::create([
+                VicobaMeetingItem::create([
                     'institution_id' => $institutionId,
                     'meeting_id' => $meeting->id,
                     'member_id' => $row['pivotId'],
@@ -430,7 +451,7 @@ class VicobaController extends Controller
                         'meeting_id' => $meeting->id, 'member_id' => $row['pivotId'],
                         'client_id' => $row['member']->id, 'type' => 'Share',
                         'direction' => 'in', 'amount' => $row['shareAmount'],
-                        'note' => $row['member']->full_name . ' bought ' . $row['shares'] . ' shares',
+                        'note' => $row['member']->full_name.' bought '.$row['shares'].' shares',
                     ]);
                 }
                 if ($row['social'] > 0) {
@@ -475,12 +496,12 @@ class VicobaController extends Controller
                     $termWeeks = max(1, (int) ($config['cycle_weeks'] ?? 52));
                     $totalPayable = round($principal + $interest, 2);
 
-                    \App\Models\VicobaLoan::create([
+                    VicobaLoan::create([
                         'institution_id' => $institutionId,
                         'group_id' => $group->id,
                         'member_id' => $row['pivotId'],
                         'client_id' => $row['member']->id,
-                        'loan_no' => 'VL-' . $group->code . '-' . str_pad(\App\Models\VicobaLoan::where('group_id', $group->id)->count() + 1, 3, '0', STR_PAD_LEFT),
+                        'loan_no' => 'VL-'.$group->code.'-'.str_pad(VicobaLoan::where('group_id', $group->id)->count() + 1, 3, '0', STR_PAD_LEFT),
                         'principal' => $principal,
                         'interest_rate' => $rate,
                         'interest_amount' => $interest,
@@ -497,7 +518,7 @@ class VicobaController extends Controller
 
                 if ($row['repay'] > 0) {
                     $remaining = round((float) $row['repay'], 2);
-                    $openLoans = \App\Models\VicobaLoan::where('member_id', $row['pivotId'])
+                    $openLoans = VicobaLoan::where('member_id', $row['pivotId'])
                         ->where('status', 'Open')->orderBy('id')->get();
                     foreach ($openLoans as $loan) {
                         if ($remaining <= 0) {
@@ -509,7 +530,7 @@ class VicobaController extends Controller
                             continue;
                         }
 
-                        \App\Models\VicobaLoanRepayment::create([
+                        VicobaLoanRepayment::create([
                             'institution_id' => $institutionId,
                             'group_id' => $group->id,
                             'meeting_id' => $meeting->id,
@@ -518,10 +539,15 @@ class VicobaController extends Controller
                             'client_id' => $row['member']->id,
                             'amount' => $apply,
                             'paid_at' => $meeting->meeting_date,
-                            'note' => 'Meeting ' . $meetingNo,
+                            'note' => 'Meeting '.$meetingNo,
                         ]);
 
-                        $loan->balance = max(0, (float) $loan->balance - $apply);
+                        // The part of what is paid so far that is interest, now and before.
+                        $interestIn = fn (float $balance) => round(($loan->total_payable - $balance) * $loan->interest_amount / $loan->total_payable, 2);
+                        $after = max(0, (float) $loan->balance - $apply);
+                        $principalRepaid += $apply - ($interestIn($after) - $interestIn((float) $loan->balance));
+
+                        $loan->balance = $after;
                         if ((float) $loan->balance <= 0) {
                             $loan->status = 'Closed';
                             $loan->closed_at = now();
@@ -542,61 +568,13 @@ class VicobaController extends Controller
             $group->increment('loan_fund', $totals['shares'] + $totals['repay'] - $totals['disb']);
             $group->increment('social_fund', $totals['social'] + $totals['fine']);
 
-            $this->postMeetingJournal($group, $totals, $cashIn, $cashOut, $meeting, $request);
+            $journals = app(JournalPoster::class);
+            $journals->post($journals->vicobaMeeting($meeting, $group, $totals, $principalRepaid, Auth::id()));
 
             return $meeting;
         });
 
-        return redirect()->route('vicoba.show', $group->id)->with('success', 'Meeting ' . $saved->meeting_no . ' recorded (cash in TZS ' . number_format($cashIn) . ', out TZS ' . number_format($cashOut) . ').');
-    }
-
-    protected function postMeetingJournal(Group $group, array $totals, float $cashIn, float $cashOut, VicobaMeeting $meeting, Request $request)
-    {
-        $cashCoa = Coa::where('code', '1000')->first();
-        $shareCoa = Coa::where('code', '3000')->first();
-        $socialCoa = Coa::where('code', '2700')->first();
-        $portfolioCoa = Coa::where('code', '1500')->first();
-
-        if (! $cashCoa || ! $shareCoa || ! $socialCoa || ! $portfolioCoa || ($cashIn == 0 && $cashOut == 0)) {
-            return;
-        }
-
-        $je = JournalEntry::create([
-            'journal_no' => 'JE-' . date('Y') . '-' . str_pad((JournalEntry::max('id') ?? 0) + 1, 5, '0', STR_PAD_LEFT),
-            'entry_date' => $meeting->meeting_date,
-            'description' => 'VICOBA meeting ' . $meeting->meeting_no . ': ' . $group->name,
-            'reference_type' => 'vicoba_meeting',
-            'reference_id' => $meeting->id,
-            'status' => 'Posted',
-            'created_by' => Auth::id(),
-            'institution_id' => $group->institution_id,
-            'branch_id' => $group->branch_id,
-        ]);
-
-        $netCash = $cashIn - $cashOut;
-        JournalEntryLine::create([
-            'journal_id' => $je->id, 'coa_id' => $cashCoa->id,
-            'debit' => max(0, $netCash), 'credit' => max(0, -$netCash),
-            'memo' => 'Net cash collected at meeting',
-        ]);
-
-        JournalEntryLine::create([
-            'journal_id' => $je->id, 'coa_id' => $portfolioCoa->id,
-            'debit' => $totals['disb'], 'credit' => $totals['repay'],
-            'memo' => 'Internal loans disbursed / repaid',
-        ]);
-
-        JournalEntryLine::create([
-            'journal_id' => $je->id, 'coa_id' => $shareCoa->id,
-            'debit' => 0, 'credit' => $totals['shares'],
-            'memo' => 'VICOBA share capital collected',
-        ]);
-
-        JournalEntryLine::create([
-            'journal_id' => $je->id, 'coa_id' => $socialCoa->id,
-            'debit' => 0, 'credit' => $totals['social'] + $totals['fine'],
-            'memo' => 'Social fund contributions and fines',
-        ]);
+        return redirect()->route('vicoba.show', $group->id)->with('success', 'Meeting '.$saved->meeting_no.' recorded (cash in TZS '.number_format($cashIn).', out TZS '.number_format($cashOut).').');
     }
 
     public function meetingClose(Request $request, VicobaMeeting $meeting)
@@ -611,12 +589,12 @@ class VicobaController extends Controller
             'user_id' => Auth::id(), 'username' => Auth::user()->name,
             'action' => 'UPDATE', 'entity_type' => 'VicobaMeeting',
             'entity_id' => $meeting->id, 'entity_code' => $meeting->meeting_no,
-            'summary' => 'Closed VICOBA meeting ' . $meeting->meeting_no,
+            'summary' => 'Closed VICOBA meeting '.$meeting->meeting_no,
             'ip_address' => $request->ip(), 'user_agent' => $request->header('User-Agent'),
             'institution_id' => $meeting->institution_id,
         ]);
 
-        return back()->with('success', 'Meeting ' . $meeting->meeting_no . ' closed.');
+        return back()->with('success', 'Meeting '.$meeting->meeting_no.' closed.');
     }
 
     public function passbook(VicobaMember $member)
@@ -639,19 +617,19 @@ class VicobaController extends Controller
             'institution' => $member->group->institution ?? $this->institution(),
             'member' => $member,
             'shares' => $shares,
-            'certNo' => 'SC-' . $member->group->code . '-' . str_pad($member->id, 3, '0', STR_PAD_LEFT),
+            'certNo' => 'SC-'.$member->group->code.'-'.str_pad($member->id, 3, '0', STR_PAD_LEFT),
         ];
 
         if ($request->query('view') === 'pdf') {
             $html = view('vicoba.certificate', $data)->render();
-            $dompdf = new \Dompdf\Dompdf(['isRemoteEnabled' => true, 'defaultFont' => 'dejavu sans']);
+            $dompdf = new Dompdf(['isRemoteEnabled' => true, 'defaultFont' => 'dejavu sans']);
             $dompdf->loadHtml($html);
             $dompdf->setPaper('A4', 'portrait');
             $dompdf->render();
 
             return response($dompdf->output(), 200, [
                 'Content-Type' => 'application/pdf',
-                'Content-Disposition' => 'attachment; filename="ShareCertificate_' . $member->member_no . '.pdf"',
+                'Content-Disposition' => 'attachment; filename="ShareCertificate_'.$member->member_no.'.pdf"',
             ]);
         }
 
@@ -679,7 +657,7 @@ class VicobaController extends Controller
         if (request()->query('view') === 'csv') {
             return $this->csvExport(
                 ['Date', 'Meeting', 'Member', 'Type', 'In (TZS)', 'Out (TZS)', 'Note'],
-                $rows, 'VICOBA_' . $group->code . '_FundLedger.csv');
+                $rows, 'VICOBA_'.$group->code.'_FundLedger.csv');
         }
 
         return view('vicoba.fund', ['institution' => $group->institution ?? $this->institution(), 'group' => $group, 'rows' => $rows]);
@@ -692,7 +670,7 @@ class VicobaController extends Controller
         }
 
         $data = $request->validate([
-            'member_id' => ['required', 'exists:group_members,id'],
+            'member_id' => ['required', Tenant::exists('group_members')],
             'amount' => ['required', 'numeric', 'min:0.01'],
             'note' => ['nullable', 'string', 'max:255'],
         ]);
@@ -710,8 +688,8 @@ class VicobaController extends Controller
             throw ValidationException::withMessages(['amount' => sprintf('%s social fund balance is only TZS %s.', $member->client?->full_name ?? 'Member', number_format($member->social_fund))]);
         }
 
-        DB::transaction(function () use ($group, $member, $data, $amount, $request) {
-            VicobaFundLedger::create([
+        DB::transaction(function () use ($group, $member, $data, $amount) {
+            $entry = VicobaFundLedger::create([
                 'institution_id' => $group->institution_id, 'group_id' => $group->id,
                 'meeting_id' => null, 'member_id' => $member->id,
                 'client_id' => $member->client_id, 'type' => 'Social_Fund_Out',
@@ -721,19 +699,22 @@ class VicobaController extends Controller
 
             $group->decrement('social_fund', $amount);
             $member->decrement('social_fund', $amount);
+
+            $journals = app(JournalPoster::class);
+            $journals->post($journals->vicobaSocialPayout($entry, $group, Auth::id()));
         });
 
         AuditLog::create([
             'user_id' => Auth::id(), 'username' => Auth::user()->name,
             'action' => 'UPDATE', 'entity_type' => 'VicobaFundLedger',
             'entity_id' => $group->id, 'entity_code' => $group->code,
-            'summary' => 'Social fund payout of TZS ' . number_format($amount) . ' to ' . ($member->client?->full_name ?? 'member'),
+            'summary' => 'Social fund payout of TZS '.number_format($amount).' to '.($member->client?->full_name ?? 'member'),
             'new_values' => ['amount' => $amount, 'member' => $member->member_no],
             'ip_address' => $request->ip(), 'user_agent' => $request->header('User-Agent'),
             'institution_id' => $group->institution_id,
         ]);
 
-        return back()->with('success', 'Social fund payout recorded (TZS ' . number_format($amount) . ').');
+        return back()->with('success', 'Social fund payout recorded (TZS '.number_format($amount).').');
     }
 
     public function fundAdjust(Request $request, Group $group)
@@ -756,8 +737,8 @@ class VicobaController extends Controller
             throw ValidationException::withMessages(['amount' => sprintf('%s balance is only TZS %s.', ucwords(str_replace('_', ' ', $column)), number_format($group->{$column}))]);
         }
 
-        DB::transaction(function () use ($group, $data, $amount, $column, $request) {
-            VicobaFundLedger::create([
+        DB::transaction(function () use ($group, $data, $amount, $column) {
+            $entry = VicobaFundLedger::create([
                 'institution_id' => $group->institution_id, 'group_id' => $group->id,
                 'meeting_id' => null, 'member_id' => null, 'client_id' => null,
                 'type' => 'Adjustment', 'direction' => $data['direction'],
@@ -769,13 +750,16 @@ class VicobaController extends Controller
             } else {
                 $group->decrement($column, $amount);
             }
+
+            $journals = app(JournalPoster::class);
+            $journals->post($journals->vicobaAdjustment($entry, $group, $column, Auth::id()));
         });
 
         AuditLog::create([
             'user_id' => Auth::id(), 'username' => Auth::user()->name,
             'action' => 'UPDATE', 'entity_type' => 'VicobaFundLedger',
             'entity_id' => $group->id, 'entity_code' => $group->code,
-            'summary' => 'Fund adjustment ' . $data['direction'] . ' TZS ' . number_format($amount) . ' (' . $column . ')',
+            'summary' => 'Fund adjustment '.$data['direction'].' TZS '.number_format($amount).' ('.$column.')',
             'new_values' => ['fund' => $column, 'direction' => $data['direction'], 'amount' => $amount],
             'ip_address' => $request->ip(), 'user_agent' => $request->header('User-Agent'),
             'institution_id' => $group->institution_id,
@@ -844,14 +828,14 @@ class VicobaController extends Controller
 
         if ($request->query('view') === 'pdf') {
             $html = view('vicoba.report', $data)->render();
-            $dompdf = new \Dompdf\Dompdf(['isRemoteEnabled' => true, 'defaultFont' => 'dejavu sans']);
+            $dompdf = new Dompdf(['isRemoteEnabled' => true, 'defaultFont' => 'dejavu sans']);
             $dompdf->loadHtml($html);
             $dompdf->setPaper('A4', 'landscape');
             $dompdf->render();
 
             return response($dompdf->output(), 200, [
                 'Content-Type' => 'application/pdf',
-                'Content-Disposition' => 'attachment; filename="VICOBA_' . $group->code . '_CycleReport.pdf"',
+                'Content-Disposition' => 'attachment; filename="VICOBA_'.$group->code.'_CycleReport.pdf"',
             ]);
         }
 
@@ -911,26 +895,30 @@ class VicobaController extends Controller
             throw ValidationException::withMessages(['cycle' => sprintf('Cannot close cycle: %s in internal loans are still outstanding. Collect repayments first.', number_format($outstandingLoans))]);
         }
 
-        $institutionId = \App\Support\Tenant::idForCreate();
+        $institutionId = $group->institution_id;
         $totalShares = (float) $group->membersShareCapital;
         $surplus = max(0, (float) $group->loan_fund - $totalShares);
 
-        $shareOutNo = 'SO-' . $group->code . '-' . str_pad($group->cycle_number, 2, '0', STR_PAD_LEFT);
+        $shareOutNo = 'SO-'.$group->code.'-'.str_pad($group->cycle_number, 2, '0', STR_PAD_LEFT);
 
-        DB::transaction(function () use ($group, $request, $institutionId, $totalShares, $surplus, $shareOutNo) {
+        DB::transaction(function () use ($group, $institutionId, $totalShares, $surplus, $shareOutNo) {
+            $firstEntry = null;
+
             foreach ($group->vicobaMembers as $member) {
                 $amount = (float) $member->share_capital;
                 if ($amount <= 0) {
                     continue;
                 }
 
-                VicobaFundLedger::create([
+                $entry = VicobaFundLedger::create([
                     'institution_id' => $institutionId, 'group_id' => $group->id,
                     'meeting_id' => null, 'member_id' => $member->id,
                     'client_id' => $member->client_id, 'type' => 'Share_Out',
                     'direction' => 'out', 'amount' => $amount,
-                    'note' => $shareOutNo . ' share-out to ' . ($member->client?->full_name ?? 'member'),
+                    'note' => $shareOutNo.' share-out to '.($member->client?->full_name ?? 'member'),
                 ]);
+
+                $firstEntry ??= $entry;
 
                 DB::table('group_members')->where('id', $member->id)->where('institution_id', $institutionId)->update([
                     'share_capital' => 0,
@@ -938,78 +926,37 @@ class VicobaController extends Controller
             }
 
             if ($surplus > 0) {
-                VicobaFundLedger::create([
+                $entry = VicobaFundLedger::create([
                     'institution_id' => $institutionId, 'group_id' => $group->id,
                     'member_id' => null, 'client_id' => null, 'type' => 'Share_Out',
                     'direction' => 'out', 'amount' => $surplus,
-                    'note' => $shareOutNo . ' retained-surplus share-out',
+                    'note' => $shareOutNo.' retained-surplus share-out',
                 ]);
+                $firstEntry ??= $entry;
             }
 
             $group->update([
                 'cycle_status' => 'ShareOut',
                 'last_share_out_at' => today(),
+                'loan_fund' => 0,
             ]);
 
-            $this->postShareOutJournal($group, $totalShares, $surplus, $request);
+            if ($firstEntry) {
+                $journals = app(JournalPoster::class);
+                $journals->post($journals->vicobaShareOut($firstEntry, $group, $totalShares, $surplus, Auth::id()));
+            }
         });
 
         AuditLog::create([
             'user_id' => Auth::id(), 'username' => Auth::user()->name,
             'action' => 'UPDATE', 'entity_type' => 'VicobaShareOut',
             'entity_id' => $group->id, 'entity_code' => $shareOutNo,
-            'summary' => 'Closed VICOBA cycle ' . $group->cycle_number . ' (' . $group->name . ') and shared out TZS ' . number_format($totalShares + $surplus),
+            'summary' => 'Closed VICOBA cycle '.$group->cycle_number.' ('.$group->name.') and shared out TZS '.number_format($totalShares + $surplus),
             'ip_address' => $request->ip(), 'user_agent' => $request->header('User-Agent'),
             'institution_id' => $group->institution_id,
         ]);
 
-        return redirect()->route('vicoba.show', $group->id)->with('success', 'Cycle ' . $group->cycle_number . ' closed — share-out ' . $shareOutNo . ' recorded (TZS ' . number_format($totalShares + $surplus) . '). Start a new cycle from the group page.');
-    }
-
-    protected function postShareOutJournal(Group $group, float $totalShares, float $surplus, Request $request)
-    {
-        $cashCoa = Coa::where('code', '1000')->first();
-        $shareCoa = Coa::where('code', '3000')->first();
-        $total = $totalShares + $surplus;
-
-        if (! $cashCoa || ! $shareCoa || $total <= 0) {
-            return;
-        }
-
-        $je = JournalEntry::create([
-            'journal_no' => 'JE-' . date('Y') . '-' . str_pad((JournalEntry::max('id') ?? 0) + 1, 5, '0', STR_PAD_LEFT),
-            'entry_date' => today(),
-            'description' => 'VICOBA share-out ' . $group->code . ' cycle ' . $group->cycle_number . ': ' . $group->name,
-            'reference_type' => 'vicoba_shareout',
-            'reference_id' => $group->id,
-            'status' => 'Posted',
-            'created_by' => Auth::id(),
-            'institution_id' => $group->institution_id,
-            'branch_id' => $group->branch_id,
-        ]);
-
-        JournalEntryLine::create([
-            'journal_id' => $je->id, 'coa_id' => $shareCoa->id,
-            'debit' => $totalShares, 'credit' => 0,
-            'memo' => 'Members share capital returned',
-        ]);
-
-        if ($surplus > 0) {
-            $portfolioCoa = Coa::where('code', '1500')->first();
-            if ($portfolioCoa) {
-                JournalEntryLine::create([
-                    'journal_id' => $je->id, 'coa_id' => $portfolioCoa->id,
-                    'debit' => $surplus, 'credit' => 0,
-                    'memo' => 'Loan fund surplus shared out',
-                ]);
-            }
-        }
-
-        JournalEntryLine::create([
-            'journal_id' => $je->id, 'coa_id' => $cashCoa->id,
-            'debit' => 0, 'credit' => $total,
-            'memo' => 'Cash paid out at cycle close',
-        ]);
+        return redirect()->route('vicoba.show', $group->id)->with('success', 'Cycle '.$group->cycle_number.' closed — share-out '.$shareOutNo.' recorded (TZS '.number_format($totalShares + $surplus).'). Start a new cycle from the group page.');
     }
 
     public function cycleStart(Request $request, Group $group)
@@ -1032,24 +979,25 @@ class VicobaController extends Controller
             'user_id' => Auth::id(), 'username' => Auth::user()->name,
             'action' => 'UPDATE', 'entity_type' => 'VicobaCycle',
             'entity_id' => $group->id, 'entity_code' => $group->code,
-            'summary' => 'Started VICOBA cycle ' . $group->cycle_number . ' for ' . $group->name,
+            'summary' => 'Started VICOBA cycle '.$group->cycle_number.' for '.$group->name,
             'ip_address' => $request->ip(), 'user_agent' => $request->header('User-Agent'),
             'institution_id' => $group->institution_id,
         ]);
 
-        return back()->with('success', 'Cycle ' . $group->cycle_number . ' started.');
+        return back()->with('success', 'Cycle '.$group->cycle_number.' started.');
     }
 
     protected function csvExport(array $headers, array $rows, string $filename)
     {
         $output = "\xEF\xBB\xBF";
-        $output .= implode(',', array_map(fn ($h) => $this->csvCell($h), $headers)) . "\n";
+        $output .= implode(',', array_map(fn ($h) => $this->csvCell($h), $headers))."\n";
         foreach ($rows as $row) {
-            $output .= implode(',', array_map(fn ($c) => $this->csvCell((string) $c), $row)) . "\n";
+            $output .= implode(',', array_map(fn ($c) => $this->csvCell((string) $c), $row))."\n";
         }
+
         return response($output)->withHeaders([
             'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
         ]);
     }
 
@@ -1057,8 +1005,9 @@ class VicobaController extends Controller
     {
         $value = str_replace(["\r", "\n"], ' ', $value);
         if (str_contains($value, ',') || str_contains($value, '"')) {
-            $value = '"' . str_replace('"', '""', $value) . '"';
+            $value = '"'.str_replace('"', '""', $value).'"';
         }
+
         return $value;
     }
 }

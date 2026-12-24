@@ -6,11 +6,13 @@
 
 @include('partials.module-tabs', ['module' => 'loans'])
 
-<x-page-head icon="fa-circle-dollar-to-slot" icon-tone="gold" title="Disbursements" subtitle="All loan disbursements">
+<x-page-head icon="ph-hand-deposit" icon-tone="gold" title="Disbursements" subtitle="All loan disbursements">
     <x-slot:actions>
+        @can('loans.apply')
         <a href="{{ route('loans.create') }}" class="kade-btn kade-btn-primary">
-            <i class="fas fa-plus"></i> Add Loan
+            <i class="ph ph-plus"></i> Add Loan
         </a>
+        @endcan
     </x-slot:actions>
 </x-page-head>
 
@@ -35,7 +37,7 @@
         <tbody>
             @forelse($loans as $loan)
             <tr>
-                <td class="font-semibold" style="color:#800020;">{{ $loan->loan_no }}</td>
+                <td class="font-semibold" style="color:#2F5D5B;">{{ $loan->loan_no }}</td>
                 <td>
                     <div class="cell-client">
                         <x-avatar :name="$loan->client?->full_name ?? ''" tone="brand" />
@@ -44,18 +46,18 @@
                 </td>
                 <td>{{ $loan->product?->name ?? '—' }}</td>
                 <td class="text-right tabular-nums">TZS {{ number_format($loan->disbursed_amount ?? 0) }}</td>
-                <td class="text-right tabular-nums" style="color:#800020;">TZS {{ number_format($loan->outstandingBalance) }}</td>
+                <td class="text-right tabular-nums" style="color:#2F5D5B;">TZS {{ number_format($loan->outstandingBalance) }}</td>
                 <td><span class="badge badge-{{ $map[$loan->status] ?? 'gray' }}">{{ str_replace('_',' ',$loan->status) }}</span></td>
                 <td class="text-gray-500 text-sm">{{ $loan->disbursement_date?->format('d M Y') }}</td>
                 <td class="text-right">
                     <a href="{{ route('loans.show', $loan) }}" class="kade-icon-btn kade-icon-btn-brand" title="View">
-                        <i class="fas fa-eye"></i>
+                        <i class="ph ph-eye"></i>
                     </a>
                 </td>
             </tr>
             @empty
             <tr><td colspan="8">
-                <x-empty icon="fa-hand-holding-usd" title="No disbursements yet" subtitle="Approved loans will be disbursed from their detail page." />
+                <x-empty icon="ph-hand-coins" title="No disbursements yet" subtitle="Approved loans will be disbursed from their detail page." />
             </td></tr>
             @endforelse
         </tbody>

@@ -3,12 +3,14 @@
 @section('title', 'Interest Posting History - KADEFinance')
 
 @section('content')
-<x-page-head icon="fa-history" title="Interest Posting History" subtitle="All savings interest posting runs">
+<x-page-head icon="ph-clock-counter-clockwise" title="Interest Posting History" subtitle="All savings interest posting runs">
     <x-slot:actions>
+        @can('savings.interest')
         <a href="{{ route('savings.post_interest') }}" class="kade-btn kade-btn-primary">
-            <i class="fas fa-calculator"></i>
+            <i class="ph ph-calculator"></i>
             <span>Post Interest</span>
         </a>
+        @endcan
     </x-slot:actions>
 </x-page-head>
 
@@ -28,7 +30,7 @@
             @forelse($postings as $p)
             <tr>
                 <td class="text-gray-500">{{ \Carbon\Carbon::parse($p->posting_date)->format('d M Y') }}</td>
-                <td class="font-semibold" style="color:#800020;">{{ $p->product?->name ?? 'All Products' }}</td>
+                <td class="font-semibold" style="color:#2F5D5B;">{{ $p->product?->name ?? 'All Products' }}</td>
                 <td class="text-gray-500">{{ \Carbon\Carbon::parse($p->period_start)->format('d M Y') }} to {{ \Carbon\Carbon::parse($p->period_end)->format('d M Y') }}</td>
                 <td class="text-right tabular-nums">{{ number_format($p->total_accounts) }}</td>
                 <td class="text-right tabular-nums font-semibold text-gray-900">TZS {{ number_format($p->total_interest) }}</td>
@@ -43,7 +45,7 @@
             @empty
             <tr>
                 <td colspan="6">
-                    <x-empty icon="fa-history" title="No interest postings yet" subtitle="Interest postings will appear here once processed." />
+                    <x-empty icon="ph-clock-counter-clockwise" title="No interest postings yet" subtitle="Interest postings will appear here once processed." />
                 </td>
             </tr>
             @endforelse

@@ -2,15 +2,16 @@
 
 namespace App\Services;
 
+use App\Models\InstitutionSetting;
 use App\Models\NotificationLog;
-use App\Models\SystemSetting;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 /**
  * SMS notification service.
  *
- * Gateway is chosen per institution via the sms_gateway system setting:
+ * Gateway is chosen by the institution's sms_gateway setting, falling back to
+ * the platform's:
  *   - log             – record the message locally (default; no real send)
  *   - africastalking  – POST to the Africa's Talking HTTP API
  *   - twilio          – POST to the Twilio Programmable SMS API
@@ -22,8 +23,9 @@ class SmsService
     {
         $recipient = preg_replace('/[^0-9+]/', '', $phone) ?: $phone;
 
-        $gateway = SystemSetting::getValue('sms_gateway') ?: 'log';
-        $whitelist = $this->whitelist();
+        $settings = InstitutionSetting::group($institutionId, 'sms_gateway', ['sms_api_key', 'sms_api_secret', 'sms_sender_id', 'sms_phone_whitelist']);
+        $gateway = $settings['sms_gateway'] ?: 'log';
+        $whitelist = $this->whitelist($settings['sms_phone_whitelist']);
 
         if ($whitelist !== null && ! in_array($this->e164($recipient), $whitelist, true)) {
             return $this->log($recipient, $message, $institutionId, $related, 'Skipped', 'Phone not in SMS whitelist');
@@ -33,7 +35,7 @@ class SmsService
         $error = null;
 
         try {
-            $this->dispatch($gateway, $recipient, $message);
+            $this->dispatch($gateway, $recipient, $message, $settings);
         } catch (\Throwable $e) {
             $status = 'Failed';
             $error = $e->getMessage();
@@ -43,24 +45,25 @@ class SmsService
         return $this->log($recipient, $message, $institutionId, $related, $status, $error);
     }
 
-    protected function dispatch(string $gateway, string $recipient, string $message): void
+    /** @param  array<string, ?string>  $settings */
+    protected function dispatch(string $gateway, string $recipient, string $message, array $settings): void
     {
         switch ($gateway) {
             case 'africastalking':
                 Http::timeout(15)->post('https://api.africastalking.com/version1/messaging', [
-                    'username' => SystemSetting::getValue('sms_api_key'),
+                    'username' => $settings['sms_api_key'],
                     'to' => $this->e164($recipient),
                     'message' => $message,
-                    'from' => SystemSetting::getValue('sms_sender_id'),
+                    'from' => $settings['sms_sender_id'],
                 ])->throw();
                 break;
 
             case 'twilio':
-                $sid = SystemSetting::getValue('sms_api_key');
-                $token = SystemSetting::getValue('sms_api_secret') ?: SystemSetting::getValue('sms_api_key');
+                $sid = $settings['sms_api_key'];
+                $token = $settings['sms_api_secret'] ?: $settings['sms_api_key'];
                 Http::timeout(15)->asForm()->withBasicAuth($sid, $token)
-                    ->post('https://api.twilio.com/2010-04-01/Accounts/' . $sid . '/Messages.json', [
-                        'From' => SystemSetting::getValue('sms_sender_id'),
+                    ->post('https://api.twilio.com/2010-04-01/Accounts/'.$sid.'/Messages.json', [
+                        'From' => $settings['sms_sender_id'],
                         'To' => $this->e164($recipient),
                         'Body' => $message,
                     ])->throw();
@@ -76,9 +79,9 @@ class SmsService
         }
     }
 
-    protected function whitelist(): ?array
+    protected function whitelist(?string $value): ?array
     {
-        $raw = trim((string) (SystemSetting::getValue('sms_phone_whitelist') ?: ''));
+        $raw = trim((string) $value);
 
         if ($raw === '') {
             return null;
@@ -95,10 +98,10 @@ class SmsService
         $digits = ltrim(preg_replace('/[^0-9]/', '', $phone), '0');
 
         if (strlen($digits) === 9) {
-            $digits = '255' . $digits;
+            $digits = '255'.$digits;
         }
 
-        return '+' . $digits;
+        return '+'.$digits;
     }
 
     protected function log(string $recipient, string $message, ?int $institutionId, $related, string $status, ?string $error): NotificationLog

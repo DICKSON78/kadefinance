@@ -18,8 +18,8 @@
                     <option value="sms" {{ request('channel') === 'sms' ? 'selected' : '' }}>SMS</option>
                     <option value="email" {{ request('channel') === 'email' ? 'selected' : '' }}>Email</option>
                 </x-form.select>
-                <button type="submit" class="kade-btn-primary whitespace-nowrap">
-                    <i class="fas fa-filter mr-2"></i>Filter
+                <button type="submit" class="kade-btn kade-btn-primary whitespace-nowrap">
+                    <i class="ph ph-funnel mr-2"></i>Filter
                 </button>
             </form>
 
@@ -39,7 +39,7 @@
                             <tr>
                                 <td>
                                     <span class="px-2 py-1 rounded text-xs font-semibold {{ $log->channel === 'sms' ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800' }}">
-                                        <i class="fas {{ $log->channel === 'sms' ? 'fa-comment-sms' : 'fa-envelope' }} mr-1"></i>{{ strtoupper($log->channel) }}
+                                        <i class="ph {{ $log->channel === 'sms' ? 'ph-chat-text' : 'ph-envelope-simple' }} mr-1"></i>{{ strtoupper($log->channel) }}
                                     </span>
                                 </td>
                                 <td class="font-medium">{{ $log->recipient }}</td>

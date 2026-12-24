@@ -1,6 +1,6 @@
 <div class="section-card {{ $class ?? '' }}">
     <div class="section-card-header">
-        <div class="section-icon"><i class="fas {{ $icon }}"></i></div>
+        <div class="section-icon"><i class="ph {{ $icon }}"></i></div>
         <div class="flex-1 min-w-0">
             <h3 class="section-title">{{ $title }}</h3>
             @if(isset($subtitle) && $subtitle)

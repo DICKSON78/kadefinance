@@ -3,22 +3,13 @@
 @section('title', 'KADEFinance - Reset Password')
 
 @section('content')
-<!-- Logo -->
-<div class="text-center mb-10">
-    <div class="flex items-center justify-center mb-3">
-        <div class="w-12 h-12 rounded-full border-2 border-[#e8b44c] bg-white overflow-hidden flex items-center justify-center" style="box-shadow:0 4px 12px rgba(232,180,76,.5), 0 2px 6px rgba(0,0,0,.15);">
-            <img src="/images/icon_gold.svg" alt="KADEFinance" class="w-6 h-6">
-        </div>
-    </div>
-    <h2 class="text-lg font-black mb-[5px] leading-tight" style="letter-spacing:-.5px;text-shadow:0 1px 2px rgba(128,0,32,.18);">
-        <span class="text-[#d99a2b]">KADE</span><span class="text-[#800020]">Finance</span>
-    </h2>
-    <h1 class="text-4xl font-black text-gray-600 mb-3">Choose a New Password</h1>
-    <p class="text-gray-500 text-lg">Your new password must be strong and unique</p>
+<div class="mb-8">
+    <h1 class="text-2xl font-semibold mb-1">Choose a New Password</h1>
+    <p class="text-gray-500">Your new password must be strong and unique</p>
 </div>
 
 @if($errors->any())
-<div id="reset-alert" class="bg-red-50 border border-red-200 rounded-2xl p-4 mb-6">
+<div id="reset-alert" class="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
     <ul class="list-disc list-inside ml-4 text-sm text-red-600">
         @foreach($errors->all() as $error)
             <li>{{ $error }}</li>
@@ -35,9 +26,9 @@
     <div>
         <label for="email" class="block text-sm font-semibold text-gray-600 mb-1.5">Email Address</label>
         <div class="relative">
-            <i class="fas fa-envelope absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
+            <i class="ph ph-envelope-simple absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
             <input id="email" type="email" name="email" value="{{ old('email', $email) }}" required readonly
-                   class="w-full pl-11 pr-4 py-3 border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 outline-none bg-gray-50 cursor-not-allowed">
+                   class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none bg-gray-50 cursor-not-allowed">
         </div>
     </div>
 
@@ -46,12 +37,12 @@
             New password <span class="text-red-500">*</span>
         </label>
         <div class="relative">
-            <i class="fas fa-lock absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
+            <i class="ph ph-lock-simple absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
             <input id="password" type="password" name="password" required
-                   class="w-full pl-11 pr-11 py-3 border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-2 focus:ring-[#800020] focus:border-[#800020]"
+                   class="w-full pl-11 pr-11 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8]"
                    placeholder="Min 8 chars: letters & numbers">
             <button type="button" onclick="togglePassword('password')" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-gray-400 hover:text-gray-600 transition-colors" style="border:none;background:none;cursor:pointer;">
-                <i class="fas fa-eye" id="password_icon"></i>
+                <i class="ph ph-eye" id="password_icon"></i>
             </button>
         </div>
     </div>
@@ -61,22 +52,22 @@
             Confirm new password <span class="text-red-500">*</span>
         </label>
         <div class="relative">
-            <i class="fas fa-lock absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
+            <i class="ph ph-lock-simple absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
             <input id="password_confirmation" type="password" name="password_confirmation" required
-                   class="w-full pl-11 pr-4 py-3 border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-2 focus:ring-[#800020] focus:border-[#800020]">
+                   class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8]">
         </div>
     </div>
 
-    <button type="submit" class="w-full py-3 text-white rounded-xl font-bold text-sm transition-all duration-200 shadow-md hover:shadow-lg"
-            style="background:#800020;" onmouseover="this.style.background='#630018'" onmouseout="this.style.background='#800020'">
-        <i class="fas fa-key mr-2"></i> Reset Password
+    <button type="submit" class="w-full py-2.5 text-white rounded-lg font-bold text-sm transition-colors"
+            style="background:#5F6299;" onmouseover="this.style.background='#4E5186'" onmouseout="this.style.background='#5F6299'">
+        <i class="ph ph-key mr-2"></i> Reset Password
     </button>
 </form>
 
 <div class="mt-10 text-center">
     <p class="text-gray-500 text-sm">
         Remembered it?
-        <a href="{{ route('login') }}" class="text-[#800020] hover:text-[#630018] font-semibold transition-colors">Sign in</a>
+        <a href="{{ route('login') }}" class="text-[#2F5D5B] hover:text-[#244A48] font-semibold transition-colors">Sign in</a>
     </p>
 </div>
 
@@ -86,12 +77,12 @@ function togglePassword(id) {
     const icon = document.getElementById(id + '_icon');
     if (input.type === 'password') {
         input.type = 'text';
-        icon.classList.remove('fa-eye');
-        icon.classList.add('fa-eye-slash');
+        icon.classList.remove('ph-eye');
+        icon.classList.add('ph-eye-slash');
     } else {
         input.type = 'password';
-        icon.classList.remove('fa-eye-slash');
-        icon.classList.add('fa-eye');
+        icon.classList.remove('ph-eye-slash');
+        icon.classList.add('ph-eye');
     }
 }
 </script>

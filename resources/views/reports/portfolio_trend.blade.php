@@ -6,53 +6,29 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-chart-line"></i>
+            <i class="ph ph-chart-line-up"></i>
         </div>
         <div>
             <h1>Portfolio Trend</h1>
             <p class="subtitle">12-month trend of disbursements, collections and portfolio</p>
         </div>
     </div>
-    <button onclick="window.print()" class="kade-btn kade-btn-outline no-print"><i class="fas fa-print"></i> Print</button>
+    <button onclick="window.print()" class="kade-btn kade-btn-outline no-print"><i class="ph ph-printer"></i> Print</button>
 </div>
 
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(128,0,32,0.1);"><i class="fas fa-file-invoice" style="color:#800020;"></i></div>
-        <div>
-            <p class="stat-label">New Loans (12 mo)</p>
-            <p class="stat-value">{{ number_format(collect($months)->sum('new_loans')) }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(232,180,76,0.15);"><i class="fas fa-money-bill-wave" style="color:#d99a2b;"></i></div>
-        <div>
-            <p class="stat-label">Disbursed (12 mo)</p>
-            <p class="stat-value">TZS {{ number_format(collect($months)->sum('disbursed')) }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(34,197,94,0.12);"><i class="fas fa-hand-holding-usd" style="color:#22c55e;"></i></div>
-        <div>
-            <p class="stat-label">Collected (12 mo)</p>
-            <p class="stat-value">TZS {{ number_format(collect($months)->sum('collections')) }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(239,68,68,0.1);"><i class="fas fa-exclamation-circle" style="color:#ef4444;"></i></div>
-        <div>
-            <p class="stat-label">PAR Amount (12 mo)</p>
-            <p class="stat-value" style="color:#dc2626;">TZS {{ number_format(collect($months)->sum('par_amount')) }}</p>
-        </div>
-    </div>
+    <x-stat-card icon="ph-file-text" label="New Loans (12 mo)" value="{{ number_format(collect($months)->sum('new_loans')) }}" />
+    <x-stat-card icon="ph-money-wavy" label="Disbursed (12 mo)" value="TZS {{ number_format(collect($months)->sum('disbursed')) }}" />
+    <x-stat-card icon="ph-hand-coins" label="Collected (12 mo)" value="TZS {{ number_format(collect($months)->sum('collections')) }}" />
+    <x-stat-card icon="ph-warning-circle" label="Overdue Now" value="TZS {{ number_format(collect($months)->sum('par_amount')) }}" />
 </div>
 
 <div class="card mb-6">
     <div class="card-header">
-        <h3 class="text-lg font-semibold text-gray-900">Monthly Disbursed vs Collected vs Portfolio</h3>
+        <h3 class="text-lg font-semibold text-gray-900">Monthly Disbursed and Collected</h3>
     </div>
     <div class="card-body">
-        <canvas id="trendChart" height="110"></canvas>
+        <div class="relative h-72"><canvas id="trendChart"></canvas></div>
     </div>
 </div>
 
@@ -65,8 +41,8 @@
                     <th class="text-right">New Loans</th>
                     <th class="text-right">Disbursed</th>
                     <th class="text-right">Collections</th>
-                    <th class="text-right">Active Portfolio</th>
-                    <th class="text-right">PAR Amount</th>
+                    <th class="text-right">Still Being Repaid</th>
+                    <th class="text-right">Overdue Now</th>
                 </tr>
             </thead>
             <tbody>
@@ -76,14 +52,14 @@
                     <td class="text-right text-gray-600">{{ $month['new_loans'] }}</td>
                     <td class="text-right text-gray-900">TZS {{ number_format($month['disbursed']) }}</td>
                     <td class="text-right text-gray-900">TZS {{ number_format($month['collections']) }}</td>
-                    <td class="text-right" style="color:#800020;">TZS {{ number_format($month['active_portfolio']) }}</td>
+                    <td class="text-right" style="color:#2F5D5B;">TZS {{ number_format($month['active_portfolio']) }}</td>
                     <td class="text-right {{ $month['par_amount'] > 0 ? 'text-red-600 font-semibold' : 'text-gray-400' }}">TZS {{ number_format($month['par_amount']) }}</td>
                 </tr>
                 @endforeach
                 <tr class="font-bold" style="background:#f8fafc;">
                     <td class="text-gray-900">Total</td>
                     <td class="text-right">{{ number_format(collect($months)->sum('new_loans')) }}</td>
-                    <td class="text-right" style="color:#800020;">TZS {{ number_format(collect($months)->sum('disbursed')) }}</td>
+                    <td class="text-right" style="color:#2F5D5B;">TZS {{ number_format(collect($months)->sum('disbursed')) }}</td>
                     <td class="text-right text-gray-900">TZS {{ number_format(collect($months)->sum('collections')) }}</td>
                     <td class="text-right text-gray-900">TZS {{ number_format(collect($months)->sum('active_portfolio')) }}</td>
                     <td class="text-right text-red-600">TZS {{ number_format(collect($months)->sum('par_amount')) }}</td>
@@ -103,9 +79,9 @@
         data: {
             labels: months.map(m => m.label),
             datasets: [
-                { label: 'Disbursed', data: months.map(m => m.disbursed), backgroundColor: 'rgba(128,0,32,0.8)' },
-                { label: 'Collected', data: months.map(m => m.collections), backgroundColor: 'rgba(232,180,76,0.85)' },
-                { label: 'Active Portfolio', data: months.map(m => m.active_portfolio), backgroundColor: 'rgba(59,130,246,0.55)' },
+                { label: 'Disbursed', data: months.map(m => m.disbursed), backgroundColor: '#6E72A8' },
+                { label: 'Collected', data: months.map(m => m.collections), backgroundColor: '#F69872' },
+                { label: 'Still being repaid', data: months.map(m => m.active_portfolio), backgroundColor: '#8FC1E3' },
             ]
         },
         options: {

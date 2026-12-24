@@ -3,10 +3,10 @@
 @section('title', 'Transfer - ' . $account->account_no . ' - KADEFinance')
 
 @section('content')
-<x-page-head icon="fa-exchange-alt" title="Transfer from {{ $account->account_no }}" subtitle="Move funds to another savings account">
+<x-page-head icon="ph-arrows-left-right" title="Transfer from {{ $account->account_no }}" subtitle="Move funds to another savings account">
     <x-slot:actions>
         <a href="{{ route('savings.show', $account) }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-arrow-left"></i>
+            <i class="ph ph-arrow-left"></i>
             <span>Back to Account</span>
         </a>
     </x-slot:actions>
@@ -14,7 +14,7 @@
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <div class="lg:col-span-2">
-        <x-section icon="fa-paper-plane" title="Transfer Funds" subtitle="Select the destination account and amount">
+        <x-section icon="ph-paper-plane-tilt" title="Transfer Funds" subtitle="Select the destination account and amount">
             <form method="POST" action="{{ route('savings.transfer.post', $account) }}" class="space-y-4">
                 @csrf
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -41,7 +41,7 @@
                 </div>
                 <div class="flex items-center gap-3 pt-2">
                     <button type="submit" class="kade-btn kade-btn-primary" data-confirm="Confirm this transfer? Review the amount before proceeding.">
-                        <i class="fas fa-exchange-alt"></i>
+                        <i class="ph ph-arrows-left-right"></i>
                         Transfer
                     </button>
                     <a href="{{ route('savings.show', $account) }}" class="kade-btn kade-btn-outline">Cancel</a>
@@ -54,7 +54,7 @@
         <div class="card-header">
             <div>
                 <h3 class="text-lg font-bold text-gray-900 flex items-center gap-2">
-                    <div class="section-icon"><i class="fas fa-info-circle"></i></div>
+                    <div class="section-icon"><i class="ph ph-info"></i></div>
                     Account Details
                 </h3>
                 <p class="text-xs text-gray-500 mt-0.5">Source account summary</p>
@@ -73,9 +73,9 @@
                 <span class="text-gray-500">Product</span>
                 <span class="font-semibold text-gray-900">{{ $account->product?->name ?? '—' }}</span>
             </div>
-            <div class="flex justify-between pt-2 rounded-lg px-3 py-3" style="background: rgba(232,180,76,0.12);">
+            <div class="flex justify-between pt-2 rounded-lg px-3 py-3" style="background: rgba(131,135,183,0.12);">
                 <span class="font-medium text-gray-700">Current Balance</span>
-                <span class="font-bold" style="color:#800020;">TZS {{ number_format($account->balance) }}</span>
+                <span class="font-bold" style="color:#2F5D5B;">TZS {{ number_format($account->balance) }}</span>
             </div>
         </div>
     </div>

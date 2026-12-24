@@ -5,8 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\Charge;
 use App\Models\Coa;
-use App\Models\Institution;
 use App\Models\LoanProduct;
+use App\Support\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -31,7 +31,7 @@ class ChargeController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'id' => ['nullable', 'exists:charges,id'],
+            'id' => ['nullable', Tenant::exists('charges')],
             'name' => ['required', 'string', 'max:255'],
             'code' => ['required', 'string', 'max:255'],
             'charge_type' => ['required', 'in:flat,percentage'],
@@ -39,16 +39,16 @@ class ChargeController extends Controller
             'percentage' => ['nullable', 'numeric', 'min:0'],
             'collection_type' => ['nullable', 'string', 'max:100'],
             'payment_mode' => ['nullable', 'string', 'max:100'],
-            'income_account_id' => ['nullable', 'exists:coas,id'],
-            'receivable_account_id' => ['nullable', 'exists:coas,id'],
+            'income_account_id' => ['nullable', Tenant::exists('coas')],
+            'receivable_account_id' => ['nullable', Tenant::exists('coas')],
             'is_penalty' => ['nullable', 'boolean'],
             'is_active' => ['nullable', 'boolean'],
             'module' => ['nullable', 'in:loan,savings,both'],
-            'product_id' => ['nullable', 'exists:loan_products,id'],
+            'product_id' => ['nullable', Tenant::exists('loan_products')],
             'description' => ['nullable', 'string'],
         ]);
 
-        $institution = \App\Support\Tenant::institution();
+        $institution = Tenant::institution();
 
         $payload = [
             'name' => $data['name'],
@@ -67,7 +67,7 @@ class ChargeController extends Controller
             'description' => $data['description'] ?? null,
         ];
 
-        if (!empty($data['id'])) {
+        if (! empty($data['id'])) {
             $charge = Charge::findOrFail($data['id']);
             $charge->update($payload);
 
@@ -78,7 +78,7 @@ class ChargeController extends Controller
                 'entity_type' => 'Charge',
                 'entity_id' => $charge->id,
                 'entity_code' => $charge->code,
-                'summary' => 'Updated charge: ' . $charge->name,
+                'summary' => 'Updated charge: '.$charge->name,
                 'institution_id' => $institution?->id,
             ]);
 
@@ -100,7 +100,7 @@ class ChargeController extends Controller
             'entity_type' => 'Charge',
             'entity_id' => $charge->id,
             'entity_code' => $charge->code,
-            'summary' => 'Created charge: ' . $charge->name,
+            'summary' => 'Created charge: '.$charge->name,
             'institution_id' => $institution?->id,
         ]);
 
@@ -117,6 +117,6 @@ class ChargeController extends Controller
         $charge->update(['is_active' => ! $charge->is_active]);
 
         return redirect()->route('accounting.charges')
-            ->with('success', 'Charge "' . $charge->name . '" ' . ($charge->is_active ? 'activated' : 'deactivated') . '.');
+            ->with('success', 'Charge "'.$charge->name.'" '.($charge->is_active ? 'activated' : 'deactivated').'.');
     }
 }

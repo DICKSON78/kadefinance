@@ -4,10 +4,10 @@
 
 @include('partials.module-tabs', ['module' => 'loans'])
 
-<x-page-head icon="fa-receipt" icon-tone="green" title="Loan Repayments" subtitle="Payment history for all loans">
+<x-page-head icon="ph-receipt" icon-tone="green" title="Loan Repayments" subtitle="Payment history for all loans">
     <x-slot:actions>
         <a href="{{ route('loans.repayments') }}" class="kade-btn kade-btn-gold">
-            <i class="fas fa-file-export"></i> Export
+            <i class="ph ph-export"></i> Export
         </a>
     </x-slot:actions>
 </x-page-head>
@@ -16,7 +16,7 @@
     <form method="GET" class="flex flex-wrap items-end gap-4">
         <div class="flex-1 min-w-[200px]">
             <label class="form-label">Search</label>
-            <x-form.input icon="fa-search" type="text" name="search" value="{{ request('search') }}" placeholder="Receipt/loan number..."/>
+            <x-form.input icon="ph-magnifying-glass" type="text" name="search" value="{{ request('search') }}" placeholder="Receipt/loan number..."/>
         </div>
         <div class="w-48">
             <label class="form-label">Start Date</label>
@@ -26,11 +26,13 @@
             <label class="form-label">End Date</label>
             <x-form.input type="date" name="to" value="{{ request('to') }}"/>
         </div>
-        <button type="submit" class="kade-btn kade-btn-gold"><i class="fas fa-search"></i> Search</button>
+        <button type="submit" class="kade-btn kade-btn-gold"><i class="ph ph-magnifying-glass"></i> Search</button>
     </form>
 </div>
 
-<x-stat-card icon="fa-money-bill-wave" tone="brand" label="Total Payments in Period" value="TZS {{ number_format($total) }}" hint2="{{ now()->format('d M Y') }}" />
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <x-stat-card icon="ph-money-wavy" tone="brand" label="Total Payments in Period" value="TZS {{ number_format($total) }}" hint2="{{ now()->format('d M Y') }}" />
+</div>
 
 <div class="mt-6">
     <x-data-card title="Repayments" :count="$repayments->total()">
@@ -50,9 +52,9 @@
             <tbody>
                 @forelse($repayments as $r)
                 <tr>
-                    <td class="font-semibold" style="color:#800020;">{{ $r->payment_no }}</td>
+                    <td class="font-semibold" style="color:#2F5D5B;">{{ $r->payment_no }}</td>
                     <td>
-                        <a href="{{ route('loans.show', $r->loan) }}" class="text-sm font-semibold hover:underline" style="color:#800020;">{{ $r->loan?->loan_no }}</a>
+                        <a href="{{ route('loans.show', $r->loan) }}" class="text-sm font-semibold hover:underline" style="color:#2F5D5B;">{{ $r->loan?->loan_no }}</a>
                     </td>
                     <td>
                         <div class="cell-client">
@@ -68,7 +70,7 @@
                 </tr>
                 @empty
                 <tr><td colspan="8">
-                    <x-empty icon="fa-receipt" title="No payments" subtitle="No payments were made in this period." />
+                    <x-empty icon="ph-receipt" title="No payments" subtitle="No payments were made in this period." />
                 </td></tr>
                 @endforelse
             </tbody>

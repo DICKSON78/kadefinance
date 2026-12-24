@@ -9,7 +9,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-table-columns"></i>
+            <i class="ph ph-columns"></i>
         </div>
         <div>
             <h1>Quarterly Statistical Return</h1>
@@ -39,9 +39,9 @@
             </div>
         </form>
         <div class="flex gap-2 ml-auto">
-            <a href="{{ route('compliance.statistical', ['year' => $year, 'quarter' => $qtr]) }}" class="kade-btn kade-btn-outline"><i class="fas fa-print"></i> Print</a>
-            <a href="{{ route('compliance.statistical', ['view' => 'csv', 'year' => $year, 'quarter' => $qtr]) }}" class="kade-btn kade-btn-outline"><i class="fas fa-file-csv"></i> CSV</a>
-            <a href="{{ route('compliance.statistical', ['view' => 'pdf', 'year' => $year, 'quarter' => $qtr]) }}" class="kade-btn kade-btn-primary"><i class="fas fa-file-pdf"></i> BOT PDF</a>
+            <a href="{{ route('compliance.statistical', ['year' => $year, 'quarter' => $qtr]) }}" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</a>
+            <a href="{{ route('compliance.statistical', ['view' => 'csv', 'year' => $year, 'quarter' => $qtr]) }}" class="kade-btn kade-btn-outline"><i class="ph ph-file-csv"></i> CSV</a>
+            <a href="{{ route('compliance.statistical', ['view' => 'pdf', 'year' => $year, 'quarter' => $qtr]) }}" class="kade-btn kade-btn-primary"><i class="ph ph-file-pdf"></i> BOT PDF</a>
         </div>
     </div>
 </div>
@@ -49,7 +49,7 @@
 <div class="card">
     <div class="print-header no-print">
         <div style="text-align:center; margin:0 0 12px;">
-            <h1 style="font-size:20px; color:#800020; margin:0;">{{ $institution?->name }}</h1>
+            <h1 style="font-size:20px; color:#2F5D5B; margin:0;">{{ $institution?->name }}</h1>
             <p style="margin:2px 0; font-size:13px;">Quarterly Statistical Return — {{ $data['periodStart']->format('M Y') }} to {{ $data['periodEnd']->format('M Y') }} ({{ $qtr }} {{ $year }})</p>
             <p style="margin:0; font-size:12px; color:#4b5563;">BOT Licence: {{ $institution?->bot_license_no ?? '—' }} @if($institution?->tin_no) | TIN: {{ $institution?->tin_no }} @endif</p>
         </div>

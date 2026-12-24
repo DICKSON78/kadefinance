@@ -6,21 +6,21 @@
 
 @include('partials.module-tabs', ['module' => 'accounting'])
 
-<x-page-head icon="fa-receipt" title="Charges & Fees" subtitle="Loan and savings charges configuration">
+<x-page-head icon="ph-receipt" title="Charges & Fees" subtitle="Loan and savings charges configuration">
     <x-slot:actions>
         <button type="button" class="kade-btn kade-btn-primary" onclick="openAddModal()">
-            <i class="fas fa-plus"></i>
+            <i class="ph ph-plus"></i>
             <span>Add Charge</span>
         </button>
     </x-slot:actions>
 </x-page-head>
 
 <!-- Stats -->
-<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="fa-receipt" tone="brand" label="Total Charges" value="{{ number_format($stats['total']) }}" />
-    <x-stat-card icon="fa-check-circle" tone="green" label="Active" value="{{ number_format($stats['active']) }}" />
-    <x-stat-card icon="fa-hand-holding-usd" tone="gold" label="Loan Charges" value="{{ number_format($stats['loan']) }}" />
-    <x-stat-card icon="fa-exclamation-triangle" tone="red" label="Penalties" value="{{ number_format($stats['penalties']) }}" />
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <x-stat-card icon="ph-receipt" tone="brand" label="Total Charges" value="{{ number_format($stats['total']) }}" />
+    <x-stat-card icon="ph-check-circle" tone="green" label="Active" value="{{ number_format($stats['active']) }}" />
+    <x-stat-card icon="ph-hand-coins" tone="gold" label="Loan Charges" value="{{ number_format($stats['loan']) }}" />
+    <x-stat-card icon="ph-warning" tone="red" label="Penalties" value="{{ number_format($stats['penalties']) }}" />
 </div>
 
 <!-- Charges table -->
@@ -43,7 +43,7 @@
         <tbody>
             @forelse($charges as $c)
             <tr>
-                <td class="font-semibold" style="color:#800020;">{{ $c->code }}</td>
+                <td class="font-semibold" style="color:#2F5D5B;">{{ $c->code }}</td>
                 <td>{{ $c->name }}</td>
                 <td>{{ $c->charge_type === 'flat' ? 'Flat' : 'Percentage' }}</td>
                 <td class="text-right tabular-nums">
@@ -69,12 +69,12 @@
                 <td class="text-right">
                     <div class="flex items-center justify-end gap-1.5">
                         <button onclick="editCharge({{ $c->id }})" class="kade-icon-btn kade-icon-btn-brand" title="Edit">
-                            <i class="fas fa-pen"></i>
+                            <i class="ph ph-pencil-simple"></i>
                         </button>
                         <form method="POST" action="{{ route('accounting.charges.toggle', $c) }}">
                             @csrf
                             <button type="submit" class="kade-icon-btn {{ $c->is_active ? 'kade-icon-btn-green' : 'kade-icon-btn-gray' }}" title="Toggle status">
-                                <i class="fas fa-toggle-{{ $c->is_active ? 'on' : 'off' }}"></i>
+                                <i class="ph ph-toggle-{{ $c->is_active ? 'right' : 'left' }}"></i>
                             </button>
                         </form>
                     </div>
@@ -83,7 +83,7 @@
             @empty
             <tr>
                 <td colspan="10">
-                    <x-empty icon="fa-receipt" title="No charges defined" subtitle='Click "Add Charge" to create one.' />
+                    <x-empty icon="ph-receipt" title="No charges defined" subtitle='Click "Add Charge" to create one.' />
                 </td>
             </tr>
             @endforelse
@@ -96,14 +96,14 @@
     <div class="modal-content modal-content-xl">
         <div class="modal-content-header">
             <div class="flex items-center gap-3 min-w-0">
-                <div class="section-icon"><i class="fas fa-receipt"></i></div>
+                <div class="section-icon"><i class="ph ph-receipt"></i></div>
                 <div class="min-w-0">
                     <h3 class="truncate" id="modalTitle">Add Charge</h3>
                     <p class="truncate">Configure a charge or fee rule</p>
                 </div>
             </div>
             <button type="button" class="modal-close" onclick="closeModal()" aria-label="Close">
-                <i class="fas fa-times"></i>
+                <i class="ph ph-x"></i>
             </button>
         </div>
         <div class="modal-body">
@@ -210,7 +210,7 @@
         </div>
         <div class="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
             <button type="button" class="kade-btn kade-btn-outline" onclick="closeModal()">Cancel</button>
-            <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-save"></i> Save Charge</button>
+            <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Save Charge</button>
         </div>
         </form>
         </div>
@@ -233,7 +233,7 @@ function closeModal() {
 
 function openAddModal() {
     document.getElementById('chargeId').value = '';
-    document.getElementById('modalTitle').innerHTML = '<i class="fas fa-receipt mr-2" style="color:#800020;"></i>Add Charge';
+    document.getElementById('modalTitle').innerHTML = '<i class="ph ph-receipt mr-2" style="color:#2F5D5B;"></i>Add Charge';
     ['c_name','c_code','c_amount','c_percentage','c_description'].forEach(id => document.getElementById(id).value = '');
     document.getElementById('c_charge_type').value = 'flat';
     document.getElementById('c_collection_type').value = 'disbursement';
@@ -252,7 +252,7 @@ function editCharge(id) {
         .then(r => r.json())
         .then(data => {
             document.getElementById('chargeId').value = data.id;
-            document.getElementById('modalTitle').innerHTML = '<i class="fas fa-edit mr-2" style="color:#800020;"></i>Edit Charge';
+            document.getElementById('modalTitle').innerHTML = '<i class="ph ph-pencil-simple-line mr-2" style="color:#2F5D5B;"></i>Edit Charge';
             document.getElementById('c_name').value = data.name;
             document.getElementById('c_code').value = data.code;
             document.getElementById('c_charge_type').value = data.charge_type;

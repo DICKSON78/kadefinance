@@ -14,7 +14,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-calendar-week"></i>
+            <i class="ph ph-calendar-dots"></i>
         </div>
         <div>
             <h1>Weekly Meeting Ledger</h1>
@@ -112,8 +112,8 @@
                 Expected auto-share for all members: <span class="font-semibold">TZS {{ number_format($expectedShare) }}</span> (default 1 share). Adjust as needed.
             </div>
             <div class="flex gap-3">
-                <button type="button" class="kade-btn kade-btn-outline" onclick="prefillShares()"><i class="fas fa-fill-drip"></i> Default 1 Share Each</button>
-                <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-save"></i> Save Meeting Ledger</button>
+                <button type="button" class="kade-btn kade-btn-outline" onclick="prefillShares()"><i class="ph ph-paint-bucket"></i> Default 1 Share Each</button>
+                <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Save Meeting Ledger</button>
             </div>
         </div>
     </div>

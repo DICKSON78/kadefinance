@@ -4,8 +4,9 @@ namespace App\Http\Controllers\Accounting;
 
 use App\Http\Controllers\Controller;
 use App\Models\Coa;
+use App\Support\Tenant;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 
 class CoaController extends Controller
 {
@@ -26,8 +27,7 @@ class CoaController extends Controller
         $coas = $query->paginate(50)->withQueryString();
 
         $types = ['Asset' => 'Assets', 'Liability' => 'Liabilities', 'Equity' => 'Equity', 'Income' => 'Income', 'Expense' => 'Expenses'];
-        $totals = Coa::selectRaw('type, SUM(CASE WHEN normal_balance = "Debit" THEN 1 ELSE 0 END) as dr_count, SUM(CASE WHEN normal_balance = "Credit" THEN 1 ELSE 0 END) as cr_count')
-            ->groupBy('type')->pluck('dr_count', 'type');
+        $totals = Coa::selectRaw('type, COUNT(*) as accounts')->groupBy('type')->pluck('accounts', 'type');
 
         return view('accounting.coa.index', compact('coas', 'types', 'totals'));
     }
@@ -35,11 +35,11 @@ class CoaController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'code' => ['required', 'string', 'max:20', 'unique:coas,code'],
+            'code' => ['required', 'string', 'max:20', Rule::unique('coas', 'code')->where('institution_id', Tenant::currentId())],
             'name' => ['required', 'string', 'max:255'],
             'type' => ['required', 'in:Asset,Liability,Equity,Income,Expense'],
             'normal_balance' => ['required', 'in:Debit,Credit'],
-            'parent_id' => ['nullable', 'exists:coas,id'],
+            'parent_id' => ['nullable', Tenant::exists('coas')],
             'description' => ['nullable', 'string'],
         ]);
 
@@ -48,7 +48,7 @@ class CoaController extends Controller
         Coa::create($data);
 
         return redirect()->route('accounting.coa')
-            ->with('success', 'Account created: ' . $data['code'] . ' – ' . $data['name']);
+            ->with('success', 'Account created: '.$data['code'].' – '.$data['name']);
     }
 
     public function destroy(Coa $coa)
@@ -57,6 +57,7 @@ class CoaController extends Controller
             return back()->withErrors(['general' => 'This account has journal entries; it cannot be deleted.']);
         }
         $coa->delete();
+
         return redirect()->route('accounting.coa')->with('success', 'Account deleted.');
     }
 }

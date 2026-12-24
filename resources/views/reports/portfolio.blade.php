@@ -5,25 +5,25 @@
 @section('content')
 @include('partials.module-tabs', ['module' => 'reports'])
 
-<x-page-head icon="fa-briefcase" iconTone="brand" title="Portfolio Report" subtitle="Active loan book — value, product & officer breakdown">
+<x-page-head icon="ph-briefcase" iconTone="brand" title="Portfolio Report" subtitle="Active loan book — value, product & officer breakdown">
     <x-slot:actions>
         <form method="GET" class="flex flex-wrap items-center gap-2">
             <x-form.input type="date" name="from" value="{{ $from->format('Y-m-d') }}" class="!w-auto" />
             <x-form.input type="date" name="to" value="{{ $to->format('Y-m-d') }}" class="!w-auto" />
-            <button type="submit" class="kade-btn kade-btn-outline"><i class="fas fa-magnifying-glass"></i> Filter</button>
+            <button type="submit" class="kade-btn kade-btn-outline"><i class="ph ph-magnifying-glass"></i> Filter</button>
         </form>
-        <button onclick="window.print()" class="kade-btn kade-btn-outline no-print"><i class="fas fa-print"></i> Print</button>
+        <button onclick="window.print()" class="kade-btn kade-btn-outline no-print"><i class="ph ph-printer"></i> Print</button>
     </x-slot:actions>
 </x-page-head>
 
-<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-    <x-stat-card icon="fa-file-invoice-dollar" tone="brand" label="Total Loans" value="{{ number_format($totalLoanCount) }}" />
-    <x-stat-card icon="fa-money-bill-wave" tone="blue" label="Total Principal" value="TZS {{ number_format($totalPrincipal, 0) }}" />
-    <x-stat-card icon="fa-scale-balanced" tone="red" label="Outstanding Balance" value="TZS {{ number_format($totalOutstanding, 0) }}" hint2="{{ $totalPrincipal > 0 ? number_format($totalOutstanding / $totalPrincipal * 100, 1) . '% of principal' : '' }}" />
-    <x-stat-card icon="fa-circle-check" tone="green" label="Paid" value="TZS {{ number_format($totalPaid, 0) }}" />
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <x-stat-card icon="ph-invoice" tone="brand" label="Total Loans" value="{{ number_format($totalLoanCount) }}" />
+    <x-stat-card icon="ph-money-wavy" tone="blue" label="Total Principal" value="TZS {{ number_format($totalPrincipal, 0) }}" />
+    <x-stat-card icon="ph-scales" tone="red" label="Outstanding Balance" value="TZS {{ number_format($totalOutstanding, 0) }}" hint2="{{ $totalPrincipal > 0 ? number_format($totalOutstanding / $totalPrincipal * 100, 1) . '% of principal' : '' }}" />
+    <x-stat-card icon="ph-check-circle" tone="green" label="Paid" value="TZS {{ number_format($totalPaid, 0) }}" />
 </div>
 
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
     <div class="card">
         <div class="card-header">
             <h2 class="text-lg font-semibold text-gray-900">Portfolio Mix</h2>
@@ -49,7 +49,7 @@
     </div>
 </div>
 
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
     <div class="card">
         <div class="card-header">
             <h2 class="text-lg font-semibold text-gray-900">By Product Type</h2>
@@ -120,7 +120,7 @@
 <div class="card">
     <div class="card-header">
         <h2 class="text-lg font-semibold text-gray-900">Recent Loans</h2>
-        <a href="{{ route('loans.index') }}" class="text-xs text-[#800020] hover:underline">View all loans</a>
+        <a href="{{ route('loans.index') }}" class="text-xs text-[#2F5D5B] hover:underline">View all loans</a>
     </div>
     <div class="card-body p-0">
         <table class="kade-table">
@@ -138,12 +138,12 @@
             <tbody>
                 @forelse($recentLoans as $loan)
                     <tr>
-                        <td class="font-medium text-[#800020]">
-                            <a href="{{ route('loans.show', $loan) }}" class="hover:underline">{{ $loan->loan_number }}</a>
+                        <td class="font-medium text-[#2F5D5B]">
+                            <a href="{{ route('loans.show', $loan) }}" class="hover:underline">{{ $loan->loan_no }}</a>
                         </td>
                         <td>{{ $loan->client->full_name ?? '-' }}</td>
                         <td>{{ $loan->product->name ?? '-' }}</td>
-                        <td class="text-right">{{ number_format($loan->principal_amount, 0) }}</td>
+                        <td class="text-right">{{ number_format($loan->disbursed_amount, 0) }}</td>
                         <td class="text-right {{ (float) $loan->outstandingBalance > 0 ? 'text-red-600 font-medium' : 'text-gray-400' }}">{{ number_format($loan->outstandingBalance, 0) }}</td>
                         <td>
                             @if($loan->status === 'active' || $loan->status === 'Active')
@@ -175,7 +175,7 @@
     const officerData = @json($byOfficer);
     const tzs = v => 'TZS ' + Number(v || 0).toLocaleString();
 
-    const palette = ['#800020', '#e8b44c', '#3b82f6', '#16a34a', '#ef4444', '#8b5cf6', '#f97316', '#14b8a6'];
+    const palette = ['#8FC1E3', '#F69872', '#FCC077', '#6E72A8', '#16a34a', '#ef4444', '#8b5cf6', '#f97316', '#14b8a6'];
 
     if (productData.length) {
         new Chart(document.getElementById('productChart'), {
@@ -193,7 +193,7 @@
                 responsive: true,
                 cutout: '62%',
                 plugins: {
-                    legend: { position: 'right' },
+                    legend: { position: 'bottom', labels: { boxWidth: 12, padding: 14 } },
                     tooltip: { callbacks: { label: ctx => ' ' + ctx.label + ': ' + tzs(ctx.parsed) } }
                 }
             }
@@ -208,8 +208,8 @@
                 datasets: [{
                     label: 'Outstanding',
                     data: officerData.map(o => o.outstanding),
-                    backgroundColor: 'rgba(128,0,32,0.7)',
-                    borderColor: '#800020',
+                    backgroundColor: '#6E72A8',
+                    borderColor: '#6E72A8',
                     borderWidth: 1,
                     borderRadius: 5,
                 }]

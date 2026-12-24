@@ -5,24 +5,24 @@
 @section('content')
 <div class="page-header">
     <div class="page-header-left">
-        <div class="page-header-icon"><i class="fas fa-file-invoice"></i></div>
+        <div class="page-header-icon"><i class="ph ph-file-text"></i></div>
         <div>
             <h1>Payslip</h1>
             <p class="subtitle">{{ $salary->payroll_month }} · {{ $salary->employee->full_name }}</p>
         </div>
     </div>
     <div class="page-header-right">
-        <a href="{{ route('payroll.index', ['month' => $salary->payroll_month]) }}" class="kade-btn kade-btn-outline"><i class="fas fa-arrow-left"></i> Back</a>
-        <button onclick="window.print()" class="kade-btn kade-btn-primary"><i class="fas fa-print"></i> Print</button>
+        <a href="{{ route('payroll.index', ['month' => $salary->payroll_month]) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-left"></i> Back</a>
+        <button onclick="window.print()" class="kade-btn kade-btn-primary"><i class="ph ph-printer"></i> Print</button>
     </div>
 </div>
 
 <div class="max-w-2xl mx-auto">
     <div class="card payslip print-area">
-        <div style="background:linear-gradient(135deg,#800020,#5c0016); color:#fff; padding:1.5rem; border-radius:0.75rem 0.75rem 0 0;">
+        <div style="background:#2F5D5B; color:#fff; padding:1.5rem; border-radius:0.75rem 0.75rem 0 0;">
             <div class="flex items-center justify-between">
                 <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-full bg-white/20 grid place-items-center"><i class="fas fa-landmark"></i></div>
+                    <div class="w-10 h-10 rounded-full bg-white/20 grid place-items-center"><i class="ph ph-bank"></i></div>
                     <div>
                         <p class="font-bold text-lg leading-tight">KADEFinance</p>
                         <p class="text-xs text-white/70">Employee Salary Slip</p>
@@ -76,7 +76,7 @@
                             @endforeach
                             <tr class="border-t border-gray-200">
                                 <td class="py-2 text-gray-900 font-bold">Gross Pay</td>
-                                <td class="py-2 text-right font-bold" style="color:#800020;">TZS {{ number_format($salary->gross_pay, 2) }}</td>
+                                <td class="py-2 text-right font-bold" style="color:#2F5D5B;">TZS {{ number_format($salary->gross_pay, 2) }}</td>
                             </tr>
                         </tbody>
                     </table>
@@ -105,7 +105,7 @@
             @php $statutory = $salary->breakdowns->where('type', 'Statutory'); @endphp
             @if($statutory->count())
             <div class="mt-4">
-                <h4 class="font-semibold text-sm mb-2 text-gray-500 flex items-center gap-2"><i class="fas fa-building"></i> Employer Statutory (not deducted from pay)</h4>
+                <h4 class="font-semibold text-sm mb-2 text-gray-500 flex items-center gap-2"><i class="ph ph-buildings"></i> Employer Statutory (not deducted from pay)</h4>
                 <table class="w-full text-sm">
                     <tbody>
                         @foreach($statutory as $b)
@@ -116,16 +116,16 @@
                         @endforeach
                         <tr class="border-t border-gray-200">
                             <td class="py-1 text-gray-600 font-semibold">Total Employer Statutory</td>
-                            <td class="py-1 text-right font-semibold" style="color:#800020;">TZS {{ number_format($statutory->sum('amount'), 2) }}</td>
+                            <td class="py-1 text-right font-semibold" style="color:#2F5D5B;">TZS {{ number_format($statutory->sum('amount'), 2) }}</td>
                         </tr>
                     </tbody>
                 </table>
             </div>
             @endif
 
-            <div class="mt-6 flex items-center justify-between px-4 py-3 rounded-lg" style="background:rgba(128,0,32,0.08);">
+            <div class="mt-6 flex items-center justify-between px-4 py-3 rounded-lg" style="background:rgba(47,93,91,0.08);">
                 <span class="font-bold text-gray-900 text-lg">Net Pay</span>
-                <span class="font-extrabold text-xl" style="color:#800020;">TZS {{ number_format($salary->net_pay, 2) }}</span>
+                <span class="font-extrabold text-xl" style="color:#2F5D5B;">TZS {{ number_format($salary->net_pay, 2) }}</span>
             </div>
 
             <p class="mt-4 text-xs text-gray-400 text-center">

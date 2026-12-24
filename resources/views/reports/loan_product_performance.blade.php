@@ -6,14 +6,14 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-box"></i>
+            <i class="ph ph-package"></i>
         </div>
         <div>
             <h1>Loan Product Performance</h1>
             <p class="subtitle">Disbursement, repayment and PAR by loan product</p>
         </div>
     </div>
-    <button onclick="window.print()" class="kade-btn kade-btn-outline no-print"><i class="fas fa-print"></i> Print</button>
+    <button onclick="window.print()" class="kade-btn kade-btn-outline no-print"><i class="ph ph-printer"></i> Print</button>
 </div>
 
 <div class="card">
@@ -38,7 +38,7 @@
                     <td class="text-right text-gray-600">{{ number_format($row['total_loans']) }}</td>
                     <td class="text-right text-gray-900">TZS {{ number_format($row['disbursed']) }}</td>
                     <td class="text-right text-green-600">TZS {{ number_format($row['repaid']) }}</td>
-                    <td class="text-right" style="color:#800020;">TZS {{ number_format($row['outstanding']) }}</td>
+                    <td class="text-right" style="color:#2F5D5B;">TZS {{ number_format($row['outstanding']) }}</td>
                     <td class="text-right {{ $row['par_loans'] > 0 ? 'text-red-600 font-semibold' : 'text-gray-400' }}">{{ number_format($row['par_loans']) }}</td>
                     <td class="text-right {{ $row['par_amount'] > 0 ? 'text-red-600' : 'text-gray-400' }}">TZS {{ number_format($row['par_amount']) }}</td>
                     <td class="text-right">
@@ -48,7 +48,7 @@
                 @empty
                 <tr>
                     <td colspan="8" class="text-center py-12">
-                        <i class="fas fa-box-open text-4xl text-gray-300 block mb-3"></i>
+                        <i class="ph ph-package text-4xl text-gray-300 block mb-3"></i>
                         <p class="text-gray-400">No disbursed loans across any product yet.</p>
                     </td>
                 </tr>

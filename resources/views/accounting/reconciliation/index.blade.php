@@ -6,18 +6,18 @@
 
 @include('partials.module-tabs', ['module' => 'accounting'])
 
-<x-page-head icon="fa-handshake" title="Bank &amp; Cash Reconciliations" subtitle="Reconciliation history by period">
+<x-page-head icon="ph-handshake" title="Bank &amp; Cash Reconciliations" subtitle="Reconciliation history by period">
     <x-slot:actions>
         <a href="{{ route('accounting.reconciliation.create') }}" class="kade-btn kade-btn-primary">
-            <i class="fas fa-plus"></i> New Reconciliation
+            <i class="ph ph-plus"></i> New Reconciliation
         </a>
     </x-slot:actions>
 </x-page-head>
 
-<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-    <x-stat-card icon="fa-circle-check" tone="green" label="Reconciled" value="{{ number_format($reconciledTotal, 2) }}" />
-    <x-stat-card icon="fa-spinner" tone="amber" label="In Progress" value="{{ number_format($inProgressTotal, 2) }}" />
-    <x-stat-card icon="fa-layer-group" tone="brand" label="Total Reconciliations" value="{{ $recons->count() }}" />
+<div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-8">
+    <x-stat-card icon="ph-check-circle" tone="green" label="Reconciled" value="{{ number_format($reconciledTotal, 2) }}" />
+    <x-stat-card icon="ph-spinner-gap" tone="amber" label="In Progress" value="{{ number_format($inProgressTotal, 2) }}" />
+    <x-stat-card icon="ph-stack" tone="brand" label="Total Reconciliations" value="{{ $recons->count() }}" />
 </div>
 
 <x-data-card title="Reconciliation History" :count="$recons->count()">
@@ -37,7 +37,7 @@
         <tbody>
             @forelse($recons as $recon)
             <tr>
-                <td class="font-semibold" style="color:#800020;">{{ $recon->coa?->code }} — {{ $recon->coa?->name }}</td>
+                <td class="font-semibold" style="color:#2F5D5B;">{{ $recon->coa?->code }} — {{ $recon->coa?->name }}</td>
                 <td class="whitespace-nowrap">{{ $recon->started_at->format('d M Y') }} → {{ $recon->ended_at->format('d M Y') }}</td>
                 <td class="text-right tabular-nums font-mono">{{ number_format($recon->opening_balance, 2) }}</td>
                 <td class="text-right tabular-nums font-mono">{{ number_format($recon->cleared_amount, 2) }}</td>
@@ -45,21 +45,21 @@
                 <td class="text-right tabular-nums font-mono {{ abs($recon->difference) < 0.01 ? 'text-green-700' : 'text-red-600' }}">{{ number_format($recon->difference, 2) }}</td>
                 <td>
                     @if($recon->reconciled)
-                        <span class="badge badge-green"><i class="fas fa-circle-check"></i> Reconciled</span>
+                        <span class="badge badge-green"><i class="ph ph-check-circle"></i> Reconciled</span>
                     @else
-                        <span class="badge badge-amber"><i class="fas fa-spinner"></i> In Progress</span>
+                        <span class="badge badge-amber"><i class="ph ph-spinner-gap"></i> In Progress</span>
                     @endif
                 </td>
                 <td class="text-center">
                     <div class="flex items-center justify-center gap-1.5">
                         <a href="{{ route('accounting.reconciliation.edit', $recon) }}" class="kade-icon-btn kade-icon-btn-brand" title="Edit">
-                            <i class="fas fa-pen-to-square"></i>
+                            <i class="ph ph-note-pencil"></i>
                         </a>
                         <form method="POST" action="{{ route('accounting.reconciliation.destroy', $recon) }}"
                               data-confirm="Delete this reconciliation record?">
                             @csrf @method('DELETE')
                             <button type="submit" class="kade-icon-btn kade-icon-btn-red" title="Delete">
-                                <i class="fas fa-trash"></i>
+                                <i class="ph ph-trash"></i>
                             </button>
                         </form>
                     </div>
@@ -67,7 +67,7 @@
             </tr>
             @empty
             <tr><td colspan="8">
-                <x-empty icon="fa-handshake" title="No reconciliations yet" subtitle="Start one for a cash or bank account." />
+                <x-empty icon="ph-handshake" title="No reconciliations yet" subtitle="Start one for a cash or bank account." />
             </td></tr>
             @endforelse
         </tbody>

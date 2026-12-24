@@ -3,10 +3,10 @@
 @section('title', 'Open Fixed Deposit - KADEFinance')
 
 @section('content')
-<x-page-head icon="fa-clock" title="Open Fixed Deposit" subtitle="Deposit for a set period and earn attractive interest">
+<x-page-head icon="ph-clock" title="Open Fixed Deposit" subtitle="Deposit for a set period and earn attractive interest">
     <x-slot:actions>
         <a href="{{ route('savings.fixed_deposits') }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-arrow-left"></i>
+            <i class="ph ph-arrow-left"></i>
             <span>Back to List</span>
         </a>
     </x-slot:actions>
@@ -15,7 +15,7 @@
 @if($errors->any())
     <div class="filter-bar" style="background:#fef2f2; border-color:#fecaca;">
         <div class="flex items-start gap-3">
-            <i class="fas fa-exclamation-triangle mt-0.5" style="color:#dc2626;"></i>
+            <i class="ph ph-warning mt-0.5" style="color:#dc2626;"></i>
             <div>
                 <p class="text-sm font-semibold" style="color:#b91c1c;">Please fix the following errors:</p>
                 <ul class="list-disc ml-6 text-sm" style="color:#b91c1c;">
@@ -31,7 +31,7 @@
         @csrf
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div class="lg:col-span-2">
-                <x-section icon="fa-file-signature" title="Deposit Details" subtitle="Client, principal and deposit terms">
+                <x-section icon="ph-signature" title="Deposit Details" subtitle="Client, principal and deposit terms">
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                         <x-field label="Client" name="client_id" required>
                             <x-form.select name="client_id" x-model="form.client_id" required>
@@ -55,7 +55,7 @@
                         </x-field>
                         <div class="md:col-span-2 flex items-center gap-3 mt-1">
                             <input type="hidden" name="auto_renewal" value="0">
-                            <input type="checkbox" name="auto_renewal" value="1" x-model="form.renewal" class="rounded" style="accent-color:#800020">
+                            <input type="checkbox" name="auto_renewal" value="1" x-model="form.renewal" class="rounded" style="accent-color:#2F5D5B">
                             <label class="text-sm text-gray-600">Auto-renewal when the deposit matures</label>
                         </div>
                     </div>
@@ -63,10 +63,10 @@
             </div>
 
             <div class="lg:col-span-1">
-                <div class="card lg:sticky lg:top-24" style="border-top: 3px solid #800020;">
+                <div class="card lg:sticky lg:top-24">
                     <div class="card-header">
                         <h3 class="font-semibold text-gray-900 flex items-center gap-2">
-                            <i class="fas fa-calculator text-sm" style="color:#800020;"></i>
+                            <i class="ph ph-calculator text-sm" style="color:#2F5D5B;"></i>
                             Interest Estimate
                         </h3>
                     </div>
@@ -83,13 +83,13 @@
                             <span class="text-gray-500">Maturity Date</span>
                             <span class="font-medium text-gray-900" x-text="computed.maturity_date || '—'"></span>
                         </div>
-                        <div class="flex justify-between text-sm border-t pt-3" style="border-color:#800020 !important;">
-                            <span class="font-bold" style="color:#800020;">Maturity Amount</span>
-                            <span class="font-bold" style="color:#800020;" x-text="'TZS ' + computed.maturity.toLocaleString()"></span>
+                        <div class="flex justify-between text-sm border-t pt-3" style="border-color:#2F5D5B !important;">
+                            <span class="font-bold" style="color:#2F5D5B;">Maturity Amount</span>
+                            <span class="font-bold" style="color:#2F5D5B;" x-text="'TZS ' + computed.maturity.toLocaleString()"></span>
                         </div>
                         <div class="pt-2">
                             <button type="submit" class="kade-btn kade-btn-primary w-full justify-center py-3 text-base">
-                                <i class="fas fa-save"></i>
+                                <i class="ph ph-floppy-disk"></i>
                                 <span>Open Deposit</span>
                             </button>
                         </div>

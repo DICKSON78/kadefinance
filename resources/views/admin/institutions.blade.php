@@ -6,7 +6,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-university"></i>
+            <i class="ph ph-bank"></i>
         </div>
         <div>
             <h1>Institutions</h1>
@@ -14,7 +14,7 @@
         </div>
     </div>
     <button type="button" class="kade-btn kade-btn-primary" onclick="openInstModal()">
-        <i class="fas fa-plus"></i>
+        <i class="ph ph-plus"></i>
         <span>Add Institution</span>
     </button>
 </div>
@@ -42,7 +42,7 @@
                             @if($inst->logo)
                                 <img src="{{ $inst->logo }}" alt="{{ $inst->name }}" class="w-8 h-8 rounded object-cover">
                             @else
-                                <div class="w-8 h-8 rounded flex items-center justify-center text-white text-xs font-bold" style="background:#800020;">
+                                <div class="w-8 h-8 rounded flex items-center justify-center text-white text-xs font-bold" style="background:#2F5D5B;">
                                     {{ Str::upper(mb_substr($inst->name, 0, 2)) }}
                                 </div>
                             @endif
@@ -61,12 +61,12 @@
                         <div class="flex items-center justify-end gap-2">
                             <button type="button" class="kade-btn kade-btn-outline kade-btn-sm"
                                 onclick='editInst({{ json_encode($inst->only(['id','name','code','address','phone','email','region_id','district_id','logo','is_active'])) }})'>
-                                <i class="fas fa-edit"></i>
+                                <i class="ph ph-pencil-simple-line"></i>
                             </button>
                             <form method="POST" action="{{ route('admin.institutions.toggle', $inst) }}" data-confirm="Toggle status for {{ $inst->name }}?">
                                 @csrf
                                 <button type="submit" class="kade-btn kade-btn-outline kade-btn-sm">
-                                    <i class="fas {{ $inst->is_active ? 'fa-ban' : 'fa-check' }}"></i>
+                                    <i class="ph {{ $inst->is_active ? 'ph-prohibit' : 'ph-check' }}"></i>
                                 </button>
                             </form>
                         </div>
@@ -75,7 +75,7 @@
                 @empty
                 <tr>
                     <td colspan="8" class="text-center py-12">
-                        <i class="fas fa-university text-4xl text-gray-300 block mb-3"></i>
+                        <i class="ph ph-bank text-4xl text-gray-300 block mb-3"></i>
                         <p class="text-gray-400">No institutions yet.</p>
                     </td>
                 </tr>
@@ -90,9 +90,9 @@
     <div class="fixed inset-0 bg-black/50"></div>
     <div class="relative bg-white rounded-xl shadow-2xl w-full max-w-lg">
         <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-            <h3 class="text-lg font-semibold text-gray-900"><i class="fas fa-university mr-2" style="color:#800020;"></i>Institution</h3>
+            <h3 class="text-lg font-semibold text-gray-900"><i class="ph ph-bank mr-2" style="color:#2F5D5B;"></i>Institution</h3>
             <button type="button" onclick="closeInstModal()" class="text-gray-400 hover:text-gray-600">
-                <i class="fas fa-times"></i>
+                <i class="ph ph-x"></i>
             </button>
         </div>
         <form id="instForm" method="POST" action="{{ route('admin.institutions.store') }}" class="p-6 space-y-4">
@@ -157,7 +157,7 @@
             </div>
             <div class="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
                 <button type="button" class="kade-btn kade-btn-outline" onclick="closeInstModal()">Cancel</button>
-                <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-save"></i> Save Institution</button>
+                <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Save Institution</button>
             </div>
         </form>
     </div>

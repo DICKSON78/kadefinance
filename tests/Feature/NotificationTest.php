@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\RepaymentReminder;
 use App\Models\Client;
 use App\Models\Institution;
 use App\Models\Loan;
@@ -30,7 +31,7 @@ class NotificationTest extends TestCase
             'name' => 'Alice',
             'username' => 'ntc-admin',
             'email' => 'admin@notify.co.tz',
-            'password' => bcrypt('password'),
+            'password' => bcrypt('password'), 'account_type' => 'Director',
             'institution_id' => $institution->id,
             'is_active' => true,
         ]);
@@ -103,6 +104,6 @@ class NotificationTest extends TestCase
             'related_id' => $schedule->id,
         ]);
 
-        Mail::assertSent(\App\Mail\RepaymentReminder::class);
+        Mail::assertSent(RepaymentReminder::class);
     }
 }

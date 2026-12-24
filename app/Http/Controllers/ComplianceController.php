@@ -5,14 +5,21 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\Client;
 use App\Models\Complaint;
+use App\Models\FixedDeposit;
 use App\Models\Institution;
 use App\Models\Loan;
 use App\Models\LoanProduct;
+use App\Models\LoanRepayment;
 use App\Models\ProvisioningRule;
 use App\Models\SavingsAccount;
+use App\Models\SavingsTransaction;
 use App\Models\StrLog;
 use App\Models\SystemSetting;
+use App\Services\LoanScheduleCalculator;
+use App\Support\Provisioning;
+use App\Support\Tenant;
 use Carbon\Carbon;
+use Dompdf\Dompdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -20,7 +27,7 @@ class ComplianceController extends Controller
 {
     protected function institution(): ?Institution
     {
-        return \App\Support\Tenant::institution() ?? Auth::user()->institution;
+        return Tenant::institution() ?? Auth::user()->institution;
     }
 
     public function index()
@@ -28,11 +35,11 @@ class ComplianceController extends Controller
         $institution = $this->institution();
 
         return view('compliance.index', [
-            'institution'    => $institution,
+            'institution' => $institution,
             'openComplaints' => Complaint::where('status', '!=', 'Closed')->count(),
-            'strLogged'      => StrLog::count(),
-            'nplLoans'       => Loan::whereIn('status', ['Disbursed', 'Active'])->get()->filter(fn ($l) => $l->daysOverdue() > 90)->count(),
-            'dormantCount'   => $this->dormantQuery(now()->subDays((int) (SystemSetting::getValue('dormant_days') ?? 90)))->count(),
+            'strLogged' => StrLog::count(),
+            'nplLoans' => Loan::whereIn('status', ['Disbursed', 'Active'])->get()->filter(fn ($l) => $l->daysOverdue() > 90)->count(),
+            'dormantCount' => $this->dormantQuery(now()->subDays((int) (SystemSetting::getValue('dormant_days') ?? 90)))->count(),
         ]);
     }
 
@@ -63,7 +70,7 @@ class ComplianceController extends Controller
             'user_id' => Auth::id(), 'username' => Auth::user()->name,
             'action' => 'UPDATE', 'entity_type' => 'InstitutionCompliance',
             'entity_id' => $institution->id, 'entity_code' => $institution->code,
-            'summary' => 'Updated compliance profile for ' . $institution->name,
+            'summary' => 'Updated compliance profile for '.$institution->name,
             'new_values' => $data, 'ip_address' => $request->ip(),
             'user_agent' => $request->header('User-Agent'),
             'institution_id' => $institution->id,
@@ -82,13 +89,13 @@ class ComplianceController extends Controller
             return $this->csvExport(
                 ['Classification', 'Number of Loans', 'Outstanding (TZS)', 'Provision %', 'Provision (TZS)', 'Total Amount (TZS)'],
                 $return['rows'],
-                'BOT_LoanClassification_' . $asOf . '.csv'
+                'BOT_LoanClassification_'.$asOf.'.csv'
             );
         }
         if ($view === 'pdf') {
             return $this->pdfExport('compliance.partials.classification_pdf', [
                 'institution' => $this->institution(), 'return' => $return, 'asOf' => $asOf,
-            ], 'BOT_LoanClassification_' . $asOf . '.pdf');
+            ], 'BOT_LoanClassification_'.$asOf.'.pdf');
         }
 
         return view('compliance.classification', ['institution' => $this->institution(), 'return' => $return, 'asOf' => $asOf]);
@@ -100,14 +107,14 @@ class ComplianceController extends Controller
         $institution = $this->institution();
         $tier = $institution?->mfi_tier;
         $dbRules = ProvisioningRule::where('is_active', true)->orderBy('min_par_days')->get();
-        $bands = \App\Support\Provisioning::rulesFor($dbRules, $tier);
+        $bands = Provisioning::rulesFor($dbRules, $tier);
 
         $labels = array_values(array_unique(array_column($bands, 'classification')));
         $classes = array_fill_keys($labels ?: ['Current', 'Especially Mentioned', 'Substandard', 'Doubtful', 'Loss'], []);
 
         foreach ($loans as $loan) {
             $days = $loan->daysOverdue();
-            [$class, $rate] = \App\Support\Provisioning::classify($days, $tier);
+            [$class, $rate] = Provisioning::classify($days, $tier);
 
             $matched = null;
             foreach ($bands as $band) {
@@ -136,7 +143,7 @@ class ComplianceController extends Controller
                 $class,
                 $count,
                 number_format($amount, 2),
-                number_format($rate * 100, 2) . '%',
+                number_format($rate * 100, 2).'%',
                 number_format($provision, 2),
                 number_format($amount + $provision, 2),
             ];
@@ -150,7 +157,7 @@ class ComplianceController extends Controller
             'TOTAL',
             $grand['count'],
             number_format($grand['amount'], 2),
-            $totalPortfolio > 0 ? number_format($grand['provision'] / $totalPortfolio * 100, 2) . '%' : '0.00%',
+            $totalPortfolio > 0 ? number_format($grand['provision'] / $totalPortfolio * 100, 2).'%' : '0.00%',
             number_format($grand['provision'], 2),
             number_format($grand['amount'] + $grand['provision'], 2),
         ];
@@ -172,13 +179,13 @@ class ComplianceController extends Controller
             return $this->csvExport(
                 ['Indicator', 'Value'],
                 array_map(fn ($k, $v) => [$k, is_numeric($v) ? number_format($v, 2) : $v], array_keys($data['metrics']), array_values($data['metrics'])),
-                'BOT_StatisticalReturn_' . $qtr . '-' . $year . '.csv'
+                'BOT_StatisticalReturn_'.$qtr.'-'.$year.'.csv'
             );
         }
         if ($view === 'pdf') {
             return $this->pdfExport('compliance.partials.statistical_pdf', [
                 'institution' => $this->institution(), 'data' => $data, 'year' => $year, 'qtr' => $qtr,
-            ], 'BOT_StatisticalReturn_' . $qtr . '-' . $year . '.pdf');
+            ], 'BOT_StatisticalReturn_'.$qtr.'-'.$year.'.pdf');
         }
 
         return view('compliance.statistical', ['institution' => $this->institution(), 'data' => $data, 'year' => $year, 'qtr' => $qtr]);
@@ -190,29 +197,32 @@ class ComplianceController extends Controller
         $periodStart = Carbon::create($year, $months[0], 1)->startOfMonth();
         $periodEnd = Carbon::create($year, $months[2], 1)->endOfMonth();
 
-        $loansInPeriod = Loan::whereIn('status', ['Disbursed', 'Active'])
-            ->where(function ($q) use ($periodStart, $periodEnd) {
-                $q->whereBetween('disbursement_date', [$periodStart->toDateString(), $periodEnd->toDateString()])
-                    ->orWhereNotNull('disbursement_date');
-            })->get();
+        // Every loan paid out in the quarter, including those already repaid or written off.
+        $loansInPeriod = Loan::whereIn('status', ['Disbursed', 'Active', 'Paid', 'Written_Off'])
+            ->whereDate('disbursement_date', '>=', $periodStart->toDateString())
+            ->whereDate('disbursement_date', '<=', $periodEnd->toDateString())
+            ->get();
 
         $activeLoans = Loan::whereIn('status', ['Disbursed', 'Active'])->get();
 
+        // The portfolio is principal: interest not yet earned is not an asset.
+        $portfolio = $activeLoans->sum(fn ($l) => $l->outstandingPrincipal);
+        $atRisk = $activeLoans->sum(fn ($l) => $l->daysOverdue() > 30 ? $l->outstandingPrincipal : 0);
+
         $metrics = [
-            'Reporting Period' => $periodStart->format('M Y') . ' – ' . $periodEnd->format('M Y'),
+            'Reporting Period' => $periodStart->format('M Y').' – '.$periodEnd->format('M Y'),
             'Total Clients' => Client::count(),
             'Active Loans' => $activeLoans->count(),
             'Loans Disbursed in Period' => $loansInPeriod->count(),
             'Amount Disbursed in Period (TZS)' => round($loansInPeriod->sum('disbursed_amount')),
-            'Gross Loan Portfolio (TZS)' => round($activeLoans->sum(fn ($l) => $l->outstandingBalance)),
-            'PAR > 30 Days (TZS)' => round($activeLoans->sum(fn ($l) => $l->daysOverdue() > 30 ? $l->outstandingBalance : 0)),
-            'PAR > 30 Days (%)' => round(($activeLoans->sum(fn ($l) => $l->outstandingBalance) > 0
-                ? $activeLoans->sum(fn ($l) => $l->daysOverdue() > 30 ? $l->outstandingBalance : 0) / $activeLoans->sum(fn ($l) => $l->outstandingBalance) * 100
-                : 0), 2),
+            'Gross Loan Portfolio (TZS)' => round($portfolio),
+            'PAR > 30 Days (TZS)' => round($atRisk),
+            'PAR > 30 Days (%)' => $portfolio > 0 ? round($atRisk / $portfolio * 100, 2) : 0,
             'Total Savings Accounts' => SavingsAccount::count(),
             'Total Savings Balance (TZS)' => round(SavingsAccount::sum('balance')),
-            'Fixed Deposits (TZS)' => round(\App\Models\FixedDeposit::sum('principal_amount')),
-            'Avg Lending Rate (%)' => round(LoanProduct::where('is_active', true)->avg('interest_rate') ?? 0, 2),
+            'Fixed Deposits (TZS)' => round(FixedDeposit::whereIn('status', ['Active', 'Matured'])->sum('principal_amount')),
+            'Avg Lending Rate (% per year)' => round(LoanProduct::where('is_active', true)->get()
+                ->avg(fn ($p) => app(LoanScheduleCalculator::class)->nominalAnnualRate($p->loanTerms())) ?? 0, 2),
             'Open Complaints' => Complaint::where('status', '!=', 'Closed')->count(),
             'STRs Logged' => StrLog::count(),
         ];
@@ -234,7 +244,7 @@ class ComplianceController extends Controller
         if ($request->query('view') === 'csv') {
             return $this->csvExport(
                 ['Payment Date', 'Client', 'Transaction Type', 'Method', 'Amount (TZS)', 'Reference'],
-                $rows, 'CTR_Register_' . $from . '_' . $to . '.csv');
+                $rows, 'CTR_Register_'.$from.'_'.$to.'.csv');
         }
 
         return view('compliance.ctr', [
@@ -247,7 +257,7 @@ class ComplianceController extends Controller
     {
         $rows = [];
 
-        $repayments = \App\Models\LoanRepayment::with('loan.client')
+        $repayments = LoanRepayment::with('loan.client')
             ->whereBetween('payment_date', [$from, $to])
             ->where('amount', '>=', $threshold)
             ->get();
@@ -255,13 +265,13 @@ class ComplianceController extends Controller
             $rows[] = [$r->payment_date->format('d/m/Y'), $r->loan?->client?->full_name ?? '—', 'Loan Repayment', $r->payment_method ?? 'Cash', number_format($r->amount, 2), $r->payment_no ?? ''];
         }
 
-        $savings = \App\Models\SavingsTransaction::with('account.client')
-            ->whereBetween('created_at', [$from . ' 00:00:00', $to . ' 23:59:59'])
+        $savings = SavingsTransaction::with('account.client')
+            ->whereBetween('created_at', [$from.' 00:00:00', $to.' 23:59:59'])
             ->whereIn('type', ['Deposit', 'Withdrawal'])
             ->where('amount', '>=', $threshold)
             ->get();
         foreach ($savings as $s) {
-            $rows[] = [$s->created_at->format('d/m/Y'), $s->account?->client?->full_name ?? '—', 'Savings ' . $s->type, $s->description ?? '—', number_format($s->amount, 2), $s->reference ?? ''];
+            $rows[] = [$s->created_at->format('d/m/Y'), $s->account?->client?->full_name ?? '—', 'Savings '.$s->type, $s->description ?? '—', number_format($s->amount, 2), $s->reference ?? ''];
         }
 
         usort($rows, fn ($a, $b) => strcmp($a[0], $b[0]));
@@ -290,7 +300,7 @@ class ComplianceController extends Controller
     public function strStore(Request $request)
     {
         $data = $request->validate([
-            'client_id' => ['nullable', 'exists:clients,id'],
+            'client_id' => ['nullable', Tenant::exists('clients')],
             'complainant_name' => ['nullable', 'string', 'max:255'],
             'account_no' => ['nullable', 'string', 'max:60'],
             'transaction_date' => ['required', 'date'],
@@ -300,14 +310,14 @@ class ComplianceController extends Controller
             'description' => ['nullable', 'string'],
         ]);
 
-        $data['institution_id'] = \App\Support\Tenant::idForCreate();
+        $data['institution_id'] = Tenant::idForCreate();
         $data['reported_by'] = Auth::id();
-        $data['reference_no'] = 'STR-' . date('Y') . '-' . str_pad((StrLog::max('id') ?? 0) + 1, 4, '0', STR_PAD_LEFT);
+        $data['reference_no'] = 'STR-'.date('Y').'-'.str_pad((StrLog::withoutGlobalScopes()->max('id') ?? 0) + 1, 4, '0', STR_PAD_LEFT);
         $data['status'] = 'Logged';
 
         StrLog::create($data);
 
-        return redirect()->route('compliance.str')->with('success', 'Suspicious transaction logged (' . $data['reference_no'] . ').');
+        return redirect()->route('compliance.str')->with('success', 'Suspicious transaction logged ('.$data['reference_no'].').');
     }
 
     public function strStatus(Request $request, StrLog $str)
@@ -315,7 +325,7 @@ class ComplianceController extends Controller
         $request->validate(['status' => ['required', 'in:Logged,Under_Review,Filed']]);
         $str->update(['status' => $request->input('status')]);
 
-        return back()->with('success', 'STR ' . $str->reference_no . ' marked as ' . $request->input('status') . '.');
+        return back()->with('success', 'STR '.$str->reference_no.' marked as '.$request->input('status').'.');
     }
 
     public function fiuIndex(Request $request)
@@ -354,13 +364,13 @@ class ComplianceController extends Controller
         $lines = [];
 
         $lines[] = 'FIU_SUBMISSION';
-        $lines[] = 'Institution,' . $this->csvCell($institution->name);
-        $lines[] = 'TIN,' . $this->csvCell($institution->tin_no ?? '');
-        $lines[] = 'BOT_Licence,' . $this->csvCell($institution->bot_license_no ?? '');
-        $lines[] = 'MFI_Tier,' . $this->csvCell($institution->mfi_tier ?? '');
-        $lines[] = 'Period_From,' . $from;
-        $lines[] = 'Period_To,' . $to;
-        $lines[] = 'Generated,' . now()->format('Y-m-d H:i:s');
+        $lines[] = 'Institution,'.$this->csvCell($institution->name);
+        $lines[] = 'TIN,'.$this->csvCell($institution->tin_no ?? '');
+        $lines[] = 'BOT_Licence,'.$this->csvCell($institution->bot_license_no ?? '');
+        $lines[] = 'MFI_Tier,'.$this->csvCell($institution->mfi_tier ?? '');
+        $lines[] = 'Period_From,'.$from;
+        $lines[] = 'Period_To,'.$to;
+        $lines[] = 'Generated,'.now()->format('Y-m-d H:i:s');
         $lines[] = '';
 
         $lines[] = 'SECTION,CTR';
@@ -382,11 +392,11 @@ class ComplianceController extends Controller
             ]);
         }
 
-        $output = "\xEF\xBB\xBF" . implode("\n", $lines) . "\n";
+        $output = "\xEF\xBB\xBF".implode("\n", $lines)."\n";
 
         return response($output)->withHeaders([
             'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="FIU_Submission_' . $from . '_' . $to . '.csv"',
+            'Content-Disposition' => 'attachment; filename="FIU_Submission_'.$from.'_'.$to.'.csv"',
         ]);
     }
 
@@ -410,7 +420,8 @@ class ComplianceController extends Controller
             'Loan_No', 'Product', 'Status', 'Disbursement_Date', 'Disbursed_TZS',
             'Tenor_Months', 'Rate', 'Outstanding_TZS', 'Arrears_Days', 'Classification',
         ];
-        return $this->csvExport($headers, $this->crbRows(), 'CRB_CreditInformation_' . today()->format('Ymd') . '.csv');
+
+        return $this->csvExport($headers, $this->crbRows(), 'CRB_CreditInformation_'.today()->format('Ymd').'.csv');
     }
 
     /**
@@ -448,7 +459,7 @@ class ComplianceController extends Controller
                     (string) $loan->status,
                     $loan->disbursement_date?->format('Y-m-d') ?? '',
                     number_format((float) $loan->disbursed_amount ?? $loan->approved_amount, 2),
-                    (string) $loan->tenor,
+                    $loan->tenor.' '.$loan->tenor_unit,
                     (string) $loan->interest_rate,
                     number_format((float) $loan->outstandingBalance, 2),
                     (string) $loan->daysOverdue(),
@@ -480,7 +491,7 @@ class ComplianceController extends Controller
         if ($request->query('view') === 'csv') {
             return $this->csvExport(
                 ['Account No', 'Client', 'Product', 'Status', 'Balance (TZS)', 'Last Activity'],
-                $rows, 'Dormant_Accounts_' . $days . 'days.csv');
+                $rows, 'Dormant_Accounts_'.$days.'days.csv');
         }
 
         return view('compliance.dormant', [
@@ -493,11 +504,12 @@ class ComplianceController extends Controller
     {
         $products = LoanProduct::with('loans')->get()->map(function ($p) {
             $loans = $p->loans->whereIn('status', ['Disbursed', 'Active']);
+
             return [
                 'name' => $p->name,
-                'rate' => $p->interest_rate . '% (' . ucfirst(str_replace('_', ' ', $p->interest_method ?? 'flat')) . ')',
+                'rate' => $p->interest_rate.'% per '.($p->rate_frequency === 'annually' ? 'year' : 'month').' ('.ucfirst(str_replace('_', ' ', $p->interest_method ?? 'flat')).')',
                 'products_count' => $p->loans->count(),
-                'portfolio' => round($loans->sum(fn ($l) => $l->outstandingBalance)),
+                'portfolio' => round($loans->sum(fn ($l) => $l->outstandingPrincipal)),
             ];
         });
 
@@ -533,7 +545,7 @@ class ComplianceController extends Controller
     public function complaintStore(Request $request)
     {
         $data = $request->validate([
-            'client_id' => ['nullable', 'exists:clients,id'],
+            'client_id' => ['nullable', Tenant::exists('clients')],
             'complainant_name' => ['required', 'string', 'max:255'],
             'contact' => ['nullable', 'string', 'max:120'],
             'channel' => ['nullable', 'string', 'max:40'],
@@ -543,7 +555,7 @@ class ComplianceController extends Controller
             'received_at' => ['required', 'date'],
         ]);
 
-        $data['institution_id'] = \App\Support\Tenant::idForCreate();
+        $data['institution_id'] = Tenant::idForCreate();
         $data['status'] = 'Open';
         $data['created_by'] = Auth::id();
 
@@ -569,15 +581,17 @@ class ComplianceController extends Controller
 
     protected function csvExport(array $headers, array $rows, string $filename)
     {
+        $this->ensurePlanIncludes('csv_export', 'CSV exports');
+
         $output = "\xEF\xBB\xBF";
-        $output .= implode(',', array_map(fn ($h) => $this->csvCell($h), $headers)) . "\n";
+        $output .= implode(',', array_map(fn ($h) => $this->csvCell($h), $headers))."\n";
         foreach ($rows as $row) {
-            $output .= implode(',', array_map(fn ($c) => $this->csvCell((string) $c), $row)) . "\n";
+            $output .= implode(',', array_map(fn ($c) => $this->csvCell((string) $c), $row))."\n";
         }
 
         return response($output)->withHeaders([
             'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
         ]);
     }
 
@@ -585,15 +599,18 @@ class ComplianceController extends Controller
     {
         $value = str_replace(["\r", "\n"], ' ', $value);
         if (str_contains($value, ',') || str_contains($value, '"')) {
-            $value = '"' . str_replace('"', '""', $value) . '"';
+            $value = '"'.str_replace('"', '""', $value).'"';
         }
+
         return $value;
     }
 
     protected function pdfExport(string $view, array $data, string $filename)
     {
+        $this->ensurePlanIncludes('pdf_reports', 'PDF returns');
+
         $html = view($view, $data)->render();
-        $dompdf = new \Dompdf\Dompdf([
+        $dompdf = new Dompdf([
             'isRemoteEnabled' => true,
             'defaultFont' => 'dejavu sans',
         ]);

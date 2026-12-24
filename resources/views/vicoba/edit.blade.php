@@ -9,7 +9,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-gear"></i>
+            <i class="ph ph-gear-six"></i>
         </div>
         <div>
             <h1>Group Settings</h1>
@@ -17,7 +17,7 @@
         </div>
     </div>
     <div class="flex gap-2">
-        <a href="{{ route('vicoba.show', $group->id) }}" class="kade-btn kade-btn-outline"><i class="fas fa-arrow-left"></i> Back to Group</a>
+        <a href="{{ route('vicoba.show', $group->id) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-left"></i> Back to Group</a>
     </div>
 </div>
 
@@ -57,7 +57,7 @@
                     </x-form.select>
                 </div>
             </div>
-            <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-save"></i> Save Settings</button>
+            <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Save Settings</button>
         </form>
     </div>
 
@@ -116,7 +116,7 @@
                     </x-form.select>
                 </div>
             </div>
-            <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-save"></i> Save Rules</button>
+            <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Save Rules</button>
         </form>
     </div>
 </div>

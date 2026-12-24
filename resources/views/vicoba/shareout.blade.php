@@ -8,7 +8,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-hand-holding-heart"></i>
+            <i class="ph ph-hand-heart"></i>
         </div>
         <div>
             <h1>Cycle Close — Share-Out</h1>
@@ -16,48 +16,30 @@
         </div>
     </div>
     <div class="flex gap-2 no-print">
-        <a href="{{ route('vicoba.show', $group->id) }}" class="kade-btn kade-btn-outline"><i class="fas fa-arrow-left"></i> Back</a>
+        <a href="{{ route('vicoba.show', $group->id) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-left"></i> Back</a>
     </div>
 </div>
 
 @if ($outstandingLoans > 0)
 <div class="card mb-6" style="border-color:#fecaca; background:#fef2f2;">
     <div class="card-body text-red-700">
-        <p class="font-semibold"><i class="fas fa-exclamation-triangle"></i> Cycle cannot be closed yet</p>
+        <p class="font-semibold"><i class="ph ph-warning"></i> Cycle cannot be closed yet</p>
         <p class="text-sm mt-1">Internal loans of <strong>TZS {{ number_format($outstandingLoans) }}</strong> are still outstanding.
         Record the remaining loan repayments at a meeting before running the share-out.</p>
     </div>
 </div>
 @endif
 
-<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6 no-print">
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(128,0,32,0.1);"><i class="fas fa-piggy-bank" style="color:#800020;"></i></div>
-        <div>
-            <p class="stat-label">Share Capital to Return</p>
-            <p class="stat-value">TZS {{ number_format($totalShares) }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(232,180,76,0.15);"><i class="fas fa-chart-line" style="color:#d99a2b;"></i></div>
-        <div>
-            <p class="stat-label">Retained Surplus</p>
-            <p class="stat-value">TZS {{ number_format($surplus) }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(22,163,74,0.1);"><i class="fas fa-coins" style="color:#16a34a;"></i></div>
-        <div>
-            <p class="stat-label">Total Payout</p>
-            <p class="stat-value">TZS {{ number_format($totalShares + $surplus) }}</p>
-        </div>
-    </div>
+<div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6 no-print">
+    <x-stat-card icon="ph-piggy-bank" label="Share Capital to Return" value="TZS {{ number_format($totalShares) }}" />
+    <x-stat-card icon="ph-chart-line-up" label="Retained Surplus" value="TZS {{ number_format($surplus) }}" />
+    <x-stat-card icon="ph-coins" label="Total Payout" value="TZS {{ number_format($totalShares + $surplus) }}" />
 </div>
 
 <div class="card">
     <div class="print-header no-print">
         <div style="text-align:center; margin:0 0 12px;">
-            <h1 style="font-size:20px; color:#800020; margin:0;">{{ $group->name }}</h1>
+            <h1 style="font-size:20px; color:#2F5D5B; margin:0;">{{ $group->name }}</h1>
             <p style="margin:2px 0; font-size:13px;">Share-Out Register — Cycle {{ $group->cycle_number }} · {{ now()->format('d M Y') }}</p>
         </div>
     </div>
@@ -77,7 +59,7 @@
             <tbody>
                 @forelse ($members as $row)
                 <tr>
-                    <td class="font-semibold" style="color:#800020;">{{ $row['member_no'] }}</td>
+                    <td class="font-semibold" style="color:#2F5D5B;">{{ $row['member_no'] }}</td>
                     <td class="font-medium">{{ $row['name'] }}</td>
                     <td class="text-right">TZS {{ number_format($row['shares'], 2) }}</td>
                     <td class="text-right {{ $row['outstanding_loan'] > 0 ? 'text-red-600 font-semibold' : 'text-gray-500' }}">TZS {{ number_format($row['outstanding_loan'], 2) }}</td>
@@ -93,8 +75,8 @@
                     <td></td>
                 </tr>
                 <tr class="font-semibold">
-                    <td colspan="2" class="text-right" style="color:#d99a2b;">Retained Surplus</td>
-                    <td class="text-right" style="color:#d99a2b;">TZS {{ number_format($surplus, 2) }}</td>
+                    <td colspan="2" class="text-right" style="color:#6E72A8;">Retained Surplus</td>
+                    <td class="text-right" style="color:#6E72A8;">TZS {{ number_format($surplus, 2) }}</td>
                     <td></td>
                 </tr>
             </tfoot>
@@ -103,12 +85,12 @@
     <div class="card-body border-t border-gray-200 flex flex-wrap items-center justify-between gap-3">
         <p class="text-xs text-gray-500">Posting shares out resets member share capital to zero and starts a fresh cycle. This is irreversible.</p>
         <div class="flex gap-2 no-print">
-            <button onclick="window.print()" class="kade-btn kade-btn-outline"><i class="fas fa-print"></i> Print</button>
+            <button onclick="window.print()" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</button>
             @if ($outstandingLoans == 0)
             <form method="POST" action="{{ route('vicoba.shareout.execute', $group->id) }}"
                   data-confirm="Close cycle {{ $group->cycle_number }} and pay out TZS {{ number_format($totalShares + $surplus) }} to members? This is irreversible.">
                 @csrf
-                <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-hand-holding-heart"></i> Confirm Share-Out</button>
+                <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-hand-heart"></i> Confirm Share-Out</button>
             </form>
             @else
             <button type="button" class="kade-btn kade-btn-primary" disabled>Confirm Share-Out</button>

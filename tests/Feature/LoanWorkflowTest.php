@@ -2,11 +2,9 @@
 
 namespace Tests\Feature;
 
-use App\Models\AuditLog;
 use App\Models\Client;
 use App\Models\Coa;
 use App\Models\Institution;
-use App\Models\JournalEntry;
 use App\Models\Loan;
 use App\Models\LoanProduct;
 use App\Models\RepaymentSchedule;
@@ -32,7 +30,7 @@ class LoanWorkflowTest extends TestCase
             'name' => 'Alice',
             'username' => 'alice',
             'email' => 'alice@test.co.tz',
-            'password' => bcrypt('password'),
+            'password' => bcrypt('password'), 'account_type' => 'Director',
             'institution_id' => $institution->id,
             'is_active' => true,
         ]);
@@ -94,10 +92,10 @@ class LoanWorkflowTest extends TestCase
         RepaymentSchedule::create([
             'loan_id' => $loan->id,
             'installment_no' => 1,
-            'principal' => 500000,
+            'principal' => 1000000,
             'interest' => 50000,
-            'total' => 550000,
-            'balance' => 550000,
+            'total' => 1050000,
+            'balance' => 1050000,
             'status' => 'Pending',
             'institution_id' => $user->institution_id,
         ]);

@@ -15,7 +15,7 @@ class EnsureSuperAdmin
     {
         $user = $request->user();
 
-        abort_unless($user && ($user->hasRole('super_admin') || $user->account_type === 'Super'), 403);
+        abort_unless($user && $user->isSuperAdmin(), 403);
 
         return $next($request);
     }

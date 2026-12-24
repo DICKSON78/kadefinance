@@ -9,7 +9,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-money-check-alt"></i>
+            <i class="ph ph-money"></i>
         </div>
         <div>
             <h1>Payroll</h1>
@@ -20,34 +20,10 @@
 
 <!-- Stats -->
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(128,0,32,0.1);"><i class="fas fa-users" style="color:#800020;"></i></div>
-        <div>
-            <p class="stat-label">Active Employees</p>
-            <p class="stat-value">{{ number_format($stats['employees']) }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(232,180,76,0.15);"><i class="fas fa-layer-group" style="color:#d99a2b;"></i></div>
-        <div>
-            <p class="stat-label">{{ $stats['month'] }} Salaries</p>
-            <p class="stat-value">{{ number_format($salaries->count()) }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(59,130,246,0.1);"><i class="fas fa-file-invoice" style="color:#3b82f6;"></i></div>
-        <div>
-            <p class="stat-label">Gross Pay</p>
-            <p class="stat-value">TZS {{ number_format($stats['gross']) }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(34,197,94,0.12);"><i class="fas fa-hand-holding-usd" style="color:#22c55e;"></i></div>
-        <div>
-            <p class="stat-label">Net Pay</p>
-            <p class="stat-value" style="color:#15803d;">TZS {{ number_format($stats['net']) }}</p>
-        </div>
-    </div>
+    <x-stat-card icon="ph-users-three" label="Active Employees" value="{{ number_format($stats['employees']) }}" />
+    <x-stat-card icon="ph-stack" label="{{ $stats['month'] }} Salaries" value="{{ number_format($salaries->count()) }}" />
+    <x-stat-card icon="ph-file-text" label="Gross Pay" value="TZS {{ number_format($stats['gross']) }}" />
+    <x-stat-card icon="ph-hand-coins" label="Net Pay" value="TZS {{ number_format($stats['net']) }}" />
 </div>
 
 <!-- Process Run + Filter -->
@@ -63,7 +39,7 @@
                 <x-form.input type="month" name="payroll_month" value="{{ $month }}" required/>
             </div>
             <button type="submit" class="kade-btn kade-btn-primary" data-confirm="Run payroll for this month? Salary drafts will be created for each active employee.">
-                <i class="fas fa-cogs"></i> Run Payroll
+                <i class="ph ph-gear-six"></i> Run Payroll
             </button>
             <span class="text-xs text-gray-400">Draft salaries are created; approve individually to post to accounting.</span>
         </form>
@@ -74,17 +50,17 @@
 <div class="card mb-6">
     <div class="card-header">
         <h3 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
-            <i class="fas fa-list text-sm" style="color:#800020;"></i> Salaries — {{ $month }}
+            <i class="ph ph-list-bullets text-sm" style="color:#2F5D5B;"></i> Salaries — {{ $month }}
         </h3>
         <form method="GET" action="{{ route('payroll.index') }}" class="flex flex-wrap items-center gap-2">
             <x-form.input type="month" name="month" value="{{ request('month', $month) }}" class="w-44"/>
-            <button type="submit" class="kade-btn kade-btn-outline kade-btn-sm" title="Filter"><i class="fas fa-sync"></i></button>
+            <button type="submit" class="kade-btn kade-btn-outline kade-btn-sm" title="Filter"><i class="ph ph-arrows-clockwise"></i></button>
             <span class="h-5 w-px bg-gray-200 hidden sm:block"></span>
             <a href="{{ route('payroll.bank_file', ['month' => request('month', $month), 'format' => 'csv']) }}" class="kade-btn kade-btn-outline kade-btn-sm" title="Download bank bulk-upload CSV (approved/paid salaries)">
-                <i class="fas fa-file-csv"></i> Bank File
+                <i class="ph ph-file-csv"></i> Bank File
             </a>
             <a href="{{ route('payroll.bank_file', ['month' => request('month', $month), 'format' => 'txt']) }}" class="kade-btn kade-btn-outline kade-btn-sm" title="Download fixed-width bank payment file">
-                <i class="fas fa-file-alt"></i> TXT
+                <i class="ph ph-file-text"></i> TXT
             </a>
         </form>
     </div>
@@ -115,27 +91,32 @@
                     <td class="text-right text-gray-700">TZS {{ number_format($salary->total_earnings) }}</td>
                     <td class="text-right text-gray-700">TZS {{ number_format($salary->total_deductions) }}</td>
                     <td class="text-right text-gray-900">TZS {{ number_format($salary->gross_pay) }}</td>
-                    <td class="text-right font-semibold" style="color:#800020;">TZS {{ number_format($salary->net_pay) }}</td>
+                    <td class="text-right font-semibold" style="color:#2F5D5B;">TZS {{ number_format($salary->net_pay) }}</td>
                     <td>
                         @php $m = ['Draft'=>'amber','Approved'=>'blue','Paid'=>'green','Cancelled'=>'gray']; @endphp
                         <span class="badge badge-{{ $m[$salary->status] ?? 'gray' }}">{{ $salary->status }}</span>
                     </td>
                     <td>
                         <div class="flex items-center justify-end gap-1">
-                            <a href="{{ route('payroll.payslip', $salary) }}" class="kade-btn kade-btn-outline kade-btn-sm" title="Payslip"><i class="fas fa-file-invoice"></i></a>
+                            <a href="{{ route('payroll.payslip', $salary) }}" class="kade-btn kade-btn-outline kade-btn-sm" title="Payslip"><i class="ph ph-file-text"></i></a>
                             @if($salary->status === 'Draft')
                             <form method="POST" action="{{ route('payroll.salary.approve', $salary) }}" data-confirm="Approve and post {{ $salary->employee?->full_name }}'s salary to accounting?">
                                 @csrf
-                                <button class="kade-btn kade-btn-outline kade-btn-sm" title="Approve & Post"><i class="fas fa-check"></i></button>
+                                <button class="kade-btn kade-btn-outline kade-btn-sm" title="Approve & Post"><i class="ph ph-check"></i></button>
                             </form>
                             <form method="POST" action="{{ route('payroll.salary.cancel', $salary) }}" data-confirm="Cancel this draft salary?">
                                 @csrf
-                                <button class="kade-btn kade-btn-outline kade-btn-sm" title="Cancel"><i class="fas fa-times"></i></button>
+                                <button class="kade-btn kade-btn-outline kade-btn-sm" title="Cancel"><i class="ph ph-x"></i></button>
                             </form>
                             @elseif($salary->status === 'Approved')
-                            <form method="POST" action="{{ route('payroll.salary.paid', $salary) }}">
+                            <form method="POST" action="{{ route('payroll.salary.paid', $salary) }}" class="flex items-center gap-1">
                                 @csrf
-                                <button class="kade-btn kade-btn-primary kade-btn-sm" title="Mark Paid"><i class="fas fa-check-circle"></i> Paid</button>
+                                <x-form.select name="payment_mode" class="!py-1 !text-xs" aria-label="Paid from">
+                                    @foreach(['Bank', 'Cash', 'Mobile Money'] as $mode)
+                                        <option>{{ $mode }}</option>
+                                    @endforeach
+                                </x-form.select>
+                                <button class="kade-btn kade-btn-primary kade-btn-sm" title="Mark Paid"><i class="ph ph-check-circle"></i> Paid</button>
                             </form>
                             @endif
                         </div>
@@ -144,7 +125,7 @@
                 @empty
                 <tr>
                     <td colspan="8" class="text-center py-12">
-                        <i class="fas fa-money-check-alt text-4xl text-gray-300 block mb-3"></i>
+                        <i class="ph ph-money text-4xl text-gray-300 block mb-3"></i>
                         <p class="text-gray-400">No salaries for {{ $month }}. Click <strong>Run Payroll</strong> to process.</p>
                     </td>
                 </tr>
@@ -181,7 +162,7 @@
                     <td class="text-right text-gray-600">{{ $run->total_employees }}</td>
                     <td class="text-right">TZS {{ number_format($run->total_gross) }}</td>
                     <td class="text-right">TZS {{ number_format($run->total_deductions) }}</td>
-                    <td class="text-right font-semibold" style="color:#800020;">TZS {{ number_format($run->total_net) }}</td>
+                    <td class="text-right font-semibold" style="color:#2F5D5B;">TZS {{ number_format($run->total_net) }}</td>
                     <td><span class="badge badge-green">{{ $run->status }}</span></td>
                     <td class="text-gray-400 text-sm">{{ $run->processed_at?->format('d M Y H:i') }}</td>
                 </tr>

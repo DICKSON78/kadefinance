@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\Client;
+use App\Models\Group;
 use App\Models\Institution;
+use App\Models\Plan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -44,8 +47,8 @@ class AppStoreTest extends TestCase
         $this->get(route('billing.index'))
             ->assertOk()
             ->assertSee('Plan')
-            ->assertSee('SaaS Console')
-            ->assertSee('billing is per tenant institution');
+            ->assertSee(route('saas.institutions'))
+            ->assertSee('Plans and invoices belong to each institution');
     }
 
     public function test_vicoba_app_lists_all_its_modules(): void
@@ -82,12 +85,12 @@ class AppStoreTest extends TestCase
         ]);
         $this->actingAs($user);
 
-        $group = \App\Models\Group::create([
+        $group = Group::create([
             'name' => 'SuperVIC', 'code' => 'VG-SV', 'description' => 'test',
             'institution_id' => $institution->id, 'is_vicoba' => true, 'is_active' => true,
             'vicoba_config' => ['share_value' => 1000, 'cycle_months' => 12],
         ]);
-        $client = \App\Models\Client::create([
+        $client = Client::create([
             'client_no' => 'CUS-SV-0001', 'first_name' => 'Mema', 'last_name' => 'One',
             'gender' => 'Female', 'phone' => '+255700000001',
             'institution_id' => $institution->id, 'is_active' => true,
@@ -146,7 +149,7 @@ class AppStoreTest extends TestCase
         $this->get(route('reports.portfolio'))
             ->assertRedirect(route('app.store.index'));
 
-        $this->get(route('loans.pending'))
+        $this->get(route('dashboard'))
             ->assertOk()
             ->assertDontSee(route('reports.portfolio'));
     }
@@ -169,7 +172,7 @@ class AppStoreTest extends TestCase
 
     public function test_super_admin_can_open_saas_plans_and_app_catalogue(): void
     {
-        \App\Models\Plan::create([
+        Plan::create([
             'institution_id' => null, 'name' => 'Growth', 'code' => 'GROWTH',
             'monthly_price' => 50000, 'is_active' => true, 'features' => ['reports' => true],
         ]);
@@ -228,7 +231,7 @@ class AppStoreTest extends TestCase
 
         $this->post(route('saas.plans.store'), [
             'name' => 'Basic', 'code' => 'BASIC', 'monthly_price' => '25000',
-            'annual_discount_pct' => '10', 'limit_clients' => '0', 'feature_payroll' => '1',
+            'annual_discount_pct' => '10', 'limit_clients_limit' => '0', 'feature_payroll' => '1',
         ])->assertRedirect(route('saas.plans'));
 
         $this->assertDatabaseHas('plans', ['name' => 'Basic', 'institution_id' => null]);
@@ -247,23 +250,23 @@ class AppStoreTest extends TestCase
         // Platform-wide: no tenant is bound.
         $this->get(route('app.store.index'))
             ->assertOk()
-            ->assertSee('Super Admin view');
+            ->assertSee('Apps are installed separately for each institution');
 
         // HQ picks a tenant to operate.
         $institution = Institution::first();
         $this->post(route('saas.context.set'), ['institution_id' => $institution->id])
-            ->assertRedirect(route('dashboard'));
+            ->assertRedirect(route('home'));
         $this->assertSame($institution->id, session('hq_tenant_id'));
 
         // Now HQ operates that tenant: platform notice gone, tenant apps shown.
         $this->get(route('app.store.index'))
             ->assertOk()
-            ->assertDontSee('Super Admin view')
+            ->assertDontSee('Apps are installed separately for each institution')
             ->assertSee('installed');
 
         // Clearing context restores the platform-wide view.
         $this->post(route('saas.context.clear'))
-            ->assertRedirect(route('dashboard'));
+            ->assertRedirect(route('home'));
         $this->assertFalse(session()->has('hq_tenant_id'));
     }
 }

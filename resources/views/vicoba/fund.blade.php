@@ -12,7 +12,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-scale-balanced"></i>
+            <i class="ph ph-scales"></i>
         </div>
         <div>
             <h1>VICOBA Fund Ledger</h1>
@@ -20,40 +20,16 @@
         </div>
     </div>
     <div class="flex gap-2 no-print">
-        <button onclick="window.print()" class="kade-btn kade-btn-outline"><i class="fas fa-print"></i> Print</button>
-        <a href="{{ route('vicoba.fund', [$group->id, 'view' => 'csv']) }}" class="kade-btn kade-btn-primary"><i class="fas fa-file-csv"></i> CSV</a>
+        <button onclick="window.print()" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</button>
+        <a href="{{ route('vicoba.fund', [$group->id, 'view' => 'csv']) }}" class="kade-btn kade-btn-primary"><i class="ph ph-file-csv"></i> CSV</a>
     </div>
 </div>
 
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(22,163,74,0.1);"><i class="fas fa-arrow-down" style="color:#16a34a;"></i></div>
-        <div>
-            <p class="stat-label">Money In</p>
-            <p class="stat-value">TZS {{ number_format($in, 2) }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(220,38,38,0.1);"><i class="fas fa-arrow-up" style="color:#dc2626;"></i></div>
-        <div>
-            <p class="stat-label">Money Out</p>
-            <p class="stat-value">TZS {{ number_format($out, 2) }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(128,0,32,0.1);"><i class="fas fa-piggy-bank" style="color:#800020;"></i></div>
-        <div>
-            <p class="stat-label">Loan Fund Balance</p>
-            <p class="stat-value">TZS {{ number_format($group->loan_fund, 2) }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(232,180,76,0.15);"><i class="fas fa-shield-heart" style="color:#d99a2b;"></i></div>
-        <div>
-            <p class="stat-label">Social Fund Balance</p>
-            <p class="stat-value">TZS {{ number_format($group->social_fund, 2) }}</p>
-        </div>
-    </div>
+    <x-stat-card icon="ph-arrow-down" label="Money In" value="TZS {{ number_format($in, 2) }}" />
+    <x-stat-card icon="ph-arrow-up" label="Money Out" value="TZS {{ number_format($out, 2) }}" />
+    <x-stat-card icon="ph-piggy-bank" label="Loan Fund Balance" value="TZS {{ number_format($group->loan_fund, 2) }}" />
+    <x-stat-card icon="ph-first-aid-kit" label="Social Fund Balance" value="TZS {{ number_format($group->social_fund, 2) }}" />
 </div>
 
 <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
@@ -81,7 +57,7 @@
                 <label class="kade-label">Reason (optional)</label>
                 <x-form.input type="text" name="note" placeholder="e.g. Hospital support" />
             </div>
-            <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-hand-holding-medical"></i> Pay Out</button>
+            <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-first-aid-kit"></i> Pay Out</button>
         </form>
     </div>
 
@@ -116,7 +92,7 @@
                 <label class="kade-label">Reason <span class="text-red-500">*</span></label>
                 <x-form.input type="text" name="note" placeholder="e.g. Correction after audit" required />
             </div>
-            <button type="submit" class="kade-btn kade-btn-outline"><i class="fas fa-pen"></i> Post Adjustment</button>
+            <button type="submit" class="kade-btn kade-btn-outline"><i class="ph ph-pencil-simple"></i> Post Adjustment</button>
         </form>
     </div>
 </div>
@@ -124,7 +100,7 @@
 <div class="card">
     <div class="print-header no-print">
         <div style="text-align:center; margin:0 0 12px;">
-            <h1 style="font-size:20px; color:#800020; margin:0;">{{ $institution->name }}</h1>
+            <h1 style="font-size:20px; color:#2F5D5B; margin:0;">{{ $institution->name }}</h1>
             <p style="margin:2px 0; font-size:13px;">{{ $group->name }} ({{ $group->code }}) — Fund Ledger</p>
         </div>
     </div>

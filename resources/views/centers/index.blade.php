@@ -6,7 +6,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-building"></i>
+            <i class="ph ph-buildings"></i>
         </div>
         <div>
             <h1>Centers</h1>
@@ -15,33 +15,23 @@
     </div>
     <div class="flex items-center gap-2">
         <a href="{{ route('clients.index') }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-users"></i>
+            <i class="ph ph-users-three"></i>
             <span>Borrowers</span>
         </a>
+        @can('clients.manage')
         <a href="{{ route('centers.create') }}" class="kade-btn kade-btn-primary">
-            <i class="fas fa-plus"></i>
+            <i class="ph ph-plus"></i>
             <span>New Center</span>
         </a>
+        @endcan
     </div>
 </div>
 
-<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-    <div class="stat-card">
-        <p class="text-xs font-medium text-gray-500 mb-1">Total Centers</p>
-        <p class="text-2xl font-bold text-gray-900">{{ number_format($stats['total']) }}</p>
-    </div>
-    <div class="stat-card">
-        <p class="text-xs font-medium text-gray-500 mb-1">Active</p>
-        <p class="text-2xl font-bold text-emerald-600">{{ number_format($stats['active']) }}</p>
-    </div>
-    <div class="stat-card">
-        <p class="text-xs font-medium text-gray-500 mb-1">Members</p>
-        <p class="text-2xl font-bold" style="color:#800020;">{{ number_format($stats['members']) }}</p>
-    </div>
-    <div class="stat-card">
-        <p class="text-xs font-medium text-gray-500 mb-1">Meetings</p>
-        <p class="text-2xl font-bold text-blue-600">{{ number_format($stats['meetings']) }}</p>
-    </div>
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <x-stat-card icon="ph-map-pin" label="Total Centers" value="{{ number_format($stats['total']) }}" />
+    <x-stat-card icon="ph-check-circle" label="Active" value="{{ number_format($stats['active']) }}" />
+    <x-stat-card icon="ph-users-three" label="Members" value="{{ number_format($stats['members']) }}" />
+    <x-stat-card icon="ph-calendar-dots" label="Meetings" value="{{ number_format($stats['meetings']) }}" />
 </div>
 
 <div class="card mb-6">
@@ -59,7 +49,7 @@
             </x-form.select>
         </div>
         <button type="submit" class="kade-btn kade-btn-gold">
-            <i class="fas fa-filter"></i> Filter
+            <i class="ph ph-funnel"></i> Filter
         </button>
     </form>
 </div>
@@ -83,7 +73,7 @@
             <tbody>
                 @forelse($centers as $center)
                 <tr>
-                    <td class="font-semibold" style="color:#800020;">{{ $center->code ?? '—' }}</td>
+                    <td class="font-semibold" style="color:#2F5D5B;">{{ $center->code ?? '—' }}</td>
                     <td>{{ $center->name }}</td>
                     <td>{{ ucfirst($center->meeting_frequency ?: 'Weekly') }}</td>
                     <td class="text-gray-500 text-sm">
@@ -96,32 +86,38 @@
                     <td>
                         <div class="flex items-center gap-1">
                             <a href="{{ route('centers.show', $center) }}" class="kade-btn kade-btn-outline kade-btn-sm" title="Members">
-                                <i class="fas fa-users"></i>
+                                <i class="ph ph-users-three"></i>
                             </a>
                             <a href="{{ route('centers.meetings', $center) }}" class="kade-btn kade-btn-outline kade-btn-sm" title="Meetings">
-                                <i class="fas fa-calendar-alt"></i>
+                                <i class="ph ph-calendar-blank"></i>
                             </a>
+                            @can('clients.manage')
                             <a href="{{ route('centers.edit', $center) }}" class="kade-btn kade-btn-outline kade-btn-sm" title="Edit">
-                                <i class="fas fa-edit"></i>
+                                <i class="ph ph-pencil-simple-line"></i>
                             </a>
+                            @endcan
+                            @can('clients.manage')
                             <form method="POST" action="{{ route('centers.toggle', $center) }}" class="inline">
                                 @csrf
                                 <button type="submit" class="kade-btn kade-btn-outline kade-btn-sm" title="Toggle status"
                                     data-confirm="Toggle status for {{ $center->name }}?">
-                                    <i class="fas {{ $center->is_active ? 'fa-toggle-on' : 'fa-toggle-off' }}"></i>
+                                    <i class="ph {{ $center->is_active ? 'ph-toggle-right' : 'ph-toggle-left' }}"></i>
                                 </button>
                             </form>
+                            @endcan
                         </div>
                     </td>
                 </tr>
                 @empty
                 <tr>
                     <td colspan="7" class="text-center py-12">
-                        <i class="fas fa-building text-4xl text-gray-300 block mb-3"></i>
+                        <i class="ph ph-buildings text-4xl text-gray-300 block mb-3"></i>
                         <p class="text-gray-400">No centers found.</p>
-                        <a href="{{ route('centers.create') }}" class="inline-block mt-2 text-sm font-semibold hover:underline" style="color:#800020;">
+                        @can('clients.manage')
+                        <a href="{{ route('centers.create') }}" class="inline-block mt-2 text-sm font-semibold hover:underline" style="color:#2F5D5B;">
                             Add your first center
                         </a>
+                        @endcan
                     </td>
                 </tr>
                 @endforelse

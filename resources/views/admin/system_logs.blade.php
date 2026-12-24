@@ -6,7 +6,7 @@
 <div class="page-header no-margin">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-history"></i>
+            <i class="ph ph-clock-counter-clockwise"></i>
         </div>
         <div>
             <h1>System Logs</h1>
@@ -16,28 +16,10 @@
 </div>
 
 <!-- Stats -->
-<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(128,0,32,0.1);"><i class="fas fa-history" style="color:#800020;"></i></div>
-        <div>
-            <p class="stat-label">Total Entries</p>
-            <p class="stat-value">{{ number_format($total) }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(232,180,76,0.15);"><i class="fas fa-calendar-day" style="color:#d99a2b;"></i></div>
-        <div>
-            <p class="stat-label">Today</p>
-            <p class="stat-value">{{ number_format($todayCount) }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(74,222,128,0.15);"><i class="fas fa-user-check" style="color:#22c55e;"></i></div>
-        <div>
-            <p class="stat-label">Active Users Logged</p>
-            <p class="stat-value">{{ $usersLog->count() }}</p>
-        </div>
-    </div>
+<div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
+    <x-stat-card icon="ph-clock-counter-clockwise" label="Total Entries" value="{{ number_format($total) }}" />
+    <x-stat-card icon="ph-calendar-dot" label="Today" value="{{ number_format($todayCount) }}" />
+    <x-stat-card icon="ph-user-check" label="Active Users Logged" value="{{ $usersLog->count() }}" />
 </div>
 
 <!-- Filters -->
@@ -66,8 +48,8 @@
                 <x-form.input type="text" name="activity" value="{{ request('activity') }}" placeholder="e.g. Viewing clients" />
             </div>
             <div class="flex gap-2">
-                <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-filter"></i> Filter</button>
-                <a href="{{ route('admin.logs') }}" class="kade-btn kade-btn-outline"><i class="fas fa-undo"></i></a>
+                <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-funnel"></i> Filter</button>
+                <a href="{{ route('admin.logs') }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-counter-clockwise"></i></a>
             </div>
         </form>
     </div>
@@ -106,7 +88,7 @@
                 @empty
                 <tr>
                     <td colspan="7" class="text-center py-12">
-                        <i class="fas fa-history text-4xl text-gray-300 block mb-3"></i>
+                        <i class="ph ph-clock-counter-clockwise text-4xl text-gray-300 block mb-3"></i>
                         <p class="text-gray-400">No log entries recorded yet.</p>
                     </td>
                 </tr>

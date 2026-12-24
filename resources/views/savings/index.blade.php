@@ -6,20 +6,22 @@
 
 @include('partials.module-tabs', ['module' => 'savings'])
 
-<x-page-head icon="fa-piggy-bank" title="Savings Accounts" subtitle="Management of client accounts and deposits">
+<x-page-head icon="ph-piggy-bank" title="Savings Accounts" subtitle="Management of client accounts and deposits">
     <x-slot:actions>
+        @can('savings.transact')
         <a href="{{ route('savings.create') }}" class="kade-btn kade-btn-primary">
-            <i class="fas fa-plus"></i> Open Account
+            <i class="ph ph-plus"></i> Open Account
         </a>
+        @endcan
     </x-slot:actions>
 </x-page-head>
 
 <!-- Stats -->
-<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="fa-piggy-bank" tone="brand" label="Total Accounts" value="{{ number_format($stats['total']) }}" />
-    <x-stat-card icon="fa-user-check" tone="green" label="Active" value="{{ number_format($stats['active']) }}" />
-    <x-stat-card icon="fa-coins" tone="gold" label="Total Balance" value="TZS {{ number_format($stats['balance']) }}" />
-    <x-stat-card icon="fa-percent" tone="blue" label="Interest Accrued" value="TZS {{ number_format($stats['interest_accrued']) }}" />
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <x-stat-card icon="ph-piggy-bank" tone="brand" label="Total Accounts" value="{{ number_format($stats['total']) }}" />
+    <x-stat-card icon="ph-user-check" tone="green" label="Active" value="{{ number_format($stats['active']) }}" />
+    <x-stat-card icon="ph-coins" tone="gold" label="Total Balance" value="TZS {{ number_format($stats['balance']) }}" />
+    <x-stat-card icon="ph-percent" tone="blue" label="Interest Accrued" value="TZS {{ number_format($stats['interest_accrued']) }}" />
 </div>
 
 <!-- Filters -->
@@ -27,7 +29,7 @@
     <form method="GET" class="flex flex-wrap items-end gap-4">
         <div class="flex-1 min-w-[200px]">
             <label class="form-label">Search</label>
-            <x-form.input icon="fa-search" type="text" name="search" value="{{ request('search') }}" placeholder="Account number, client name..." />
+            <x-form.input icon="ph-magnifying-glass" type="text" name="search" value="{{ request('search') }}" placeholder="Account number, client name..." />
         </div>
         <div class="w-48">
             <label class="form-label">Status</label>
@@ -40,11 +42,11 @@
             </x-form.select>
         </div>
         <button type="submit" class="kade-btn kade-btn-gold">
-            <i class="fas fa-search"></i> Filter
+            <i class="ph ph-magnifying-glass"></i> Filter
         </button>
         @if(request()->has('search') || request()->has('status'))
             <a href="{{ route('savings.index') }}" class="kade-btn kade-btn-outline">
-                <i class="fas fa-times"></i> Reset
+                <i class="ph ph-x"></i> Reset
             </a>
         @endif
     </form>
@@ -70,7 +72,7 @@
         <tbody>
             @forelse($accounts as $account)
             <tr>
-                <td class="font-semibold" style="color:#800020;">{{ $account->account_no }}</td>
+                <td class="font-semibold" style="color:#2F5D5B;">{{ $account->account_no }}</td>
                 <td>
                     <div class="cell-client">
                         <x-avatar :name="$account->client?->full_name ?? ''" tone="gold" />
@@ -88,10 +90,10 @@
                 <td class="text-right">
                     <div class="flex items-center justify-end gap-1.5">
                         <a href="{{ route('savings.transactions', $account) }}" class="kade-icon-btn kade-icon-btn-blue" title="Transactions">
-                            <i class="fas fa-list"></i>
+                            <i class="ph ph-list-bullets"></i>
                         </a>
                         <a href="{{ route('savings.show', $account) }}" class="kade-icon-btn kade-icon-btn-brand" title="View">
-                            <i class="fas fa-eye"></i>
+                            <i class="ph ph-eye"></i>
                         </a>
                     </div>
                 </td>
@@ -99,7 +101,7 @@
             @empty
             <tr>
                 <td colspan="8">
-                    <x-empty icon="fa-piggy-bank" title="No savings accounts yet" subtitle='Click "Open Account" to add one.' />
+                    <x-empty icon="ph-piggy-bank" title="No savings accounts yet" subtitle='Click "Open Account" to add one.' />
                 </td>
             </tr>
             @endforelse

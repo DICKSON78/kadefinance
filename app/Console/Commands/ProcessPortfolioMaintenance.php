@@ -2,14 +2,19 @@
 
 namespace App\Console\Commands;
 
+use App\Exceptions\ClosedPeriodException;
+use App\Models\FixedDeposit;
 use App\Models\Loan;
 use App\Models\LoanRepayment;
 use App\Models\SavingsAccount;
 use App\Models\SavingsTransaction;
 use App\Models\SystemSetting;
+use App\Services\Alerts;
+use App\Services\JournalPoster;
 use App\Support\Provisioning;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Daily portfolio maintenance aligned to BOT supervision expectations:
@@ -18,6 +23,7 @@ use Illuminate\Support\Carbon;
  *    recognized as income, matching NDTMP/SACCOS regs on interest suspension).
  *  - Flags dormant loan accounts (no repayment within the dormant window).
  *  - Flags dormant savings accounts (no activity within the dormant window).
+ *  - Marks matured fixed deposits, or rolls them over with their interest.
  */
 class ProcessPortfolioMaintenance extends Command
 {
@@ -33,9 +39,56 @@ class ProcessPortfolioMaintenance extends Command
         $this->reclassifyLoans($asOf);
         $this->flagDormantLoans($asOf);
         $this->flagDormantSavings($asOf);
+        $this->matureDeposits($asOf);
 
         $this->info("Portfolio maintenance complete (as of {$asOf->toDateString()}).");
+
         return self::SUCCESS;
+    }
+
+    protected function matureDeposits(Carbon $asOf): void
+    {
+        $matured = FixedDeposit::withoutGlobalScopes()
+            ->where('status', 'Active')
+            ->whereDate('maturity_date', '<=', $asOf->toDateString())
+            ->pluck('id');
+
+        foreach ($matured as $id) {
+            try {
+                DB::transaction(function () use ($id) {
+                    $deposit = FixedDeposit::withoutGlobalScopes()->whereKey($id)->lockForUpdate()->firstOrFail();
+
+                    if ($deposit->status === 'Active') {
+                        $deposit->auto_renewal ? $this->renewDeposit($deposit) : $deposit->update(['status' => 'Matured']);
+                    }
+                });
+            } catch (ClosedPeriodException $e) {
+                $this->warn("Fixed deposit #{$id} was not renewed: {$e->getMessage()}");
+            }
+        }
+    }
+
+    /** The same terms start again on the maturity date, with the interest added to the principal. */
+    protected function renewDeposit(FixedDeposit $deposit): void
+    {
+        $interest = $deposit->interestEarnedBy($deposit->maturity_date);
+        $deposit->update(['status' => 'Renewed', 'closed_date' => $deposit->maturity_date->toDateString(), 'interest_paid' => $interest]);
+
+        $renewal = $deposit->replicate(['closed_date', 'interest_paid', 'early_close_penalty']);
+        $renewal->fill([
+            'deposit_no' => 'FD-'.str_pad((string) (FixedDeposit::withoutGlobalScopes()->max('id') + 1), 5, '0', STR_PAD_LEFT),
+            'principal_amount' => $deposit->principal_amount + $interest,
+            'start_date' => $deposit->maturity_date->toDateString(),
+            'maturity_date' => $deposit->maturity_date->copy()->addDays($deposit->tenor_days)->toDateString(),
+            'status' => 'Active',
+            'renewed_from_id' => $deposit->id,
+        ]);
+        $renewal->expected_interest = $renewal->interestEarnedBy($renewal->maturity_date);
+        $renewal->maturity_amount = $renewal->principal_amount + $renewal->expected_interest;
+        $renewal->save();
+
+        $journals = app(JournalPoster::class);
+        $journals->post($journals->fixedDepositRenewed($deposit));
     }
 
     protected function reclassifyLoans(Carbon $asOf): void
@@ -44,9 +97,13 @@ class ProcessPortfolioMaintenance extends Command
         $loans = Loan::withoutGlobalScopes()
             ->whereIn('status', ['Disbursed', 'Active'])
             ->get();
+        $newlyLate = [];
 
         foreach ($loans as $loan) {
             $days = $loan->daysOverdue();
+            if ($days > 0 && ! $loan->days_overdue) {
+                $newlyLate[] = $loan->institution_id;
+            }
             [$classification] = Provisioning::classify($days, $loan->institution?->mfi_tier);
 
             if ($loan->is_restructured && ! $this->restructuredWatchPeriodComplete($loan)) {
@@ -72,6 +129,10 @@ class ProcessPortfolioMaintenance extends Command
                 'suspense_months' => $monthsInAccrual,
             ]);
         }
+
+        foreach (array_count_values(array_filter($newlyLate)) as $institutionId => $count) {
+            app(Alerts::class)->loansFellLate($institutionId, $count);
+        }
     }
 
     protected function flagDormantLoans(Carbon $asOf): void
@@ -79,7 +140,7 @@ class ProcessPortfolioMaintenance extends Command
         $dormantWindow = (int) (SystemSetting::getValue('loan_dormant_days') ?? 90);
         $threshold = $asOf->copy()->subDays($dormantWindow);
 
-        $loanIds = LoanRepayment::withoutGlobalScopes()->get()
+        $loanIds = LoanRepayment::withoutGlobalScopes()->whereNull('reversed_at')->get()
             ->groupBy('loan_id')
             ->map(fn ($rows) => $rows->max('payment_date'))
             ->filter(fn ($lastPayment) => $lastPayment < $threshold->toDateString())
@@ -135,11 +196,12 @@ class ProcessPortfolioMaintenance extends Command
         $schedule = $loan->schedules()
             ->orderBy('due_date')
             ->get()
-            ->filter(fn ($row) => ! $loan->restructured_at || $row->due_date?->greaterThanOrEqualTo($loan->restructured_at))
+            // Installments created by the restructure start on the day it was approved.
+            ->filter(fn ($row) => ! $loan->restructured_at || ($row->start_date ?? $row->due_date)?->greaterThanOrEqualTo($loan->restructured_at))
             ->values();
 
         foreach ($schedule as $row) {
-            if ((float) $row->paid_total >= (float) $row->total) {
+            if ($row->isFullyPaid()) {
                 $consecutive++;
                 if ($consecutive >= 4) {
                     return true;

@@ -4,7 +4,9 @@
 
 @section('content')
 @php
-    $statusMap = ['Active' => 'green', 'Matured' => 'amber', 'Closed' => 'red'];
+    $statusMap = ['Active' => 'green', 'Matured' => 'amber', 'Closed' => 'red', 'Renewed' => 'blue'];
+    $earned = $deposit->interestEarnedBy(today());
+    $isEarly = today()->lt($deposit->maturity_date);
     $daysTotal = $deposit->tenor_days ?: 1;
     $daysElapsed = max(0, $deposit->status !== 'Active' && $deposit->closed_date
         ? $deposit->start_date?->diffInDays($deposit->closed_date) ?? 0
@@ -13,18 +15,17 @@
     $daysRemaining = $deposit->maturity_date ? max(0, now()->startOfDay()->diffInDays($deposit->maturity_date)) : 0;
 @endphp
 
-<x-page-head icon="fa-clock" title="Deposit {{ $deposit->deposit_no }}" subtitle="{{ $deposit->client?->full_name ?? '—' }}">
+<x-page-head icon="ph-clock" title="Deposit {{ $deposit->deposit_no }}" subtitle="{{ $deposit->client?->full_name ?? '—' }}">
     <x-slot:actions>
         @if(in_array($deposit->status, ['Active', 'Matured']))
-            <form action="{{ route('savings.fixed_deposits.close', $deposit) }}" method="POST" data-confirm="Are you sure you want to close this deposit early? A penalty charge may apply.">
-                @csrf
-                <button type="submit" class="kade-btn kade-btn-outline text-red-600">
-                    <i class="fas fa-times"></i> Close Deposit
-                </button>
-            </form>
+            @can('savings.transact')
+            <button onclick="openModal('closeDepositModal')" class="kade-btn kade-btn-outline text-red-600">
+                <i class="ph ph-x"></i> Close Deposit
+            </button>
+            @endcan
         @endif
         <a href="{{ route('savings.fixed_deposits') }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-arrow-left"></i> Back
+            <i class="ph ph-arrow-left"></i> Back
         </a>
     </x-slot:actions>
 </x-page-head>
@@ -32,14 +33,14 @@
 <!-- Status hero -->
 <div class="hero-card mb-6">
     <div class="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-        <div class="hero-avatar"><i class="fas fa-clock"></i></div>
+        <div class="hero-avatar"><i class="ph ph-clock"></i></div>
         <div class="flex-1">
             <p class="hero-subtitle mb-1">{{ strtoupper($deposit->status) }} FIXED DEPOSIT</p>
             <h2 class="hero-title">{{ $deposit->deposit_no }}</h2>
             <div class="hero-meta">
-                <span><i class="fas fa-user"></i> {{ $deposit->client?->full_name ?? '—' }}</span>
-                <span><i class="fas fa-box-open"></i> {{ $deposit->product?->name ?? '—' }}</span>
-                <span><i class="fas fa-calendar-alt"></i> {{ $deposit->start_date?->format('d M Y') }} → {{ $deposit->maturity_date?->format('d M Y') }}</span>
+                <span><i class="ph ph-user"></i> {{ $deposit->client?->full_name ?? '—' }}</span>
+                <span><i class="ph ph-package"></i> {{ $deposit->product?->name ?? '—' }}</span>
+                <span><i class="ph ph-calendar-blank"></i> {{ $deposit->start_date?->format('d M Y') }} → {{ $deposit->maturity_date?->format('d M Y') }}</span>
             </div>
         </div>
         <div class="hero-actions flex items-center gap-2">
@@ -50,27 +51,28 @@
 
 <!-- Stats -->
 <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="fa-coins" tone="brand" label="Principal" value="TZS {{ number_format($deposit->principal_amount) }}" />
-    <x-stat-card icon="fa-percent" tone="green" label="Expected Interest" value="TZS {{ number_format($deposit->expected_interest) }}" />
-    <x-stat-card icon="fa-money-bill-wave" tone="gold" label="Maturity Amount" value="TZS {{ number_format($deposit->maturity_amount) }}" />
-    <x-stat-card icon="fa-hourglass-half" tone="blue" label="Days Remaining" value="{{ $deposit->status === 'Closed' ? '—' : number_format($daysRemaining) }}" />
+    <x-stat-card icon="ph-coins" tone="brand" label="Principal" value="TZS {{ number_format($deposit->principal_amount) }}" />
+    <x-stat-card icon="ph-percent" tone="green" label="Expected Interest" value="TZS {{ number_format($deposit->expected_interest) }}" />
+    <x-stat-card icon="ph-money-wavy" tone="gold" label="Maturity Amount" value="TZS {{ number_format($deposit->maturity_amount) }}" />
+    <x-stat-card icon="ph-hourglass-medium" tone="blue" label="Days Remaining" value="{{ $deposit->status === 'Closed' ? '—' : number_format($daysRemaining) }}" />
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <!-- Deposit details -->
     <div class="lg:col-span-1 space-y-6">
-        <x-section icon="fa-info-circle" title="Deposit Details" subtitle="Deposit and maturity information">
-            <x-show-row icon="fa-hashtag" tone="brand" label="No." value="{{ $deposit->deposit_no }}" />
-            <x-show-row icon="fa-user" tone="amber" label="Client" value="{{ $deposit->client?->full_name ?? '—' }}" />
-            <x-show-row icon="fa-phone" tone="green" label="Phone" value="{{ $deposit->client?->phone ?? '—' }}" />
-            <x-show-row icon="fa-box-open" tone="gold" label="Product" value="{{ $deposit->product?->name ?? '—' }}" />
-            <x-show-row icon="fa-percent" tone="blue" label="Interest" value="{{ number_format($deposit->interest_rate, 2) }}%" />
-            <x-show-row icon="fa-clock" tone="amber" label="Tenor (Days)" value="{{ number_format($deposit->tenor_days) }} days" />
-            <x-show-row icon="fa-calendar-check" tone="green" label="Start" value="{{ $deposit->start_date?->format('d M Y') }}" />
-            <x-show-row icon="fa-calendar-day" tone="blue" label="Maturity" value="{{ $deposit->maturity_date?->format('d M Y') }}" />
-            <x-show-row icon="fa-flag-checkered" tone="red" label="Closed" value="{{ $deposit->closed_date?->format('d M Y') ?? '—' }}" />
-            <x-show-row icon="fa-exclamation-triangle" tone="red" label="Early Close Penalty" value="{{ $deposit->early_close_penalty ? 'TZS ' . number_format($deposit->early_close_penalty) : '—' }}" />
-            <x-show-row icon="fa-redo" tone="gray" label="Auto Renewal" value="{{ $deposit->auto_renewal ? 'Yes' : 'No' }}" />
+        <x-section icon="ph-info" title="Deposit Details" subtitle="Deposit and maturity information">
+            <x-show-row icon="ph-hash" tone="brand" label="No." value="{{ $deposit->deposit_no }}" />
+            <x-show-row icon="ph-user" tone="amber" label="Client" value="{{ $deposit->client?->full_name ?? '—' }}" />
+            <x-show-row icon="ph-phone" tone="green" label="Phone" value="{{ $deposit->client?->phone ?? '—' }}" />
+            <x-show-row icon="ph-package" tone="gold" label="Product" value="{{ $deposit->product?->name ?? '—' }}" />
+            <x-show-row icon="ph-percent" tone="blue" label="Interest" value="{{ number_format($deposit->interest_rate, 2) }}%" />
+            <x-show-row icon="ph-clock" tone="amber" label="Tenor (Days)" value="{{ number_format($deposit->tenor_days) }} days" />
+            <x-show-row icon="ph-calendar-check" tone="green" label="Start" value="{{ $deposit->start_date?->format('d M Y') }}" />
+            <x-show-row icon="ph-calendar-dot" tone="blue" label="Maturity" value="{{ $deposit->maturity_date?->format('d M Y') }}" />
+            <x-show-row icon="ph-flag-checkered" tone="red" label="Closed" value="{{ $deposit->closed_date?->format('d M Y') ?? '—' }}" />
+            <x-show-row icon="ph-warning" tone="red" label="Early Close Penalty" value="{{ (float) $deposit->early_close_penalty ? 'TZS ' . number_format($deposit->early_close_penalty) : '—' }}" />
+            <x-show-row icon="ph-coins" tone="green" label="Interest Paid" value="{{ (float) $deposit->interest_paid ? 'TZS ' . number_format($deposit->interest_paid) : '—' }}" />
+            <x-show-row icon="ph-arrow-clockwise" tone="gray" label="Auto Renewal" value="{{ $deposit->auto_renewal ? 'Yes' : 'No' }}" />
         </x-section>
     </div>
 
@@ -80,7 +82,7 @@
             <div class="card-header">
                 <div>
                     <h3 class="text-lg font-bold text-gray-900 flex items-center gap-2">
-                        <i class="fas fa-chart-line text-sm" style="color:#800020;"></i>
+                        <i class="ph ph-chart-line-up text-sm" style="color:#2F5D5B;"></i>
                         Deposit Progress
                     </h3>
                     <p class="text-xs text-gray-500 mt-0.5">{{ $deposit->status === 'Closed' ? 'Deposit closed' : 'Time elapsed vs. total tenor' }}</p>
@@ -89,7 +91,7 @@
             </div>
             <div class="card-body space-y-5">
                 <div class="progress">
-                    <div class="progress-fill" style="width: {{ $progress }}%; background: {{ $progress >= 100 ? '#16a34a' : 'linear-gradient(90deg, #800020, #e8b44c)' }};"></div>
+                    <div class="progress-fill" style="width: {{ $progress }}%; background: {{ $progress >= 100 ? '#16a34a' : '#2F5D5B' }};"></div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
                     <div class="p-4 rounded-xl bg-gray-50">
@@ -107,7 +109,7 @@
                 </div>
                 @if($deposit->status === 'Matured')
                     <div class="rounded-xl px-4 py-3 text-sm font-medium" style="background:#fffbeb; border:1px solid #fde68a; color:#92400e;">
-                        <i class="fas fa-check-circle mr-1" style="color:#d97706;"></i>
+                        <i class="ph ph-check-circle mr-1" style="color:#d97706;"></i>
                         This deposit has matured. Close the deposit to release the final payment.
                     </div>
                 @endif
@@ -115,4 +117,22 @@
         </div>
     </div>
 </div>
+
+@if(in_array($deposit->status, ['Active', 'Matured']) && auth()->user()->can('savings.transact'))
+<x-modal id="closeDepositModal" icon="ph-x" title="Close Deposit" subtitle="Principal TZS {{ number_format($deposit->principal_amount) }}, interest earned to date TZS {{ number_format($earned) }}">
+    <form action="{{ route('savings.fixed_deposits.close', $deposit) }}" method="POST" class="space-y-4">
+        @csrf
+        @if($isEarly)
+        <div>
+            <label class="form-label">Early closing penalty (TZS, taken from the interest)</label>
+            <x-form.input type="number" name="early_close_penalty" min="0" max="{{ $earned }}" value="0"/>
+        </div>
+        @endif
+        <div class="flex items-center justify-end gap-3">
+            <button type="button" onclick="closeModal('closeDepositModal')" class="kade-btn kade-btn-outline">Cancel</button>
+            <button type="submit" class="kade-btn kade-btn-danger">Close and Pay Out</button>
+        </div>
+    </form>
+</x-modal>
+@endif
 @endsection

@@ -6,7 +6,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-file-contract"></i>
+            <i class="ph ph-file-text"></i>
         </div>
         <div>
             <h1>CRB Credit Information</h1>
@@ -18,40 +18,22 @@
 <div class="card mb-6 no-print">
     <div class="card-body flex flex-wrap items-end gap-3">
         <div class="flex gap-2 ml-auto">
-            <a href="javascript:window.print()" class="kade-btn kade-btn-outline"><i class="fas fa-print"></i> Print</a>
-            <a href="{{ route('compliance.crb_export') }}" class="kade-btn kade-btn-primary"><i class="fas fa-file-csv"></i> Export CRB Data File</a>
+            <a href="javascript:window.print()" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</a>
+            <a href="{{ route('compliance.crb_export') }}" class="kade-btn kade-btn-primary"><i class="ph ph-file-csv"></i> Export CRB Data File</a>
         </div>
     </div>
 </div>
 
-<div class="grid grid-cols-3 gap-4 mb-6 no-print">
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(5,150,105,0.1);"><i class="fas fa-check-circle" style="color:#059669;"></i></div>
-        <div>
-            <p class="stat-label">Consented Borrowers</p>
-            <p class="stat-value">{{ $consented }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(107,114,128,0.1);"><i class="fas fa-minus-circle" style="color:#6b7280;"></i></div>
-        <div>
-            <p class="stat-label">Excluded (no consent)</p>
-            <p class="stat-value">{{ $excluded }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(128,0,32,0.1);"><i class="fas fa-table-list" style="color:#800020;"></i></div>
-        <div>
-            <p class="stat-label">Records to Report</p>
-            <p class="stat-value">{{ count($borrowers) }}</p>
-        </div>
-    </div>
+<div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6 no-print">
+    <x-stat-card icon="ph-check-circle" label="Consented Borrowers" value="{{ $consented }}" />
+    <x-stat-card icon="ph-minus-circle" label="Excluded (no consent)" value="{{ $excluded }}" />
+    <x-stat-card icon="ph-table" label="Records to Report" value="{{ count($borrowers) }}" />
 </div>
 
 <div class="card">
     <div class="print-header no-print">
         <div style="text-align:center; margin:0 0 12px;">
-            <h1 style="font-size:20px; color:#800020; margin:0;">{{ $institution?->name }}</h1>
+            <h1 style="font-size:20px; color:#2F5D5B; margin:0;">{{ $institution?->name }}</h1>
             <p style="margin:2px 0; font-size:13px;">Credit Information Report — {{ now()->format('d M Y') }}</p>
         </div>
     </div>

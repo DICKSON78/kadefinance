@@ -3,10 +3,10 @@
 @section('title', 'Edit Group - ' . $group->name)
 
 @section('content')
-<x-page-head icon="fa-users" title="Edit Group" subtitle="{{ $group->name }}">
+<x-page-head icon="ph-users-three" title="Edit Group" subtitle="{{ $group->name }}">
     <x-slot:actions>
         <a href="{{ route('clients.groups.show', $group) }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-arrow-left"></i>
+            <i class="ph ph-arrow-left"></i>
             <span>Back</span>
         </a>
     </x-slot:actions>
@@ -15,7 +15,7 @@
 @if($errors->any())
     <div class="filter-bar mb-6" style="background:#fef2f2; border-color:#fecaca;">
         <div class="flex items-start gap-3">
-            <i class="fas fa-exclamation-triangle mt-0.5" style="color:#dc2626;"></i>
+            <i class="ph ph-warning mt-0.5" style="color:#dc2626;"></i>
             <div>
                 <p class="text-sm font-semibold" style="color:#b91c1c;">Please fix the following errors:</p>
                 <ul class="list-disc ml-6 text-sm" style="color:#b91c1c;">
@@ -39,7 +39,7 @@
     <div class="mt-6 flex items-center justify-end gap-3">
         <a href="{{ route('clients.groups.show', $group) }}" class="kade-btn kade-btn-outline">Cancel</a>
         <button type="submit" class="kade-btn kade-btn-primary">
-            <i class="fas fa-save"></i>
+            <i class="ph ph-floppy-disk"></i>
             <span>Save Changes</span>
         </button>
     </div>

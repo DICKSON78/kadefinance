@@ -81,7 +81,7 @@ class SaasSeeder extends Seeder
                     'institution_id' => $institution->id,
                     'plan_id' => $trial->id,
                     'start_date' => today(),
-                    'trial_ends_at' => today()->addDays(30),
+                    'trial_ends_at' => today()->addDays(config('saas.trial_days')),
                     'status' => 'Trial',
                     'price_per_month' => 0,
                 ]);

@@ -20,7 +20,7 @@ class VicobaLoanManagementTest extends TestCase
         $institution = Institution::create(['name' => 'VIC MFI', 'code' => 'VCM', 'is_active' => true]);
         $user = User::create([
             'name' => 'VIC Admin', 'username' => 'vic-admin', 'email' => 'vic@test.co.tz',
-            'password' => bcrypt('password'), 'institution_id' => $institution->id, 'is_active' => true,
+            'password' => bcrypt('password'), 'account_type' => 'Director', 'institution_id' => $institution->id, 'is_active' => true,
         ]);
         $this->actingAs($user);
 
@@ -38,14 +38,14 @@ class VicobaLoanManagementTest extends TestCase
 
         foreach ($members as $i => $shares) {
             $client = Client::create([
-                'client_no' => 'CUS-VCM-' . str_pad((string) $i + 1, 4, '0', STR_PAD_LEFT),
+                'client_no' => 'CUS-VCM-'.str_pad((string) $i + 1, 4, '0', STR_PAD_LEFT),
                 'first_name' => 'Member', 'last_name' => (string) ($i + 1),
-                'gender' => 'Male', 'phone' => '+255700000' . str_pad((string) $i + 1, 3, '0', STR_PAD_LEFT),
+                'gender' => 'Male', 'phone' => '+255700000'.str_pad((string) $i + 1, 3, '0', STR_PAD_LEFT),
                 'institution_id' => $institution->id, 'is_active' => true,
             ]);
             $group->members()->attach($client->id, [
                 'role' => 'Member',
-                'member_no' => 'MB-001-' . str_pad((string) $i + 1, 2, '0', STR_PAD_LEFT),
+                'member_no' => 'MB-001-'.str_pad((string) $i + 1, 2, '0', STR_PAD_LEFT),
                 'share_capital' => $shares,
                 'social_fund' => 100,
                 'joined_at' => today(),

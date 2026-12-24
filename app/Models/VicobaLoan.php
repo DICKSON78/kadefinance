@@ -50,7 +50,7 @@ class VicobaLoan extends Model
 
     public function getPaidAttribute()
     {
-        return $this->repayments()->sum('amount');
+        return ($this->relationLoaded('repayments') ? $this->repayments : $this->repayments())->sum('amount');
     }
 
     public function getExpectedPaidAttribute()
@@ -60,6 +60,7 @@ class VicobaLoan extends Model
         }
 
         $weeks = max(0, (int) $this->disbursed_at->diffInWeeks(now()));
+
         return min($this->total_payable, round($this->weekly_installment * $weeks, 2));
     }
 

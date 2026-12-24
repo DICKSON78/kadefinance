@@ -3,11 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
-use App\Models\Branch;
-use App\Models\Center;
 use App\Models\Client;
 use App\Models\Group;
-use App\Models\Institution;
+use App\Support\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -39,18 +37,18 @@ class GroupController extends Controller
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'code' => ['nullable', 'string', 'max:50'],
-            'branch_id' => ['nullable', 'exists:branches,id'],
-            'center_id' => ['nullable', 'exists:centers,id'],
+            'branch_id' => ['nullable', Tenant::exists('branches')],
+            'center_id' => ['nullable', Tenant::exists('centers')],
             'description' => ['nullable', 'string'],
             'member_ids' => ['nullable', 'array'],
-            'member_ids.*' => ['exists:clients,id'],
+            'member_ids.*' => [Tenant::exists('clients')],
         ]);
 
-        $institution = \App\Support\Tenant::institution();
+        $institution = Tenant::institution();
 
         $group = Group::create([
             'name' => $request->name,
-            'code' => $request->code ?? 'GRP-' . str_pad((Group::max('id') ?? 0) + 1, 4, '0', STR_PAD_LEFT),
+            'code' => $request->code ?? 'GRP-'.str_pad((Group::withoutGlobalScopes()->max('id') ?? 0) + 1, 4, '0', STR_PAD_LEFT),
             'description' => $request->description,
             'branch_id' => $request->branch_id,
             'center_id' => $request->center_id,
@@ -69,12 +67,12 @@ class GroupController extends Controller
             'entity_type' => 'Group',
             'entity_id' => $group->id,
             'entity_code' => $group->code,
-            'summary' => 'Created group ' . $group->name,
+            'summary' => 'Created group '.$group->name,
             'institution_id' => $institution?->id,
         ]);
 
         return redirect()->route('clients.groups.show', $group)
-            ->with('success', 'Group ' . $group->name . ' created successfully.');
+            ->with('success', 'Group '.$group->name.' created successfully.');
     }
 
     public function show(Group $group)
@@ -92,6 +90,7 @@ class GroupController extends Controller
     public function edit(Group $group)
     {
         $group->load('members');
+
         return view('clients.groups.edit', compact('group'));
     }
 
@@ -100,11 +99,11 @@ class GroupController extends Controller
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'code' => ['nullable', 'string', 'max:50'],
-            'branch_id' => ['nullable', 'exists:branches,id'],
-            'center_id' => ['nullable', 'exists:centers,id'],
+            'branch_id' => ['nullable', Tenant::exists('branches')],
+            'center_id' => ['nullable', Tenant::exists('centers')],
             'description' => ['nullable', 'string'],
             'member_ids' => ['nullable', 'array'],
-            'member_ids.*' => ['exists:clients,id'],
+            'member_ids.*' => [Tenant::exists('clients')],
         ]);
 
         $group->update([
@@ -127,7 +126,7 @@ class GroupController extends Controller
             'entity_type' => 'Group',
             'entity_id' => $group->id,
             'entity_code' => $group->code,
-            'summary' => 'Updated group ' . $group->name,
+            'summary' => 'Updated group '.$group->name,
             'institution_id' => $group->institution_id,
         ]);
 
@@ -146,7 +145,7 @@ class GroupController extends Controller
 
     public function addMember(Request $request, Group $group)
     {
-        $request->validate(['client_id' => ['required', 'exists:clients,id']]);
+        $request->validate(['client_id' => ['required', Tenant::exists('clients')]]);
         $group->members()->syncWithoutDetaching([$request->client_id => ['institution_id' => $group->institution_id]]);
 
         return back()->with('success', 'Client added to group.');
@@ -155,6 +154,7 @@ class GroupController extends Controller
     public function removeMember(Group $group, Client $client)
     {
         $group->members()->detach($client->id);
+
         return back()->with('success', 'Client removed from group.');
     }
 }

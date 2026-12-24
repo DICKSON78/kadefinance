@@ -6,7 +6,7 @@
 
 @include('partials.module-tabs', ['module' => 'accounting'])
 
-<x-page-head icon="fa-sitemap" title="Chart of Accounts" subtitle="Accounts, types, normal balances and journal usage">
+<x-page-head icon="ph-tree-structure" title="Chart of Accounts" subtitle="Accounts, types, normal balances and journal usage">
 </x-page-head>
 
 <div class="space-y-6">
@@ -22,7 +22,7 @@
                     @endforeach
                 </x-form.select>
             </div>
-            <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-filter"></i> Filter</button>
+            <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-funnel"></i> Filter</button>
             @if(request('type'))
                 <a href="{{ route('accounting.coa') }}" class="kade-btn kade-btn-outline">Clear</a>
             @endif
@@ -33,20 +33,20 @@
     @if($totals->count())
         @php
             $toneMap = ['asset' => 'blue', 'liability' => 'red', 'equity' => 'purple', 'income' => 'green', 'expense' => 'amber'];
-            $iconMap = ['asset' => 'fa-building', 'liability' => 'fa-credit-card', 'equity' => 'fa-scale-balanced', 'income' => 'fa-arrow-trend-up', 'expense' => 'fa-arrow-trend-down'];
+            $iconMap = ['asset' => 'ph-buildings', 'liability' => 'ph-credit-card', 'equity' => 'ph-scales', 'income' => 'ph-trend-up', 'expense' => 'ph-trend-down'];
         @endphp
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
             @foreach($totals as $label => $total)
-                <x-stat-card :icon="$iconMap[strtolower($label)] ?? 'fa-sack-dollar'" tone="{{ $toneMap[strtolower($label)] ?? 'brand' }}" label="{{ $label }}" value="{{ number_format($total, 2) }}" />
+                <x-stat-card :icon="$iconMap[strtolower($label)] ?? 'ph-money-wavy'" tone="{{ $toneMap[strtolower($label)] ?? 'brand' }}" label="{{ $types[$label] ?? $label }}" value="{{ number_format($total) }}" />
             @endforeach
         </div>
     @endif
 
     {{-- Inline Add Form --}}
-    <x-section icon="fa-plus" title="Add New Account" subtitle="Create a new chart of accounts entry">
+    <x-section icon="ph-plus" title="Add New Account" subtitle="Create a new chart of accounts entry">
         <x-slot:actions>
             <button type="button" id="addCoaToggle" class="kade-btn kade-btn-outline kade-btn-sm" title="Toggle form">
-                <i class="fas fa-chevron-down transition-transform" id="addCoaIcon"></i>
+                <i class="ph ph-caret-down transition-transform" id="addCoaIcon"></i>
             </button>
         </x-slot:actions>
         <div id="addCoaForm" class="hidden">
@@ -99,7 +99,7 @@
             <tbody>
                 @forelse($coas as $coa)
                     <tr>
-                        <td class="font-mono font-semibold" style="color:#800020;">{{ $coa->code }}</td>
+                        <td class="font-mono font-semibold" style="color:#2F5D5B;">{{ $coa->code }}</td>
                         <td>{{ $coa->name }}</td>
                         <td>
                             @php
@@ -111,12 +111,12 @@
                                     'expense' => 'badge-amber',
                                 ];
                             @endphp
-                            <span class="badge {{ $typeBadge[$coa->type] ?? 'badge-gray' }}">{{ ucfirst($coa->type) }}</span>
+                            <span class="badge {{ $typeBadge[strtolower($coa->type)] ?? 'badge-gray' }}">{{ ucfirst($coa->type) }}</span>
                         </td>
                         <td class="text-center capitalize">{{ $coa->normal_balance }}</td>
                         <td class="text-center">
-                            <span class="inline-flex items-center justify-center w-8 h-8 rounded-full text-sm font-medium {{ $coa->journalLines_count > 0 ? 'bg-gray-100 text-gray-700' : 'bg-gray-50 text-gray-400' }}">
-                                {{ $coa->journalLines_count }}
+                            <span class="inline-flex items-center justify-center w-8 h-8 rounded-full text-sm font-medium {{ $coa->journal_lines_count > 0 ? 'bg-gray-100 text-gray-700' : 'bg-gray-50 text-gray-400' }}">
+                                {{ $coa->journal_lines_count }}
                             </span>
                         </td>
                         <td class="text-right">
@@ -124,7 +124,7 @@
                                 <form method="POST" action="{{ route('accounting.coa.destroy', $coa) }}" class="inline" data-confirm="Delete this account?">
                                     @csrf @method('DELETE')
                                     <button type="submit" class="kade-icon-btn kade-icon-btn-red" title="Delete">
-                                        <i class="fas fa-trash"></i>
+                                        <i class="ph ph-trash"></i>
                                     </button>
                                 </form>
                             </div>
@@ -133,7 +133,7 @@
                 @empty
                     <tr>
                         <td colspan="6">
-                            <x-empty icon="fa-sitemap" title="No accounts found" subtitle="Accounts will appear here once added." />
+                            <x-empty icon="ph-tree-structure" title="No accounts found" subtitle="Accounts will appear here once added." />
                         </td>
                     </tr>
                 @endforelse

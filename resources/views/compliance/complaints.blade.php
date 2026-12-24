@@ -9,7 +9,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-headset"></i>
+            <i class="ph ph-headset"></i>
         </div>
         <div>
             <h1>Consumer Complaints Register</h1>
@@ -79,14 +79,14 @@
                 <label class="kade-label">Complaint Details</label>
                 <x-form.textarea name="description" rows="3" required></x-form.textarea>
             </div>
-            <button type="submit" class="kade-btn kade-btn-primary w-full"><i class="fas fa-pen-to-square"></i> Register Complaint</button>
+            <button type="submit" class="kade-btn kade-btn-primary w-full"><i class="ph ph-note-pencil"></i> Register Complaint</button>
         </form>
     </div>
 
     <div class="card lg:col-span-2">
         <div class="card-header">
             <h3 class="text-lg font-semibold text-gray-900">Complaint Register</h3>
-            <a href="{{ route('compliance.complaints', ['view' => 'csv']) }}" class="kade-btn kade-btn-outline"><i class="fas fa-file-csv"></i> CSV</a>
+            <a href="{{ route('compliance.complaints', ['view' => 'csv']) }}" class="kade-btn kade-btn-outline"><i class="ph ph-file-csv"></i> CSV</a>
         </div>
         <div class="overflow-x-auto">
             <table class="kade-table">

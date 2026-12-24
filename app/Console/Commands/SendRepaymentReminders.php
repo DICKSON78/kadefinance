@@ -3,10 +3,9 @@
 namespace App\Console\Commands;
 
 use App\Mail\RepaymentReminder;
-use App\Models\Loan;
+use App\Models\InstitutionSetting;
 use App\Models\NotificationLog;
 use App\Models\RepaymentSchedule;
-use App\Models\SystemSetting;
 use App\Services\SmsService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
@@ -23,10 +22,11 @@ class SendRepaymentReminders extends Command
 
     protected $description = 'Send SMS/email reminders for pending loan installments due soon';
 
+    /** @var array<string, mixed>|null */
+    protected ?array $defaultMailConfig = null;
+
     public function handle(SmsService $sms): int
     {
-        $this->applyMailerSettings();
-
         $asOf = $this->option('as-of') ? Carbon::parse($this->option('as-of'))->startOfDay() : now()->startOfDay();
         $from = $asOf->copy();
         $to = $asOf->copy()->addDays((int) (config('notifications.reminder_lookahead_days', 3)));
@@ -37,7 +37,8 @@ class SendRepaymentReminders extends Command
             ->get();
 
         $reminded = 0;
-        foreach ($dueSchedules as $schedule) {
+        $mailerFor = false; // no institution's mailer applied yet
+        foreach ($dueSchedules->sortBy(fn ($schedule) => $schedule->loan?->institution_id) as $schedule) {
             $loan = $schedule->loan;
             $client = $loan?->client;
 
@@ -45,13 +46,18 @@ class SendRepaymentReminders extends Command
                 continue;
             }
 
-            $subject = 'Repayment reminder — ' . ($loan?->loan_no ?? 'loan');
-            $message = 'Dear ' . ($client->first_name ?? 'Customer') . ', your installment of TZS '
-                . number_format((float) $schedule->total, 0)
-                . ' for loan ' . ($loan?->loan_no ?? '')
-                . ' is due on ' . $schedule->due_date?->format('d/m/Y')
-                . '. Outstanding: TZS ' . number_format((float) $schedule->balance, 0)
-                . '. Thank you.';
+            if ($mailerFor !== $loan->institution_id) {
+                $mailerFor = $loan->institution_id;
+                $this->applyMailerSettings($mailerFor);
+            }
+
+            $subject = 'Repayment reminder — '.($loan?->loan_no ?? 'loan');
+            $message = 'Dear '.($client->first_name ?? 'Customer').', your installment of TZS '
+                .number_format((float) $schedule->total, 0)
+                .' for loan '.($loan?->loan_no ?? '')
+                .' is due on '.$schedule->due_date?->format('d/m/Y')
+                .'. Outstanding: TZS '.number_format((float) $schedule->balance, 0)
+                .'. Thank you.';
 
             $sentAny = false;
 
@@ -103,32 +109,32 @@ class SendRepaymentReminders extends Command
     }
 
     /**
-     * When SMTP settings have been saved for the institution, switch the mailer
-     * from the default env-driven transport to those credentials at runtime.
+     * Send as the institution when it saved its own SMTP account, else as the
+     * platform. Starts from the original configuration every time so one
+     * institution's credentials are never reused for the next.
      */
-    protected function applyMailerSettings(): void
+    protected function applyMailerSettings(?int $institutionId): void
     {
-        $host = (string) (SystemSetting::getValue('smtp_host') ?: '');
+        $this->defaultMailConfig ??= config('mail');
 
-        if ($host === '') {
-            return;
-        }
-
-        $port = (string) (SystemSetting::getValue('smtp_port') ?: '587');
-        $username = (string) (SystemSetting::getValue('smtp_username') ?: '');
-        $password = (string) (SystemSetting::getValue('smtp_password') ?: '');
-
-        config([
-            'mail.default' => 'smtp',
-            'mail.mailers.smtp.host' => $host,
-            'mail.mailers.smtp.port' => (int) $port,
-            'mail.mailers.smtp.username' => $username,
-            'mail.mailers.smtp.password' => $password,
-            'mail.from.address' => (string) (SystemSetting::getValue('smtp_from_address') ?: config('mail.from.address')),
-            'mail.from.name' => (string) (SystemSetting::getValue('smtp_from_name') ?: config('mail.from.name')),
+        $settings = InstitutionSetting::group($institutionId, 'smtp_host', [
+            'smtp_port', 'smtp_username', 'smtp_password', 'smtp_from_address', 'smtp_from_name',
         ]);
 
-        $this->getLaravel()->forgetInstance('mailer');
-        $this->getLaravel()->forgetInstance('mail.manager');
+        config(['mail' => $this->defaultMailConfig]);
+
+        if (filled($settings['smtp_host'])) {
+            config([
+                'mail.default' => 'smtp',
+                'mail.mailers.smtp.host' => $settings['smtp_host'],
+                'mail.mailers.smtp.port' => (int) ($settings['smtp_port'] ?: 587),
+                'mail.mailers.smtp.username' => (string) $settings['smtp_username'],
+                'mail.mailers.smtp.password' => (string) $settings['smtp_password'],
+                'mail.from.address' => $settings['smtp_from_address'] ?: config('mail.from.address'),
+                'mail.from.name' => $settings['smtp_from_name'] ?: config('mail.from.name'),
+            ]);
+        }
+
+        Mail::forgetMailers();
     }
 }

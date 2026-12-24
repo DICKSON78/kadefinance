@@ -6,25 +6,27 @@
 
 @include('partials.module-tabs', ['module' => 'loans'])
 
-<x-page-head icon="fa-money-bill-wave" title="Loans" subtitle="All loans, applications and repayments">
+<x-page-head icon="ph-money-wavy" title="Loans" subtitle="All loans, applications and repayments">
     <x-slot:actions>
         <a href="{{ route('loans.applications') }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-inbox"></i>
+            <i class="ph ph-tray"></i>
             <span>Applications{{ $stats['pending'] > 0 ? ' ('.$stats['pending'].')' : '' }}</span>
         </a>
+        @can('loans.apply')
         <a href="{{ route('loans.create') }}" class="kade-btn kade-btn-primary">
-            <i class="fas fa-plus"></i>
+            <i class="ph ph-plus"></i>
             <span>Add Loan</span>
         </a>
+        @endcan
     </x-slot:actions>
 </x-page-head>
 
 <!-- Stats -->
-<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="fa-file-invoice-dollar" tone="brand" label="Total" value="{{ number_format($stats['total']) }}" />
-    <x-stat-card icon="fa-check-circle" tone="green" label="Active" value="{{ number_format($stats['active']) }}" />
-    <x-stat-card icon="fa-money-check" tone="blue" label="Total Disbursed" value="TZS {{ number_format($stats['disbursed_total']) }}" />
-    <x-stat-card icon="fa-exclamation-triangle" tone="red" label="Outstanding Balance" value="TZS {{ number_format($stats['outstanding']) }}" />
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <x-stat-card icon="ph-invoice" tone="brand" label="Total" value="{{ number_format($stats['total']) }}" />
+    <x-stat-card icon="ph-check-circle" tone="green" label="Active" value="{{ number_format($stats['active']) }}" />
+    <x-stat-card icon="ph-money" tone="blue" label="Total Disbursed" value="TZS {{ number_format($stats['disbursed_total']) }}" />
+    <x-stat-card icon="ph-warning" tone="red" label="Outstanding Balance" value="TZS {{ number_format($stats['outstanding']) }}" />
 </div>
 
 <!-- Filters -->
@@ -32,7 +34,7 @@
     <form method="GET" class="flex flex-wrap items-end gap-4">
         <div class="flex-1 min-w-[200px]">
             <label class="form-label">Search</label>
-            <x-form.input icon="fa-search" type="text" name="search" value="{{ request('search') }}" placeholder="Loan no., client name..."/>
+            <x-form.input icon="ph-magnifying-glass" type="text" name="search" value="{{ request('search') }}" placeholder="Loan no., client name..."/>
         </div>
         <div class="w-48">
             <label class="form-label">Status</label>
@@ -44,7 +46,7 @@
             </x-form.select>
         </div>
         <button type="submit" class="kade-btn kade-btn-gold">
-            <i class="fas fa-search"></i> Search
+            <i class="ph ph-magnifying-glass"></i> Search
         </button>
         @if(request('search') || request('status'))
             <a href="{{ route('loans.index') }}" class="kade-btn kade-btn-outline">Clear</a>

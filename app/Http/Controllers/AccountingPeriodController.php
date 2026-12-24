@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AccountingPeriod;
-use App\Models\Institution;
+use App\Support\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -30,7 +30,7 @@ class AccountingPeriodController extends Controller
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
         ]);
 
-        $institution = \App\Support\Tenant::institution();
+        $institution = Tenant::institution();
 
         AccountingPeriod::create([
             'name' => $data['name'],
@@ -42,7 +42,7 @@ class AccountingPeriodController extends Controller
             'created_by' => Auth::id(),
         ]);
 
-        return redirect()->route('accounting.periods')->with('success', 'Accounting period "' . $data['name'] . '" created.');
+        return redirect()->route('accounting.periods')->with('success', 'Accounting period "'.$data['name'].'" created.');
     }
 
     public function current()
@@ -51,8 +51,8 @@ class AccountingPeriodController extends Controller
 
         $existing = AccountingPeriod::where('start_date', $start)->first();
 
-        if (!$existing) {
-            $institution = \App\Support\Tenant::institution();
+        if (! $existing) {
+            $institution = Tenant::institution();
 
             AccountingPeriod::create([
                 'name' => today()->format('F Y'),
@@ -63,7 +63,7 @@ class AccountingPeriodController extends Controller
                 'created_by' => Auth::id(),
             ]);
 
-            return redirect()->route('accounting.periods')->with('success', 'Current period created: ' . today()->format('F Y'));
+            return redirect()->route('accounting.periods')->with('success', 'Current period created: '.today()->format('F Y'));
         }
 
         return redirect()->route('accounting.periods')->with('info', 'Current period already exists.');
@@ -71,12 +71,13 @@ class AccountingPeriodController extends Controller
 
     public function close(AccountingPeriod $period)
     {
-        $later = AccountingPeriod::where('start_date', '>', $period->start_date)
+        // Books close in order; the current month stays open while last month is closed.
+        $earlierIsOpen = AccountingPeriod::where('start_date', '<', $period->start_date)
             ->whereNotIn('status', ['Closed', 'Locked'])
-            ->first();
+            ->exists();
 
-        if ($later) {
-            return back()->withErrors(['general' => 'Cannot close period. Later open periods exist.']);
+        if ($earlierIsOpen) {
+            return back()->withErrors(['general' => 'Close the earlier open periods first.']);
         }
 
         $period->update([
@@ -85,7 +86,7 @@ class AccountingPeriodController extends Controller
             'closed_at' => now(),
         ]);
 
-        return redirect()->route('accounting.periods')->with('success', 'Period "' . $period->name . '" closed.');
+        return redirect()->route('accounting.periods')->with('success', 'Period "'.$period->name.'" closed.');
     }
 
     public function lock(AccountingPeriod $period)
@@ -96,7 +97,7 @@ class AccountingPeriodController extends Controller
 
         $period->update(['status' => 'Locked']);
 
-        return redirect()->route('accounting.periods')->with('success', 'Period "' . $period->name . '" locked.');
+        return redirect()->route('accounting.periods')->with('success', 'Period "'.$period->name.'" locked.');
     }
 
     public function open(AccountingPeriod $period)
@@ -105,12 +106,16 @@ class AccountingPeriodController extends Controller
             return back()->withErrors(['general' => 'Locked periods cannot be reopened.']);
         }
 
+        if (AccountingPeriod::where('start_date', '>', $period->start_date)->whereIn('status', ['Closed', 'Locked'])->exists()) {
+            return back()->withErrors(['general' => 'Reopen the later closed periods first.']);
+        }
+
         $period->update([
             'status' => 'Open',
             'closed_by' => null,
             'closed_at' => null,
         ]);
 
-        return redirect()->route('accounting.periods')->with('success', 'Period "' . $period->name . '" reopened.');
+        return redirect()->route('accounting.periods')->with('success', 'Period "'.$period->name.'" reopened.');
     }
 }

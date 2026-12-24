@@ -8,7 +8,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-building"></i>
+            <i class="ph ph-buildings"></i>
         </div>
         <div>
             <h1>{{ $center->name }}</h1>
@@ -17,37 +17,26 @@
     </div>
     <div class="flex items-center gap-2">
         <a href="{{ route('centers.meetings', $center) }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-calendar-alt"></i>
+            <i class="ph ph-calendar-blank"></i>
             <span>Meetings</span>
         </a>
+        @can('clients.manage')
         <a href="{{ route('centers.edit', $center) }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-edit"></i>
+            <i class="ph ph-pencil-simple-line"></i>
             <span>Edit</span>
         </a>
+        @endcan
         <a href="{{ route('centers.index') }}" class="kade-btn kade-btn-primary">
-            <i class="fas fa-arrow-left"></i>
+            <i class="ph ph-arrow-left"></i>
             <span>Back</span>
         </a>
     </div>
 </div>
 
-<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-    <div class="stat-card">
-        <p class="text-xs font-medium text-gray-500 mb-1">Meeting</p>
-        <p class="text-lg font-bold text-gray-900">{{ ucfirst($center->meeting_frequency ?: 'Weekly') }}</p>
-        <p class="text-sm text-gray-400">
-            {{ $days[$center->meeting_day] ?? 'Any day' }}{{ $center->meeting_time ? ' at ' . \Carbon\Carbon::parse($center->meeting_time)->format('H:i') : '' }}
-        </p>
-    </div>
-    <div class="stat-card">
-        <p class="text-xs font-medium text-gray-500 mb-1">Members</p>
-        <p class="text-lg font-bold" style="color:#800020;">{{ $center->members_count }}</p>
-    </div>
-    <div class="stat-card">
-        <p class="text-xs font-medium text-gray-500 mb-1">Status</p>
-        <p><span class="badge {{ $center->is_active ? 'badge-green' : 'badge-gray' }}">{{ $center->is_active ? 'Active' : 'Inactive' }}</span></p>
-        <p class="text-sm text-gray-400 mt-1">{{ $center->address }}</p>
-    </div>
+<div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
+    <x-stat-card icon="ph-calendar-dots" label="Meeting" value="{{ ucfirst($center->meeting_frequency ?: 'Weekly') }}" hint2="{{ $days[$center->meeting_day] ?? 'Any day' }}{{ $center->meeting_time ? ' at ' . \Carbon\Carbon::parse($center->meeting_time)->format('H:i') : '' }}" />
+    <x-stat-card icon="ph-users-three" label="Members" value="{{ $center->members_count }}" />
+    <x-stat-card icon="ph-check-circle" label="Status" value="{{ $center->is_active ? 'Active' : 'Inactive' }}" hint2="{{ $center->address }}" />
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -71,20 +60,22 @@
                     <tr>
                         <td class="text-gray-500">{{ $member->client_no }}</td>
                         <td>
-                            <a href="{{ route('clients.show', $member) }}" class="font-semibold hover:underline" style="color:#800020;">
+                            <a href="{{ route('clients.show', $member) }}" class="font-semibold hover:underline" style="color:#2F5D5B;">
                                 {{ $member->full_name }}
                             </a>
                         </td>
                         <td class="text-gray-500">{{ $member->phone }}</td>
                         <td class="text-gray-500">—</td>
                         <td>
+                            @can('clients.manage')
                             <form method="POST" action="{{ route('centers.members.remove', [$center, $member]) }}" class="inline">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="kade-btn kade-btn-outline kade-btn-sm" data-confirm="Remove {{ $member->full_name }} from {{ $center->name }}?">
-                                    <i class="fas fa-user-minus"></i>
+                                    <i class="ph ph-user-minus"></i>
                                 </button>
                             </form>
+                            @endcan
                         </td>
                     </tr>
                     @empty
@@ -101,6 +92,7 @@
         <div class="card-header">
             <h3 class="text-lg font-semibold text-gray-900">Add Member</h3>
         </div>
+        @can('clients.manage')
         <form method="POST" action="{{ route('centers.members.add', $center) }}" class="card-body">
             @csrf
             <label class="form-label">Client</label>
@@ -111,16 +103,17 @@
                 @endforeach
             </x-form.select>
             <button type="submit" class="kade-btn kade-btn-primary w-full mt-3">
-                <i class="fas fa-user-plus"></i> Add to Center
+                <i class="ph ph-user-plus"></i> Add to Center
             </button>
         </form>
+        @endcan
     </div>
 </div>
 
 <div class="card mt-6">
     <div class="card-header">
         <h3 class="text-lg font-semibold text-gray-900">Recent Meetings</h3>
-        <a href="{{ route('centers.meetings', $center) }}" class="text-xs font-semibold hover:underline" style="color:#800020;">View all →</a>
+        <a href="{{ route('centers.meetings', $center) }}" class="text-xs font-semibold hover:underline" style="color:#2F5D5B;">View all →</a>
     </div>
     <div class="overflow-x-auto">
         <table class="kade-table">

@@ -8,7 +8,7 @@ use App\Models\District;
 use App\Models\LoanProduct;
 use App\Models\Sector;
 use App\Support\Tenant;
-use Carbon\Carbon;
+use Dompdf\Dompdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -327,6 +327,7 @@ class BotReturnController extends Controller
                 return $r;
             }
         }
+
         return null;
     }
 
@@ -449,9 +450,9 @@ class BotReturnController extends Controller
         } elseif ($report === 'msp2_10' && isset($data['new']) && is_array($data['new'])) {
             $newDistrictId = $this->clean($data['new']['district_id'] ?? null);
             if ($newDistrictId !== null && ctype_digit($newDistrictId)) {
-                $data['district_' . $newDistrictId] = array_merge($data['new'], ['district_id' => null]);
+                $data['district_'.$newDistrictId] = array_merge($data['new'], ['district_id' => null]);
                 $data['new'] = [];
-                unset($data['district_' . $newDistrictId]['district_id']);
+                unset($data['district_'.$newDistrictId]['district_id']);
             } else {
                 $data['new'] = [];
             }
@@ -472,7 +473,7 @@ class BotReturnController extends Controller
 
         return redirect()->route('compliance.bot.editor', [
             'report' => $report, 'year' => $botReturn->year, 'quarter' => $botReturn->quarter,
-        ])->with('success', $schema['title'] . ' saved.');
+        ])->with('success', $schema['title'].' saved.');
     }
 
     protected function saveReferenceRow(BotMsp2Return $botReturn, array $schema, array $fields, array $labels, string $key, array $row): void
@@ -486,6 +487,7 @@ class BotReturnController extends Controller
         if ($this->isEmptyArray($values)) {
             $botReturn->entries()->where('report', $schema['id'])
                 ->where('reference_type', $refType)->where('reference_id', $refId)->delete();
+
             return;
         }
         $label = (string) ($labels[$refId] ?? '');
@@ -527,6 +529,7 @@ class BotReturnController extends Controller
                     if ($existing) {
                         $existing->delete();
                     }
+
                     continue;
                 }
 
@@ -564,8 +567,9 @@ class BotReturnController extends Controller
         ];
 
         if ($request->query('view') === 'pdf') {
+            $this->ensurePlanIncludes('pdf_reports', 'PDF returns');
             $html = view('compliance.bot.print', $data)->render();
-            $dompdf = new \Dompdf\Dompdf([
+            $dompdf = new Dompdf([
                 'isRemoteEnabled' => true,
                 'defaultFont' => 'dejavu sans',
             ]);
@@ -595,7 +599,7 @@ class BotReturnController extends Controller
         }
 
         return redirect()->route('compliance.bot.index', ['year' => $botReturn->year, 'quarter' => $botReturn->quarter])
-            ->with('success', 'BOT return ' . $botReturn->quarterLabel() . ' submitted.');
+            ->with('success', 'BOT return '.$botReturn->quarterLabel().' submitted.');
     }
 
     public function reopen(Request $request, BotMsp2Return $botReturn)
@@ -605,11 +609,11 @@ class BotReturnController extends Controller
         $botReturn->update(['status' => 'draft', 'submitted_by' => null, 'submitted_at' => null]);
 
         return redirect()->route('compliance.bot.index', ['year' => $botReturn->year, 'quarter' => $botReturn->quarter])
-            ->with('success', 'BOT return ' . $botReturn->quarterLabel() . ' reopened for editing.');
+            ->with('success', 'BOT return '.$botReturn->quarterLabel().' reopened for editing.');
     }
 
     /* ------------------------------------------------------------------ */
-    /*  Helpers                                                            */
+    /*  Helpers */
     /* ------------------------------------------------------------------ */
 
     protected function institution()
@@ -645,6 +649,7 @@ class BotReturnController extends Controller
                 $fields[$key] = ['label' => $label, 'type' => $type];
             }
         }
+
         return $fields;
     }
 
@@ -658,6 +663,7 @@ class BotReturnController extends Controller
             }
             $values[$key] = (float) $v;
         }
+
         return $values;
     }
 
@@ -666,6 +672,7 @@ class BotReturnController extends Controller
         if (is_array($value) || $value === null || trim((string) $value) === '') {
             return null;
         }
+
         return trim((string) $value);
     }
 
@@ -684,6 +691,7 @@ class BotReturnController extends Controller
                 return true;
             }
         }
+
         return false;
     }
 
@@ -694,6 +702,7 @@ class BotReturnController extends Controller
             return null;
         }
         $id = substr($key, $pos + 1);
+
         return ctype_digit($id) ? (int) $id : null;
     }
 
@@ -703,6 +712,7 @@ class BotReturnController extends Controller
             return [];
         }
         $refs = ($schema['reference'])();
+
         return collect($refs)->map(function ($r) {
             if (! is_array($r) && $r instanceof District) {
                 return ['id' => $r->id, 'name' => $r->name, 'region' => $r->region?->name ?? ''];
@@ -710,6 +720,7 @@ class BotReturnController extends Controller
             if (is_object($r)) {
                 return ['id' => $r->id, 'name' => $r->name, 'region' => $r->region?->name ?? ''];
             }
+
             return (array) $r;
         })->values()->all();
     }
@@ -719,8 +730,9 @@ class BotReturnController extends Controller
         if ($v === null) {
             return '0';
         }
+
         return match ($type) {
-            'rate' => rtrim(rtrim(number_format($v, 2), '0'), '.') . '%',
+            'rate' => rtrim(rtrim(number_format($v, 2), '0'), '.').'%',
             'int' => number_format($v, 0),
             default => number_format($v, 2),
         };

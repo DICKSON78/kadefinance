@@ -50,11 +50,32 @@ class User extends Authenticatable
         return $this->roles()->where('code', $code)->exists();
     }
 
-    public function hasPermission(string $module, string $permission): bool
+    /**
+     * Role codes that decide what the user may do (config/permissions.php).
+     * Users created before roles were assigned fall back to their account type.
+     *
+     * @return list<string>
+     */
+    public function roleCodes(): array
     {
-        return $this->roles()
-            ->whereHas('permissions', fn ($q) => $q->where('module', $module)->where('permission', $permission))
-            ->exists();
+        $codes = $this->roles->pluck('code')->all();
+
+        if ($codes !== []) {
+            return $codes;
+        }
+
+        return match ($this->account_type) {
+            'Admin', 'Director' => ['director'],
+            'Loan Officer' => ['loan_officer'],
+            'Cashier' => ['cashier'],
+            'Accountant' => ['accountant'],
+            default => [],
+        };
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->account_type === 'Super' || $this->roles->contains('code', 'super_admin');
     }
 
     public function assignedBranches(): HasMany
@@ -64,6 +85,6 @@ class User extends Authenticatable
 
     public function isAdministrator(): bool
     {
-        return in_array($this->account_type, ['Admin', 'Director'], true) || $this->hasRole('super_admin');
+        return $this->isSuperAdmin() || in_array('director', $this->roleCodes(), true);
     }
 }

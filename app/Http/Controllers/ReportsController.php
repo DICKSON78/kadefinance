@@ -6,7 +6,9 @@ use App\Models\Client;
 use App\Models\Loan;
 use App\Models\LoanProduct;
 use App\Models\LoanRepayment;
+use App\Models\RepaymentSchedule;
 use App\Models\SavingsAccount;
+use App\Support\Tenant;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +49,7 @@ class ReportsController extends Controller
             ])->sortByDesc('outstanding')->values();
 
         $recentLoans = Loan::with(['client', 'product'])
+            ->whereIn('status', ['Disbursed', 'Active', 'Paid', 'Written_Off'])
             ->whereDate('disbursement_date', '>=', $from)
             ->whereDate('disbursement_date', '<=', $to)
             ->orderByDesc('disbursement_date')
@@ -77,6 +80,7 @@ class ReportsController extends Controller
         foreach ($bucketConfig as $label => $range) {
             $loans = $allActiveLoans->filter(function ($l) use ($label, $range) {
                 $days = $l->daysOverdue();
+
                 return in_array($label, ['Current'])
                     ? $days === 0
                     : $days >= $range['from'] && $days <= $range['to'];
@@ -92,10 +96,10 @@ class ReportsController extends Controller
         }
 
         $overdueAmount = $allActiveLoans->filter(fn ($l) => $l->daysOverdue() > 0)->sum(fn ($l) => $l->outstandingBalance);
-        $totalLoanValue = $allActiveLoans->sum(fn ($l) => $l->approved_amount);
-        $parRatio = $totalLoanValue > 0 ? round($overdueAmount / $totalLoanValue * 100, 2) : 0;
+        $atRiskCount = $buckets->where('label', '!=', 'Current')->sum('count');
+        $parRatio = $totalOutstanding > 0 ? round($overdueAmount / $totalOutstanding * 100, 2) : 0;
 
-        return view('reports.par', compact('buckets', 'parRatio', 'totalOutstanding', 'overdueAmount'));
+        return view('reports.par', compact('buckets', 'parRatio', 'totalOutstanding', 'overdueAmount', 'atRiskCount'));
     }
 
     public function collections(Request $request)
@@ -124,7 +128,8 @@ class ReportsController extends Controller
                 'total' => $items->sum('amount'),
                 'principal' => $items->sum('principal'),
                 'interest' => $items->sum('interest'),
-            ])->sortByDesc('total')->values();
+                'other' => $items->sum('fees') + $items->sum('penalty'),
+            ])->sortByDesc('date')->values();
 
         $byMethod = $repayments->groupBy('payment_method')
             ->map(fn ($items, $method) => [
@@ -161,12 +166,20 @@ class ReportsController extends Controller
             ->sum('disbursed_amount');
 
         $thisMonthCollected = LoanRepayment::whereDate('payment_date', '>=', now()->startOfMonth())
+            ->whereDate('payment_date', '<=', today())
             ->sum('amount');
+
+        $dueThisMonth = RepaymentSchedule::whereHas('loan', fn ($q) => $q->whereIn('status', ['Disbursed', 'Active', 'Paid']))
+            ->whereDate('due_date', '>=', now()->startOfMonth())
+            ->whereDate('due_date', '<=', today())
+            ->get(['total', 'paid_total']);
+        $thisMonthDue = $dueThisMonth->sum('total');
+        $thisMonthPaid = $dueThisMonth->sum('paid_total');
 
         return view('reports.operations', compact(
             'clients', 'activeClients',
             'totalLoans', 'pendingLoans', 'disbursedLoans', 'activeLoans', 'paidLoans', 'overdueLoans',
-            'savingsAccounts', 'totalSavings', 'thisMonthDisbursed', 'thisMonthCollected'
+            'savingsAccounts', 'totalSavings', 'thisMonthDisbursed', 'thisMonthCollected', 'thisMonthDue', 'thisMonthPaid'
         ));
     }
 
@@ -199,10 +212,10 @@ class ReportsController extends Controller
         $parRatio = $totalOutstanding > 0 ? ($parOutstanding / $totalOutstanding) * 100 : 0;
 
         $buckets = $buckets->map(fn ($b) => [
-            'label'  => $b['label'],
-            'count'  => $b['count'],
+            'label' => $b['label'],
+            'count' => $b['count'],
             'amount' => round($b['amount']),
-            'pct'    => $totalOutstanding > 0 ? round($b['amount'] / $totalOutstanding * 100, 2) : 0,
+            'pct' => $totalOutstanding > 0 ? round($b['amount'] / $totalOutstanding * 100, 2) : 0,
         ]);
 
         return view('reports.par_aging', compact('buckets', 'parOutstanding', 'parRatio', 'totalOutstanding', 'activeLoans'));
@@ -222,15 +235,16 @@ class ReportsController extends Controller
                 ->get();
 
             $months[$key] = [
-                'label'            => $month->format('M Y'),
-                'new_loans'        => $loans->count(),
-                'disbursed'        => round($loans->sum('disbursed_amount')),
-                'collections'      => round($loans->sum(fn ($l) => (float) $l->repayments()
-                    ->where('payment_date', '>=', now()->subMonths(12)->startOfDay()->toDateString())
-                    ->sum('amount'))),
+                'label' => $month->format('M Y'),
+                'new_loans' => $loans->count(),
+                'disbursed' => round($loans->sum('disbursed_amount')),
+                'collections' => round((float) LoanRepayment::whereYear('payment_date', $month->year)
+                    ->whereMonth('payment_date', $month->month)
+                    ->whereDate('payment_date', '<=', today())
+                    ->sum('amount')),
                 'active_portfolio' => round($loans->whereIn('status', ['Disbursed', 'Active'])->sum('disbursed_amount')),
-                'par_amount'       => round($loans->sum(fn ($l) => (float) $l->schedules()
-                    ->where('status', 'Pending')
+                'par_amount' => round($loans->sum(fn ($l) => (float) $l->schedules()
+                    ->whereIn('status', ['Pending', 'Partially_Paid'])
                     ->where('due_date', '<', now()->toDateString())
                     ->sum('balance'))),
             ];
@@ -258,23 +272,21 @@ class ReportsController extends Controller
             $outstanding = round($loans->sum(fn ($l) => $l->schedules->sum(fn ($s) => $s->principal - $s->paid_principal)));
             $disbursed = round($loans->sum('disbursed_amount'));
 
+            // Portfolio at risk is the whole unpaid principal of every loan with a late installment.
             $parLoans = $loans->filter(fn ($l) => $l->schedules->contains(
-                fn ($s) => $s->status === 'Pending' && $s->due_date && $s->due_date->lt($today)
+                fn ($s) => $s->balance > 0 && $s->due_date?->lt($today)
             ));
-
-            $parAmount = round($parLoans->sum(fn ($l) => $l->schedules
-                ->filter(fn ($s) => $s->status === 'Pending' && $s->due_date && $s->due_date->lt($today))
-                ->sum(fn ($s) => $s->principal - $s->paid_principal)));
+            $parAmount = round($parLoans->sum(fn ($l) => $l->schedules->sum(fn ($s) => $s->principal - $s->paid_principal)));
 
             $rows[] = [
-                'product'      => $product->name,
-                'total_loans'  => $loans->count(),
-                'disbursed'    => $disbursed,
-                'repaid'       => $repaid,
-                'outstanding'  => $outstanding,
-                'par_loans'    => $parLoans->count(),
-                'par_amount'   => $parAmount,
-                'par_pct'      => $disbursed > 0 ? round($parAmount / $disbursed * 100, 2) : 0,
+                'product' => $product->name,
+                'total_loans' => $loans->count(),
+                'disbursed' => $disbursed,
+                'repaid' => $repaid,
+                'outstanding' => $outstanding,
+                'par_loans' => $parLoans->count(),
+                'par_amount' => $parAmount,
+                'par_pct' => $outstanding > 0 ? round($parAmount / $outstanding * 100, 2) : 0,
             ];
         }
 
@@ -302,7 +314,7 @@ class ReportsController extends Controller
                 ->distinct()
                 ->count('client_id');
 
-            $retained = \App\Support\Tenant::applyScope(DB::table('loans as a'), 'a.institution_id')
+            $retained = Tenant::applyScope(DB::table('loans as a'), 'a.institution_id')
                 ->where('a.status', 'Paid')
                 ->whereYear('a.created_at', $month->year)
                 ->whereMonth('a.created_at', $month->month)
@@ -312,10 +324,10 @@ class ReportsController extends Controller
                 ->count('a.client_id');
 
             $months[$key] = [
-                'label'        => $month->format('M Y'),
-                'new_clients'  => $newClients,
-                'active'       => $activeClients,
-                'retained'     => $retained,
+                'label' => $month->format('M Y'),
+                'new_clients' => $newClients,
+                'active' => $activeClients,
+                'retained' => $retained,
                 'dropout_rate' => $newClients > 0 ? round(($newClients - $retained) / $newClients * 100, 1) : 0,
             ];
         }

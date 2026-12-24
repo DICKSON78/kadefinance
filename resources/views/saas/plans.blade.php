@@ -5,20 +5,15 @@
 @section('content')
 <div class="space-y-6">
     @php
-        $featureLabels = [
-            'payroll' => 'Payroll', 'compliance' => 'Compliance', 'vicoba' => 'VICOBA',
-            'savings' => 'Savings', 'reports' => 'Reports', 'csv_export' => 'CSV Export',
-            'pdf_reports' => 'PDF Reports', 'ai_credit_score' => 'AI Credit Score',
-            'billing_saas' => 'Billing (SaaS)',
-        ];
-        $limitLabels = ['clients_limit' => 'Client limit', 'branches_limit' => 'Branch limit', 'users_limit' => 'User limit'];
-        $f = $editPlan?->features() ?? ['clients_limit' => 0, 'branches_limit' => 0, 'users_limit' => 0];
+        $featureLabels = \App\Models\Plan::featureLabels();
+        $limitLabels = \App\Models\Plan::LIMITS;
+        $f = $editPlan?->features() ?? array_fill_keys(array_keys($limitLabels), 0);
     @endphp
 
-    <x-page-head icon="fa-tags" icon-tone="gold" title="Plans & Pricing" subtitle="SaaS plan catalogue and per-institution custom pricing">
+    <x-page-head icon="ph-tag" icon-tone="gold" title="Plans & Pricing" subtitle="SaaS plan catalogue and per-institution custom pricing">
         <x-slot:actions>
             <button type="button" class="kade-btn kade-btn-primary" onclick="document.getElementById('planFormCard').classList.toggle('hidden'); document.getElementById('planFormCard').scrollIntoView({behavior:'smooth'})">
-                <i class="fas fa-plus"></i> {{ $editPlan ? 'Edit' : 'New' }} Plan
+                <i class="ph ph-plus"></i> {{ $editPlan ? 'Edit' : 'New' }} Plan
             </button>
         </x-slot:actions>
     </x-page-head>
@@ -59,7 +54,7 @@
                     </div>
                     <div class="flex items-end pb-1">
                         <label class="kade-label flex items-center gap-2 cursor-pointer">
-                            <input type="checkbox" name="is_active" value="1" class="h-4 w-4 rounded border-gray-300 text-[#800020] focus:ring-[#800020]" {{ old('is_active', $editPlan?->is_active ?? true) ? 'checked' : '' }}>
+                            <input type="checkbox" name="is_active" value="1" class="h-4 w-4 rounded border-gray-300 text-[#5F6299] focus:ring-[#6E72A8]" {{ old('is_active', $editPlan?->is_active ?? true) ? 'checked' : '' }}>
                             Active plan
                         </label>
                     </div>
@@ -78,7 +73,7 @@
                 <div class="grid grid-cols-2 md:grid-cols-3 gap-2 mt-2">
                     @foreach ($featureLabels as $key => $label)
                         <label class="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
-                            <input type="checkbox" name="feature_{{ $key }}" value="1" class="h-4 w-4 rounded border-gray-300 text-[#800020] focus:ring-[#800020]" {{ old('feature_' . $key, $editPlan ? (bool) ($f[$key] ?? false) : true) ? 'checked' : '' }}>
+                            <input type="checkbox" name="feature_{{ $key }}" value="1" class="h-4 w-4 rounded border-gray-300 text-[#5F6299] focus:ring-[#6E72A8]" {{ old('feature_' . $key, $editPlan ? (bool) ($f[$key] ?? false) : true) ? 'checked' : '' }}>
                             {{ $label }}
                         </label>
                     @endforeach
@@ -99,7 +94,7 @@
             <h3 class="text-lg font-semibold text-gray-900">Plan catalogue</h3>
             <form method="GET" action="{{ route('saas.plans') }}" class="flex items-center gap-2">
                 <x-form.input type="text" name="q" value="{{ request('q') }}" placeholder="Search plan..." style="width:200px;" />
-                <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-search"></i></button>
+                <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-magnifying-glass"></i></button>
             </form>
         </div>
         <div class="card-body p-0">
@@ -129,7 +124,7 @@
                             </td>
                             <td>
                                 @if($plan->institution_id)
-                                    <span class="badge bg-purple-100 text-purple-800">Custom</span>
+                                    <span class="badge badge-brand">Custom</span>
                                     <p class="text-xs text-gray-500 mt-0.5">{{ $plan->institution?->name }}</p>
                                 @else
                                     <span class="badge badge-blue">Catalog</span>
@@ -145,16 +140,16 @@
                                         <span class="badge badge-gray">No features</span>
                                     @endforelse
                                     @if($enabled->count() > 5)
-                                        <span class="badge bg-gray-200 text-gray-700">+{{ $enabled->count() - 5 }}</span>
+                                        <span class="badge badge-gray">+{{ $enabled->count() - 5 }}</span>
                                     @endif
                                 </div>
                             </td>
                             <td class="text-right">{{ number_format($plan->subscriptions_count) }}</td>
                             <td>
                                 @if($plan->is_active)
-                                    <span class="badge bg-green-100 text-green-800">Active</span>
+                                    <span class="badge badge-green">Active</span>
                                 @else
-                                    <span class="badge bg-red-100 text-red-800">Inactive</span>
+                                    <span class="badge badge-red">Inactive</span>
                                 @endif
                             </td>
                             <td class="text-right whitespace-nowrap">
@@ -163,7 +158,7 @@
                                         @csrf
                                         <button type="submit" class="kade-btn kade-btn-outline">{{ $plan->is_active ? 'Deactivate' : 'Activate' }}</button>
                                     </form>
-                                    <a href="{{ route('saas.plans', ['edit' => $plan->id]) }}" class="kade-btn kade-btn-outline"><i class="fas fa-pen"></i> Edit</a>
+                                    <a href="{{ route('saas.plans', ['edit' => $plan->id]) }}" class="kade-btn kade-btn-outline"><i class="ph ph-pencil-simple"></i> Edit</a>
                                 </div>
                             </td>
                         </tr>

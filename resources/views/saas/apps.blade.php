@@ -3,12 +3,8 @@
 @section('title', 'App Catalogue')
 
 @section('content')
-@php
-    $byKey = $rows->where('installed')->groupBy('app_key')->map(fn ($g) => $g->pluck('institution_id')->unique());
-    $instByName = $institutions->keyBy('id');
-@endphp
 <div class="space-y-6">
-    <x-page-head icon="fa-store" icon-tone="gold" title="App Catalogue" subtitle="Platform control — install or remove any mini-app for any tenant" />
+    <x-page-head icon="ph-storefront" icon-tone="gold" title="App Catalogue" subtitle="Platform control — install or remove an app for any institution" />
 
     <div class="card">
         <div class="card-body p-0">
@@ -24,14 +20,13 @@
                 <tbody>
                     @foreach ($catalogue as $key => $app)
                         @php
-                            $installedIds = $byKey[$key] ?? collect();
-                            $installedNames = $installedIds->map(fn ($id) => $instByName[$id]->name ?? $id);
+                            $installedNames = $installed[$key] ?? [];
                             $isCore = ($app['install'] ?? 'side') === 'core';
                         @endphp
                         <tr>
                             <td>
                                 <div class="flex items-center gap-3">
-                                    <div class="stat-icon"><i class="fas {{ $app['icon'] }}" style="color:{{ $app['color'] }};"></i></div>
+                                    <span class="app-mark app-mark-md" style="--c:{{ $app['color'] }}"><i class="ph-fill {{ $app['icon'] }}"></i></span>
                                     <div>
                                         <p class="font-medium text-gray-900">{{ $app['name'] }}</p>
                                         <p class="text-xs text-gray-500">{{ $app['tagline'] }}</p>
@@ -41,10 +36,10 @@
                             <td><span class="badge badge-blue">{{ $app['group'] }}</span></td>
                             <td>
                                 @if($isCore)
-                                    <span class="badge bg-gray-200 text-gray-700">Core — always on</span>
+                                    <span class="badge badge-gray">Core — always on</span>
                                 @else
                                     @forelse ($installedNames as $name)
-                                        <span class="badge bg-green-100 text-green-800">{{ $name }}</span>
+                                        <span class="badge badge-green">{{ $name }}</span>
                                     @empty
                                         <span class="text-sm text-gray-400">Not installed anywhere</span>
                                     @endforelse

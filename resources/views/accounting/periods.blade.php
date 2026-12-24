@@ -6,17 +6,17 @@
 
 @include('partials.module-tabs', ['module' => 'accounting'])
 
-<x-page-head icon="fa-calendar-alt" title="Accounting Periods" subtitle="Open, close and lock accounting periods">
+<x-page-head icon="ph-calendar-blank" title="Accounting Periods" subtitle="Open, close and lock accounting periods">
     <x-slot:actions>
         <form method="POST" action="{{ route('accounting.periods.current') }}">
             @csrf
             <button type="submit" class="kade-btn kade-btn-gold">
-                <i class="fas fa-calendar-check"></i>
+                <i class="ph ph-calendar-check"></i>
                 <span>Create Current Period</span>
             </button>
         </form>
         <button type="button" class="kade-btn kade-btn-primary" onclick="openModal('periodModal')">
-            <i class="fas fa-plus"></i>
+            <i class="ph ph-plus"></i>
             <span>New Period</span>
         </button>
     </x-slot:actions>
@@ -26,7 +26,7 @@
     @if($currentPeriod)
     <div class="card" style="border-left: 4px solid #3b82f6;">
         <div class="card-body flex items-center gap-3 text-sm">
-            <i class="fas fa-info-circle text-blue-500"></i>
+            <i class="ph ph-info text-blue-500"></i>
             <div>
                 <strong>Current open period:</strong>
                 {{ $currentPeriod->name }}
@@ -35,9 +35,9 @@
         </div>
     </div>
     @else
-    <div class="card" style="border-left: 4px solid #e8b44c;">
+    <div class="card" style="border-left: 4px solid #8387B7;">
         <div class="card-body flex items-center gap-3 text-sm text-amber-700">
-            <i class="fas fa-exclamation-triangle" style="color:#d99a2b;"></i>
+            <i class="ph ph-warning" style="color:#6E72A8;"></i>
             <div>No open period covers the current month. Click <strong>Create Current Period</strong> to open {{ now()->format('F Y') }}.</div>
         </div>
     </div>
@@ -73,19 +73,19 @@
                             <form method="POST" action="{{ route('accounting.periods.close', $period) }}" data-confirm="Close {{ $period->name }}?">
                                 @csrf
                                 <button type="submit" class="kade-icon-btn kade-icon-btn-amber {{ $period->status === 'Open' ? '' : 'opacity-40 pointer-events-none' }}" title="Close">
-                                    <i class="fas fa-lock-open"></i>
+                                    <i class="ph ph-lock-simple-open"></i>
                                 </button>
                             </form>
                             <form method="POST" action="{{ route('accounting.periods.lock', $period) }}" data-confirm="Lock {{ $period->name }}?">
                                 @csrf
                                 <button type="submit" class="kade-icon-btn kade-icon-btn-gray {{ $period->status === 'Closed' ? '' : 'opacity-40 pointer-events-none' }}" title="Lock">
-                                    <i class="fas fa-lock"></i>
+                                    <i class="ph ph-lock-simple"></i>
                                 </button>
                             </form>
                             <form method="POST" action="{{ route('accounting.periods.open', $period) }}" data-confirm="Reopen {{ $period->name }}?">
                                 @csrf
                                 <button type="submit" class="kade-icon-btn kade-icon-btn-blue {{ $period->status === 'Open' ? 'opacity-40 pointer-events-none' : '' }}" title="Reopen">
-                                    <i class="fas fa-undo"></i>
+                                    <i class="ph ph-arrow-counter-clockwise"></i>
                                 </button>
                             </form>
                         </div>
@@ -94,7 +94,7 @@
                 @empty
                 <tr>
                     <td colspan="6">
-                        <x-empty icon="fa-calendar-alt" title="No accounting periods" subtitle="Create one to begin tracking." />
+                        <x-empty icon="ph-calendar-blank" title="No accounting periods" subtitle="Create one to begin tracking." />
                     </td>
                 </tr>
                 @endforelse
@@ -104,7 +104,7 @@
 </div>
 
 <!-- New Period Modal -->
-<x-modal id="periodModal" icon="fa-calendar-plus" title="New Accounting Period" subtitle="Define a new accounting period">
+<x-modal id="periodModal" icon="ph-calendar-plus" title="New Accounting Period" subtitle="Define a new accounting period">
     <form method="POST" action="{{ route('accounting.periods.store') }}" class="space-y-4">
         @csrf
         <div>
@@ -127,7 +127,7 @@
         </div>
         <div class="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
             <button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('periodModal')">Cancel</button>
-            <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-save"></i> Create Period</button>
+            <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Create Period</button>
         </div>
     </form>
 </x-modal>

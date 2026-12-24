@@ -9,7 +9,7 @@
             <td align="center">
                 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:8px;overflow:hidden;">
                     <tr>
-                        <td style="background:#800020;padding:20px 28px;color:#ffffff;">
+                        <td style="background:#2F5D5B;padding:20px 28px;color:#ffffff;">
                             <span style="font-size:20px;font-weight:bold;">KADEFinance</span>
                             <span style="float:right;font-size:12px;opacity:.85;">Password Reset</span>
                         </td>
@@ -21,7 +21,7 @@
                                Click the button below within the next <strong>60 minutes</strong> to choose a new password.</p>
 
                             <p style="text-align:center;margin:28px 0;">
-                                <a href="{{ $resetUrl }}" style="display:inline-block;background:#800020;color:#ffffff;text-decoration:none;padding:13px 34px;border-radius:6px;font-weight:bold;">Reset Password</a>
+                                <a href="{{ $resetUrl }}" style="display:inline-block;background:#5F6299;color:#ffffff;text-decoration:none;padding:13px 34px;border-radius:6px;font-weight:bold;">Reset Password</a>
                             </p>
 
                             <p style="font-size:13px;">If the button does not work, copy and paste this link into your browser:</p>

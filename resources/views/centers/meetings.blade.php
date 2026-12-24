@@ -6,7 +6,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-calendar-alt"></i>
+            <i class="ph ph-calendar-blank"></i>
         </div>
         <div>
             <h1>{{ $center->name }}</h1>
@@ -15,11 +15,11 @@
     </div>
     <div class="flex items-center gap-2">
         <a href="{{ route('centers.show', $center) }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-users"></i>
+            <i class="ph ph-users-three"></i>
             <span>Members</span>
         </a>
         <a href="{{ route('centers.index') }}" class="kade-btn kade-btn-primary">
-            <i class="fas fa-arrow-left"></i>
+            <i class="ph ph-arrow-left"></i>
             <span>Back</span>
         </a>
     </div>
@@ -54,7 +54,7 @@
                         <td class="text-gray-500">{{ $meeting->notes ?? '—' }}</td>
                         <td>
                             <a href="{{ route('centers.attendance', $meeting) }}" class="kade-btn kade-btn-outline kade-btn-sm">
-                                <i class="fas fa-clipboard-check"></i>
+                                <i class="ph ph-clipboard-text"></i>
                                 <span>Attendance</span>
                             </a>
                         </td>
@@ -74,6 +74,7 @@
         <div class="card-header">
             <h3 class="text-lg font-semibold text-gray-900">Start New Meeting</h3>
         </div>
+        @can('clients.manage')
         <form method="POST" action="{{ route('centers.meetings.store', $center) }}" class="card-body">
             @csrf
             <div class="mb-4">
@@ -97,9 +98,10 @@
                 <x-form.textarea name="notes" rows="2" placeholder="Meeting notes...">{{ old('notes') }}</x-form.textarea>
             </div>
             <button type="submit" class="kade-btn kade-btn-primary w-full">
-                <i class="fas fa-plus"></i> Start Meeting
+                <i class="ph ph-plus"></i> Start Meeting
             </button>
         </form>
+        @endcan
     </div>
 </div>
 @endsection

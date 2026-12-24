@@ -6,7 +6,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-clipboard-check"></i>
+            <i class="ph ph-clipboard-text"></i>
         </div>
         <div>
             <h1>Meeting Attendance</h1>
@@ -15,7 +15,7 @@
     </div>
     <div class="flex items-center gap-2">
         <a href="{{ route('centers.meetings', $meeting->center) }}" class="kade-btn kade-btn-primary">
-            <i class="fas fa-arrow-left"></i>
+            <i class="ph ph-arrow-left"></i>
             <span>Back to Meetings</span>
         </a>
     </div>
@@ -28,9 +28,9 @@
 @if($records->isEmpty() && $meeting->center->members->isEmpty())
     <div class="card mb-6">
         <div class="card-body text-center py-10 text-gray-400">
-            <i class="fas fa-users text-4xl text-gray-300 block mb-3"></i>
+            <i class="ph ph-users-three text-4xl text-gray-300 block mb-3"></i>
             <p>This center has no members yet. Add members before taking attendance.</p>
-            <a href="{{ route('centers.show', $meeting->center) }}" class="inline-block mt-2 text-sm font-semibold hover:underline" style="color:#800020;">Manage members</a>
+            <a href="{{ route('centers.show', $meeting->center) }}" class="inline-block mt-2 text-sm font-semibold hover:underline" style="color:#2F5D5B;">Manage members</a>
         </div>
     </div>
 @endif
@@ -91,7 +91,7 @@
         </div>
         <div class="px-6 py-4 flex items-center gap-2">
             <button type="submit" class="kade-btn kade-btn-primary">
-                <i class="fas fa-save"></i> Save Attendance
+                <i class="ph ph-floppy-disk"></i> Save Attendance
             </button>
         </div>
     </form>

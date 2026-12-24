@@ -1,10 +1,10 @@
 @extends('layouts.app')
 @section('title', (isset($editing) ? 'Edit' : 'Add') . ' Savings Product - KADEFinance')
 @section('content')
-<x-page-head icon="fa-box" title="{{ isset($editing) ? 'Edit Product' : 'Add Savings Product' }}" subtitle="{{ $product->name ?? 'New product' }}">
+<x-page-head icon="ph-package" title="{{ isset($editing) ? 'Edit Product' : 'Add Savings Product' }}" subtitle="{{ $product->name ?? 'New product' }}">
     <x-slot:actions>
         <a href="{{ route('savings.products') }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-arrow-left"></i> Back
+            <i class="ph ph-arrow-left"></i> Back
         </a>
     </x-slot:actions>
 </x-page-head>
@@ -12,7 +12,7 @@
 @if($errors->any())
     <div class="filter-bar" style="background:#fef2f2; border-color:#fecaca;">
         <div class="flex items-start gap-3">
-            <i class="fas fa-exclamation-triangle mt-0.5" style="color:#dc2626;"></i>
+            <i class="ph ph-warning mt-0.5" style="color:#dc2626;"></i>
             <div>
                 <p class="text-sm font-semibold" style="color:#b91c1c;">Please fix the following errors:</p>
                 <ul class="list-disc ml-6 text-sm" style="color:#b91c1c;">
@@ -27,7 +27,7 @@
     @csrf
     @if(isset($editing)) @method('PUT') @endif
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <x-section icon="fa-info-circle" title="Basic Information" subtitle="Name, type and interest terms of the product">
+        <x-section icon="ph-info" title="Basic Information" subtitle="Name, type and interest terms of the product">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div class="md:col-span-2">
                     <x-field label="Product Name" name="name" required>
@@ -68,7 +68,7 @@
         </x-section>
 
         <div class="space-y-6">
-            <x-section icon="fa-sliders-h" title="Limits" subtitle="Deposit, withdrawal and activation limits">
+            <x-section icon="ph-sliders-horizontal" title="Limits" subtitle="Deposit, withdrawal and activation limits">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                     <x-field label="Minimum Deposit (TZS)" name="min_deposit">
                         <x-form.input type="number" name="min_deposit" value="{{ old('min_deposit', $product->min_deposit ?? 0) }}" />
@@ -94,14 +94,14 @@
                     <div class="md:col-span-2 mt-1">
                         <label class="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
                             <input type="hidden" name="is_active" value="0">
-                            <input type="checkbox" name="is_active" value="1" class="rounded" style="accent-color:#800020" {{ old('is_active', $product->is_active ?? true) ? 'checked' : '' }}>
+                            <input type="checkbox" name="is_active" value="1" class="rounded" style="accent-color:#2F5D5B" {{ old('is_active', $product->is_active ?? true) ? 'checked' : '' }}>
                             Active product
                         </label>
                     </div>
                 </div>
             </x-section>
             <button type="submit" class="kade-btn kade-btn-primary w-full justify-center py-3 text-base">
-                <i class="fas fa-save"></i>
+                <i class="ph ph-floppy-disk"></i>
                 <span>Save Product</span>
             </button>
         </div>

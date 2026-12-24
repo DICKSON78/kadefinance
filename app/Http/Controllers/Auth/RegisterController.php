@@ -6,14 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Mail\Auth\WelcomeEmail;
 use App\Models\BotSupervision;
 use App\Models\Branch;
-use App\Models\District;
 use App\Models\Institution;
 use App\Models\InstitutionType;
-use App\Models\Plan;
 use App\Models\Region;
 use App\Models\Role;
-use App\Models\Subscription;
 use App\Models\User;
+use App\Services\Alerts;
+use App\Services\SubscriptionService;
+use App\Support\AppSetup;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +26,7 @@ class RegisterController extends Controller
         if (Auth::check()) {
             return redirect()->route('dashboard');
         }
+
         return view('auth.register', [
             'regions' => Region::with('districts')->orderBy('name')->get(),
             'institutionTypes' => InstitutionType::active()->orderBy('sort_order')->get(),
@@ -86,6 +87,8 @@ class RegisterController extends Controller
                 'is_active' => true,
             ]);
 
+            AppSetup::run($institution);
+
             $branch = Branch::create([
                 'name' => $data['branch_name'] ?: 'Head Office',
                 'code' => $this->branchCode($data['branch_name'] ?: 'Head Office', $institution->id),
@@ -93,6 +96,7 @@ class RegisterController extends Controller
                 'phone' => $data['branch_phone'] ?? null,
                 'email' => $data['branch_email'] ?? null,
                 'institution_id' => $institution->id,
+                'region_id' => $data['region_id'] ?? null,
                 'is_active' => true,
             ]);
 
@@ -129,34 +133,12 @@ class RegisterController extends Controller
             ]);
             $user->roles()->attach($directorRole->id);
 
-            $trialPlan = Plan::firstOrCreate(
-                ['code' => 'TRIAL'],
-                [
-                    'name' => 'Trial Community',
-                    'monthly_price' => 0,
-                    'annual_discount_pct' => 0,
-                    'features' => [
-                        'clients_limit' => 25, 'branches_limit' => 1, 'users_limit' => 3,
-                        'payroll' => true, 'compliance' => true, 'vicoba' => true,
-                        'savings' => true, 'reports' => true, 'csv_export' => true,
-                        'pdf_reports' => false, 'ai_credit_score' => false, 'billing_saas' => false,
-                    ],
-                    'is_active' => true,
-                ]
-            );
-
-            Subscription::create([
-                'institution_id' => $institution->id,
-                'plan_id' => $trialPlan->id,
-                'start_date' => today(),
-                'trial_ends_at' => today()->addDays(5),
-                'end_date' => null,
-                'status' => 'Trial',
-                'price_per_month' => 0,
-            ]);
+            app(SubscriptionService::class)->startTrial($institution);
 
             return compact('user', 'institution');
         });
+
+        app(Alerts::class)->institutionJoined($result['institution']->name);
 
         Auth::login($user = $result['user']);
         $request->session()->regenerate();
@@ -168,7 +150,7 @@ class RegisterController extends Controller
             subscription: $result['institution']->currentSubscription()->first(),
         ));
 
-        return redirect()->route('dashboard');
+        return redirect()->route('home');
     }
 
     protected function uniqueCode(string $name): string
@@ -182,7 +164,7 @@ class RegisterController extends Controller
         $code = $base;
         $i = 1;
         while (Institution::where('code', $code)->exists()) {
-            $code = $base . $i++;
+            $code = $base.$i++;
         }
 
         return $code;
@@ -196,7 +178,7 @@ class RegisterController extends Controller
         $code = $base;
         $i = 1;
         while (Branch::where('institution_id', $institutionId)->where('code', $code)->exists()) {
-            $code = $base . $i++;
+            $code = $base.$i++;
         }
 
         return $code;

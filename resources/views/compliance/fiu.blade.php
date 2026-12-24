@@ -6,7 +6,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-landmark"></i>
+            <i class="ph ph-bank"></i>
         </div>
         <div>
             <h1>FIU Submission</h1>
@@ -29,35 +29,17 @@
             <button type="submit" class="kade-btn kade-btn-outline">Apply</button>
             <div class="ml-auto">
                 <a href="{{ route('compliance.fiu_export', ['from' => $from, 'to' => $to]) }}" class="kade-btn kade-btn-primary">
-                    <i class="fas fa-file-csv"></i> Download FIU Submission File
+                    <i class="ph ph-file-csv"></i> Download FIU Submission File
                 </a>
             </div>
         </form>
     </div>
 </div>
 
-<div class="grid grid-cols-3 gap-4 mb-6 no-print">
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(220,38,38,0.1);"><i class="fas fa-money-bill-wave" style="color:#dc2626;"></i></div>
-        <div>
-            <p class="stat-label">CTR Records</p>
-            <p class="stat-value">{{ $ctrCount }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(217,119,6,0.1);"><i class="fas fa-triangle-exclamation" style="color:#d97706;"></i></div>
-        <div>
-            <p class="stat-label">STR Records</p>
-            <p class="stat-value">{{ $strCount }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(128,0,32,0.1);"><i class="fas fa-registered" style="color:#800020;"></i></div>
-        <div>
-            <p class="stat-label">Reporting Threshold</p>
-            <p class="stat-value">TZS {{ number_format($threshold) }}</p>
-        </div>
-    </div>
+<div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6 no-print">
+    <x-stat-card icon="ph-money-wavy" label="CTR Records" value="{{ $ctrCount }}" />
+    <x-stat-card icon="ph-warning" label="STR Records" value="{{ $strCount }}" />
+    <x-stat-card icon="ph-gauge" label="Reporting Threshold" value="TZS {{ number_format($threshold) }}" />
 </div>
 
 <div class="card">

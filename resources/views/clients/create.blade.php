@@ -3,10 +3,10 @@
 @section('title', 'Register Client - KADEFinance')
 
 @section('content')
-<x-page-head icon="fa-user-plus" title="Register Client" subtitle="Add a new client to the system">
+<x-page-head icon="ph-user-plus" title="Register Client" subtitle="Add a new client to the system">
     <x-slot:actions>
         <a href="{{ route('clients.index') }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-arrow-left"></i>
+            <i class="ph ph-arrow-left"></i>
             <span>Back to List</span>
         </a>
     </x-slot:actions>
@@ -15,7 +15,7 @@
 @if($errors->any())
     <div class="filter-bar mb-6" style="background:#fef2f2; border-color:#fecaca;">
         <div class="flex items-start gap-3">
-            <i class="fas fa-exclamation-triangle mt-0.5" style="color:#dc2626;"></i>
+            <i class="ph ph-warning mt-0.5" style="color:#dc2626;"></i>
             <div>
                 <p class="text-sm font-semibold" style="color:#b91c1c;">Please fix the following errors:</p>
                 <ul class="list-disc ml-6 text-sm" style="color:#b91c1c;">
@@ -32,10 +32,10 @@
 
         <div class="sticky bottom-0 bg-white px-6 py-5 border-t border-gray-200 flex items-center justify-end gap-3">
             <a href="{{ route('clients.index') }}" class="kade-btn kade-btn-outline">
-                <i class="fas fa-times"></i> Cancel
+                <i class="ph ph-x"></i> Cancel
             </a>
             <button type="submit" class="kade-btn kade-btn-primary">
-                <i class="fas fa-save"></i> Save Client
+                <i class="ph ph-floppy-disk"></i> Save Client
             </button>
         </div>
     </form>

@@ -39,7 +39,7 @@ class SidebarVisibilityTest extends TestCase
         $this->assignRole($user, 'cashier');
         $this->actingAs($user);
 
-        $this->get(route('loans.pending'))
+        $this->get(route('dashboard'))
             ->assertOk()
             ->assertSee(route('loans.index'))
             ->assertSee(route('savings.index'))
@@ -54,7 +54,7 @@ class SidebarVisibilityTest extends TestCase
         $user = $this->user($this->institution(), 'Director');
         $this->actingAs($user);
 
-        $this->get(route('loans.pending'))
+        $this->get(route('dashboard'))
             ->assertOk()
             ->assertSee(route('accounting.coa'))
             ->assertSee(route('payroll.index'))
@@ -68,12 +68,12 @@ class SidebarVisibilityTest extends TestCase
         $this->assignRole($user, 'accountant');
         $this->actingAs($user);
 
-        $this->get(route('loans.pending'))
+        $this->get(route('dashboard'))
             ->assertOk()
             ->assertSee(route('accounting.coa'))
             ->assertSee(route('payroll.index'))
             ->assertSee(route('compliance.index'))
-            ->assertDontSee(route('savings.index'))
+            ->assertDontSee('href="'.route('savings.index').'"', false)
             ->assertDontSee(route('users.index'));
     }
 

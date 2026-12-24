@@ -6,10 +6,10 @@
 
 @include('partials.module-tabs', ['module' => 'accounting'])
 
-<x-page-head icon="fa-shield-halved" title="Loan Loss Provisions" subtitle="Provisioning rules, calculation and posting">
+<x-page-head icon="ph-shield-check" title="Loan Loss Provisions" subtitle="Provisioning rules, calculation and posting">
     <x-slot:actions>
         <button type="button" class="kade-btn kade-btn-primary" onclick="openModal('ruleModal')">
-            <i class="fas fa-plus"></i>
+            <i class="ph ph-plus"></i>
             <span>Add Rule</span>
         </button>
     </x-slot:actions>
@@ -17,13 +17,13 @@
 
 <div class="space-y-6">
     <!-- Calculate & Post -->
-    <x-section icon="fa-calculator" title="Run Provisioning" subtitle="Refresh history, preview the calculation, or post provisions">
+    <x-section icon="ph-calculator" title="Run Provisioning" subtitle="Refresh history, preview the calculation, or post provisions">
         <form method="GET" action="{{ route('accounting.provisions') }}" class="flex flex-wrap items-end gap-4 mb-4">
             <div class="w-56">
                 <label class="form-label">As of Date</label>
                 <x-form.input type="date" name="date" value="{{ request('date', today()->toDateString()) }}" />
             </div>
-            <button type="submit" class="kade-btn kade-btn-outline"><i class="fas fa-sync"></i> Refresh History</button>
+            <button type="submit" class="kade-btn kade-btn-outline"><i class="ph ph-arrows-clockwise"></i> Refresh History</button>
         </form>
         <form method="POST" action="{{ route('accounting.provisions.calculate') }}" class="flex flex-wrap items-end gap-4" id="calcForm">
             @csrf
@@ -32,7 +32,7 @@
                 <x-form.input type="date" name="as_of_date" value="{{ today()->toDateString() }}" id="calc_date" />
             </div>
             <button type="submit" class="kade-btn kade-btn-gold">
-                <i class="fas fa-sync"></i> Calculate Preview
+                <i class="ph ph-arrows-clockwise"></i> Calculate Preview
             </button>
         </form>
         <form method="POST" action="{{ route('accounting.provisions.post') }}" class="flex flex-wrap items-end gap-4 mt-3">
@@ -42,7 +42,7 @@
                 <x-form.input type="date" name="as_of_date" value="{{ today()->toDateString() }}" />
             </div>
             <button type="submit" class="kade-btn kade-btn-primary" data-confirm="Post provisions? This creates journal entries and reverses any existing provisions for the date.">
-                <i class="fas fa-check-circle"></i> Post Provisions
+                <i class="ph ph-check-circle"></i> Post Provisions
             </button>
         </form>
     </x-section>
@@ -62,7 +62,7 @@
                 <tbody>
                     @foreach($preview['provisions'] as $prov)
                     <tr>
-                        <td class="font-semibold" style="color:#800020;">Loan #{{ $prov['loan_id'] }}</td>
+                        <td class="font-semibold" style="color:#2F5D5B;">Loan #{{ $prov['loan_id'] }}</td>
                         <td class="text-right tabular-nums">TZS {{ number_format($prov['outstanding_principal']) }}</td>
                         <td class="text-right tabular-nums">{{ \App\Models\ProvisioningRule::find($prov['provisioning_rule_id'])?->provision_percentage ?? '—' }}%</td>
                         <td class="text-right tabular-nums font-semibold">TZS {{ number_format($prov['provision_amount']) }}</td>
@@ -92,7 +92,7 @@
                     <td>
                         {{ $rule->min_par_days }} - {{ $rule->max_par_days ?? '∞' }} days
                     </td>
-                    <td class="text-right tabular-nums font-semibold" style="color:#800020;">{{ number_format($rule->provision_percentage, 2) }}%</td>
+                    <td class="text-right tabular-nums font-semibold" style="color:#2F5D5B;">{{ number_format($rule->provision_percentage, 2) }}%</td>
                     <td class="text-gray-500">{{ $rule->description }}</td>
                     <td>
                         <span class="badge badge-{{ $rule->is_active ? 'green' : 'gray' }}">{{ $rule->is_active ? 'Active' : 'Inactive' }}</span>
@@ -101,7 +101,7 @@
                 @empty
                 <tr>
                     <td colspan="5">
-                        <x-empty icon="fa-shield-halved" title="No provisioning rules" subtitle="No provisioning rules defined. Add rules to enable provisioning." />
+                        <x-empty icon="ph-shield-check" title="No provisioning rules" subtitle="No provisioning rules defined. Add rules to enable provisioning." />
                     </td>
                 </tr>
                 @endforelse
@@ -126,7 +126,7 @@
                 @forelse($history as $prov)
                 <tr>
                     <td class="text-gray-500">{{ $prov->provision_date?->format('d M Y') }}</td>
-                    <td class="font-semibold" style="color:#800020;">Loan #{{ $prov->loan_id }}</td>
+                    <td class="font-semibold" style="color:#2F5D5B;">Loan #{{ $prov->loan_id }}</td>
                     <td>{{ $prov->rule?->name ?? '—' }}</td>
                     <td class="text-right tabular-nums">TZS {{ number_format($prov->outstanding_principal) }}</td>
                     <td class="text-right tabular-nums font-semibold">TZS {{ number_format($prov->provision_amount) }}</td>
@@ -137,7 +137,7 @@
                 @empty
                 <tr>
                     <td colspan="6">
-                        <x-empty icon="fa-clock-rotate-left" title="No provisions posted" subtitle="No provisions posted yet." />
+                        <x-empty icon="ph-clock-counter-clockwise" title="No provisions posted" subtitle="No provisions posted yet." />
                     </td>
                 </tr>
                 @endforelse
@@ -152,7 +152,7 @@
 </div>
 
 <!-- Add/Edit Rule Modal -->
-<x-modal id="ruleModal" icon="fa-sliders" title="New Provisioning Rule" subtitle="Define a provisioning rule for delinquent loans">
+<x-modal id="ruleModal" icon="ph-sliders-horizontal" title="New Provisioning Rule" subtitle="Define a provisioning rule for delinquent loans">
     <form method="POST" action="{{ route('accounting.provisions.rules_store') }}" class="space-y-4">
         @csrf
         <input type="hidden" name="id" value="">
@@ -187,7 +187,7 @@
         </div>
         <div class="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
             <button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('ruleModal')">Cancel</button>
-            <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-save"></i> Save Rule</button>
+            <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Save Rule</button>
         </div>
     </form>
 </x-modal>

@@ -6,7 +6,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-bell"></i>
+            <i class="ph ph-bell"></i>
         </div>
         <div>
             <h1>Credit Watchlist</h1>
@@ -15,13 +15,13 @@
     </div>
     <div class="flex gap-3">
         <a href="{{ route('credit.index') }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-brain"></i> AI Assessment
+            <i class="ph ph-brain"></i> AI Assessment
         </a>
         <a href="{{ route('credit.monitor', ['export' => 'csv']) }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-file-csv"></i> CSV
+            <i class="ph ph-file-csv"></i> CSV
         </a>
         <button onclick="window.print()" class="kade-btn kade-btn-outline">
-            <i class="fas fa-print"></i> Print
+            <i class="ph ph-printer"></i> Print
         </button>
     </div>
 </div>
@@ -29,8 +29,8 @@
 <div class="card">
     <div class="card-header">
         <h3 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
-            <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background: rgba(128,0,32,0.08);">
-                <i class="fas fa-triangle-exclamation text-sm" style="color:#800020;"></i>
+            <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background: rgba(47,93,91,0.08);">
+                <i class="ph ph-warning text-sm" style="color:#2F5D5B;"></i>
             </div>
             Loans Past Due ({{ count($watchlist) }})
         </h3>
@@ -59,7 +59,7 @@
                         $score = $w->score;
                     @endphp
                     <tr>
-                        <td><a href="{{ route('loans.show', $w->loan->id) }}" class="font-semibold" style="color:#800020;">{{ $w->loan->loan_no }}</a></td>
+                        <td><a href="{{ route('loans.show', $w->loan->id) }}" class="font-semibold" style="color:#2F5D5B;">{{ $w->loan->loan_no }}</a></td>
                         <td>{{ $w->loan->client->full_name ?? '—' }}<br><span class="text-xs text-gray-400">{{ $w->loan->client->client_no ?? '' }}</span></td>
                         <td>{{ $w->loan->product->name ?? '—' }}</td>
                         <td class="text-right">{{ number_format($w->loan->principal, 0) }}</td>
@@ -70,7 +70,7 @@
                         </td>
                         <td class="text-center">
                             @if($score)
-                                <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold" style="background:#80002014; color:#800020;">
+                                <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold" style="background:#2F5D5B14; color:#2F5D5B;">
                                     {{ $score->score }} · {{ str_replace('_', ' ', $score->rating) }}
                                 </span>
                             @else

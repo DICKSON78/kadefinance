@@ -6,7 +6,7 @@
 <div class="page-header no-margin">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-clipboard-list"></i>
+            <i class="ph ph-clipboard-text"></i>
         </div>
         <div>
             <h1>Audit Trail</h1>
@@ -54,8 +54,8 @@
                 <x-form.input type="text" name="search" value="{{ request('search') }}" placeholder="User, summary..." />
             </div>
             <div class="col-span-2 md:col-span-6 flex gap-2">
-                <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-filter"></i> Filter</button>
-                <a href="{{ route('admin.audit') }}" class="kade-btn kade-btn-outline"><i class="fas fa-undo"></i> Reset</a>
+                <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-funnel"></i> Filter</button>
+                <a href="{{ route('admin.audit') }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-counter-clockwise"></i> Reset</a>
             </div>
         </form>
     </div>
@@ -103,14 +103,14 @@
                     <td class="text-gray-400 text-sm">{{ $log->ip_address }}</td>
                     <td class="text-right">
                         <a href="{{ route('admin.audit.show', $log) }}" class="kade-btn kade-btn-outline kade-btn-sm">
-                            <i class="fas fa-eye"></i>
+                            <i class="ph ph-eye"></i>
                         </a>
                     </td>
                 </tr>
                 @empty
                 <tr>
                     <td colspan="7" class="text-center py-12">
-                        <i class="fas fa-clipboard-list text-4xl text-gray-300 block mb-3"></i>
+                        <i class="ph ph-clipboard-text text-4xl text-gray-300 block mb-3"></i>
                         <p class="text-gray-400">No audit records found.</p>
                     </td>
                 </tr>

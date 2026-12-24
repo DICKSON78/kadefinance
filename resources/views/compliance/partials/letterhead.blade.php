@@ -1,7 +1,7 @@
 <table style="width:100%; border-collapse:collapse; margin-bottom:14px;">
     <tr>
         <td style="width:70%; padding:0;">
-            <div style="font-size:17px; font-weight:bold; color:#800020;">{{ $institution?->name ?? 'KADEFinance Institution' }}</div>
+            <div style="font-size:17px; font-weight:bold; color:#2F5D5B;">{{ $institution?->name ?? 'KADEFinance Institution' }}</div>
             <div style="font-size:9.5px; color:#374151; margin-top:3px;">
                 {{ $institution?->address ?? '' }}<br>
                 Tel: {{ $institution?->phone ?? '' }} &nbsp;|&nbsp; Email: {{ $institution?->email ?? '' }}
@@ -21,5 +21,5 @@
         </td>
     </tr>
 </table>
-<div style="border-bottom:2px solid #800020; margin-bottom:2px;"></div>
-<div style="border-bottom:1px solid #e8b44c; margin-bottom:14px;"></div>
+<div style="border-bottom:2px solid #2F5D5B; margin-bottom:2px;"></div>
+<div style="border-bottom:1px solid #8387B7; margin-bottom:14px;"></div>

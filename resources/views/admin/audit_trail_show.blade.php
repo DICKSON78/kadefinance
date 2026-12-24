@@ -6,7 +6,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-clipboard-list"></i>
+            <i class="ph ph-clipboard-text"></i>
         </div>
         <div>
             <h1>Audit Detail</h1>
@@ -14,7 +14,7 @@
         </div>
     </div>
     <a href="{{ route('admin.audit') }}" class="kade-btn kade-btn-outline">
-        <i class="fas fa-arrow-left"></i>
+        <i class="ph ph-arrow-left"></i>
         <span>Back to Audit Trail</span>
     </a>
 </div>
@@ -79,8 +79,8 @@
                             <td class="text-gray-500">{{ $fmt($o) }}</td>
                             <td class="text-gray-900">
                                 @if($changed)
-                                    <span class="inline-flex items-center gap-1 font-semibold" style="color:#800020;">
-                                        <i class="fas fa-arrow-right text-xs"></i> {{ $fmt($n) }}
+                                    <span class="inline-flex items-center gap-1 font-semibold" style="color:#2F5D5B;">
+                                        <i class="ph ph-arrow-right text-xs"></i> {{ $fmt($n) }}
                                     </span>
                                 @else
                                     {{ $fmt($n) }}

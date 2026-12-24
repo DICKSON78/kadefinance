@@ -3,13 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
-use App\Models\Institution;
 use App\Models\Loan;
 use App\Models\LoanFundAccount;
 use App\Models\LoanFundTransaction;
+use App\Services\JournalPoster;
+use App\Support\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class LoanFundController extends Controller
 {
@@ -39,36 +41,41 @@ class LoanFundController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'source' => ['required', 'string', 'max:100'],
+            'source' => ['required', Rule::in(['internal', 'share_capital', 'bank', 'donor', 'other'])],
             'opening_balance' => ['nullable', 'numeric', 'min:0'],
             'description' => ['nullable', 'string'],
         ]);
 
-        $institution = \App\Support\Tenant::institution();
+        $institution = Tenant::institution();
 
-        $account = LoanFundAccount::create([
-            'account_no' => 'LF-' . str_pad((LoanFundAccount::max('id') ?? 0) + 1, 5, '0', STR_PAD_LEFT),
-            'name' => $data['name'],
-            'balance' => $data['opening_balance'] ?? 0,
-            'source' => $data['source'],
-            'description' => $data['description'] ?? null,
-            'status' => 'Active',
-            'institution_id' => $institution?->id,
-            'branch_id' => Auth::user()->branch_id,
-            'created_by' => Auth::id(),
-        ]);
-
-        $opening = (float) ($data['opening_balance'] ?? 0);
-        if ($opening > 0) {
-            LoanFundTransaction::create([
-                'loan_fund_account_id' => $account->id,
-                'type' => 'Deposit',
-                'amount' => $opening,
-                'description' => 'Opening balance',
-                'transaction_date' => today(),
+        $account = DB::transaction(function () use ($data, $institution) {
+            $account = LoanFundAccount::create([
+                'account_no' => 'LF-'.str_pad((LoanFundAccount::withoutGlobalScopes()->max('id') ?? 0) + 1, 5, '0', STR_PAD_LEFT),
+                'name' => $data['name'],
+                'balance' => $data['opening_balance'] ?? 0,
+                'source' => $data['source'],
+                'description' => $data['description'] ?? null,
+                'status' => 'Active',
+                'institution_id' => $institution?->id,
+                'branch_id' => Auth::user()->branch_id,
                 'created_by' => Auth::id(),
             ]);
-        }
+
+            $opening = (float) ($data['opening_balance'] ?? 0);
+            if ($opening > 0) {
+                $transaction = LoanFundTransaction::create([
+                    'loan_fund_account_id' => $account->id,
+                    'type' => 'Deposit',
+                    'amount' => $opening,
+                    'description' => 'Opening balance',
+                    'transaction_date' => today(),
+                    'created_by' => Auth::id(),
+                ]);
+                $this->postJournal($transaction, $data['source']);
+            }
+
+            return $account;
+        });
 
         AuditLog::create([
             'user_id' => Auth::id(),
@@ -77,20 +84,20 @@ class LoanFundController extends Controller
             'entity_type' => 'LoanFundAccount',
             'entity_id' => $account->id,
             'entity_code' => $account->account_no,
-            'summary' => 'Opened loan fund account: ' . $account->name,
+            'summary' => 'Opened loan fund account: '.$account->name,
             'institution_id' => $institution?->id,
         ]);
 
         return redirect()->route('accounting.loan_fund')
-            ->with('success', 'Loan fund account "' . $account->name . '" created.');
+            ->with('success', 'Loan fund account "'.$account->name.'" created.');
     }
 
     public function deposit(Request $request)
     {
         $data = $request->validate([
-            'account_id' => ['required', 'exists:loan_fund_accounts,id'],
+            'account_id' => ['required', Tenant::exists('loan_fund_accounts')],
             'amount' => ['required', 'numeric', 'gt:0'],
-            'source' => ['required', 'string', 'max:100'],
+            'source' => ['required', Rule::in(['internal', 'share_capital', 'bank', 'donor', 'other'])],
             'reference' => ['nullable', 'string', 'max:255'],
         ]);
 
@@ -102,14 +109,15 @@ class LoanFundController extends Controller
         DB::transaction(function () use ($account, $amount, $data) {
             $account->increment('balance', $amount);
 
-            LoanFundTransaction::create([
+            $transaction = LoanFundTransaction::create([
                 'loan_fund_account_id' => $account->id,
                 'type' => 'Deposit',
                 'amount' => $amount,
-                'description' => 'Loan Fund: ' . $data['source'] . ($data['reference'] ? ' - ' . $data['reference'] : ''),
+                'description' => 'Loan Fund: '.$data['source'].(! empty($data['reference']) ? ' - '.$data['reference'] : ''),
                 'transaction_date' => today(),
                 'created_by' => Auth::id(),
             ]);
+            $this->postJournal($transaction, $data['source']);
 
             AuditLog::create([
                 'user_id' => Auth::id(),
@@ -118,19 +126,19 @@ class LoanFundController extends Controller
                 'entity_type' => 'LoanFundAccount',
                 'entity_id' => $account->id,
                 'entity_code' => $account->account_no,
-                'summary' => 'Loan fund deposit TZS ' . number_format($amount, 2),
+                'summary' => 'Loan fund deposit TZS '.number_format($amount, 2),
                 'institution_id' => $account->institution_id,
             ]);
         });
 
         return redirect()->route('accounting.loan_fund')
-            ->with('success', 'TZS ' . number_format($amount) . ' added to ' . $account->name . '. Available for lending.');
+            ->with('success', 'TZS '.number_format($amount).' added to '.$account->name.'. Available for lending.');
     }
 
     public function withdraw(Request $request)
     {
         $data = $request->validate([
-            'account_id' => ['required', 'exists:loan_fund_accounts,id'],
+            'account_id' => ['required', Tenant::exists('loan_fund_accounts')],
             'amount' => ['required', 'numeric', 'gt:0'],
             'description' => ['nullable', 'string', 'max:255'],
         ]);
@@ -140,13 +148,13 @@ class LoanFundController extends Controller
 
         $amount = round((float) $data['amount'], 2);
         if ($account->balance < $amount) {
-            return back()->withErrors(['amount' => 'Insufficient balance in ' . $account->name . '.']);
+            return back()->withErrors(['amount' => 'Insufficient balance in '.$account->name.'.']);
         }
 
         DB::transaction(function () use ($account, $amount, $data) {
             $account->decrement('balance', $amount);
 
-            LoanFundTransaction::create([
+            $transaction = LoanFundTransaction::create([
                 'loan_fund_account_id' => $account->id,
                 'type' => 'Withdrawal',
                 'amount' => $amount,
@@ -154,6 +162,7 @@ class LoanFundController extends Controller
                 'transaction_date' => today(),
                 'created_by' => Auth::id(),
             ]);
+            $this->postJournal($transaction, $account->source);
 
             AuditLog::create([
                 'user_id' => Auth::id(),
@@ -162,13 +171,13 @@ class LoanFundController extends Controller
                 'entity_type' => 'LoanFundAccount',
                 'entity_id' => $account->id,
                 'entity_code' => $account->account_no,
-                'summary' => 'Loan fund withdrawal TZS ' . number_format($amount, 2),
+                'summary' => 'Loan fund withdrawal TZS '.number_format($amount, 2),
                 'institution_id' => $account->institution_id,
             ]);
         });
 
         return redirect()->route('accounting.loan_fund')
-            ->with('success', 'TZS ' . number_format($amount) . ' withdrawn from ' . $account->name . '.');
+            ->with('success', 'TZS '.number_format($amount).' withdrawn from '.$account->name.'.');
     }
 
     public function history(Request $request)
@@ -186,5 +195,11 @@ class LoanFundController extends Controller
         $accounts = LoanFundAccount::where('status', 'Active')->orderBy('name')->get();
 
         return view('accounting.loan_fund_history', compact('transactions', 'accounts'));
+    }
+
+    private function postJournal(LoanFundTransaction $transaction, string $source): void
+    {
+        $journals = app(JournalPoster::class);
+        $journals->post($journals->loanFundMovement($transaction, strtolower($source)));
     }
 }

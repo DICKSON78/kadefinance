@@ -6,7 +6,7 @@
 <div class="page-header no-print">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-file-invoice-dollar"></i>
+            <i class="ph ph-invoice"></i>
         </div>
         <div>
             <h1>BOT MSP2 Returns Editor</h1>
@@ -14,8 +14,8 @@
         </div>
     </div>
     <div class="flex gap-2">
-        <a href="{{ route('compliance.bot.index', ['year' => $year, 'quarter' => $quarter]) }}" class="kade-btn kade-btn-outline"><i class="fas fa-arrow-left"></i> All Returns</a>
-        <a href="{{ route('compliance.bot.print', ['report' => $report, 'year' => $year, 'quarter' => $quarter]) }}" target="_blank" class="kade-btn kade-btn-outline"><i class="fas fa-print"></i> Print / PDF</a>
+        <a href="{{ route('compliance.bot.index', ['year' => $year, 'quarter' => $quarter]) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-left"></i> All Returns</a>
+        <a href="{{ route('compliance.bot.print', ['report' => $report, 'year' => $year, 'quarter' => $quarter]) }}" target="_blank" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print / PDF</a>
     </div>
 </div>
 
@@ -142,11 +142,11 @@
                         @endif
 
                         <div class="mt-6 flex gap-2">
-                            <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-save"></i> Save {{ strtoupper($sc['id']) }}</button>
-                            <a href="{{ route('compliance.bot.print', ['report' => $sc['id'], 'year' => $year, 'quarter' => $quarter]) }}" target="_blank" class="kade-btn kade-btn-outline"><i class="fas fa-print"></i> Print</a>
+                            <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Save {{ strtoupper($sc['id']) }}</button>
+                            <a href="{{ route('compliance.bot.print', ['report' => $sc['id'], 'year' => $year, 'quarter' => $quarter]) }}" target="_blank" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</a>
                         </div>
                     @else
-                        <p class="text-sm text-gray-500"><i class="fas fa-lock"></i> This return was submitted and is locked. Reopen from the returns page to edit.</p>
+                        <p class="text-sm text-gray-500"><i class="ph ph-lock-simple"></i> This return was submitted and is locked. Reopen from the returns page to edit.</p>
                     @endif
                 </div>
             </div>

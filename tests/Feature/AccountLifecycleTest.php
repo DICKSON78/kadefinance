@@ -140,7 +140,7 @@ class AccountLifecycleTest extends TestCase
         $this->actingAs($user);
         $this->get(route('dashboard'))
             ->assertOk()
-            ->assertSee('Enjoy KADEFinance free for')
+            ->assertSee('left in your free trial')
             ->assertSee('Choose a Plan');
     }
 

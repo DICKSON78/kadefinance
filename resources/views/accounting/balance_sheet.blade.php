@@ -6,21 +6,21 @@
 
 @include('partials.module-tabs', ['module' => 'accounting'])
 
-<x-page-head icon="fa-scale-balanced" title="Balance Sheet" subtitle="As of {{ now()->format('d M Y') }}">
+<x-page-head icon="ph-scales" title="Balance Sheet" subtitle="As of {{ now()->format('d M Y') }}">
 </x-page-head>
 
 <div class="space-y-6">
     {{-- Totals Summary --}}
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <x-stat-card icon="fa-building" tone="blue" label="Total Assets" value="{{ number_format($totalAssets, 2) }}" />
-        <x-stat-card icon="fa-credit-card" tone="red" label="Total Liabilities" value="{{ number_format($totalLiabilities, 2) }}" />
-        <x-stat-card icon="fa-scale-balanced" tone="purple" label="Total Equity" value="{{ number_format($totalEquity, 2) }}" />
+    <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
+        <x-stat-card icon="ph-buildings" tone="blue" label="Total Assets" value="{{ number_format($totalAssets, 2) }}" />
+        <x-stat-card icon="ph-credit-card" tone="red" label="Total Liabilities" value="{{ number_format($totalLiabilities, 2) }}" />
+        <x-stat-card icon="ph-scales" tone="purple" label="Total Equity" value="{{ number_format($totalEquity, 2) }}" />
     </div>
 
     {{-- Assets, Liabilities, Equity --}}
     <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
         {{-- Assets --}}
-        <div class="card" style="border-top: 3px solid #800020;">
+        <div class="card" style="border-top: 3px solid #2F5D5B;">
             <div class="card-header">
                 <h3 class="text-lg font-bold text-gray-900">Assets</h3>
             </div>
@@ -44,15 +44,15 @@
                         @empty
                             <tr>
                                 <td colspan="2">
-                                    <x-empty icon="fa-building" title="No assets" subtitle="No asset accounts to display." />
+                                    <x-empty icon="ph-buildings" title="No assets" subtitle="No asset accounts to display." />
                                 </td>
                             </tr>
                         @endforelse
                     </tbody>
                     <tfoot>
-                        <tr style="background: rgba(128,0,32,0.03); font-weight: 700;">
+                        <tr style="background: rgba(47,93,91,0.03); font-weight: 700;">
                             <td class="p-3">Total Assets</td>
-                            <td class="p-3 text-right tabular-nums" style="color:#800020;">{{ number_format($totalAssets, 2) }}</td>
+                            <td class="p-3 text-right tabular-nums" style="color:#2F5D5B;">{{ number_format($totalAssets, 2) }}</td>
                         </tr>
                     </tfoot>
                 </table>
@@ -60,7 +60,7 @@
         </div>
 
         {{-- Liabilities --}}
-        <div class="card" style="border-top: 3px solid #e8b44c;">
+        <div class="card" style="border-top: 3px solid #8387B7;">
             <div class="card-header">
                 <h3 class="text-lg font-bold text-gray-900">Liabilities</h3>
             </div>
@@ -84,15 +84,15 @@
                         @empty
                             <tr>
                                 <td colspan="2">
-                                    <x-empty icon="fa-credit-card" title="No liabilities" subtitle="No liability accounts to display." />
+                                    <x-empty icon="ph-credit-card" title="No liabilities" subtitle="No liability accounts to display." />
                                 </td>
                             </tr>
                         @endforelse
                     </tbody>
                     <tfoot>
-                        <tr style="background: rgba(128,0,32,0.03); font-weight: 700;">
+                        <tr style="background: rgba(47,93,91,0.03); font-weight: 700;">
                             <td class="p-3">Total Liabilities</td>
-                            <td class="p-3 text-right tabular-nums" style="color:#800020;">{{ number_format($totalLiabilities, 2) }}</td>
+                            <td class="p-3 text-right tabular-nums" style="color:#2F5D5B;">{{ number_format($totalLiabilities, 2) }}</td>
                         </tr>
                     </tfoot>
                 </table>
@@ -100,7 +100,7 @@
         </div>
 
         {{-- Equity --}}
-        <div class="card" style="border-top: 3px solid #800020;">
+        <div class="card" style="border-top: 3px solid #2F5D5B;">
             <div class="card-header">
                 <h3 class="text-lg font-bold text-gray-900">Equity</h3>
             </div>
@@ -124,15 +124,21 @@
                         @empty
                             <tr>
                                 <td colspan="2">
-                                    <x-empty icon="fa-scale-balanced" title="No equity accounts" subtitle="No equity accounts to display." />
+                                    <x-empty icon="ph-scales" title="No equity accounts" subtitle="No equity accounts to display." />
                                 </td>
                             </tr>
                         @endforelse
+                        @if($currentEarnings != 0)
+                            <tr>
+                                <td><span class="text-gray-800">Current earnings (income less expenses)</span></td>
+                                <td class="text-right tabular-nums">{{ number_format($currentEarnings, 2) }}</td>
+                            </tr>
+                        @endif
                     </tbody>
                     <tfoot>
-                        <tr style="background: rgba(128,0,32,0.03); font-weight: 700;">
+                        <tr style="background: rgba(47,93,91,0.03); font-weight: 700;">
                             <td class="p-3">Total Equity</td>
-                            <td class="p-3 text-right tabular-nums" style="color:#800020;">{{ number_format($totalEquity, 2) }}</td>
+                            <td class="p-3 text-right tabular-nums" style="color:#2F5D5B;">{{ number_format($totalEquity, 2) }}</td>
                         </tr>
                     </tfoot>
                 </table>
@@ -144,10 +150,10 @@
     @php
         $balanced = abs(($totalAssets) - ($totalLiabilities + $totalEquity)) < 0.01;
     @endphp
-    <div class="card" style="border-left: 4px solid {{ $balanced ? '#16a34a' : '#e8b44c' }};">
+    <div class="card" style="border-left: 4px solid {{ $balanced ? '#16a34a' : '#8387B7' }};">
         <div class="card-body flex flex-wrap items-center justify-between gap-4">
             <div class="flex items-center gap-2 text-sm font-medium {{ $balanced ? 'text-green-700' : 'text-amber-700' }}">
-                <i class="fas {{ $balanced ? 'fa-check-circle' : 'fa-triangle-exclamation' }}"></i>
+                <i class="ph {{ $balanced ? 'ph-check-circle' : 'ph-warning' }}"></i>
                 {{ $balanced ? 'Assets = Liabilities + Equity — balance sheet balances.' : 'Assets ≠ Liabilities + Equity — balance sheet is out of balance.' }}
             </div>
             @if(!$balanced)

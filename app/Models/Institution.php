@@ -23,31 +23,24 @@ class Institution extends Model
         'onboarding_complete' => 'boolean',
     ];
 
+    /** The plan in use. One that still awaits its first payment is not in use yet. */
     public function currentSubscription()
     {
-        return $this->hasOne(Subscription::class)->latestOfMany();
+        return $this->hasOne(Subscription::class)
+            ->ofMany(['id' => 'max'], fn ($query) => $query->whereNotIn('status', ['Pending', 'Cancelled']));
     }
 
+    /** A plan that lapsed, or was never chosen, falls back to the cheapest one. */
     public function plan(): ?Plan
     {
-        $sub = $this->currentSubscription()->with('plan')->first();
-        return $sub?->plan ?? Plan::trialPlan();
-    }
+        $subscription = $this->currentSubscription;
 
-    public function activeFeatures(): array
-    {
-        $plan = $this->plan();
-        return $plan ? $plan->features() : (new Plan)->features();
+        return $subscription?->isActive() ? $subscription->plan : Plan::trialPlan();
     }
 
     public function isFeatureEnabled(string $key): bool
     {
-        $sub = $this->currentSubscription()->first();
-        if (! $sub || ! $sub->isActive()) {
-            $plan = Plan::where('is_active', true)->orderBy('monthly_price')->first();
-            return $plan ? $plan->isFeatureEnabled($key) : true;
-        }
-        return $sub->plan->isFeatureEnabled($key);
+        return $this->plan()?->isFeatureEnabled($key) ?? true;
     }
 
     public function apps()
@@ -59,7 +52,7 @@ class Institution extends Model
     // and installed unless the tenant explicitly uninstalled it (App Store).
     public function appInstalled(string $key): bool
     {
-        $def = config('apps.' . $key);
+        $def = config('apps.'.$key);
         if (! $def) {
             return false;
         }
@@ -71,29 +64,12 @@ class Institution extends Model
         if (! $available) {
             return false;
         }
-        $row = $this->apps()->where('app_key', $key)->first();
+        $row = $this->apps->firstWhere('app_key', $key);
         if (! $row) {
             return true; // available + not touched => installed by default
         }
+
         return (bool) $row->installed;
-    }
-
-    public function availableApps(): array
-    {
-        return collect(config('apps'))->filter(fn ($app) => ($app['install'] ?? 'side') !== 'core')
-            ->mapWithKeys(function ($app, $key) {
-                $feature = $app['feature'] ?? null;
-                return [$key => ($feature === null || $this->isFeatureEnabled($feature))];
-            })
-            ->all();
-    }
-
-    public function installedApps(): array
-    {
-        return collect(config('apps'))
-            ->filter(fn ($app, $key) => $this->appInstalled($key))
-            ->sortBy(fn ($app) => $app['menu-order'] ?? 999)
-            ->all();
     }
 
     public function toggleApp(string $key, bool $install): bool
@@ -103,17 +79,14 @@ class Institution extends Model
         $row->installed_at = $install ? now() : $row->installed_at;
         $row->uninstalled_at = $install ? null : now();
         $row->save();
+        $this->unsetRelation('apps');
+
         return (bool) $row->installed;
     }
 
     public function limit(string $key): int
     {
-        $sub = $this->currentSubscription()->first();
-        if (! $sub || ! $sub->isActive()) {
-            $plan = Plan::where('is_active', true)->orderBy('monthly_price')->first();
-            return $plan ? $plan->limit($key) : PHP_INT_MAX;
-        }
-        return $sub->plan->limit($key);
+        return $this->plan()?->limit($key) ?? PHP_INT_MAX;
     }
 
     public function branches()

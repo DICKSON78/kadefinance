@@ -3,138 +3,96 @@
 @section('title', $group->name . ' - KADEFinance')
 
 @section('content')
+@php
+    use App\Support\Money;
+    $cf = $group->config;
+    $open = $group->cycle_status === 'Active';
+    $last = $group->meetings->first();
+    $statuses = \App\Http\Controllers\CouncilLoanController::STATUSES;
+@endphp
 @include('partials.module-tabs', ['module' => 'vicoba', 'vicobaGroup' => $group])
 
-@php
-    $cf = $group->config;
-    $balances = collect();
-    foreach ($group->meetings as $m) {
-        foreach ($m->items as $it) {
-            $b = $balances->get($it->member_id, ['disb' => 0, 'repay' => 0]);
-            $b['disb'] += (float) $it->loan_disbursed;
-            $b['repay'] += (float) $it->loan_repayment;
-            $balances->put($it->member_id, $b);
-        }
-    }
-@endphp
-<div class="page-header">
-    <div class="page-header-left">
-        <div class="page-header-icon">
-            <i class="fas fa-people-roof"></i>
-        </div>
-        <div>
-            <h1>{{ $group->name }}</h1>
-            <p class="subtitle">{{ $group->code }} — VICOBA · meets {{ $cf['meeting_day'] }} · Shares TZS {{ number_format($cf['share_value']) }} · Cycle {{ $cf['cycle_months'] }} months · Loan term {{ $cf['cycle_weeks'] }} wks
-                · <span class="{{ $group->cycle_status === 'Active' ? 'text-green-600' : 'text-amber-600' }}">{{ $group->cycle_status }}</span> #{{ $group->cycle_number }}</p>
-        </div>
-    </div>
-    <div class="flex gap-2 no-print">
-        <a href="{{ route('vicoba.meeting.create', $group->id) }}" class="kade-btn kade-btn-primary"><i class="fas fa-calendar-week"></i> Open Meeting</a>
-        <a href="{{ route('vicoba.fund', $group->id) }}" class="kade-btn kade-btn-outline"><i class="fas fa-scale-balanced"></i> Fund Ledger</a>
-        <a href="{{ route('vicoba.reports', $group->id) }}" class="kade-btn kade-btn-outline"><i class="fas fa-chart-bar"></i> Reports</a>
-        <a href="{{ route('vicoba.edit', $group->id) }}" class="kade-btn kade-btn-outline"><i class="fas fa-gear"></i> Settings</a>
-        @if ($group->cycle_status === 'Active')
-        <a href="{{ route('vicoba.shareout', $group->id) }}" class="kade-btn kade-btn-outline"><i class="fas fa-hand-holding-heart"></i> Cycle Close / Share-Out</a>
+<x-dashboard :title="$group->name" :subtitle="$group->code.', meets on '.$cf['meeting_day'].', a share is TZS '.number_format($cf['share_value']).'. Cycle '.$group->cycle_number.($open ? ' is open' : ' was shared out').'.'">
+    <x-slot:actions>
+        <button type="button" onclick="window.print()" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</button>
+        @if($open)
+            <a href="{{ route('vicoba.meeting.create', $group) }}" class="kade-btn kade-btn-primary"><i class="ph ph-calendar-dots"></i> Record meeting</a>
         @else
-        <form method="POST" action="{{ route('vicoba.cycle.start', $group->id) }}">
-            @csrf
-            <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-play"></i> Start Cycle {{ $group->cycle_number + 1 }}</button>
-        </form>
+            <form method="POST" action="{{ route('vicoba.cycle.start', $group) }}">
+                @csrf
+                <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-play"></i> Start cycle {{ $group->cycle_number + 1 }}</button>
+            </form>
         @endif
-        <button onclick="window.print()" class="kade-btn kade-btn-outline"><i class="fas fa-print"></i> Print</button>
-    </div>
-</div>
+    </x-slot:actions>
 
-<div class="grid grid-cols-1 md:grid-cols-5 gap-4 mb-6">
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(128,0,32,0.1);"><i class="fas fa-users" style="color:#800020;"></i></div>
-        <div>
-            <p class="stat-label">Members</p>
-            <p class="stat-value">{{ $group->members->count() }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(22,163,74,0.1);"><i class="fas fa-piggy-bank" style="color:#16a34a;"></i></div>
-        <div>
-            <p class="stat-label">Loan Fund</p>
-            <p class="stat-value">TZS {{ number_format($group->loan_fund) }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(232,180,76,0.15);"><i class="fas fa-shield-heart" style="color:#d99a2b;"></i></div>
-        <div>
-            <p class="stat-label">Social Fund</p>
-            <p class="stat-value">TZS {{ number_format($group->social_fund) }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(59,130,246,0.1);"><i class="fas fa-coins" style="color:#3b82f6;"></i></div>
-        <div>
-            <p class="stat-label">Member Shares</p>
-            <p class="stat-value">TZS {{ number_format($group->membersShareCapital) }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(220,38,38,0.1);"><i class="fas fa-file-invoice" style="color:#dc2626;"></i></div>
-        <div>
-            <p class="stat-label">Internal Loans Out</p>
-            <p class="stat-value" style="color:#dc2626;">TZS {{ number_format($group->outstandingInternalLoans) }}</p>
-        </div>
-    </div>
-</div>
+    <x-slot:figures>
+        <x-stat-card icon="ph-hand-coins" label="Loan fund" :value="Money::short($group->loan_fund)" hint2="Ready to lend" :href="route('vicoba.fund', $group)" />
+        <x-stat-card icon="ph-first-aid-kit" label="Social fund" :value="Money::short($group->social_fund)" hint2="Held for hardship" :href="route('vicoba.fund', $group)" />
+        <x-stat-card icon="ph-coins" label="Member shares" :value="Money::short($group->members->sum('pivot.share_capital'))" hint2="Saved this cycle" />
+        <x-stat-card icon="ph-file-text" label="Members owe" :value="Money::short($openBalance)" hint2="With interest" />
+    </x-slot:figures>
 
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    {{-- Members --}}
-    <div class="card lg:col-span-2">
+    <div class="grid lg:grid-cols-2 gap-4">
+        <x-chart-card title="Shares bought" :total="Money::short($savedMonthly->sum())" :labels="$savedMonthly->keys()" :values="$savedMonthly" />
+        <x-chart-card title="Internal loans repaid" :total="Money::short($repaidMonthly->sum())" type="line" color="#F69872" :labels="$repaidMonthly->keys()" :values="$repaidMonthly" />
+    </div>
+
+    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <x-figure-card title="Members" :value="number_format($group->members->where('pivot.is_active', true)->count())" :caption="'Active, of '.number_format($group->members->count()).' on the register'" />
+        <x-figure-card title="Meetings" :value="number_format($group->meetings->count())" :caption="$last ? 'Last on '.$last->meeting_date->format('d M Y') : 'None held yet'" />
+        <x-start-card title="Do next" :items="array_filter([
+            ['See the fund ledger', route('vicoba.fund', $group)],
+            ['Print the cycle report', route('vicoba.reports', $group)],
+            $open ? ['Close the cycle and share out', route('vicoba.shareout', $group)] : null,
+            ['Prepare a council loan', route('vicoba.council.show', $group)],
+        ])" />
+    </div>
+
+    <section class="card">
         <div class="card-header">
-            <h3 class="text-lg font-semibold text-gray-900">Members</h3>
-            <div class="flex items-center gap-2">
-                <form method="POST" action="{{ route('vicoba.member.store', $group->id) }}" class="flex items-center gap-2">
-                    @csrf
-                    <x-form.select name="client_id" required onchange="this.form.roleSelect ? null : null">
-                        <option value="">Add client…</option>
-                        @foreach ($availableClients as $c)
-                            <option value="{{ $c->id }}">{{ $c->full_name }} ({{ $c->client_no }})</option>
-                        @endforeach
-                    </x-form.select>
-                    <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-user-plus"></i> Add</button>
-                </form>
-            </div>
+            <h2 class="font-semibold">Members</h2>
+            <form method="POST" action="{{ route('vicoba.member.store', $group) }}" class="flex items-center gap-2 no-print">
+                @csrf
+                <x-form.select name="client_id" required aria-label="Borrower to add">
+                    <option value="">Choose a borrower</option>
+                    @foreach ($availableClients as $c)
+                        <option value="{{ $c->id }}">{{ $c->full_name }} ({{ $c->client_no }})</option>
+                    @endforeach
+                </x-form.select>
+                <button type="submit" class="kade-btn kade-btn-primary">Add</button>
+            </form>
         </div>
         <div class="overflow-x-auto">
-            <table class="kade-table">
+            <table class="kade-table kade-table-dense">
                 <thead>
                     <tr>
-                        <th>Member No</th>
                         <th>Name</th>
-                        <th class="text-right">Shares (TZS)</th>
-                        <th class="text-right">Social (TZS)</th>
-                        <th class="text-right">Loan Out (TZS)</th>
+                        <th class="text-right">Shares</th>
+                        <th class="text-right">Social fund</th>
+                        <th class="text-right">Owes</th>
                         <th>Role</th>
                         <th>Status</th>
-                        <th></th>
+                        <th><span class="sr-only">Papers</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse ($group->members as $m)
                     @php
                         $mb = $m->pivot;
-                        $bal = $balances->get($mb->id, ['disb' => 0, 'repay' => 0]);
-                        $loanOut = max(0, $bal['disb'] - $bal['repay']);
+                        $loanOut = $loanBalances->get($mb->id, 0);
                     @endphp
                     <tr>
-                        <td class="font-semibold" style="color:#800020;">{{ $mb->member_no }}</td>
                         <td class="font-medium">
                             <a href="{{ route('vicoba.passbook', $mb->id) }}" class="hover:underline">{{ $m->full_name }}</a>
-                            <span class="block text-xs text-gray-400">{{ $m->phone }}</span>
+                            <span class="block text-xs font-normal text-gray-500">{{ $mb->member_no }}</span>
                         </td>
-                        <td class="text-right">TZS {{ number_format($mb->share_capital, 2) }}</td>
-                        <td class="text-right">TZS {{ number_format($mb->social_fund, 2) }}</td>
-                        <td class="text-right {{ $loanOut > 0 ? 'text-red-600 font-semibold' : 'text-gray-500' }}">TZS {{ number_format($loanOut, 2) }}</td>
+                        <td class="text-right">{{ number_format($mb->share_capital) }}</td>
+                        <td class="text-right">{{ number_format($mb->social_fund) }}</td>
+                        <td class="text-right {{ $loanOut > 0 ? 'text-red-600 font-semibold' : 'text-gray-500' }}">{{ number_format($loanOut) }}</td>
                         <td>
                             <form method="POST" action="{{ route('vicoba.member.update', [$group->id, $mb->id]) }}" class="flex items-center gap-1">
                                 @csrf @method('PATCH')
-                                <x-form.select name="role" class="!py-0.5 !text-xs" onchange="this.form.submit()">
+                                <x-form.select name="role" class="!py-0.5 !text-xs min-w-28" aria-label="Role of {{ $m->full_name }}" onchange="this.form.submit()">
                                     @foreach (['Member', 'Chairperson', 'Secretary', 'Treasurer', 'Loan Officer'] as $r)
                                         <option value="{{ $r }}" {{ $mb->role === $r ? 'selected' : '' }}>{{ $r }}</option>
                                     @endforeach
@@ -152,12 +110,12 @@
                         </td>
                         <td class="text-right">
                             <div class="flex justify-end gap-2 text-xs">
-                                <a href="{{ route('vicoba.passbook', $mb->id) }}" class="text-blue-600 hover:underline"><i class="fas fa-book"></i> Passbook</a>
-                                <a href="{{ route('vicoba.certificate', $mb->id) }}" class="text-gray-600 hover:underline" target="_blank"><i class="fas fa-award"></i> Cert</a>
+                                <a href="{{ route('vicoba.passbook', $mb->id) }}" class="text-[#2F5D5B] hover:underline">Passbook</a>
+                                <a href="{{ route('vicoba.certificate', $mb->id) }}" class="text-gray-600 hover:underline" target="_blank">Certificate</a>
                                 @if ($mb->share_capital == 0 && $loanOut == 0)
                                 <form method="POST" action="{{ route('vicoba.member.destroy', [$group->id, $mb->id]) }}" data-confirm="Remove this member?">
                                     @csrf @method('DELETE')
-                                    <button type="submit" class="text-red-500 hover:underline"><i class="fas fa-user-minus"></i></button>
+                                    <button type="submit" class="text-red-600 hover:underline" aria-label="Remove member"><i class="ph ph-user-minus"></i></button>
                                 </form>
                                 @endif
                             </div>
@@ -165,65 +123,43 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="8" class="text-center py-8 text-gray-400">No members yet. Add clients from the form above.</td>
+                        <td colspan="7" class="text-center py-8 text-gray-400">No members yet. Add clients from the form above.</td>
                     </tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
-    </div>
+    </section>
 
-    {{-- Meetings sidebar --}}
-    <div class="card">
-        <div class="card-header">
-            <h3 class="text-lg font-semibold text-gray-900">Meetings</h3>
-            <a href="{{ route('vicoba.meeting.create', $group->id) }}" class="kade-btn kade-btn-primary !px-3 !py-1 text-xs"><i class="fas fa-plus"></i></a>
-        </div>
-        <div class="overflow-x-auto">
-            <table class="kade-table">
-                <thead>
-                    <tr>
-                        <th>No</th>
-                        <th>Date</th>
-                        <th class="text-right">Cash TZS</th>
-                        <th>Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($group->meetings->sortByDesc('meeting_date') as $m)
-                    <tr>
-                        <td class="font-semibold">{{ $m->meeting_no }}</td>
-                        <td>{{ $m->meeting_date->format('d/m/Y') }}</td>
-                        <td class="text-right font-medium">+{{ number_format($m->cash_in - $m->cash_out) }}</td>
-                        <td>
+    <x-slot:rail>
+        <x-donut-card title="Council loan" :percent="(int) round($readiness['met'] / count($readiness['requirements']) * 100)" color="#6BA8D1" :caption="$statuses[$readiness['status']].': '.$readiness['met'].' of '.count($readiness['requirements']).' requirements met'">
+            <a href="{{ route('vicoba.council.show', $group) }}" class="kade-btn kade-btn-outline w-full mt-4 no-print">{{ $readiness['status'] === 'ready' ? 'Open the report' : 'See what is left' }}</a>
+        </x-donut-card>
+
+        <section class="card p-4">
+            <h2 class="font-semibold mb-3">Latest meetings</h2>
+            <div class="space-y-2">
+                @forelse ($group->meetings->take(6) as $m)
+                    <div class="soft-row">
+                        <span>{{ $m->meeting_date->format('d M Y') }}<span class="block text-xs font-normal text-gray-500">{{ $m->meeting_no }}, {{ number_format($m->items_count) }} entries</span></span>
+                        <span class="text-right">{{ number_format($m->cash_in - $m->cash_out) }}
                             @if ($m->status === 'Open')
-                            <form method="POST" action="{{ route('vicoba.meeting.close', $m->id) }}">
-                                @csrf
-                                <button type="submit" class="text-xs text-amber-600 hover:underline"><i class="fas fa-lock-open"></i> {{ $m->items->count() }} items · Close</button>
-                            </form>
+                                <form method="POST" action="{{ route('vicoba.meeting.close', $m) }}" class="no-print">
+                                    @csrf
+                                    <button type="submit" class="block ml-auto text-xs font-normal text-amber-700 hover:underline">Close it</button>
+                                </form>
                             @else
-                            <span class="text-xs px-2 py-1 rounded-full bg-green-100 text-green-700">Closed</span>
+                                <span class="block text-xs font-normal text-gray-500">Closed</span>
                             @endif
-                        </td>
-                    </tr>
-                    @empty
-                    <tr><td colspan="4" class="text-center py-8 text-gray-400">No meetings yet.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
+                        </span>
+                    </div>
+                @empty
+                    <p class="text-sm text-gray-500">No meetings yet.</p>
+                @endforelse
+            </div>
+        </section>
 
-        <div class="card-body border-t border-gray-200 mt-2">
-            <h4 class="text-sm font-semibold text-gray-700 mb-2">Institution Loans to Group</h4>
-            @forelse ($group->loans as $loan)
-            <p class="text-xs text-gray-600 py-1 border-b">
-                <span class="font-semibold">{{ $loan->loan_no }}</span> · TZS {{ number_format($loan->outstandingBalance) }}
-                · <span class="{{ $loan->isOverdue() ? 'text-red-600' : 'text-green-600' }}">{{ $loan->status }}</span>
-            </p>
-            @empty
-            <p class="text-xs text-gray-400">No institution loans to this group.</p>
-            @endforelse
-        </div>
-    </div>
-</div>
+        <x-rail-counts title="Loans from us" :rows="$group->loans->map(fn ($loan) => [$loan->loan_no.($loan->isOverdue() ? ', late' : ''), Money::short($loan->outstandingBalance), route('loans.show', $loan)])">This group has not borrowed from the institution.</x-rail-counts>
+    </x-slot:rail>
+</x-dashboard>
 @endsection

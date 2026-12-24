@@ -9,7 +9,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-triangle-exclamation"></i>
+            <i class="ph ph-warning"></i>
         </div>
         <div>
             <h1>Suspicious Transaction Log</h1>
@@ -73,14 +73,14 @@
                 <label class="kade-label">Details</label>
                 <x-form.textarea name="description" rows="3" placeholder="Brief description of the suspicious transaction..."></x-form.textarea>
             </div>
-            <button type="submit" class="kade-btn kade-btn-primary w-full"><i class="fas fa-flag"></i> Record STR</button>
+            <button type="submit" class="kade-btn kade-btn-primary w-full"><i class="ph ph-flag"></i> Record STR</button>
         </form>
     </div>
 
     <div class="card lg:col-span-2">
         <div class="card-header">
             <h3 class="text-lg font-semibold text-gray-900">Logged STRs</h3>
-            <a href="{{ route('compliance.str', ['view' => 'csv']) }}" class="kade-btn kade-btn-outline"><i class="fas fa-file-csv"></i> CSV</a>
+            <a href="{{ route('compliance.str', ['view' => 'csv']) }}" class="kade-btn kade-btn-outline"><i class="ph ph-file-csv"></i> CSV</a>
         </div>
         <div class="overflow-x-auto">
             <table class="kade-table">
@@ -98,7 +98,7 @@
                 <tbody>
                     @forelse ($strs as $s)
                     <tr>
-                        <td class="font-semibold" style="color:#800020;">{{ $s->reference_no }}</td>
+                        <td class="font-semibold" style="color:#2F5D5B;">{{ $s->reference_no }}</td>
                         <td>{{ $s->transaction_date->format('d/m/Y') }}</td>
                         <td class="font-medium">{{ $s->client?->full_name ?? $s->complainant_name ?? '—' }}</td>
                         <td>{{ $s->channel ?? '—' }}</td>

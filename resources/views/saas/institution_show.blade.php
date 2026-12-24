@@ -4,14 +4,14 @@
 
 @section('content')
 <div class="space-y-6">
-    <x-page-head icon="fa-university" icon-tone="gold" :title="$institution->name" :subtitle="$institution->code . ' · ' . ($institution->email ?? 'no email')" :back="true" back-url="{{ route('saas.institutions') }}"/>
+    <x-page-head icon="ph-bank" icon-tone="gold" :title="$institution->name" :subtitle="$institution->code . ' · ' . ($institution->email ?? 'no email')" :back="true" back-url="{{ route('saas.institutions') }}"/>
 
     <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <x-stat-card icon="fa-users" tone="blue" label="Clients" :value="number_format($institution->client_count)" />
-        <x-stat-card icon="fa-money-bill-wave" tone="brand" label="Loans" :value="number_format($institution->loan_count)" />
-        <x-stat-card icon="fa-chart-pie" tone="red" label="Outstanding" :value="'TZS ' . number_format($institution->outstanding)" />
-        <x-stat-card icon="fa-user-cog" tone="purple" label="Users" :value="number_format($institution->user_count)" />
-        <x-stat-card icon="fa-check-circle" tone="green" label="Status" :value="$institution->is_active ? 'Active' : 'Inactive'" />
+        <x-stat-card icon="ph-users-three" tone="blue" label="Clients" :value="number_format($institution->client_count)" />
+        <x-stat-card icon="ph-money-wavy" tone="brand" label="Loans" :value="number_format($institution->loan_count)" />
+        <x-stat-card icon="ph-chart-pie-slice" tone="red" label="Outstanding" :value="'TZS ' . number_format($institution->outstanding)" />
+        <x-stat-card icon="ph-user-gear" tone="purple" label="Users" :value="number_format($institution->user_count)" />
+        <x-stat-card icon="ph-check-circle" tone="green" label="Status" :value="$institution->is_active ? 'Active' : 'Inactive'" />
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -28,7 +28,7 @@
                         <div class="flex justify-between"><span class="text-gray-500">Price / mo</span><span>TZS {{ number_format($subscription->price_per_month) }}</span></div>
                     </div>
                 @else
-                    <x-empty icon="fa-receipt" title="No subscription" subtitle="This institution has no subscription record." />
+                    <x-empty icon="ph-receipt" title="No subscription" subtitle="This institution has no subscription record." />
                 @endif
                 @if($subscriptions->count())
                     <div class="border-t border-gray-200">
@@ -69,7 +69,7 @@
                         </tbody>
                     </table>
                 @else
-                    <x-empty icon="fa-file-invoice-dollar" title="No invoices" subtitle="No billing invoices have been generated." />
+                    <x-empty icon="ph-invoice" title="No invoices" subtitle="No billing invoices have been generated." />
                 @endif
             </x-data-card>
 
@@ -77,7 +77,7 @@
                 @if($apps->count())
                     <div class="p-4 flex flex-wrap gap-2">
                         @foreach($apps as $app)
-                            <span class="badge bg-[#800020] text-white">{{ strtoupper($app->app_key) }} @if($app->installed !== false)<i class="fas fa-check ml-1"></i>@endif</span>
+                            <span class="badge bg-[#2F5D5B] text-white">{{ strtoupper($app->app_key) }} @if($app->installed !== false)<i class="ph ph-check ml-1"></i>@endif</span>
                         @endforeach
                     </div>
                 @else
@@ -104,7 +104,7 @@
                         </tbody>
                     </table>
                 @else
-                    <x-empty icon="fa-bell" title="No notifications" subtitle="Nothing sent to this institution yet." />
+                    <x-empty icon="ph-bell" title="No notifications" subtitle="Nothing sent to this institution yet." />
                 @endif
             </x-data-card>
         </div>
@@ -129,7 +129,7 @@
                         </tbody>
                     </table>
                 @else
-                    <x-empty icon="fa-mobile-screen-button" title="No mobile payments" subtitle="No Clickpesa transactions yet for this institution." />
+                    <x-empty icon="ph-device-mobile" title="No mobile payments" subtitle="No Clickpesa transactions yet for this institution." />
                 @endif
             </x-data-card>
 
@@ -162,7 +162,7 @@
                         <x-form.input type="password" name="clickpesa_webhook_secret" value="{{ $gateway['clickpesa_webhook_secret'] ?? '' }}" placeholder="Optional shared secret for webhook calls" />
                     </div>
                     <div class="flex justify-end">
-                        <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-save"></i> Save Gateway Settings</button>
+                        <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Save Gateway Settings</button>
                     </div>
                 </form>
             </x-data-card>

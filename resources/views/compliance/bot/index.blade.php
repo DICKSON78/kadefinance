@@ -9,7 +9,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-file-invoice-dollar"></i>
+            <i class="ph ph-invoice"></i>
         </div>
         <div>
             <h1>BOT MSP2 Returns</h1>
@@ -39,19 +39,19 @@
             </div>
             <div class="ml-auto flex gap-2">
                 @if($botReturn->isSubmitted())
-                    <span class="badge badge-green"><i class="fas fa-lock"></i> SUBMITTED</span>
+                    <span class="badge badge-green"><i class="ph ph-lock-simple"></i> SUBMITTED</span>
                     @if($canSubmit)
                     <form method="POST" action="{{ route('compliance.bot.reopen', $botReturn) }}">
                         @csrf
-                        <button class="kade-btn kade-btn-outline"><i class="fas fa-lock-open"></i> Reopen</button>
+                        <button class="kade-btn kade-btn-outline"><i class="ph ph-lock-simple-open"></i> Reopen</button>
                     </form>
                     @endif
                 @else
-                    <span class="badge badge-amber"><i class="fas fa-pen"></i> DRAFT</span>
+                    <span class="badge badge-amber"><i class="ph ph-pencil-simple"></i> DRAFT</span>
                     @if($canSubmit)
                     <form method="POST" action="{{ route('compliance.bot.submit', $botReturn) }}">
                         @csrf
-                        <button class="kade-btn kade-btn-primary"><i class="fas fa-file-export"></i> Submit Return</button>
+                        <button class="kade-btn kade-btn-primary"><i class="ph ph-export"></i> Submit Return</button>
                     </form>
                     @endif
                 @endif
@@ -62,7 +62,7 @@
 
 @if(!$botReturn->isSubmitted())
 <div class="card mb-6 no-print p-4 text-sm text-amber-800" style="background:#fef3c7;border-color:#fde68a;">
-    <i class="fas fa-circle-info"></i>
+    <i class="ph ph-info"></i>
     Draft in progress — figures are stored as entered. Submit once all ten returns are complete; only an administrator or director can submit.
 </div>
 @endif
@@ -76,7 +76,7 @@
                     <div class="flex items-center gap-2">
                         <h3 class="font-semibold text-gray-900">{{ $sc['title'] }}</h3>
                         @if($st['done'])
-                            <span class="badge badge-green"><i class="fas fa-check"></i> Complete</span>
+                            <span class="badge badge-green"><i class="ph ph-check"></i> Complete</span>
                         @else
                             <span class="badge badge-amber">Pending</span>
                         @endif
@@ -95,9 +95,9 @@
 
             <div class="flex gap-2">
                 @if(!$botReturn->isSubmitted())
-                <a href="{{ route('compliance.bot.editor', ['report' => $sc['id'], 'year' => $year, 'quarter' => $quarter]) }}" class="kade-btn kade-btn-primary kade-btn-sm"><i class="fas fa-pen"></i> Enter Data</a>
+                <a href="{{ route('compliance.bot.editor', ['report' => $sc['id'], 'year' => $year, 'quarter' => $quarter]) }}" class="kade-btn kade-btn-primary kade-btn-sm"><i class="ph ph-pencil-simple"></i> Enter Data</a>
                 @endif
-                <a href="{{ route('compliance.bot.print', ['report' => $sc['id'], 'year' => $year, 'quarter' => $quarter]) }}" target="_blank" class="kade-btn kade-btn-outline kade-btn-sm"><i class="fas fa-print"></i> Print / PDF</a>
+                <a href="{{ route('compliance.bot.print', ['report' => $sc['id'], 'year' => $year, 'quarter' => $quarter]) }}" target="_blank" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-printer"></i> Print / PDF</a>
             </div>
         </div>
     @endforeach

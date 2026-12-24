@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Models\Client;
 use App\Models\ClickpesaTransaction;
+use App\Models\Client;
 use App\Models\Institution;
 use App\Models\InstitutionSetting;
 use App\Models\Loan;
@@ -24,7 +24,7 @@ class ClickpesaIntegrationTest extends TestCase
         $institution = Institution::create(['name' => 'Click MFI', 'code' => 'CLK', 'is_active' => true]);
         $user = User::create([
             'name' => 'Click Admin', 'username' => 'click-admin', 'email' => 'click@test.co.tz',
-            'password' => bcrypt('password'), 'institution_id' => $institution->id, 'is_active' => true,
+            'password' => bcrypt('password'), 'account_type' => 'Director', 'institution_id' => $institution->id, 'is_active' => true,
         ]);
         $client = Client::create([
             'client_no' => 'CUS-CLK-00001',
@@ -71,6 +71,74 @@ class ClickpesaIntegrationTest extends TestCase
                 'collectedCurrency' => 'TZS', 'createdAt' => now()->toISOString(),
             ], 200),
         ]);
+    }
+
+    /** Authenticate the webhook calls of this test with the institution's shared secret. */
+    private function useWebhookSecret(Institution $institution): void
+    {
+        InstitutionSetting::setValue($institution->id, 'clickpesa_webhook_secret', 's3cret');
+        $this->withHeader('X-Clickpesa-Secret', 's3cret');
+    }
+
+    private function fakePaymentStatus(array $payment, int $status = 200): void
+    {
+        Http::fake([
+            'https://api.clickpesa.com/third-parties/generate-token' => Http::response(['success' => true, 'token' => 'Bearer fake-jwt-token']),
+            'https://api.clickpesa.com/third-parties/payments/*' => Http::response([$payment], $status),
+        ]);
+    }
+
+    private function pendingTransaction(Loan $loan, string $reference): ClickpesaTransaction
+    {
+        return ClickpesaTransaction::create([
+            'institution_id' => $loan->institution_id, 'loan_id' => $loan->id, 'client_id' => $loan->client_id,
+            'order_reference' => $reference, 'amount' => 550000, 'currency' => 'TZS', 'status' => 'Pending',
+        ]);
+    }
+
+    public function test_webhook_without_secret_records_what_the_gateway_reports_not_the_payload(): void
+    {
+        extract($this->scaffold());
+        $transaction = $this->pendingTransaction($loan, 'NOSECRET00001');
+        $this->fakePaymentStatus(['id' => 'CP1', 'status' => 'SUCCESS', 'orderReference' => 'NOSECRET00001', 'collectedAmount' => '550000']);
+
+        $this->postJson('/clickpesa/webhook', [
+            'event' => 'PAYMENT RECEIVED',
+            'data' => ['orderReference' => 'NOSECRET00001', 'status' => 'SUCCESS', 'collectedAmount' => 5000000],
+        ])->assertOk();
+
+        $this->assertSame('Success', $transaction->fresh()->status);
+        $this->assertSame(550000.0, (float) LoanRepayment::withoutGlobalScopes()->sole()->amount);
+    }
+
+    public function test_forged_webhook_without_secret_does_not_settle_an_unpaid_transaction(): void
+    {
+        extract($this->scaffold());
+        $transaction = $this->pendingTransaction($loan, 'NOSECRET00002');
+        $this->fakePaymentStatus(['id' => 'CP2', 'status' => 'PROCESSING', 'orderReference' => 'NOSECRET00002']);
+
+        $this->postJson('/clickpesa/webhook', [
+            'event' => 'PAYMENT RECEIVED',
+            'data' => ['orderReference' => 'NOSECRET00002', 'status' => 'SUCCESS', 'collectedAmount' => 550000],
+        ])->assertOk();
+
+        $this->assertSame('Processing', $transaction->fresh()->status);
+        $this->assertDatabaseCount('loan_repayments', 0);
+    }
+
+    public function test_webhook_without_secret_returns_503_when_the_gateway_cannot_confirm(): void
+    {
+        extract($this->scaffold());
+        $transaction = $this->pendingTransaction($loan, 'NOSECRET00003');
+        $this->fakePaymentStatus([], 500);
+
+        $this->postJson('/clickpesa/webhook', [
+            'event' => 'PAYMENT RECEIVED',
+            'data' => ['orderReference' => 'NOSECRET00003', 'status' => 'SUCCESS', 'collectedAmount' => 550000],
+        ])->assertStatus(503);
+
+        $this->assertSame('Pending', $transaction->fresh()->status);
+        $this->assertDatabaseCount('loan_repayments', 0);
     }
 
     public function test_repay_via_clickpesa_creates_pending_transaction_and_sends_push(): void
@@ -120,6 +188,7 @@ class ClickpesaIntegrationTest extends TestCase
     public function test_webhook_records_repayment_and_is_idempotent(): void
     {
         extract($this->scaffold());
+        $this->useWebhookSecret($institution);
 
         $transaction = ClickpesaTransaction::create([
             'institution_id' => $institution->id,
@@ -165,6 +234,7 @@ class ClickpesaIntegrationTest extends TestCase
     public function test_webhook_accepts_amount_from_payload_order_reference(): void
     {
         extract($this->scaffold());
+        $this->useWebhookSecret($institution);
 
         ClickpesaTransaction::create([
             'institution_id' => $institution->id,
@@ -233,6 +303,7 @@ class ClickpesaIntegrationTest extends TestCase
     public function test_webhook_marks_failed_payment(): void
     {
         extract($this->scaffold());
+        $this->useWebhookSecret($institution);
 
         $transaction = ClickpesaTransaction::create([
             'institution_id' => $institution->id,

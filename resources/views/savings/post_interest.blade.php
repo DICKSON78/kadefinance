@@ -3,16 +3,18 @@
 @section('title', 'Post Interest - KADEFinance')
 
 @section('content')
-<x-page-head icon="fa-calculator" title="Post Interest" subtitle="Post savings interest for selected products">
+<x-page-head icon="ph-calculator" title="Post Interest" subtitle="Post savings interest for selected products">
     <x-slot:actions>
+        @can('savings.view')
         <a href="{{ route('savings.dashboard') }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-arrow-left"></i>
+            <i class="ph ph-arrow-left"></i>
             <span>Back to Dashboard</span>
         </a>
+        @endcan
     </x-slot:actions>
 </x-page-head>
 
-<x-section icon="fa-upload" title="Post Interest" subtitle="Choose the product and date to process interest">
+<x-section icon="ph-upload-simple" title="Post Interest" subtitle="Choose the product and date to process interest">
     <form method="POST" action="{{ route('savings.post_interest.post') }}" class="flex flex-wrap items-end gap-4">
         @csrf
         <div class="flex-1 min-w-[220px]">
@@ -33,7 +35,7 @@
             </x-field>
         </div>
         <button type="submit" class="kade-btn kade-btn-primary" data-confirm="Post interest for selected product(s)? This will create journal entries.">
-            <i class="fas fa-calculator"></i>
+            <i class="ph ph-calculator"></i>
             Post Interest
         </button>
     </form>
@@ -57,7 +59,7 @@
         <tbody>
             @foreach($results as $r)
             <tr>
-                <td class="font-semibold" style="color:#800020;">{{ $r['product'] }}</td>
+                <td class="font-semibold" style="color:#2F5D5B;">{{ $r['product'] }}</td>
                 <td class="text-right tabular-nums">{{ number_format($r['accounts']) }}</td>
                 <td class="text-right tabular-nums font-semibold text-gray-900">TZS {{ number_format($r['interest']) }}</td>
                 <td>
@@ -65,7 +67,7 @@
                     @if(!empty($r['errors']))
                         <div class="mt-1">
                             @foreach($r['errors'] as $err)
-                                <p class="text-xs text-red-600"><i class="fas fa-exclamation-circle mr-1"></i>{{ $err }}</p>
+                                <p class="text-xs text-red-600"><i class="ph ph-warning-circle mr-1"></i>{{ $err }}</p>
                             @endforeach
                         </div>
                     @endif

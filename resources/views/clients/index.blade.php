@@ -3,25 +3,27 @@
 @section('title', 'Clients - KADEFinance')
 
 @section('content')
-<x-page-head icon="fa-users" title="Clients" subtitle="Management of client and borrower records">
+<x-page-head icon="ph-users-three" title="Clients" subtitle="Management of client and borrower records">
     <x-slot:actions>
         <a href="{{ route('centers.index') }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-building"></i>
+            <i class="ph ph-buildings"></i>
             <span>Centers</span>
         </a>
+        @can('clients.manage')
         <a href="{{ route('clients.create') }}" class="kade-btn kade-btn-primary">
-            <i class="fas fa-user-plus"></i>
+            <i class="ph ph-user-plus"></i>
             <span>Register Client</span>
         </a>
+        @endcan
     </x-slot:actions>
 </x-page-head>
 
 <!-- Stats -->
-<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="fa-users" tone="brand" label="Total" value="{{ number_format($stats['total']) }}" />
-    <x-stat-card icon="fa-user-check" tone="green" label="Active" value="{{ number_format($stats['active']) }}" />
-    <x-stat-card icon="fa-mars" tone="blue" label="Men" value="{{ number_format($stats['male']) }}" />
-    <x-stat-card icon="fa-venus" tone="amber" label="Women" value="{{ number_format($stats['female']) }}" />
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <x-stat-card icon="ph-users-three" tone="brand" label="Total" value="{{ number_format($stats['total']) }}" />
+    <x-stat-card icon="ph-user-check" tone="green" label="Active" value="{{ number_format($stats['active']) }}" />
+    <x-stat-card icon="ph-gender-male" tone="blue" label="Men" value="{{ number_format($stats['male']) }}" />
+    <x-stat-card icon="ph-gender-female" tone="amber" label="Women" value="{{ number_format($stats['female']) }}" />
 </div>
 
 <!-- Filters -->
@@ -29,7 +31,7 @@
     <form method="GET" class="flex flex-wrap items-end gap-4">
         <div class="flex-1 min-w-[200px]">
             <label class="form-label">Search</label>
-            <x-form.input icon="fa-search" type="text" name="search" value="{{ request('search') }}" placeholder="Name, phone, number..." />
+            <x-form.input icon="ph-magnifying-glass" type="text" name="search" value="{{ request('search') }}" placeholder="Name, phone, number..." />
         </div>
         <div class="w-48">
             <label class="form-label">Status</label>
@@ -40,11 +42,11 @@
             </x-form.select>
         </div>
         <button type="submit" class="kade-btn kade-btn-gold">
-            <i class="fas fa-search"></i> Filter
+            <i class="ph ph-magnifying-glass"></i> Filter
         </button>
         @if(request()->has('search') || request()->has('status'))
             <a href="{{ route('clients.index') }}" class="kade-btn kade-btn-outline">
-                <i class="fas fa-times"></i> Reset
+                <i class="ph ph-x"></i> Reset
             </a>
         @endif
     </form>
@@ -67,7 +69,7 @@
         <tbody>
             @forelse($clients as $client)
             <tr>
-                <td class="font-semibold" style="color:#800020;">{{ $client->client_no }}</td>
+                <td class="font-semibold" style="color:#2F5D5B;">{{ $client->client_no }}</td>
                 <td>
                     <div class="cell-client">
                         <x-avatar :name="$client->full_name" tone="brand" />
@@ -80,7 +82,7 @@
                 <td>{{ $client->phone }}</td>
                 <td>
                     <span class="badge {{ $client->gender === 'Male' ? 'badge-blue' : 'badge-purple' }}">
-                        <i class="fas fa-{{ $client->gender === 'Male' ? 'mars' : 'venus' }}"></i>
+                        <i class="ph ph-{{ $client->gender === 'Male' ? 'gender-male' : 'gender-female' }}"></i>
                         {{ $client->gender }}
                     </span>
                 </td>
@@ -90,27 +92,31 @@
                     <div class="flex items-center justify-end gap-1.5">
                         <a href="{{ route('clients.show', $client) }}"
                            class="kade-icon-btn kade-icon-btn-brand" title="View">
-                            <i class="fas fa-eye"></i>
+                            <i class="ph ph-eye"></i>
                         </a>
+                        @can('clients.manage')
                         <a href="{{ route('clients.edit', $client) }}"
                            class="kade-icon-btn kade-icon-btn-blue" title="Edit">
-                            <i class="fas fa-pen"></i>
+                            <i class="ph ph-pencil-simple"></i>
                         </a>
+                        @endcan
+                        @can('clients.manage')
                         <form action="{{ route('clients.destroy', $client) }}" method="POST"
                               data-confirm="Are you sure you want to delete this client?" class="inline">
                             @csrf
                             @method('DELETE')
                             <button type="submit" class="kade-icon-btn kade-icon-btn-red" title="Delete">
-                                <i class="fas fa-trash"></i>
+                                <i class="ph ph-trash"></i>
                             </button>
                         </form>
+                        @endcan
                     </div>
                 </td>
             </tr>
             @empty
             <tr>
                 <td colspan="7">
-                    <x-empty icon="fa-users" title="No clients yet" subtitle="Click 'Register Client' to add one." />
+                    <x-empty icon="ph-users-three" title="No clients yet" subtitle="Click 'Register Client' to add one." />
                 </td>
             </tr>
             @endforelse

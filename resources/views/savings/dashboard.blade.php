@@ -1,69 +1,45 @@
 @extends('layouts.app')
 
-@section('title', 'Savings Dashboard - KADEFinance')
+@section('title', 'Savings - KADEFinance')
 
 @section('content')
 @php
-function kadeSavingsMoney($amount) {
-    if ($amount >= 1000000000) {
-        return 'TZS ' . number_format($amount / 1000000000, 2) . 'B';
-    } elseif ($amount >= 1000000) {
-        return 'TZS ' . number_format($amount / 1000000, 2) . 'M';
-    } elseif ($amount >= 1000) {
-        return 'TZS ' . number_format($amount / 1000, 1) . 'K';
-    }
-    return 'TZS ' . number_format($amount, 0);
-}
+    use App\Support\Money;
+    $months = $trends->pluck('month');
 @endphp
-
-<x-page-head icon="fa-chart-pie" title="Savings Dashboard" subtitle="Overview of savings accounts, deposits and interest">
+<x-dashboard title="Savings">
     <x-slot:actions>
-        <a href="{{ route('savings.create') }}" class="kade-btn kade-btn-primary">
-            <i class="fas fa-plus"></i>
-            <span>Open Account</span>
-        </a>
-        <a href="{{ route('savings.post_interest') }}" class="kade-btn kade-btn-gold">
-            <i class="fas fa-calculator"></i>
-            <span>Post Interest</span>
-        </a>
-        <a href="{{ route('savings.interest_history') }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-history"></i>
-            <span>Interest History</span>
-        </a>
+        @can('savings.transact')
+            <a href="{{ route('savings.create') }}" class="kade-btn kade-btn-primary"><i class="ph ph-plus"></i> Open account</a>
+        @endcan
     </x-slot:actions>
-</x-page-head>
 
-<!-- Stat Cards -->
-<div class="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 mb-6">
-    <x-stat-card icon="fa-piggy-bank" tone="brand" label="Total Accounts" value="{{ number_format($stats['total_accounts']) }}" hint2="Active savings accounts" />
-    <x-stat-card icon="fa-wallet" tone="green" label="Total Balance" value="{{ kadeSavingsMoney($stats['total_balance']) }}" hint2="Aggregate savings" />
-    <x-stat-card icon="fa-chart-line" tone="blue" label="Avg Balance" value="{{ kadeSavingsMoney($stats['avg_balance']) }}" hint2="Per account average" />
-    <x-stat-card icon="fa-arrow-down" tone="gold" label="Total Deposits" value="{{ kadeSavingsMoney($stats['total_deposits']) }}" hint2="Lifetime deposits" />
-    <x-stat-card icon="fa-arrow-up" tone="red" label="Total Withdrawals" value="{{ kadeSavingsMoney($stats['total_withdrawals']) }}" hint2="Lifetime withdrawals" />
-</div>
+    <x-slot:figures>
+        <x-stat-card icon="ph-piggy-bank" label="Savings held" :value="Money::short($stats['total_balance'])" hint2="In active accounts" :href="route('savings.index')" />
+        <x-stat-card icon="ph-identification-card" label="Accounts" :value="number_format($stats['total_accounts'])" hint2="Active" :href="route('savings.index')" />
+        <x-stat-card icon="ph-arrow-down" label="Deposits" :value="Money::short($trends->last()->deposits)" hint2="This month" />
+        <x-stat-card icon="ph-arrow-up" label="Withdrawals" :value="Money::short($trends->last()->withdrawals)" hint2="This month" />
+    </x-slot:figures>
 
-<!-- Chart + Recent Transactions -->
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-    <div class="card">
-        <div class="card-header">
-            <div>
-                <h3 class="text-lg font-bold text-gray-900 flex items-center gap-2">
-                    <div class="section-icon"><i class="fas fa-chart-bar"></i></div>
-                    Monthly Trends
-                </h3>
-                <p class="text-xs text-gray-500 mt-0.5">Last 6 months</p>
-            </div>
-        </div>
-        <div class="card-body">
-            <canvas id="savingsChart" height="120"></canvas>
-        </div>
+    <div class="grid lg:grid-cols-2 gap-4">
+        <x-chart-card title="Money deposited" :total="Money::short($trends->sum('deposits'))" :labels="$months" :values="$trends->pluck('deposits')" />
+        <x-chart-card title="Money withdrawn" :total="Money::short($trends->sum('withdrawals'))" type="line" color="#F69872" :labels="$months" :values="$trends->pluck('withdrawals')" />
     </div>
 
-    <x-data-card title="Recent Transactions" :count="$recent->count()">
-        <x-slot:actions>
-            <a href="{{ route('savings.index') }}" class="text-xs font-semibold hover:underline" style="color:#800020;">View All →</a>
-        </x-slot:actions>
+    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <x-figure-card title="Average balance" :value="Money::short($stats['avg_balance'])" caption="Per active account" />
+        <x-figure-card title="Interest paid" :value="Money::short($stats['interest_posted'])" caption="Posted to savers so far" />
+        <x-start-card :items="[
+            ['Open a savings account', route('savings.create'), 'savings.transact'],
+            ['Post interest', route('savings.post_interest'), 'savings.interest'],
+            ['See interest history', route('savings.interest_history'), 'savings.interest'],
+            ['See fixed deposits', route('savings.fixed_deposits'), 'savings.view'],
+        ]" />
+    </div>
 
+    <section class="card">
+        <div class="card-header"><h2 class="font-semibold">Recent transactions</h2><a href="{{ route('savings.index') }}" class="text-sm font-medium text-[#2F5D5B] hover:underline">View accounts</a></div>
+        <div class="overflow-x-auto [&_td]:whitespace-nowrap">
         <table class="kade-table">
             <thead>
                 <tr>
@@ -79,15 +55,12 @@ function kadeSavingsMoney($amount) {
                 <tr>
                     <td class="text-gray-500">{{ $t->created_at?->format('d/m/Y') }}</td>
                     <td>
-                        <a href="{{ route('savings.show', $t->account?->id) }}" class="font-semibold hover:underline" style="color:#800020;">
-                            {{ $t->account?->account_no ?? '—' }}
-                        </a>
+                        @if($t->account)
+                            <a href="{{ route('savings.show', $t->account) }}" class="font-semibold text-[#2F5D5B] hover:underline">{{ $t->account->account_no }}</a>
+                        @endif
                     </td>
                     <td>
-                        <div class="cell-client">
-                            <x-avatar :name="$t->account?->client?->full_name ?? ''" tone="gold" />
-                            <div><strong>{{ $t->account?->client?->full_name ?? '—' }}</strong></div>
-                        </div>
+                        {{ $t->account?->client?->full_name ?? '—' }}
                     </td>
                     <td>
                         @php
@@ -100,76 +73,22 @@ function kadeSavingsMoney($amount) {
                 @empty
                 <tr>
                     <td colspan="5">
-                        <x-empty icon="fa-receipt" title="No recent transactions" subtitle="Transactions will appear here as they are recorded." />
+                        <x-empty icon="ph-receipt" title="No recent transactions" subtitle="Transactions will appear here as they are recorded." />
                     </td>
                 </tr>
                 @endforelse
             </tbody>
         </table>
-    </x-data-card>
-</div>
+        </div>
+    </section>
+
+    <x-slot:rail>
+        <x-rail-figures title="Money held for savers" :rows="[
+            ['ph-piggy-bank', '#2E7D5B', Money::short($stats['total_balance']), 'Savings accounts'],
+            ['ph-lock-simple', '#5F6299', Money::short($termDeposits), 'Fixed and recurring deposits'],
+        ]" />
+        <x-rail-counts title="Accounts by product" :rows="$byProduct->map(fn ($row) => [$row->product?->name ?? 'No product', number_format($row->accounts), $row->product ? route('savings.products.show', $row->product) : null])">No active accounts yet.</x-rail-counts>
+        <x-donut-card title="Locked in" :percent="$lockedRatio" :caption="$lockedRatio === null ? 'No money held yet' : 'of savers\' money is in term deposits'" />
+    </x-slot:rail>
+</x-dashboard>
 @endsection
-
-@push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script>
-    const chartColors = {
-        primary: '#800020',
-        primarySoft: 'rgba(128,0,32,0.12)',
-        gold: '#e8b44c',
-        goldSoft: 'rgba(232,180,76,0.2)',
-    };
-
-    const trends = @json($trends);
-    const months = trends.map(t => t.month);
-    const deposits = trends.map(t => parseFloat(t.deposits || 0));
-    const withdrawals = trends.map(t => parseFloat(t.withdrawals || 0));
-
-    new Chart(document.getElementById('savingsChart'), {
-        type: 'bar',
-        data: {
-            labels: months,
-            datasets: [
-                {
-                    label: 'Deposits',
-                    data: deposits,
-                    backgroundColor: 'rgba(128,0,32,0.7)',
-                    borderColor: chartColors.primary,
-                    borderWidth: 1,
-                    borderRadius: 5,
-                },
-                {
-                    label: 'Withdrawals',
-                    data: withdrawals,
-                    backgroundColor: chartColors.goldSoft,
-                    borderColor: chartColors.gold,
-                    borderWidth: 1,
-                    borderRadius: 5,
-                }
-            ]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: { position: 'bottom' },
-                tooltip: {
-                    callbacks: {
-                        label: ctx => ctx.dataset.label + ': TZS ' + ctx.parsed.y.toLocaleString()
-                    }
-                }
-            },
-            scales: {
-                y: {
-                    beginAtZero: true,
-                    grid: { color: '#f3f4f6' },
-                    ticks: {
-                        callback: v => v >= 1000000 ? (v/1000000) + 'M' : v >= 1000 ? (v/1000) + 'K' : v
-                    }
-                },
-                x: { grid: { display: false } }
-            }
-        }
-    });
-</script>
-@endpush

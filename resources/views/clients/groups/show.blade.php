@@ -3,16 +3,20 @@
 @section('title', 'Group - ' . $group->name)
 
 @section('content')
-<x-page-head icon="fa-users" title="{{ $group->name }}" subtitle="{{ $group->code }} · Members: {{ $group->members->count() }}">
+<x-page-head icon="ph-users-three" title="{{ $group->name }}" subtitle="{{ $group->code }} · Members: {{ $group->members->count() }}">
     <x-slot:actions>
+        @can('clients.manage')
         <a href="{{ route('clients.groups.edit', $group) }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-pen"></i>
+            <i class="ph ph-pencil-simple"></i>
             <span>Edit</span>
         </a>
+        @endcan
+        @can('loans.apply')
         <a href="{{ route('loans.create', ['group_id' => $group->id]) }}" class="kade-btn kade-btn-primary">
-            <i class="fas fa-money-bill-wave"></i>
+            <i class="ph ph-money-wavy"></i>
             <span>Issue Group Loan</span>
         </a>
+        @endcan
     </x-slot:actions>
 </x-page-head>
 
@@ -24,9 +28,9 @@
             <p class="hero-subtitle mb-1">MEMBER GROUP</p>
             <h2 class="hero-title">{{ $group->name }}</h2>
             <div class="hero-meta">
-                <span><i class="fas fa-hashtag"></i> {{ $group->code ?? '—' }}</span>
-                <span><i class="fas fa-user-friends"></i> {{ $group->members->count() }} members</span>
-                <span><i class="fas fa-building"></i> {{ $group->center?->name ?? $group->branch?->name ?? '—' }}</span>
+                <span><i class="ph ph-hash"></i> {{ $group->code ?? '—' }}</span>
+                <span><i class="ph ph-users"></i> {{ $group->members->count() }} members</span>
+                <span><i class="ph ph-buildings"></i> {{ $group->center?->name ?? $group->branch?->name ?? '—' }}</span>
             </div>
         </div>
         <div class="hero-actions flex items-center gap-2">
@@ -38,10 +42,10 @@
 </div>
 
 <!-- Stats -->
-<div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-    <x-stat-card icon="fa-user-friends" tone="brand" label="Members" value="{{ $group->members->count() }}" />
-    <x-stat-card icon="fa-money-bill-wave" tone="gold" label="Group Loans" value="{{ $group->loans->count() }}" />
-    <x-stat-card icon="fa-building" tone="blue" label="Center" value="{{ $group->center?->name ?? '—' }}" />
+<div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6">
+    <x-stat-card icon="ph-users" tone="brand" label="Members" value="{{ $group->members->count() }}" />
+    <x-stat-card icon="ph-money-wavy" tone="gold" label="Group Loans" value="{{ $group->loans->count() }}" />
+    <x-stat-card icon="ph-buildings" tone="blue" label="Center" value="{{ $group->center?->name ?? '—' }}" />
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -69,20 +73,22 @@
                     </td>
                     <td class="text-gray-500">{{ $member->phone }}</td>
                     <td class="text-right">
+                        @can('clients.manage')
                         <form action="{{ route('clients.groups.members.remove', [$group, $member]) }}" method="POST"
                               data-confirm="Remove this member?" class="inline">
                             @csrf
                             @method('DELETE')
                             <button type="submit" class="kade-icon-btn kade-icon-btn-red" title="Remove">
-                                <i class="fas fa-user-minus"></i>
+                                <i class="ph ph-user-minus"></i>
                             </button>
                         </form>
+                        @endcan
                     </td>
                 </tr>
                 @empty
                 <tr>
                     <td colspan="3">
-                        <x-empty icon="fa-user-friends" title="No members" subtitle="Members will appear here once added." />
+                        <x-empty icon="ph-users" title="No members" subtitle="Members will appear here once added." />
                     </td>
                 </tr>
                 @endforelse
@@ -92,7 +98,8 @@
 
     <div class="space-y-6">
         <!-- Add member -->
-        <x-section icon="fa-user-plus" title="Add Member" subtitle="Attach a client to this group">
+        <x-section icon="ph-user-plus" title="Add Member" subtitle="Attach a client to this group">
+            @can('clients.manage')
             <form action="{{ route('clients.groups.members.add', $group) }}" method="POST" class="flex gap-2">
                 @csrf
                 <x-form.select name="client_id" class="flex-1" required>
@@ -102,21 +109,22 @@
                     @endforeach
                 </x-form.select>
                 <button type="submit" class="kade-btn kade-btn-primary">
-                    <i class="fas fa-plus"></i>
+                    <i class="ph ph-plus"></i>
                 </button>
             </form>
+            @endcan
             @if($availableClients->isEmpty())
-                <p class="text-sm text-gray-400 mt-3"><i class="fas fa-info-circle"></i> All clients have already been included in this group.</p>
+                <p class="text-sm text-gray-400 mt-3"><i class="ph ph-info"></i> All clients have already been included in this group.</p>
             @endif
         </x-section>
 
         <!-- Group loans -->
-        <x-section icon="fa-money-bill-wave" title="Group Loans" subtitle="Loans issued to this group">
+        <x-section icon="ph-money-wavy" title="Group Loans" subtitle="Loans issued to this group">
             <div class="space-y-2">
                 @forelse($group->loans as $loan)
                 <a href="{{ route('loans.show', $loan) }}" class="flex justify-between items-center p-3 rounded-lg bg-gray-50 hover:bg-[#fff5f6] transition-colors">
                     <div>
-                        <p class="text-sm font-semibold" style="color:#800020;">{{ $loan->loan_no }}</p>
+                        <p class="text-sm font-semibold" style="color:#2F5D5B;">{{ $loan->loan_no }}</p>
                         <p class="text-xs text-gray-400">{{ $loan->product?->name }}</p>
                     </div>
                     <span class="text-sm font-bold text-gray-900">TZS {{ number_format($loan->applied_amount) }}</span>

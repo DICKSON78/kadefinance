@@ -13,7 +13,7 @@ class Group extends Model
         'name', 'code', 'description',
         'institution_id', 'branch_id', 'center_id', 'is_active',
         'is_vicoba', 'loan_fund', 'social_fund', 'vicoba_config',
-        'cycle_number', 'cycle_status', 'cycle_started_at', 'last_share_out_at',
+        'cycle_number', 'cycle_status', 'cycle_started_at', 'last_share_out_at', 'council_profile',
     ];
 
     protected $casts = [
@@ -22,6 +22,7 @@ class Group extends Model
         'loan_fund' => 'decimal:2',
         'social_fund' => 'decimal:2',
         'vicoba_config' => 'array',
+        'council_profile' => 'array',
         'cycle_started_at' => 'date',
         'last_share_out_at' => 'date',
     ];
@@ -58,7 +59,7 @@ class Group extends Model
     public function members()
     {
         return $this->belongsToMany(Client::class, 'group_members')
-            ->withPivot('id', 'role', 'member_no', 'share_capital', 'social_fund', 'joined_at')
+            ->withPivot('id', 'role', 'is_active', 'member_no', 'share_capital', 'social_fund', 'joined_at')
             ->using(VicobaMember::class)
             ->withTimestamps();
     }
@@ -113,6 +114,7 @@ class Group extends Model
     {
         $disbursed = $this->fundLedger()->where('type', 'Loan_Given')->sum('amount');
         $repaid = $this->fundLedger()->where('type', 'Loan_Returned')->sum('amount');
+
         return max(0, $disbursed - $repaid);
     }
 }

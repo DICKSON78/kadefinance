@@ -21,7 +21,7 @@
         <tbody>
             @forelse($loans as $loan)
             <tr>
-                <td class="font-semibold" style="color:#800020;">{{ $loan->loan_no }}</td>
+                <td class="font-semibold" style="color:#2F5D5B;">{{ $loan->loan_no }}</td>
                 <td>
                     <div class="cell-client">
                         <x-avatar :name="$loan->client?->full_name ?? '—'" tone="brand" />
@@ -43,7 +43,7 @@
                     <div class="flex items-center justify-end gap-1.5">
                         <a href="{{ route('loans.show', $loan) }}"
                            class="kade-icon-btn kade-icon-btn-brand" title="View">
-                            <i class="fas fa-eye"></i>
+                            <i class="ph ph-eye"></i>
                         </a>
                     </div>
                 </td>
@@ -51,7 +51,7 @@
             @empty
             <tr>
                 <td colspan="8">
-                    <x-empty icon="fa-file-invoice-dollar" title="No loans yet" subtitle="Loans will appear here once added." />
+                    <x-empty icon="ph-invoice" title="No loans yet" subtitle="Loans will appear here once added." />
                 </td>
             </tr>
             @endforelse

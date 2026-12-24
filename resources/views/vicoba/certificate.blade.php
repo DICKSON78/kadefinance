@@ -7,14 +7,14 @@
         body { font-family: 'dejavu sans', sans-serif; background:#fff; color:#111827; }
         .page {
             width: 190mm; margin: 0 auto; padding: 14mm 12mm;
-            border: 6px double #800020;
+            border: 6px double #2F5D5B;
         }
         .top { text-align:center; margin-bottom: 10mm; }
-        .inst { font-size: 22px; font-weight: bold; color:#800020; letter-spacing:1px; }
+        .inst { font-size: 22px; font-weight: bold; color:#2F5D5B; letter-spacing:1px; }
         .gname { font-size: 15px; font-weight:bold; color:#374151; margin-top:2mm; }
         .sub { font-size: 11px; color:#6b7280; }
         .title { text-align:center; margin: 10mm 0 8mm; }
-        .title h1 { font-size: 26px; letter-spacing: 3px; color:#800020; margin:0; }
+        .title h1 { font-size: 26px; letter-spacing: 3px; color:#2F5D5B; margin:0; }
         .title p { font-size: 12px; color:#6b7280; margin:2mm 0 0; }
         .cert-no { float: right; font-size: 11px; color:#6b7280; }
         .body { font-size: 13px; line-height: 2; text-align:center; margin: 8mm 0; }
@@ -27,8 +27,8 @@
         .sign div { width: 45%; text-align:center; }
         .sign .line { border-top: 1px solid #374151; padding-top: 2mm; }
         .stamp {
-            display:inline-block; margin-top: 2mm; border: 3px double #800020; padding: 4mm 6mm;
-            color:#800020; font-weight:bold; font-size: 12px; text-transform: uppercase;
+            display:inline-block; margin-top: 2mm; border: 3px double #2F5D5B; padding: 4mm 6mm;
+            color:#2F5D5B; font-weight:bold; font-size: 12px; text-transform: uppercase;
             transform: rotate(-8deg);
         }
     </style>
@@ -58,7 +58,7 @@
             @if ($member->client->phone) · Tel: {{ $member->client->phone }} @endif
         </p>
         <p>is a registered member of the above VICOBA group and has contributed</p>
-        <p style="font-size:16px; font-weight:bold; color:#800020;">TZS {{ number_format($member->share_capital, 2) }}<br>
+        <p style="font-size:16px; font-weight:bold; color:#2F5D5B;">TZS {{ number_format($member->share_capital, 2) }}<br>
             <span style="font-weight:normal; font-size:12px; color:#374151;">
                 ({{ $shares }} share(s) of TZS {{ number_format($member->group->config['share_value']) }} each)
             </span>

@@ -1,6 +1,6 @@
 <div class="show-row">
     <div class="show-row-icon show-row-icon-{{ $tone ?? 'brand' }}">
-        <i class="fas {{ $icon }}"></i>
+        <i class="ph {{ $icon }}"></i>
     </div>
     <div class="show-row-text">
         <p class="show-row-label">{{ $label }}</p>

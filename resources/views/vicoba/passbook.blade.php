@@ -15,7 +15,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-book-open"></i>
+            <i class="ph ph-book-open"></i>
         </div>
         <div>
             <h1>Member Passbook</h1>
@@ -23,40 +23,16 @@
         </div>
     </div>
     <div class="flex gap-2 no-print">
-        <button onclick="window.print()" class="kade-btn kade-btn-outline"><i class="fas fa-print"></i> Print</button>
-        <a href="{{ route('vicoba.certificate', $member->id) }}" target="_blank" class="kade-btn kade-btn-primary"><i class="fas fa-award"></i> Share Certificate</a>
+        <button onclick="window.print()" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</button>
+        <a href="{{ route('vicoba.certificate', $member->id) }}" target="_blank" class="kade-btn kade-btn-primary"><i class="ph ph-medal"></i> Share Certificate</a>
     </div>
 </div>
 
-<div class="grid grid-cols-4 gap-4 mb-6">
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(128,0,32,0.1);"><i class="fas fa-coins" style="color:#800020;"></i></div>
-        <div>
-            <p class="stat-label">Total Shares</p>
-            <p class="stat-value">{{ $sharesCount }} shares</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(22,163,74,0.1);"><i class="fas fa-piggy-bank" style="color:#16a34a;"></i></div>
-        <div>
-            <p class="stat-label">Share Capital</p>
-            <p class="stat-value">TZS {{ number_format($member->share_capital, 2) }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(232,180,76,0.15);"><i class="fas fa-shield-heart" style="color:#d99a2b;"></i></div>
-        <div>
-            <p class="stat-label">Social Fund Paid</p>
-            <p class="stat-value">TZS {{ number_format($member->social_fund, 2) }}</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background:rgba(59,130,246,0.1);"><i class="fas fa-file-invoice" style="color:#3b82f6;"></i></div>
-        <div>
-            <p class="stat-label">Internal Loan Balance</p>
-            <p class="stat-value {{ $disb - $repay > 0 ? 'text-red-600' : '' }}">TZS {{ number_format(max(0, $disb - $repay), 2) }}</p>
-        </div>
-    </div>
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <x-stat-card icon="ph-coins" label="Total Shares" value="{{ $sharesCount }} shares" />
+    <x-stat-card icon="ph-piggy-bank" label="Share Capital" value="TZS {{ number_format($member->share_capital, 2) }}" />
+    <x-stat-card icon="ph-first-aid-kit" label="Social Fund Paid" value="TZS {{ number_format($member->social_fund, 2) }}" />
+    <x-stat-card icon="ph-file-text" label="Internal Loan Balance" value="TZS {{ number_format(max(0, $disb - $repay), 2) }}" />
 </div>
 
 <div class="card mb-6">
@@ -82,7 +58,7 @@
             <tbody>
                 @forelse ($member->loans()->orderByDesc('id')->get() as $loan)
                 <tr>
-                    <td class="font-semibold" style="color:#800020;">{{ $loan->loan_no }}</td>
+                    <td class="font-semibold" style="color:#2F5D5B;">{{ $loan->loan_no }}</td>
                     <td>{{ $loan->disbursed_at?->format('d/m/Y') }}</td>
                     <td class="text-right">{{ number_format($loan->principal, 2) }}</td>
                     <td class="text-right">{{ number_format($loan->interest_amount, 2) }}</td>
@@ -105,7 +81,7 @@
 <div class="card">
     <div class="print-header no-print">
         <div style="text-align:center; margin:0 0 12px;">
-            <h1 style="font-size:20px; color:#800020; margin:0;">{{ $institution->name }}</h1>
+            <h1 style="font-size:20px; color:#2F5D5B; margin:0;">{{ $institution->name }}</h1>
             <p style="margin:2px 0; font-size:13px;">VICOBA Member Passbook — {{ $member->client->full_name }}</p>
             <p style="margin:0; font-size:12px; color:#4b5563;">{{ $group->name }} ({{ $group->code }}) · {{ $member->member_no }}</p>
         </div>
@@ -131,7 +107,7 @@
             <tbody>
                 @forelse ($items as $it)
                 <tr>
-                    <td class="font-semibold" style="color:#800020;">{{ $it->meeting->meeting_no }}</td>
+                    <td class="font-semibold" style="color:#2F5D5B;">{{ $it->meeting->meeting_no }}</td>
                     <td>{{ $it->meeting->meeting_date->format('d/m/Y') }}</td>
                     <td class="text-right">{{ $it->shares }}</td>
                     <td class="text-right">{{ number_format($it->share_amount, 2) }}</td>

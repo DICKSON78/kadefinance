@@ -3,23 +3,25 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
+use App\Models\BillingInvoice;
 use App\Models\Branch;
 use App\Models\Client;
-use App\Models\BillingInvoice;
 use App\Models\Institution;
 use App\Models\Loan;
 use App\Models\Plan;
 use App\Models\SavingsAccount;
-use App\Models\Subscription;
 use App\Models\User;
+use App\Services\SubscriptionService;
+use App\Support\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 
 class BillingController extends Controller
 {
     protected function institution(): ?Institution
     {
-        return \App\Support\Tenant::institution()
+        return Tenant::institution()
             ?? Auth::user()?->institution;
     }
 
@@ -50,13 +52,14 @@ class BillingController extends Controller
         if ($limit <= 0 || $limit >= PHP_INT_MAX) {
             return 0;
         }
+
         return (int) round($used / $limit * 100);
     }
 
     public function index()
     {
         $institution = $this->institution();
-        $plans = Plan::where('is_active', true)->orderBy('monthly_price')->get();
+        $plans = ($institution ? Plan::availableTo($institution) : Plan::where('is_active', true))->orderBy('monthly_price')->get();
 
         if (! $institution) {
             return view('billing.index', [
@@ -89,104 +92,63 @@ class BillingController extends Controller
         ]);
     }
 
-    public function changePlan(Request $request)
+    public function changePlan(Request $request, SubscriptionService $subscriptions)
     {
-        $data = $request->validate([
-            'plan_id' => ['required', 'exists:plans,id'],
-        ]);
-
-        $plan = Plan::where('is_active', true)->findOrFail($data['plan_id']);
         $institution = $this->institution();
         if (! $institution) {
-            return back()->with('error', 'Plans are managed per institution. Use the SaaS Console to change a tenant plan.');
+            return back()->with('error', 'Plans are managed per institution. Choose a tenant first.');
         }
-        $month = now()->format('Y-m');
 
-        Subscription::where('institution_id', $institution->id)
-            ->whereIn('status', ['Trial', 'Active'])
-            ->update(['status' => 'Cancelled']);
-
-        $subscription = Subscription::create([
-            'institution_id' => $institution->id,
-            'plan_id' => $plan->id,
-            'start_date' => today(),
-            'trial_ends_at' => null,
-            'end_date' => null,
-            'status' => 'Active',
-            'price_per_month' => $plan->monthly_price,
+        $data = $request->validate([
+            'plan_id' => ['required', 'integer'],
+            'billing_months' => ['nullable', Rule::in([1, 12])],
         ]);
-
-        if ($plan->monthly_price > 0) {
-            BillingInvoice::firstOrCreate(
-                ['institution_id' => $institution->id, 'billing_period' => $month],
-                [
-                    'subscription_id' => $subscription->id,
-                    'invoice_no' => 'INV-' . date('Y') . '-' . str_pad((BillingInvoice::max('id') ?? 0) + 1, 4, '0', STR_PAD_LEFT),
-                    'period_note' => null,
-                    'amount' => $plan->monthly_price,
-                    'status' => 'Pending',
-                    'issued_at' => today(),
-                    'due_date' => today()->addDays(14),
-                    'notes' => ucfirst(strtolower($plan->name)) . ' plan — ' . now()->format('F Y'),
-                ]
-            );
-        }
+        $plan = Plan::availableTo($institution)->findOrFail($data['plan_id']);
+        $invoice = $subscriptions->choose($institution, $plan, (int) ($data['billing_months'] ?? 1));
+        $starts = ! $invoice || $invoice->status === 'Paid';
 
         $this->maybeCompleteOnboarding($institution);
 
         AuditLog::create([
             'user_id' => Auth::id(), 'username' => Auth::user()->name,
             'action' => 'UPDATE', 'entity_type' => 'Subscription',
-            'entity_id' => $subscription->id, 'entity_code' => $plan->code,
-            'summary' => "Changed plan to {$plan->name} (TZS " . number_format($plan->monthly_price) . '/mo)',
+            'entity_id' => $institution->id, 'entity_code' => $plan->code,
+            'summary' => ($starts ? 'Started plan ' : 'Requested plan ').$plan->name.($invoice ? " (invoice {$invoice->invoice_no})" : ''),
             'ip_address' => $request->ip(), 'user_agent' => $request->header('User-Agent'),
             'institution_id' => $institution->id,
         ]);
 
-        return back()->with('success', 'Plan updated to ' . $plan->name . '. ' . ($plan->monthly_price > 0 ? 'An invoice for TZS ' . number_format($plan->monthly_price) . ' has been issued.' : ''));
+        return back()->with('success', $starts
+            ? "You are now on {$plan->name}."
+            : "Invoice {$invoice->invoice_no} for TZS ".number_format($invoice->amount)." is ready. {$plan->name} starts once it is paid.");
     }
 
-    public function generateInvoice(Request $request)
+    /** Issue the next renewal invoice now, for an institution that wants to pay early. */
+    public function generateInvoice(SubscriptionService $subscriptions)
     {
-        $request->validate(['billing_period' => ['required', 'date_format:Y-m']]);
-        $institution = $this->institution();
-        if (! $institution) {
-            return back()->with('error', 'Invoices are managed per institution. Use the SaaS Console.');
+        $subscription = $this->institution()?->currentSubscription()->first();
+
+        if ($subscription?->status !== 'Active' || ! $subscription->end_date) {
+            return back()->with('error', 'Choose a paid plan first; its invoice is created for you.');
         }
-        $subscription = $institution->currentSubscription()->first();
 
-        $amount = (float) ($subscription?->price_per_month ?? 0);
-        $trial = $amount == 0;
-
-        $invoice = BillingInvoice::firstOrCreate(
-            ['institution_id' => $institution->id, 'billing_period' => $request->input('billing_period')],
-            [
-                'subscription_id' => $subscription?->id,
-                'invoice_no' => 'INV-' . date('Y') . '-' . str_pad((BillingInvoice::max('id') ?? 0) + 1, 4, '0', STR_PAD_LEFT),
-                'amount' => $amount,
-                'status' => $trial ? 'Paid' : 'Pending',
-                'issued_at' => today(),
-                'due_date' => today()->addDays(14),
-                'paid_at' => $trial ? today() : null,
-                'payment_method' => $trial ? 'Trial' : null,
-                'notes' => 'Subscription month ' . $request->input('billing_period'),
-            ]
-        );
-
-        return back()->with('success', 'Invoice ' . $invoice->invoice_no . ' created for ' . $request->input('billing_period') . '.');
+        return back()->with('success', 'Invoice '.$subscriptions->renewalInvoice($subscription)->invoice_no.' is ready for payment.');
     }
 
-    public function markPaid(Request $request, BillingInvoice $invoice)
+    public function markPaid(Request $request, BillingInvoice $invoice, SubscriptionService $subscriptions)
     {
-        $request->validate(['payment_method' => ['nullable', 'string', 'max:40']]);
+        $data = $request->validate(['payment_method' => ['nullable', 'string', 'max:40']]);
+        $subscriptions->pay($invoice, $data['payment_method'] ?? 'Bank Transfer');
 
-        $invoice->update([
-            'status' => 'Paid',
-            'paid_at' => today(),
-            'payment_method' => $request->input('payment_method') ?? 'Bank Transfer',
+        AuditLog::create([
+            'user_id' => Auth::id(), 'username' => Auth::user()->name,
+            'action' => 'PAY', 'entity_type' => 'BillingInvoice',
+            'entity_id' => $invoice->id, 'entity_code' => $invoice->invoice_no,
+            'summary' => 'Invoice paid: TZS '.number_format($invoice->amount, 2),
+            'institution_id' => $invoice->institution_id,
         ]);
 
-        return back()->with('success', 'Invoice ' . $invoice->invoice_no . ' marked as paid.');
+        return back()->with('success', 'Invoice '.$invoice->invoice_no.' marked as paid.');
     }
 
     protected function maybeCompleteOnboarding(Institution $institution): void

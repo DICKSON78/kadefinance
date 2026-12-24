@@ -6,24 +6,13 @@
 <div class="space-y-6">
     <div class="flex items-center justify-between">
         <h1 class="text-2xl font-bold text-gray-900">Portfolio at Risk (PAR)</h1>
-        <button onclick="window.print()" class="kade-btn kade-btn-outline no-print"><i class="fas fa-print"></i> Print</button>
+        <button onclick="window.print()" class="kade-btn kade-btn-outline no-print"><i class="ph ph-printer"></i> Print</button>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div class="stat-card">
-            <p class="text-sm text-gray-500">Total Outstanding</p>
-            <p class="text-2xl font-bold text-gray-900">{{ number_format($totalOutstanding, 0) }}</p>
-        </div>
-        <div class="stat-card">
-            <p class="text-sm text-gray-500">Overdue Amount</p>
-            <p class="text-2xl font-bold text-red-600">{{ number_format($overdueAmount, 0) }}</p>
-        </div>
-        <div class="stat-card">
-            <p class="text-sm text-gray-500">Risk Ratio (PAR)</p>
-            <p class="text-2xl font-bold {{ $parRatio > 5 ? 'text-red-600' : ($parRatio > 2 ? 'text-yellow-600' : 'text-green-600') }}">
-                {{ number_format($parRatio, 1) }}%
-            </p>
-        </div>
+    <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
+        <x-stat-card icon="ph-briefcase" label="Total Outstanding" value="{{ number_format($totalOutstanding, 0) }}" />
+        <x-stat-card icon="ph-warning" label="Overdue Amount" value="{{ number_format($overdueAmount, 0) }}" />
+        <x-stat-card icon="ph-percent" label="Risk Ratio (PAR)" value="{{ number_format($parRatio, 1) }}%" />
     </div>
 
     <div class="card">
@@ -48,7 +37,7 @@
                             <td class="text-right">{{ number_format($bucket['amount'], 0) }}</td>
                             <td class="text-right">
                                 @php
-                                    $pctColor = $bucket['pct'] > 5 ? 'text-red-600' : ($bucket['pct'] > 2 ? 'text-yellow-600' : 'text-green-600');
+                                    $pctColor = $bucket['label'] === 'Current' ? 'text-gray-900' : ($bucket['pct'] > 5 ? 'text-red-600' : ($bucket['pct'] > 2 ? 'text-yellow-600' : 'text-green-600'));
                                 @endphp
                                 <span class="{{ $pctColor }} font-medium">{{ number_format($bucket['pct'], 1) }}%</span>
                             </td>
@@ -72,13 +61,13 @@
                 <div>
                     <p class="text-sm text-gray-500">Total Loans at Risk</p>
                     <p class="text-lg font-semibold text-gray-900">
-                        {{ number_format(collect($buckets)->sum('count')) }}
+                        {{ number_format($atRiskCount) }}
                     </p>
                 </div>
                 <div>
                     <p class="text-sm text-gray-500">Total Amount at Risk</p>
                     <p class="text-lg font-semibold text-red-600">
-                        {{ number_format(collect($buckets)->sum('amount'), 0) }}
+                        {{ number_format($overdueAmount, 0) }}
                     </p>
                 </div>
             </div>

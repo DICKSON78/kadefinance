@@ -2,12 +2,9 @@
     <div class="page-header-left">
         @if(($back ?? false) || (isset($backUrl) && $backUrl))
             <a href="{{ $backUrl ?? '#' }}" class="page-header-back" aria-label="Back">
-                <i class="fas fa-arrow-left"></i>
+                <i class="ph ph-arrow-left"></i>
             </a>
         @endif
-        <div class="page-header-icon {{ ($iconTone ?? 'brand') === 'gold' ? 'page-header-icon-gold' : '' }}">
-            <i class="fas {{ $icon }}"></i>
-        </div>
         <div>
             <h1>{!! $title !!}</h1>
             @if(isset($subtitle) && $subtitle)

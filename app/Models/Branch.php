@@ -10,7 +10,7 @@ class Branch extends Model
     use HasFactory;
 
     protected $fillable = [
-        'name', 'code', 'short_name', 'address', 'phone', 'email', 'institution_id', 'is_active',
+        'name', 'code', 'short_name', 'address', 'phone', 'email', 'institution_id', 'region_id', 'is_active',
     ];
 
     protected $casts = [
@@ -20,6 +20,11 @@ class Branch extends Model
     public function institution()
     {
         return $this->belongsTo(Institution::class);
+    }
+
+    public function region()
+    {
+        return $this->belongsTo(Region::class);
     }
 
     public function clients()

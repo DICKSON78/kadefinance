@@ -8,7 +8,7 @@
 
 <div class="page-header">
     <div class="page-header-left">
-        <div class="page-header-icon"><i class="fas fa-coins"></i></div>
+        <div class="page-header-icon"><i class="ph ph-coins"></i></div>
         <div>
             <h1>Payroll Payheads</h1>
             <p class="subtitle">Earning and deduction types used when processing payroll</p>
@@ -20,7 +20,7 @@
     <div class="card-header">
         <h3 class="text-lg font-semibold text-gray-900">All Payheads</h3>
         <button type="button" class="kade-btn kade-btn-primary kade-btn-sm" onclick="document.getElementById('payheadForm').classList.toggle('hidden')">
-            <i class="fas fa-plus"></i> New Payhead
+            <i class="ph ph-plus"></i> New Payhead
         </button>
     </div>
 
@@ -83,7 +83,7 @@
         <div class="md:col-span-4 flex items-center justify-end gap-2">
             <span class="text-xs text-gray-400 mr-auto">Earnings post to 5100 (Salaries &amp; Wages); deduction credits are the selected GL (default 2000).</span>
             <button type="button" class="kade-btn kade-btn-outline" onclick="document.getElementById('payheadForm').classList.add('hidden')">Cancel</button>
-            <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-save"></i> Save Payhead</button>
+            <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Save Payhead</button>
         </div>
     </form>
 
@@ -121,11 +121,11 @@
                                 data-amount="{{ $payhead->default_amount }}" data-pct="{{ $payhead->is_percentage ? 1 : 0 }}"
                                 data-pctval="{{ $payhead->percentage_value }}" data-pctof="{{ $payhead->percentage_of ?? '' }}"
                                 data-coa="{{ $payhead->coa_id ?? '' }}">
-                                <i class="fas fa-edit"></i>
+                                <i class="ph ph-pencil-simple-line"></i>
                             </button>
                             <form method="POST" action="{{ route('payroll.payheads.toggle', $payhead) }}" class="inline" data-confirm="Toggle status?">
                                 @csrf
-                                <button class="kade-btn kade-btn-outline kade-btn-sm"><i class="fas fa-{{ $payhead->status === 'Active' ? 'eye-slash' : 'eye' }}"></i></button>
+                                <button class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-{{ $payhead->status === 'Active' ? 'eye-slash' : 'eye' }}"></i></button>
                             </form>
                         </div>
                     </td>
@@ -133,7 +133,7 @@
                 @empty
                 <tr>
                     <td colspan="9" class="text-center py-12">
-                        <i class="fas fa-coins text-4xl text-gray-300 block mb-3"></i>
+                        <i class="ph ph-coins text-4xl text-gray-300 block mb-3"></i>
                         <p class="text-gray-400">No payheads yet. Create one above. A <strong>BASIC</strong> earning payhead is needed for salaries.</p>
                     </td>
                 </tr>

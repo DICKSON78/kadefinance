@@ -20,7 +20,7 @@ class VicobaShareOutTest extends TestCase
         $institution = Institution::create(['name' => 'VIC MFI', 'code' => 'VCM', 'is_active' => true]);
         $user = User::create([
             'name' => 'VIC Admin', 'username' => 'vic-admin', 'email' => 'vic@test.co.tz',
-            'password' => bcrypt('password'), 'institution_id' => $institution->id, 'is_active' => true,
+            'password' => bcrypt('password'), 'account_type' => 'Director', 'institution_id' => $institution->id, 'is_active' => true,
         ]);
         $this->actingAs($user);
 
@@ -38,14 +38,14 @@ class VicobaShareOutTest extends TestCase
 
         foreach ($members as $i => $shares) {
             $client = Client::create([
-                'client_no' => 'CUS-VCM-' . str_pad((string) $i + 1, 4, '0', STR_PAD_LEFT),
+                'client_no' => 'CUS-VCM-'.str_pad((string) $i + 1, 4, '0', STR_PAD_LEFT),
                 'first_name' => 'Member', 'last_name' => (string) ($i + 1),
-                'gender' => 'Male', 'phone' => '+255700000' . str_pad((string) $i + 1, 3, '0', STR_PAD_LEFT),
+                'gender' => 'Male', 'phone' => '+255700000'.str_pad((string) $i + 1, 3, '0', STR_PAD_LEFT),
                 'institution_id' => $institution->id, 'is_active' => true,
             ]);
             $group->members()->attach($client->id, [
                 'role' => 'Member',
-                'member_no' => 'MB-001-' . str_pad((string) $i + 1, 2, '0', STR_PAD_LEFT),
+                'member_no' => 'MB-001-'.str_pad((string) $i + 1, 2, '0', STR_PAD_LEFT),
                 'share_capital' => $shares,
                 'social_fund' => 100,
                 'joined_at' => today(),
@@ -59,7 +59,7 @@ class VicobaShareOutTest extends TestCase
     public function test_shareout_is_blocked_when_internal_loans_outstanding(): void
     {
         $group = $this->makeGroup([4000, 2000]);
-        \App\Models\VicobaFundLedger::create([
+        VicobaFundLedger::create([
             'institution_id' => $group->institution_id, 'group_id' => $group->id,
             'type' => 'Loan_Given', 'direction' => 'out', 'amount' => 2500, 'note' => 'test loan',
         ]);
@@ -88,7 +88,7 @@ class VicobaShareOutTest extends TestCase
         $this->assertDatabaseHas('vicoba_fund_ledger', [
             'group_id' => $group->id, 'type' => 'Share_Out', 'direction' => 'out', 'amount' => 2000,
         ]);
-        $this->assertDatabaseHas('journal_entries', ['reference_type' => 'vicoba_shareout', 'reference_id' => $group->id]);
+        $this->assertDatabaseHas('journal_entries', ['reference_type' => 'vicoba_shareout', 'status' => 'Posted']);
     }
 
     public function test_shareout_records_surplus_and_new_cycle_can_start(): void

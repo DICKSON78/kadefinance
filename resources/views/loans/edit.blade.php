@@ -3,10 +3,10 @@
 @section('title', 'Edit Loan - KADEFinance')
 
 @section('content')
-<x-page-head icon="fa-pen-to-square" title="Edit Loan Application" subtitle="{{ $loan->loan_no }} — Client: {{ $loan->client?->full_name }}">
+<x-page-head icon="ph-note-pencil" title="Edit Loan Application" subtitle="{{ $loan->loan_no }} — Client: {{ $loan->client?->full_name }}">
     <x-slot:actions>
         <a href="{{ route('loans.show', $loan) }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-arrow-left"></i> Back
+            <i class="ph ph-arrow-left"></i> Back
         </a>
     </x-slot:actions>
 </x-page-head>
@@ -25,7 +25,7 @@
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div class="lg:col-span-2 space-y-6">
-            <x-section icon="fa-file-signature" title="Application Details" subtitle="Product, terms and purpose">
+            <x-section icon="ph-signature" title="Application Details" subtitle="Product, terms and purpose">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                     <x-field label="Loan Product" name="product">
                         <x-form.input type="text" class="bg-gray-100" value="{{ $loan->product?->name }}" disabled/>
@@ -37,7 +37,7 @@
                         <x-form.input type="number" name="applied_amount" required min="1000" step="1000"
                                value="{{ old('applied_amount', $loan->applied_amount) }}"/>
                     </x-field>
-                    <x-field label="Tenure (Months)" name="tenor" required>
+                    <x-field label="Tenure ({{ ucfirst($loan->tenor_unit ?? 'months') }})" name="tenor" required>
                         <x-form.input type="number" name="tenor" required min="1"
                                value="{{ old('tenor', $loan->tenor) }}"/>
                     </x-field>
@@ -49,7 +49,7 @@
                 </div>
             </x-section>
 
-            <x-section icon="fa-handshake" title="Guarantors" subtitle="Optional guarantors">
+            <x-section icon="ph-handshake" title="Guarantors" subtitle="Optional guarantors">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                     <x-field label="Guarantor 1" name="guarantor1_id">
                         <x-form.select name="guarantor1_id">
@@ -85,7 +85,7 @@
                         </div>
                         <div class="flex justify-between">
                             <span class="text-gray-500">Interest</span>
-                            <span class="font-semibold">{{ number_format($loan->interest_rate, 2) }}%</span>
+                            <span class="font-semibold">{{ $loan->rate_description }}</span>
                         </div>
                         <div class="flex justify-between">
                             <span class="text-gray-500">Processing Fee</span>
@@ -97,7 +97,7 @@
                         </div>
                         <div class="pt-4">
                             <button type="submit" class="kade-btn kade-btn-primary w-full justify-center">
-                                <i class="fas fa-save"></i> Save Changes
+                                <i class="ph ph-floppy-disk"></i> Save Changes
                             </button>
                         </div>
                         <p class="text-xs text-gray-400 text-center">Changes apply only to a pending application.</p>

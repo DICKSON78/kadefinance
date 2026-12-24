@@ -93,7 +93,7 @@
                 </div>
 
                 <div class="flex items-center justify-end mt-6">
-                    <button type="submit" class="kade-btn-primary">
+                    <button type="submit" class="kade-btn kade-btn-primary">
                         Save Settings
                     </button>
                 </div>
@@ -124,7 +124,7 @@
                     </div>
                     <div>
                         <label for="smtp_password" class="form-label">SMTP Password</label>
-                        <x-form.input type="password" name="smtp_password" id="smtp_password" value="{{ old('smtp_password', $settings['smtp_password'] ?? '') }}" />
+                        <x-form.input type="password" name="smtp_password" id="smtp_password" autocomplete="new-password" placeholder="{{ ($storedSecrets['smtp_password'] ?? false) ? 'Saved — leave blank to keep' : '' }}" />
                     </div>
                     <div>
                         <label for="smtp_from_address" class="form-label">From Address</label>
@@ -137,7 +137,7 @@
                 </div>
 
                 <div class="flex items-center justify-end mt-6">
-                    <button type="submit" class="kade-btn-primary">
+                    <button type="submit" class="kade-btn kade-btn-primary">
                         Save SMTP Settings
                     </button>
                 </div>
@@ -165,7 +165,7 @@
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                             <label for="sms_api_key" class="form-label">API Key / Auth Token</label>
-                            <x-form.input type="password" name="sms_api_key" id="sms_api_key" value="{{ old('sms_api_key', $settings['sms_api_key'] ?? '') }}" />
+                            <x-form.input type="password" name="sms_api_key" id="sms_api_key" autocomplete="new-password" placeholder="{{ ($storedSecrets['sms_api_key'] ?? false) ? 'Saved — leave blank to keep' : '' }}" />
                         </div>
                         <div>
                             <label for="sms_sender_id" class="form-label">Sender ID</label>
@@ -180,7 +180,7 @@
                 </div>
 
                 <div class="flex items-center justify-end mt-6">
-                    <button type="submit" class="kade-btn-primary">
+                    <button type="submit" class="kade-btn kade-btn-primary">
                         Save SMS Settings
                     </button>
                 </div>

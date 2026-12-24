@@ -6,7 +6,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-building"></i>
+            <i class="ph ph-buildings"></i>
         </div>
         <div>
             <h1>Branches</h1>
@@ -14,7 +14,7 @@
         </div>
     </div>
     <button type="button" class="kade-btn kade-btn-primary" onclick="openBranchModal()">
-        <i class="fas fa-plus"></i>
+        <i class="ph ph-plus"></i>
         <span>Add Branch</span>
     </button>
 </div>
@@ -27,6 +27,7 @@
                     <th>Name</th>
                     <th>Code</th>
                     <th>Short Name</th>
+                    <th>Region</th>
                     <th>Phone</th>
                     <th>Email</th>
                     <th>Institution</th>
@@ -40,6 +41,7 @@
                     <td class="font-semibold text-gray-900">{{ $branch->name }}</td>
                     <td class="text-gray-500">{{ $branch->code }}</td>
                     <td class="text-gray-500">{{ $branch->short_name ?? '—' }}</td>
+                    <td class="text-gray-500">{{ $branch->region?->name ?? '—' }}</td>
                     <td class="text-gray-500">{{ $branch->phone ?? '—' }}</td>
                     <td class="text-gray-500">{{ $branch->email ?? '—' }}</td>
                     <td class="text-gray-500">{{ $branch->institution?->name ?? '—' }}</td>
@@ -49,13 +51,13 @@
                     <td>
                         <div class="flex items-center justify-end gap-2">
                             <button type="button" class="kade-btn kade-btn-outline kade-btn-sm"
-                                onclick='editBranch({{ json_encode($branch->only(['id','name','code','short_name','address','phone','email','institution_id','is_active'])) }})'>
-                                <i class="fas fa-edit"></i>
+                                onclick='editBranch({{ json_encode($branch->only(['id','name','code','short_name','address','phone','email','institution_id','region_id','is_active'])) }})'>
+                                <i class="ph ph-pencil-simple-line"></i>
                             </button>
                             <form method="POST" action="{{ route('admin.branches.toggle', $branch) }}" data-confirm="Toggle status for {{ $branch->name }}?">
                                 @csrf
                                 <button type="submit" class="kade-btn kade-btn-outline kade-btn-sm">
-                                    <i class="fas {{ $branch->is_active ? 'fa-ban' : 'fa-check' }}"></i>
+                                    <i class="ph {{ $branch->is_active ? 'ph-prohibit' : 'ph-check' }}"></i>
                                 </button>
                             </form>
                         </div>
@@ -63,8 +65,8 @@
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="8" class="text-center py-12">
-                        <i class="fas fa-building text-4xl text-gray-300 block mb-3"></i>
+                    <td colspan="9" class="text-center py-12">
+                        <i class="ph ph-buildings text-4xl text-gray-300 block mb-3"></i>
                         <p class="text-gray-400">No branches yet. Click <strong>Add Branch</strong> to create one.</p>
                     </td>
                 </tr>
@@ -79,9 +81,9 @@
     <div class="fixed inset-0 bg-black/50"></div>
     <div class="relative bg-white rounded-xl shadow-2xl w-full max-w-lg">
         <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-            <h3 class="text-lg font-semibold text-gray-900"><i class="fas fa-building mr-2" style="color:#800020;"></i>Branch</h3>
+            <h3 class="text-lg font-semibold text-gray-900"><i class="ph ph-buildings mr-2" style="color:#2F5D5B;"></i>Branch</h3>
             <button type="button" onclick="closeBranchModal()" class="text-gray-400 hover:text-gray-600">
-                <i class="fas fa-times"></i>
+                <i class="ph ph-x"></i>
             </button>
         </div>
         <form id="branchForm" method="POST" action="{{ route('admin.branches.store') }}" class="p-6 space-y-4">
@@ -107,9 +109,20 @@
                     <x-form.input type="text" name="phone" placeholder="+255 XXX XXX XXX" />
                 </div>
             </div>
-            <div>
-                <label class="form-label">Email</label>
-                <x-form.input type="email" name="email" placeholder="branch@example.com" />
+            <div class="grid grid-cols-2 gap-4">
+                <div>
+                    <label class="form-label">Email</label>
+                    <x-form.input type="email" name="email" placeholder="branch@example.com" />
+                </div>
+                <div>
+                    <label class="form-label">Region</label>
+                    <x-form.select name="region_id">
+                        <option value="">Not recorded</option>
+                        @foreach($regions as $region)
+                            <option value="{{ $region->id }}">{{ $region->name }}</option>
+                        @endforeach
+                    </x-form.select>
+                </div>
             </div>
             <div>
                 <label class="form-label">Address</label>
@@ -135,7 +148,7 @@
             </div>
             <div class="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
                 <button type="button" class="kade-btn kade-btn-outline" onclick="closeBranchModal()">Cancel</button>
-                <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-save"></i> Save Branch</button>
+                <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Save Branch</button>
             </div>
         </form>
     </div>
@@ -157,7 +170,7 @@
     function editBranch(data) {
         openBranchModal();
         const form = document.getElementById('branchForm');
-        const fields = ['id', 'name', 'code', 'short_name', 'address', 'phone', 'email', 'institution_id', 'is_active'];
+        const fields = ['id', 'name', 'code', 'short_name', 'address', 'phone', 'email', 'institution_id', 'region_id', 'is_active'];
         fields.forEach(f => {
             const el = form.querySelector(`[name="${f}"]`);
             if (el) el.value = data[f] ?? '';

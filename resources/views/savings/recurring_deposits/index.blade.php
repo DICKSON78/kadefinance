@@ -6,20 +6,22 @@
 
 @include('partials.module-tabs', ['module' => 'savings'])
 
-<x-page-head icon="fa-calendar-alt" title="Recurring Deposits" subtitle="Deposits to build wealth through regular contributions">
+<x-page-head icon="ph-calendar-blank" title="Recurring Deposits" subtitle="Deposits to build wealth through regular contributions">
     <x-slot:actions>
+        @can('savings.transact')
         <a href="{{ route('savings.recurring_deposits.create') }}" class="kade-btn kade-btn-primary">
-            <i class="fas fa-plus"></i>
+            <i class="ph ph-plus"></i>
             <span>Open Deposit</span>
         </a>
+        @endcan
     </x-slot:actions>
 </x-page-head>
 
 <!-- Stats -->
-<div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-    <x-stat-card icon="fa-calendar-alt" tone="brand" label="Total" value="{{ number_format($stats['total']) }}" />
-    <x-stat-card icon="fa-user-check" tone="green" label="Active" value="{{ number_format($stats['active']) }}" />
-    <x-stat-card icon="fa-coins" tone="gold" label="Total Balance" value="TZS {{ number_format($stats['balance']) }}" />
+<div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6">
+    <x-stat-card icon="ph-calendar-blank" tone="brand" label="Total" value="{{ number_format($stats['total']) }}" />
+    <x-stat-card icon="ph-user-check" tone="green" label="Active" value="{{ number_format($stats['active']) }}" />
+    <x-stat-card icon="ph-coins" tone="gold" label="Total Balance" value="TZS {{ number_format($stats['balance']) }}" />
 </div>
 
 <!-- Filters -->
@@ -27,14 +29,14 @@
     <form method="GET" class="flex flex-wrap items-end gap-4">
         <div class="flex-1 min-w-[200px]">
             <label class="form-label">Search</label>
-            <x-form.input icon="fa-search" type="text" name="search" value="{{ request('search') }}" placeholder="Deposit number, client name..." />
+            <x-form.input icon="ph-magnifying-glass" type="text" name="search" value="{{ request('search') }}" placeholder="Deposit number, client name..." />
         </div>
         <button type="submit" class="kade-btn kade-btn-gold">
-            <i class="fas fa-search"></i> Filter
+            <i class="ph ph-magnifying-glass"></i> Filter
         </button>
         @if(request()->has('search'))
             <a href="{{ route('savings.recurring_deposits') }}" class="kade-btn kade-btn-outline">
-                <i class="fas fa-times"></i> Reset
+                <i class="ph ph-x"></i> Reset
             </a>
         @endif
     </form>
@@ -64,7 +66,7 @@
         <tbody>
             @forelse($deposits as $deposit)
             <tr>
-                <td class="font-semibold" style="color:#800020;">{{ $deposit->deposit_no }}</td>
+                <td class="font-semibold" style="color:#2F5D5B;">{{ $deposit->deposit_no }}</td>
                 <td>
                     <div class="cell-client">
                         <x-avatar :name="$deposit->client?->full_name ?? '—'" tone="brand" />
@@ -83,13 +85,13 @@
                     @endphp
                     <div class="flex items-center gap-2 min-w-[120px]">
                         <div class="flex-1 h-2 rounded-full bg-gray-100 overflow-hidden">
-                            <div class="h-full rounded-full" style="width: {{ $pct }}%; background:#800020;"></div>
+                            <div class="h-full rounded-full" style="width: {{ $pct }}%; background:#6E72A8;"></div>
                         </div>
                         <span class="text-xs font-semibold text-gray-600">{{ $pct }}%</span>
                     </div>
                     <p class="text-xs text-gray-400 mt-1">{{ number_format($deposit->paid_installments) }} / {{ number_format($deposit->total_installments) }}</p>
                 </td>
-                <td class="text-right tabular-nums font-semibold" style="color:#800020;">TZS {{ number_format($deposit->balance) }}</td>
+                <td class="text-right tabular-nums font-semibold" style="color:#2F5D5B;">TZS {{ number_format($deposit->balance) }}</td>
                 <td class="text-gray-500">{{ $deposit->start_date?->format('d M Y') }}</td>
                 <td class="text-gray-500">{{ $deposit->maturity_date?->format('d M Y') }}</td>
                 <td>
@@ -98,7 +100,7 @@
                 <td class="text-right">
                     <div class="flex items-center justify-end gap-1.5">
                         <a href="{{ route('savings.recurring_deposits.show', $deposit) }}" class="kade-icon-btn kade-icon-btn-brand" title="View">
-                            <i class="fas fa-eye"></i>
+                            <i class="ph ph-eye"></i>
                         </a>
                     </div>
                 </td>
@@ -106,7 +108,7 @@
             @empty
             <tr>
                 <td colspan="10">
-                    <x-empty icon="fa-calendar-alt" title="No recurring deposits yet" subtitle='Click "Open Deposit" to add one.' />
+                    <x-empty icon="ph-calendar-blank" title="No recurring deposits yet" subtitle='Click "Open Deposit" to add one.' />
                 </td>
             </tr>
             @endforelse

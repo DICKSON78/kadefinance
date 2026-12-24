@@ -12,10 +12,23 @@
     $instStatusMap = ['Paid' => 'green', 'Pending' => 'gray', 'Overdue' => 'red', 'Partially_Paid' => 'amber'];
 @endphp
 
-<x-page-head icon="fa-calendar-alt" title="Deposit {{ $deposit->deposit_no }}" subtitle="{{ $deposit->client?->full_name ?? '—' }}">
+<x-page-head icon="ph-calendar-blank" title="Deposit {{ $deposit->deposit_no }}" subtitle="{{ $deposit->client?->full_name ?? '—' }}">
     <x-slot:actions>
+        @can('savings.transact')
+        @if($deposit->status === 'Active' && $deposit->paid_installments < $total)
+        <button onclick="openModal('payInstallmentModal')" class="kade-btn kade-btn-primary">
+            <i class="ph ph-plus"></i> Receive Installment
+        </button>
+        @endif
+        @if(in_array($deposit->status, ['Active', 'Matured']))
+        <form action="{{ route('savings.recurring_deposits.close', $deposit) }}" method="POST" data-confirm="Close this deposit and pay TZS {{ number_format($deposit->balance) }} plus TZS {{ number_format($deposit->interestEarnedBy(today())) }} interest?">
+            @csrf
+            <button type="submit" class="kade-btn kade-btn-outline text-red-600"><i class="ph ph-x"></i> Close Deposit</button>
+        </form>
+        @endif
+        @endcan
         <a href="{{ route('savings.recurring_deposits') }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-arrow-left"></i>
+            <i class="ph ph-arrow-left"></i>
             <span>Back to List</span>
         </a>
     </x-slot:actions>
@@ -24,14 +37,14 @@
 <!-- Status hero -->
 <div class="hero-card mb-6">
     <div class="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-        <div class="hero-avatar"><i class="fas fa-calendar-alt"></i></div>
+        <div class="hero-avatar"><i class="ph ph-calendar-blank"></i></div>
         <div class="flex-1">
             <p class="hero-subtitle mb-1">{{ strtoupper($deposit->status) }} RECURRING DEPOSIT</p>
             <h2 class="hero-title">{{ $deposit->deposit_no }}</h2>
             <div class="hero-meta">
-                <span><i class="fas fa-user"></i> {{ $deposit->client?->full_name ?? '—' }}</span>
-                <span><i class="fas fa-calendar-alt"></i> {{ $deposit->start_date?->format('d M Y') }} → {{ $deposit->maturity_date?->format('d M Y') }}</span>
-                <span><i class="fas fa-coins"></i> TZS {{ number_format($deposit->installment_amount) }}/{{ ucfirst(str_replace('_', ' ', $deposit->installment_frequency ?? 'monthly')) }}</span>
+                <span><i class="ph ph-user"></i> {{ $deposit->client?->full_name ?? '—' }}</span>
+                <span><i class="ph ph-calendar-blank"></i> {{ $deposit->start_date?->format('d M Y') }} → {{ $deposit->maturity_date?->format('d M Y') }}</span>
+                <span><i class="ph ph-coins"></i> TZS {{ number_format($deposit->installment_amount) }}/{{ ucfirst(str_replace('_', ' ', $deposit->installment_frequency ?? 'monthly')) }}</span>
             </div>
         </div>
         <div class="hero-actions flex items-center gap-2">
@@ -42,25 +55,25 @@
 
 <!-- Stats -->
 <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="fa-coins" tone="brand" label="Monthly Contribution" value="TZS {{ number_format($deposit->installment_amount) }}" />
-    <x-stat-card icon="fa-wallet" tone="gold" label="Balance" value="TZS {{ number_format($deposit->balance) }}" />
-    <x-stat-card icon="fa-money-bill-wave" tone="blue" label="Final Contribution Total" value="TZS {{ number_format($deposit->installment_amount * $total) }}" />
-    <x-stat-card icon="fa-list-check" tone="green" label="Installments" value="{{ number_format($paid) }} / {{ number_format($total) }}" />
+    <x-stat-card icon="ph-coins" tone="brand" label="Monthly Contribution" value="TZS {{ number_format($deposit->installment_amount) }}" />
+    <x-stat-card icon="ph-wallet" tone="gold" label="Balance" value="TZS {{ number_format($deposit->balance) }}" />
+    <x-stat-card icon="ph-money-wavy" tone="blue" label="Final Contribution Total" value="TZS {{ number_format($deposit->installment_amount * $total) }}" />
+    <x-stat-card icon="ph-list-checks" tone="green" label="Installments" value="{{ number_format($paid) }} / {{ number_format($total) }}" />
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <!-- Deposit details -->
     <div class="lg:col-span-1 space-y-6">
-        <x-section icon="fa-info-circle" title="Deposit Details" subtitle="Deposit and contribution information">
-            <x-show-row icon="fa-hashtag" tone="brand" label="No." value="{{ $deposit->deposit_no }}" />
-            <x-show-row icon="fa-user" tone="amber" label="Client" value="{{ $deposit->client?->full_name ?? '—' }}" />
-            <x-show-row icon="fa-phone" tone="green" label="Phone" value="{{ $deposit->client?->phone ?? '—' }}" />
-            <x-show-row icon="fa-percent" tone="blue" label="Interest" value="{{ number_format($deposit->interest_rate, 2) }}%" />
-            <x-show-row icon="fa-clock" tone="amber" label="Frequency" value="{{ ucfirst(str_replace('_', ' ', $deposit->installment_frequency ?? 'monthly')) }}" />
-            <x-show-row icon="fa-list-ol" tone="gold" label="Number of Installments" value="{{ number_format($total) }}" />
-            <x-show-row icon="fa-check-circle" tone="green" label="Paid Installments" value="{{ number_format($paid) }}" />
-            <x-show-row icon="fa-calendar-check" tone="green" label="Start" value="{{ $deposit->start_date?->format('d M Y') }}" />
-            <x-show-row icon="fa-calendar-day" tone="blue" label="Maturity" value="{{ $deposit->maturity_date?->format('d M Y') }}" />
+        <x-section icon="ph-info" title="Deposit Details" subtitle="Deposit and contribution information">
+            <x-show-row icon="ph-hash" tone="brand" label="No." value="{{ $deposit->deposit_no }}" />
+            <x-show-row icon="ph-user" tone="amber" label="Client" value="{{ $deposit->client?->full_name ?? '—' }}" />
+            <x-show-row icon="ph-phone" tone="green" label="Phone" value="{{ $deposit->client?->phone ?? '—' }}" />
+            <x-show-row icon="ph-percent" tone="blue" label="Interest" value="{{ number_format($deposit->interest_rate, 2) }}%" />
+            <x-show-row icon="ph-clock" tone="amber" label="Frequency" value="{{ ucfirst(str_replace('_', ' ', $deposit->installment_frequency ?? 'monthly')) }}" />
+            <x-show-row icon="ph-list-numbers" tone="gold" label="Number of Installments" value="{{ number_format($total) }}" />
+            <x-show-row icon="ph-check-circle" tone="green" label="Paid Installments" value="{{ number_format($paid) }}" />
+            <x-show-row icon="ph-calendar-check" tone="green" label="Start" value="{{ $deposit->start_date?->format('d M Y') }}" />
+            <x-show-row icon="ph-calendar-dot" tone="blue" label="Maturity" value="{{ $deposit->maturity_date?->format('d M Y') }}" />
         </x-section>
     </div>
 
@@ -71,16 +84,16 @@
                 <div class="card-header">
                     <div>
                         <h3 class="text-lg font-bold text-gray-900 flex items-center gap-2">
-                            <div class="section-icon"><i class="fas fa-chart-line"></i></div>
+                            <div class="section-icon"><i class="ph ph-chart-line-up"></i></div>
                             Progress
                         </h3>
                         <p class="text-xs text-gray-500 mt-0.5">Installment progress</p>
                     </div>
-                    <span class="font-semibold" style="color:#800020;">{{ $pct }}%</span>
+                    <span class="font-semibold" style="color:#2F5D5B;">{{ $pct }}%</span>
                 </div>
                 <div class="px-6 py-4">
                     <div class="progress">
-                        <div class="progress-fill" style="width: {{ $pct }}%; background: linear-gradient(90deg, #800020, #e8b44c);"></div>
+                        <div class="progress-fill" style="width: {{ $pct }}%; background:#6E72A8;"></div>
                     </div>
                 </div>
             </div>
@@ -104,7 +117,7 @@
                 <tbody>
                     @forelse($deposit->installments as $inst)
                     <tr>
-                        <td class="font-semibold" style="color:#800020;">{{ $inst->installment_no }}</td>
+                        <td class="font-semibold" style="color:#2F5D5B;">{{ $inst->installment_no }}</td>
                         <td class="text-right tabular-nums font-semibold text-gray-900">TZS {{ number_format($inst->amount) }}</td>
                         <td class="text-gray-500">{{ $inst->due_date?->format('d M Y') }}</td>
                         <td class="text-gray-500">{{ $inst->paid_date?->format('d M Y') ?? '—' }}</td>
@@ -115,13 +128,13 @@
                     @empty
                     <tr>
                         <td colspan="5">
-                            <x-empty icon="fa-calendar-check" title="No installments yet" subtitle="The installment schedule is generated once the deposit is opened." />
+                            <x-empty icon="ph-calendar-check" title="No installments yet" subtitle="The installment schedule is generated once the deposit is opened." />
                         </td>
                     </tr>
                     @endforelse
                 </tbody>
                 <tfoot>
-                    <tr style="background: rgba(128,0,32,0.03); font-weight: 700;">
+                    <tr style="background: rgba(47,93,91,0.03); font-weight: 700;">
                         <td class="p-3" colspan="2">Total</td>
                         <td class="p-3 text-right tabular-nums">TZS {{ number_format($deposit->installments->sum('amount')) }}</td>
                         <td class="p-3" colspan="2">{{ number_format($deposit->installments->where('status', 'Paid')->count()) }} installments paid</td>
@@ -131,4 +144,20 @@
         </x-data-card>
     </div>
 </div>
+
+@if($deposit->status === 'Active' && $deposit->paid_installments < $total && auth()->user()->can('savings.transact'))
+<x-modal id="payInstallmentModal" icon="ph-plus" title="Receive Installment" subtitle="TZS {{ number_format($deposit->installment_amount) }} each">
+    <form action="{{ route('savings.recurring_deposits.pay', $deposit) }}" method="POST" class="space-y-4">
+        @csrf
+        <div>
+            <label class="form-label">Number of installments</label>
+            <x-form.input type="number" name="installments" min="1" max="{{ $total - $deposit->paid_installments }}" value="1" required/>
+        </div>
+        <div class="flex items-center justify-end gap-3">
+            <button type="button" onclick="closeModal('payInstallmentModal')" class="kade-btn kade-btn-outline">Cancel</button>
+            <button type="submit" class="kade-btn kade-btn-primary">Receive</button>
+        </div>
+    </form>
+</x-modal>
+@endif
 @endsection

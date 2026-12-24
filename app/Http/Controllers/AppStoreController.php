@@ -2,35 +2,38 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Institution;
+use App\Models\AuditLog;
+use App\Services\Alerts;
+use App\Support\AppRegistry;
+use App\Support\AppSetup;
 use App\Support\Tenant;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\View\View;
 
 class AppStoreController extends Controller
 {
-    protected function institution(): ?Institution
+    /** The home screen: every app the user can open now. */
+    public function home(Alerts $alerts): View
     {
-        return Tenant::institution() ?? Auth::user()?->institution;
+        return view('app_store.home', [
+            'apps' => AppRegistry::visibleTo(Auth::user()),
+            'institution' => Tenant::institution(),
+            'waiting' => $alerts->waitingFor(Auth::user()),
+        ]);
     }
 
-    public function index(Request $request)
+    public function index(): View
     {
-        $institution = $this->institution();
-        $registry = config('apps');
+        $institution = Tenant::institution();
 
-        $apps = collect($registry)->map(function ($app, $key) use ($institution) {
-            $available = ($app['install'] ?? 'side') === 'core'
-                ? true
-                : ($institution
-                    ? ($app['feature'] === null || $institution->isFeatureEnabled($app['feature']))
-                    : true);
-            return array_merge([
-                'key' => $key,
-                'installed' => $institution ? $institution->appInstalled($key) : false,
-                'available' => $available,
-            ], $app);
-        })->sortBy('menu-order')->values();
+        $apps = collect(AppRegistry::forInstitutions())->map(fn (array $app, string $key) => $app + [
+            'key' => $key,
+            'core' => AppRegistry::isCore($key),
+            'installed' => $institution?->appInstalled($key) ?? false,
+            'available' => ! $institution || $app['feature'] === null || $institution->isFeatureEnabled($app['feature']),
+        ])->values();
 
         return view('app_store.index', [
             'apps' => $apps,
@@ -40,22 +43,37 @@ class AppStoreController extends Controller
         ]);
     }
 
-    public function toggle(Request $request, string $appKey)
+    public function toggle(Request $request, string $appKey): RedirectResponse
     {
         $request->validate(['installed' => ['required', 'in:0,1,true,false']]);
 
-        $institution = $this->institution();
+        $institution = Tenant::institution();
         if (! $institution) {
-            return back()->with('error', 'Apps are managed per institution. Open a tenant from the SaaS Console to change its apps.');
+            return back()->with('error', 'Choose a tenant first; apps are installed per institution.');
         }
 
-        if (! config('apps.' . $appKey)) {
-            abort(404);
+        $app = AppRegistry::forInstitutions()[$appKey] ?? abort(404);
+        if (AppRegistry::isCore($appKey)) {
+            return back()->with('error', $app['name'].' is part of the core and is always on.');
         }
 
-        $install = filter_var($request->input('installed'), FILTER_VALIDATE_BOOL);
-        $institution?->toggleApp($appKey, $install);
+        $install = $request->boolean('installed');
+        if ($install && $app['feature'] && ! $institution->isFeatureEnabled($app['feature'])) {
+            return redirect()->route('billing.index')->with('error', $app['name'].' is not in your plan. Upgrade to install it.');
+        }
 
-        return back()->with('success', ($install ? 'Installed' : 'Uninstalled') . ' app: ' . config('apps.' . $appKey . '.name'));
+        $institution->toggleApp($appKey, $install);
+        if ($install) {
+            AppSetup::run($institution);
+        }
+
+        AuditLog::create([
+            'user_id' => Auth::id(), 'username' => Auth::user()->username,
+            'action' => $install ? 'INSTALL' : 'UNINSTALL', 'entity_type' => 'App',
+            'entity_code' => $appKey, 'summary' => $app['name'].($install ? ' installed' : ' uninstalled; its data is kept'),
+            'institution_id' => $institution->id,
+        ]);
+
+        return back()->with('success', $app['name'].($install ? ' installed.' : ' uninstalled. Its data is kept.'));
     }
 }

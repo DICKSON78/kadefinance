@@ -4,11 +4,13 @@
 
 @include('partials.module-tabs', ['module' => 'loans'])
 
-<x-page-head icon="fa-inbox" icon-tone="gold" title="Loan Applications" subtitle="Applications awaiting approval">
+<x-page-head icon="ph-tray" icon-tone="gold" title="Loan Applications" subtitle="Applications awaiting approval">
     <x-slot:actions>
+        @can('loans.apply')
         <a href="{{ route('loans.create') }}" class="kade-btn kade-btn-primary">
-            <i class="fas fa-plus"></i> Apply for Loan
+            <i class="ph ph-plus"></i> Apply for Loan
         </a>
+        @endcan
     </x-slot:actions>
 </x-page-head>
 
@@ -28,7 +30,7 @@
         <tbody>
             @forelse($applications as $loan)
             <tr>
-                <td class="font-semibold" style="color:#800020;">{{ $loan->loan_no }}</td>
+                <td class="font-semibold" style="color:#2F5D5B;">{{ $loan->loan_no }}</td>
                 <td>
                     <div class="cell-client">
                         <x-avatar :name="$loan->client?->full_name ?? ''" tone="brand" />
@@ -45,14 +47,14 @@
                 <td class="text-right">
                     <div class="flex items-center justify-end gap-1.5">
                         <a href="{{ route('loans.show', $loan) }}" class="kade-icon-btn kade-icon-btn-brand" title="View">
-                            <i class="fas fa-eye"></i>
+                            <i class="ph ph-eye"></i>
                         </a>
-                        @if(($loan->status ?? '') === 'Pending')
+                        @if(($loan->status ?? '') === 'Pending' && auth()->user()->can('loans.approve', $loan))
                         <form action="{{ route('loans.approve', $loan) }}" method="POST"
                               data-confirm="Approve this loan?">
                             @csrf
                             <button type="submit" class="kade-icon-btn kade-icon-btn-green" title="Approve">
-                                <i class="fas fa-check"></i>
+                                <i class="ph ph-check"></i>
                             </button>
                         </form>
                         @endif
@@ -61,7 +63,7 @@
             </tr>
             @empty
             <tr><td colspan="7">
-                <x-empty icon="fa-inbox" title="No pending applications" subtitle="New loan applications will show up here." />
+                <x-empty icon="ph-tray" title="No pending applications" subtitle="New loan applications will show up here." />
             </td></tr>
             @endforelse
         </tbody>

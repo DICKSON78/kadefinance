@@ -19,6 +19,7 @@ class Client extends Model
         'marital_status', 'dependents', 'monthly_income', 'monthly_expenses',
         'estimated_assets', 'other_loan_details', 'is_pep',
         'consent_shared', 'consent_date',
+        'has_disability', 'is_formally_employed',
     ];
 
     protected $casts = [
@@ -27,6 +28,8 @@ class Client extends Model
         'dependents' => 'integer',
         'is_pep' => 'boolean',
         'consent_shared' => 'boolean',
+        'has_disability' => 'boolean',
+        'is_formally_employed' => 'boolean',
         'consent_date' => 'date',
     ];
 

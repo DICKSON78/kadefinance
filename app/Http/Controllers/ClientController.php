@@ -3,17 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
-use App\Models\Branch;
-use App\Models\Center;
 use App\Models\Client;
-use App\Models\District;
-use App\Models\Guarantor;
-use App\Models\Institution;
-use App\Models\Region;
-use App\Models\Sector;
+use App\Services\SubscriptionService;
+use App\Support\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 
 class ClientController extends Controller
 {
@@ -56,14 +50,15 @@ class ClientController extends Controller
 
     public function store(Request $request)
     {
+        app(SubscriptionService::class)->ensureCapacity(Tenant::institution(), 'clients_limit');
         $data = $this->validated($request);
         $data = $this->applyConsent($data);
 
         // Generate client number
-        $lastId = Client::max('id') ?? 0;
-        $institution = \App\Support\Tenant::institution();
+        $lastId = Client::withoutGlobalScopes()->max('id') ?? 0;
+        $institution = Tenant::institution();
         $institutionCode = $institution?->code ?? 'KADE';
-        $data['client_no'] = 'CUS-' . $institutionCode . '-' . str_pad($lastId + 1, 5, '0', STR_PAD_LEFT);
+        $data['client_no'] = 'CUS-'.$institutionCode.'-'.str_pad($lastId + 1, 5, '0', STR_PAD_LEFT);
         $data['institution_id'] = $institution?->id;
         $data['created_by'] = Auth::id();
 
@@ -76,18 +71,18 @@ class ClientController extends Controller
             'entity_type' => 'Client',
             'entity_id' => $client->id,
             'entity_code' => $client->client_no,
-            'summary' => 'Created client ' . $client->full_name,
+            'summary' => 'Created client '.$client->full_name,
             'institution_id' => $institution?->id,
         ]);
 
         return redirect()->route('clients.show', $client)
-            ->with('success', 'Client ' . $client->full_name . ' registered successfully.');
+            ->with('success', 'Client '.$client->full_name.' registered successfully.');
     }
 
     public function show(Client $client)
     {
         $client->load([
-            'loans' => fn ($q) => $q->orderByDesc('id'),
+            'loans' => fn ($q) => $q->with('nextInstallment')->orderByDesc('id'),
             'savingsAccounts',
             'groups',
             'centers',
@@ -121,7 +116,7 @@ class ClientController extends Controller
             'entity_type' => 'Client',
             'entity_id' => $client->id,
             'entity_code' => $client->client_no,
-            'summary' => 'Updated client ' . $client->full_name,
+            'summary' => 'Updated client '.$client->full_name,
             'institution_id' => $client->institution_id,
         ]);
 
@@ -165,7 +160,7 @@ class ClientController extends Controller
             'occupation' => ['nullable', 'string', 'max:255'],
             'employer' => ['nullable', 'string', 'max:255'],
             'sector_id' => ['nullable', 'exists:sectors,id'],
-            'branch_id' => ['nullable', 'exists:branches,id'],
+            'branch_id' => ['nullable', Tenant::exists('branches')],
             'is_active' => ['nullable', 'boolean'],
             'marital_status' => ['nullable', 'in:Single,Married,Divorced,Widowed,Separated'],
             'dependents' => ['nullable', 'integer', 'min:0', 'max:50'],

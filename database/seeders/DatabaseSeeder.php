@@ -5,24 +5,22 @@ namespace Database\Seeders;
 use App\Models\Branch;
 use App\Models\Center;
 use App\Models\Client;
-use App\Models\Coa;
-use App\Models\District;
 use App\Models\Group;
 use App\Models\Institution;
 use App\Models\Loan;
 use App\Models\LoanProduct;
 use App\Models\LoanRepayment;
-use App\Models\Region;
+use App\Models\Plan;
 use App\Models\RepaymentSchedule;
 use App\Models\Role;
-use App\Models\RolePermission;
 use App\Models\SavingsAccount;
 use App\Models\SavingsProduct;
 use App\Models\SavingsTransaction;
+use App\Models\Subscription;
 use App\Models\User;
+use App\Support\ChartOfAccounts;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
@@ -56,30 +54,21 @@ class DatabaseSeeder extends Seeder
 
         // ============ ROLES ============
         $roles = [
-            'Super Admin'  => ['code' => 'super_admin',  'perms' => ['all']],
-            'Director'     => ['code' => 'director',     'perms' => ['all']],
-            'Loan Officer' => ['code' => 'loan_officer', 'perms' => ['loans', 'clients']],
-            'Cashier'      => ['code' => 'cashier',      'perms' => ['collections']],
-            'Accountant'   => ['code' => 'accountant',   'perms' => ['accounting']],
+            'Super Admin' => ['code' => 'super_admin'],
+            'Director' => ['code' => 'director'],
+            'Loan Officer' => ['code' => 'loan_officer'],
+            'Cashier' => ['code' => 'cashier'],
+            'Accountant' => ['code' => 'accountant'],
         ];
 
         $roleModels = [];
         foreach ($roles as $name => $r) {
-            $role = Role::create([
+            $role = Role::firstOrCreate(['code' => $r['code']], [
                 'name' => $name,
-                'code' => $r['code'],
                 'is_system' => true,
                 'is_active' => true,
             ]);
             $roleModels[$name] = $role;
-
-            foreach ($r['perms'] as $perm) {
-                RolePermission::create([
-                    'role_id' => $role->id,
-                    'module' => $name === 'Super Admin' ? 'system' : $perm,
-                    'permission' => $perm,
-                ]);
-            }
         }
 
         $superAdminRole = $roleModels['Super Admin'];
@@ -100,16 +89,16 @@ class DatabaseSeeder extends Seeder
         $userModels = [];
         foreach ($users as $u) {
             $user = User::create([
-                'username'       => $u['username'],
-                'name'           => $u['name'],
-                'email'          => $u['email'],
-                  'phone'         => '+255 700 000 000',
+                'username' => $u['username'],
+                'name' => $u['name'],
+                'email' => $u['email'],
+                'phone' => '+255 700 000 000',
                 'email_verified_at' => now(),
-                'password'       => 'password',
-                'account_type'   => $u['account_type'],
+                'password' => 'password',
+                'account_type' => $u['account_type'],
                 'institution_id' => $u['institution_id'],
-                'branch_id'      => $u['branch_id'],
-                'is_active'      => true,
+                'branch_id' => $u['branch_id'],
+                'is_active' => true,
             ]);
 
             $user->roles()->attach($u['role']);
@@ -122,7 +111,7 @@ class DatabaseSeeder extends Seeder
         foreach ($centers as $c) {
             $centerModels[] = Center::create([
                 'name' => $c,
-                'code' => strtoupper(substr($c, 0, 3)) . '-' . str_pad(array_search($c, $centers) + 1, 3, '0', STR_PAD_LEFT),
+                'code' => strtoupper(substr($c, 0, 3)).'-'.str_pad(array_search($c, $centers) + 1, 3, '0', STR_PAD_LEFT),
                 'institution_id' => $inst->id,
                 'branch_id' => $defaultBranch->id,
                 'is_active' => true,
@@ -130,78 +119,7 @@ class DatabaseSeeder extends Seeder
         }
 
         // ============ CHART OF ACCOUNTS ============
-        $coaData = [
-            // Assets
-            ['code' => '1000', 'name' => 'Cash in Hand',             'type' => 'Asset',  'nb' => 'Debit'],
-            ['code' => '1100', 'name' => 'Bank Accounts',            'type' => 'Asset',  'nb' => 'Debit'],
-            ['code' => '1200', 'name' => 'Petty Cash',               'type' => 'Asset',  'nb' => 'Debit'],
-            ['code' => '1300', 'name' => 'Cash at Bank',             'type' => 'Asset',  'nb' => 'Debit'],
-            ['code' => '1400', 'name' => 'Mobile Money',             'type' => 'Asset',  'nb' => 'Debit'],
-            ['code' => '1500', 'name' => 'Loans Portfolio',          'type' => 'Asset',  'nb' => 'Debit'],
-            ['code' => '1510', 'name' => 'Loan Loss Provision',      'type' => 'Asset',  'nb' => 'Credit'],
-            ['code' => '1550', 'name' => 'Savings Deposit Due',      'type' => 'Asset',  'nb' => 'Debit'],
-            ['code' => '1600', 'name' => 'Fixed Deposit Accounts',   'type' => 'Asset',  'nb' => 'Debit'],
-            ['code' => '1700', 'name' => 'Furniture & Equipment',    'type' => 'Asset',  'nb' => 'Debit'],
-            ['code' => '1800', 'name' => 'Accumulated Depreciation', 'type' => 'Asset',  'nb' => 'Credit'],
-            ['code' => '1900', 'name' => 'Prepaid Expenses',         'type' => 'Asset',  'nb' => 'Debit'],
-
-            // Liabilities
-            ['code' => '2000', 'name' => 'Client Savings Liab.',     'type' => 'Liability', 'nb' => 'Credit'],
-            ['code' => '2100', 'name' => 'Fixed Deposit Liab.',      'type' => 'Liability', 'nb' => 'Credit'],
-            ['code' => '2200', 'name' => 'Recurring Deposit Liab.',  'type' => 'Liability', 'nb' => 'Credit'],
-            ['code' => '2300', 'name' => 'Accounts Payable',         'type' => 'Liability', 'nb' => 'Credit'],
-            ['code' => '2400', 'name' => 'Accrued Interest Payable', 'type' => 'Liability', 'nb' => 'Credit'],
-            ['code' => '2500', 'name' => 'Tax Payable',              'type' => 'Liability', 'nb' => 'Credit'],
-            ['code' => '2600', 'name' => 'Bank Loans',               'type' => 'Liability', 'nb' => 'Credit'],
-            ['code' => '2700', 'name' => 'Deposits from Members',    'type' => 'Liability', 'nb' => 'Credit'],
-
-            // Equity
-            ['code' => '3000', 'name' => 'Share Capital',            'type' => 'Equity', 'nb' => 'Credit'],
-            ['code' => '3100', 'name' => 'Retained Earnings',        'type' => 'Equity', 'nb' => 'Credit'],
-            ['code' => '3200', 'name' => 'Statutory Reserve',        'type' => 'Equity', 'nb' => 'Credit'],
-            ['code' => '3300', 'name' => 'Capital Reserve',          'type' => 'Equity', 'nb' => 'Credit'],
-
-            // Income
-            ['code' => '4000', 'name' => 'Interest Income – Loans',     'type' => 'Income', 'nb' => 'Credit'],
-            ['code' => '4100', 'name' => 'Penalty Income',              'type' => 'Income', 'nb' => 'Credit'],
-            ['code' => '4200', 'name' => 'Processing Fee Income',       'type' => 'Income', 'nb' => 'Credit'],
-            ['code' => '4300', 'name' => 'Insurance Fee Income',        'type' => 'Income', 'nb' => 'Credit'],
-            ['code' => '4400', 'name' => 'Interest on Savings',         'type' => 'Income', 'nb' => 'Credit'],
-            ['code' => '4500', 'name' => 'Foreign Exchange Income',     'type' => 'Income', 'nb' => 'Credit'],
-            ['code' => '4600', 'name' => 'Investment Income',           'type' => 'Income', 'nb' => 'Credit'],
-
-            // Expenses
-            ['code' => '5000', 'name' => 'Interest on Deposits',    'type' => 'Expense', 'nb' => 'Debit'],
-            ['code' => '5100', 'name' => 'Salaries & Wages',        'type' => 'Expense', 'nb' => 'Debit'],
-            ['code' => '5200', 'name' => 'Staff Benefits',          'type' => 'Expense', 'nb' => 'Debit'],
-            ['code' => '5300', 'name' => 'Office Rent',             'type' => 'Expense', 'nb' => 'Debit'],
-            ['code' => '5400', 'name' => 'Utilities',               'type' => 'Expense', 'nb' => 'Debit'],
-            ['code' => '5500', 'name' => 'Loan Loss Provision Exp', 'type' => 'Expense', 'nb' => 'Debit'],
-            ['code' => '5600', 'name' => 'Depreciation',            'type' => 'Expense', 'nb' => 'Debit'],
-            ['code' => '5700', 'name' => 'Marketing & Advertising', 'type' => 'Expense', 'nb' => 'Debit'],
-            ['code' => '5800', 'name' => 'Professional Fees',       'type' => 'Expense', 'nb' => 'Debit'],
-            ['code' => '5900', 'name' => 'Office Supplies',         'type' => 'Expense', 'nb' => 'Debit'],
-            ['code' => '6000', 'name' => 'Travel & Transport',      'type' => 'Expense', 'nb' => 'Debit'],
-            ['code' => '6100', 'name' => 'Insurance',               'type' => 'Expense', 'nb' => 'Debit'],
-            ['code' => '6200', 'name' => 'Communication',           'type' => 'Expense', 'nb' => 'Debit'],
-            ['code' => '6300', 'name' => 'Bank Charges',            'type' => 'Expense', 'nb' => 'Debit'],
-            ['code' => '6400', 'name' => 'Tax Expense',             'type' => 'Expense', 'nb' => 'Debit'],
-            ['code' => '6500', 'name' => 'Interest Expense',        'type' => 'Expense', 'nb' => 'Debit'],
-            ['code' => '6600', 'name' => 'Audit & Accounting Fees', 'type' => 'Expense', 'nb' => 'Debit'],
-            ['code' => '6700', 'name' => 'Miscellaneous Expense',   'type' => 'Expense', 'nb' => 'Debit'],
-        ];
-
-        $coaModels = [];
-        foreach ($coaData as $c) {
-            $coaModels[$c['code']] = Coa::create([
-                'code' => $c['code'],
-                'name' => $c['name'],
-                'type' => $c['type'],
-                'normal_balance' => $c['nb'],
-                'institution_id' => $inst->id,
-                'is_active' => true,
-            ]);
-        }
+        ChartOfAccounts::ensureFor($inst->id);
 
         // ============ LOAN PRODUCTS ============
         $lp1 = LoanProduct::create([
@@ -324,14 +242,14 @@ class DatabaseSeeder extends Seeder
             ['first_name' => 'Sarah',   'last_name' => 'Lugira',    'gender' => 'Female', 'phone' => '+255 767 890 006', 'occupation' => 'Farmer'],
             ['first_name' => 'David',   'last_name' => 'Nchimbi',   'gender' => 'Male',   'phone' => '+255 778 901 007', 'occupation' => 'Business Owner'],
             ['first_name' => 'Fatima',  'last_name' => 'Abdullah',  'gender' => 'Female', 'phone' => '+255 789 012 008', 'occupation' => 'Tailor'],
-            ['first_name' => 'Emmanuel','last_name' => 'Mushi',     'gender' => 'Male',   'phone' => '+255 790 123 009', 'occupation' => 'Mechanic'],
-            ['first_name' => 'Happiness','last_name' => 'Nyirenda', 'gender' => 'Female', 'phone' => '+255 701 234 010', 'occupation' => 'Hotel Owner'],
+            ['first_name' => 'Emmanuel', 'last_name' => 'Mushi',     'gender' => 'Male',   'phone' => '+255 790 123 009', 'occupation' => 'Mechanic'],
+            ['first_name' => 'Happiness', 'last_name' => 'Nyirenda', 'gender' => 'Female', 'phone' => '+255 701 234 010', 'occupation' => 'Hotel Owner'],
         ];
 
         $clientModels = [];
         foreach ($sampleClients as $i => $c) {
             $clientModels[] = Client::create([
-                'client_no' => 'CUS-KDL-' . str_pad($i + 1, 5, '0', STR_PAD_LEFT),
+                'client_no' => 'CUS-KDL-'.str_pad($i + 1, 5, '0', STR_PAD_LEFT),
                 'first_name' => $c['first_name'],
                 'last_name' => $c['last_name'],
                 'gender' => $c['gender'],
@@ -382,7 +300,9 @@ class DatabaseSeeder extends Seeder
             $insuranceFee = round($s['amount'] * $s['product']->insurance_pct / 100);
 
             $loan = Loan::create([
-                'loan_no' => 'LN-KDL-' . str_pad($i + 1, 6, '0', STR_PAD_LEFT),
+                ...$s['product']->loanTerms(),
+                'amortization_type' => 'equal_principal',
+                'loan_no' => 'LN-KDL-'.str_pad($i + 1, 6, '0', STR_PAD_LEFT),
                 'product_id' => $s['product']->id,
                 'client_id' => $client->id,
                 'applied_amount' => $s['amount'],
@@ -444,7 +364,7 @@ class DatabaseSeeder extends Seeder
                 RepaymentSchedule::create([
                     'loan_id' => $loan->id,
                     'installment_no' => $m,
-                    'start_date' => $date->toDateString(),
+                    'start_date' => $firstDue->copy()->addMonths($m - 2)->toDateString(),
                     'due_date' => $firstDue->copy()->addMonths($m - 1)->toDateString(),
                     'principal' => $p,
                     'interest' => $interest,
@@ -470,7 +390,7 @@ class DatabaseSeeder extends Seeder
                 foreach ($installments as $instSch) {
                     LoanRepayment::create([
                         'loan_id' => $loan->id,
-                        'payment_no' => 'RCP-' . str_pad($repaymentNo + $i * 100, 6, '0', STR_PAD_LEFT),
+                        'payment_no' => 'RCP-'.str_pad($repaymentNo + $i * 100, 6, '0', STR_PAD_LEFT),
                         'payment_date' => $instSch->paid_at?->toDateString() ?? $date->copy()->addMonths($instSch->installment_no)->toDateString(),
                         'amount' => $instSch->paid_total,
                         'principal' => $instSch->paid_principal,
@@ -503,7 +423,7 @@ class DatabaseSeeder extends Seeder
         foreach ($sampleSavings as $ss) {
             $client = $clientModels[$ss['client']];
             $sAccount = SavingsAccount::create([
-                'account_no' => 'ACC-' . str_pad($sampleSavingsNo, 6, '0', STR_PAD_LEFT),
+                'account_no' => 'ACC-'.str_pad($sampleSavingsNo, 6, '0', STR_PAD_LEFT),
                 'client_id' => $client->id,
                 'product_id' => $ss['product']->id,
                 'balance' => $ss['balance'],
@@ -521,7 +441,7 @@ class DatabaseSeeder extends Seeder
                 'amount' => $ss['balance'],
                 'balance_before' => 0,
                 'balance_after' => $ss['balance'],
-                'reference' => 'DEP-' . str_pad($sampleSavingsNo * 10, 6, '0', STR_PAD_LEFT),
+                'reference' => 'DEP-'.str_pad($sampleSavingsNo * 10, 6, '0', STR_PAD_LEFT),
                 'description' => 'Opening deposit',
                 'created_by' => $userModels['admin']->id,
             ]);
@@ -531,13 +451,20 @@ class DatabaseSeeder extends Seeder
 
         $this->call([
             JournalEntrySeeder::class,
+            SaasSeeder::class,
+        ]);
+
+        // The sample institution is past its trial, so its apps stay open.
+        Subscription::query()->update([
+            'plan_id' => Plan::where('code', 'GROWTH')->value('id'), 'status' => 'Active',
+            'trial_ends_at' => null, 'price_per_month' => 75000,
         ]);
 
         $this->command->info('✓ Database seeded successfully!');
         $this->command->info('Login credentials:');
-        $this->command->info('  Super Admin: WY00 / password');
-        $this->command->info('  Admin:       admin / password');
-        $this->command->info('  Loan Officer: kevin / password');
-        $this->command->info('  Cashier:      glass / password');
+        $this->command->info('  Super Admin:  admin@kadefinance.co.tz / password');
+        $this->command->info('  Director:     site@kadefinance.co.tz / password');
+        $this->command->info('  Loan Officer: kevin@kadefinance.co.tz / password');
+        $this->command->info('  Cashier:      glass@kadefinance.co.tz / password');
     }
 }

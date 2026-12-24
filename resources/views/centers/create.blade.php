@@ -6,7 +6,7 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="fas fa-building"></i>
+            <i class="ph ph-buildings"></i>
         </div>
         <div>
             <h1>New Center</h1>
@@ -14,7 +14,7 @@
         </div>
     </div>
     <a href="{{ route('centers.index') }}" class="kade-btn kade-btn-outline">
-        <i class="fas fa-arrow-left"></i>
+        <i class="ph ph-arrow-left"></i>
         <span>Back</span>
     </a>
 </div>
@@ -25,7 +25,7 @@
         @include('centers._form', ['center' => $center])
         <div class="flex items-center gap-2 pt-2">
             <button type="submit" class="kade-btn kade-btn-primary">
-                <i class="fas fa-save"></i> Save Center
+                <i class="ph ph-floppy-disk"></i> Save Center
             </button>
             <a href="{{ route('centers.index') }}" class="kade-btn kade-btn-outline">Cancel</a>
         </div>

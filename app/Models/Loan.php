@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Loan extends Model
 {
@@ -13,6 +14,8 @@ class Loan extends Model
         'loan_no', 'product_id', 'client_id', 'client_type',
         'applied_amount', 'approved_amount', 'disbursed_amount',
         'tenor', 'tenor_unit', 'interest_rate', 'purpose',
+        'rate_frequency', 'interest_method', 'amortization_type',
+        'grace_period_principal', 'grace_period_interest', 'penalty_rate', 'penalty_type',
         'status', 'application_date', 'approval_date', 'approved_by',
         'disbursement_date', 'disbursed_by', 'maturity_date', 'closed_date',
         'processing_fee', 'insurance_fee', 'total_deductions',
@@ -75,6 +78,12 @@ class Loan extends Model
         return $this->belongsTo(User::class, 'loan_officer_id');
     }
 
+    /** The first installment that is not fully paid. */
+    public function nextInstallment(): HasOne
+    {
+        return $this->hasOne(RepaymentSchedule::class)->ofMany(['installment_no' => 'min'], fn ($query) => $query->where('balance', '>', 0));
+    }
+
     public function schedules()
     {
         return $this->hasMany(RepaymentSchedule::class);
@@ -100,10 +109,68 @@ class Loan extends Model
         return $this->hasMany(LoanRestructure::class);
     }
 
+    /**
+     * The terms agreed for this loan, in the form RepaymentScheduleCalculator takes.
+     *
+     * @return array<string, mixed>
+     */
+    public function terms(): array
+    {
+        return $this->only([
+            'interest_rate', 'rate_frequency', 'interest_method', 'amortization_type',
+            'tenor', 'tenor_unit', 'grace_period_principal', 'grace_period_interest',
+        ]);
+    }
+
+    /** e.g. "24.00% per year, declining balance" */
+    public function getRateDescriptionAttribute(): string
+    {
+        return number_format((float) $this->interest_rate, 2).'% per '.($this->rate_frequency === 'annually' ? 'year' : 'month')
+            .', '.($this->interest_method === 'flat' ? 'flat' : 'declining balance');
+    }
+
+    public function getPenaltyDescriptionAttribute(): string
+    {
+        return match (true) {
+            (float) $this->penalty_rate <= 0 => 'None',
+            $this->penalty_type === 'flat' => 'TZS '.number_format((float) $this->penalty_rate).' once per late installment',
+            default => number_format((float) $this->penalty_rate, 2).'% per 30 days on the unpaid principal of a late installment',
+        };
+    }
+
+    /**
+     * Principal, interest and fees owed. Penalties are extra income and never
+     * reduce the debt, so they are left out of every figure here.
+     */
+    public function getTotalDueAttribute()
+    {
+        $schedule = $this->scheduleTotals();
+
+        return $schedule->installments > 0
+            ? (float) $schedule->due
+            : (float) $this->applied_amount;
+    }
+
+    public function getOutstandingBalanceAttribute()
+    {
+        $schedule = $this->scheduleTotals();
+
+        if ($schedule->installments > 0) {
+            return max(0, round($schedule->due - $schedule->paid, 2));
+        }
+
+        $paid = $this->repayments()->selectRaw('COALESCE(SUM(amount - penalty), 0) as paid')->value('paid');
+
+        return max(0, round($this->applied_amount - $paid, 2));
+    }
+
     public function getOutstandingPrincipalAttribute()
     {
-        return $this->applied_amount
-            - $this->repayments()->sum('principal');
+        $schedule = $this->scheduleTotals();
+
+        return $schedule->installments > 0
+            ? max(0, round($schedule->principal_due, 2))
+            : max(0, round($this->applied_amount - $this->repayments()->sum('principal'), 2));
     }
 
     public function getTotalPaidAttribute()
@@ -111,15 +178,14 @@ class Loan extends Model
         return $this->repayments()->sum('amount');
     }
 
-    public function getOutstandingBalanceAttribute()
+    private function scheduleTotals(): object
     {
-        return max(0, $this->totalDue - $this->totalPaid);
-    }
-
-    public function getTotalDueAttribute()
-    {
-        return $this->applied_amount + $this->schedules()->sum('interest')
-            + $this->schedules()->sum('fees');
+        return $this->schedules()->toBase()->selectRaw(
+            'COUNT(*) as installments,
+             COALESCE(SUM(principal + interest + fees), 0) as due,
+             COALESCE(SUM(paid_principal + paid_interest + paid_fees), 0) as paid,
+             COALESCE(SUM(principal - paid_principal), 0) as principal_due'
+        )->first();
     }
 
     public function isActive()
@@ -132,6 +198,7 @@ class Loan extends Model
         if (! $this->isActive()) {
             return false;
         }
+
         return $this->schedules()
             ->whereIn('status', ['Pending', 'Partially_Paid'])
             ->where('due_date', '<', now()->toDateString())
@@ -147,6 +214,7 @@ class Loan extends Model
             ->whereIn('status', ['Pending', 'Partially_Paid'])
             ->where('due_date', '<', now()->toDateString())
             ->min('due_date');
+
         return $earliest ? max(0, abs(now()->startOfDay()->diffInDays($earliest))) : 0;
     }
 }

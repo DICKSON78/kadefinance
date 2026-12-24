@@ -16,7 +16,7 @@ class SaasConsoleTest extends TestCase
 
     private function superAdmin(): User
     {
-        $role = Role::create(['name' => 'Super Admin', 'code' => 'super_admin', 'is_system' => true, 'is_active' => true]);
+        $role = Role::firstOrCreate(['code' => 'super_admin'], ['name' => 'Super Admin', 'code' => 'super_admin', 'is_system' => true, 'is_active' => true]);
         $user = User::create([
             'name' => 'Platform Owner', 'username' => 'owner', 'email' => 'owner@kadefinance.co.tz',
             'password' => bcrypt('password'), 'account_type' => 'Admin', 'is_active' => true,

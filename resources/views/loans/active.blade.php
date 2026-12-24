@@ -6,11 +6,13 @@
 
 @include('partials.module-tabs', ['module' => 'loans'])
 
-<x-page-head icon="fa-check-circle" icon-tone="green" title="Active Loans" subtitle="Loans currently in progress">
+<x-page-head icon="ph-check-circle" icon-tone="green" title="Active Loans" subtitle="Loans currently in progress">
     <x-slot:actions>
+        @can('loans.apply')
         <a href="{{ route('loans.create') }}" class="kade-btn kade-btn-primary">
-            <i class="fas fa-plus"></i> Add Loan
+            <i class="ph ph-plus"></i> Add Loan
         </a>
+        @endcan
     </x-slot:actions>
 </x-page-head>
 

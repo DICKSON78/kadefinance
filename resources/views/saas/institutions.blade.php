@@ -4,12 +4,12 @@
 
 @section('content')
 <div class="space-y-6">
-    <x-page-head icon="fa-university" icon-tone="gold" title="Institutions" subtitle="All tenant institutions, plans and usage">
+    <x-page-head icon="ph-bank" icon-tone="gold" title="Institutions" subtitle="All tenant institutions, plans and usage">
         <x-slot:actions>
             <form method="GET" action="{{ route('saas.institutions') }}" class="flex items-center gap-2">
                 <x-form.input type="text" name="q" value="{{ request('q') }}" placeholder="Search name / code..."
                     style="width:240px;"/>
-                <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-search"></i> Search</button>
+                <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-magnifying-glass"></i> Search</button>
             </form>
         </x-slot:actions>
     </x-page-head>
@@ -65,7 +65,7 @@
                                 @endif
                             </td>
                             <td class="text-right">
-                                <a href="{{ route('saas.institution.show', $institution) }}" class="text-sm text-[#800020] hover:underline">Monitor</a>
+                                <a href="{{ route('saas.institution.show', $institution) }}" class="text-sm text-[#2F5D5B] hover:underline">Monitor</a>
                             </td>
                         </tr>
                     @empty

@@ -6,21 +6,21 @@
 @php
     $statusBadge = ['draft' => 'badge-amber', 'approved' => 'badge-green', 'voided' => 'badge-red'];
 @endphp
-<x-page-head icon="fa-book-open" title="Journal Entry {{ $journal->journal_no }}" subtitle="Accounting journal entry details">
+<x-page-head icon="ph-book-open" title="Journal Entry {{ $journal->journal_no }}" subtitle="Accounting journal entry details">
     <x-slot:actions>
         <a href="{{ route('accounting.journals') }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-arrow-left"></i> Back
+            <i class="ph ph-arrow-left"></i> Back
         </a>
         @if($journal->status === 'draft')
             <form method="POST" action="{{ route('accounting.journals.approve', $journal) }}" class="inline"
                   data-confirm="Approve this journal entry?">
                 @csrf
-                <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-check"></i> Approve</button>
+                <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-check"></i> Approve</button>
             </form>
             <form method="POST" action="{{ route('accounting.journals.void', $journal) }}" class="inline"
                   data-confirm="Void this journal entry? Action cannot be undone.">
                 @csrf
-                <button type="submit" class="kade-btn kade-btn-danger"><i class="fas fa-ban"></i> Void</button>
+                <button type="submit" class="kade-btn kade-btn-danger"><i class="ph ph-prohibit"></i> Void</button>
             </form>
         @endif
     </x-slot:actions>
@@ -30,14 +30,14 @@
     {{-- Hero --}}
     <div class="hero-card mb-6">
         <div class="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-            <div class="hero-avatar"><i class="fas fa-book-open"></i></div>
+            <div class="hero-avatar"><i class="ph ph-book-open"></i></div>
             <div class="flex-1">
                 <p class="hero-subtitle mb-1">{{ strtoupper($journal->status) }} JOURNAL ENTRY</p>
                 <h2 class="hero-title">{{ $journal->journal_no }}</h2>
                 <div class="hero-meta">
-                    <span><i class="fas fa-calendar-alt"></i> {{ $journal->entry_date->format('d M Y') }}</span>
-                    <span><i class="fas fa-user"></i> {{ $journal->createdBy?->name ?? '—' }}</span>
-                    <span><i class="fas fa-quote-left"></i> {{ $journal->description }}</span>
+                    <span><i class="ph ph-calendar-blank"></i> {{ $journal->entry_date->format('d M Y') }}</span>
+                    <span><i class="ph ph-user"></i> {{ $journal->createdBy?->name ?? '—' }}</span>
+                    <span><i class="ph ph-quotes"></i> {{ $journal->description }}</span>
                 </div>
             </div>
             <div class="hero-actions flex items-center gap-2">
@@ -47,7 +47,7 @@
     </div>
 
     {{-- Header Info --}}
-    <x-section icon="fa-file-lines" title="Entry Information" subtitle="Posting details for this journal entry">
+    <x-section icon="ph-file-text" title="Entry Information" subtitle="Posting details for this journal entry">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
             <div>
                 <p class="text-sm text-gray-500">Entry Date</p>
@@ -83,7 +83,7 @@
                 @forelse($journal->lines as $line)
                     <tr>
                         <td>
-                            <span class="font-mono text-sm font-semibold" style="color:#800020;">{{ $line->coa?->code }}</span>
+                            <span class="font-mono text-sm font-semibold" style="color:#2F5D5B;">{{ $line->coa?->code }}</span>
                             <span class="text-gray-700">{{ $line->coa?->name }}</span>
                         </td>
                         <td class="text-right tabular-nums">{{ $line->debit > 0 ? number_format($line->debit, 2) : '—' }}</td>
@@ -93,16 +93,16 @@
                 @empty
                     <tr>
                         <td colspan="4">
-                            <x-empty icon="fa-table-list" title="No lines found" subtitle="This journal entry has no lines." />
+                            <x-empty icon="ph-table" title="No lines found" subtitle="This journal entry has no lines." />
                         </td>
                     </tr>
                 @endforelse
             </tbody>
             <tfoot>
-                <tr style="background: rgba(128,0,32,0.03); font-weight: 700;">
+                <tr style="background: rgba(47,93,91,0.03); font-weight: 700;">
                     <td class="p-3 text-right">Totals</td>
-                    <td class="p-3 text-right tabular-nums" style="color:#800020;">{{ number_format($journal->total_debit, 2) }}</td>
-                    <td class="p-3 text-right tabular-nums" style="color:#800020;">{{ number_format($journal->total_credit, 2) }}</td>
+                    <td class="p-3 text-right tabular-nums" style="color:#2F5D5B;">{{ number_format($journal->total_debit, 2) }}</td>
+                    <td class="p-3 text-right tabular-nums" style="color:#2F5D5B;">{{ number_format($journal->total_credit, 2) }}</td>
                     <td></td>
                 </tr>
             </tfoot>

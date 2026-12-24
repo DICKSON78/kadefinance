@@ -4,7 +4,7 @@
 
 @section('content')
 <div class="space-y-6">
-    <x-page-head icon="fa-mobile-screen-button" icon-tone="gold" title="Mobile Payments" subtitle="Clickpesa USSD-PUSH collections across all institutions">
+    <x-page-head icon="ph-device-mobile" icon-tone="gold" title="Mobile Payments" subtitle="Clickpesa USSD-PUSH collections across all institutions">
         <x-slot:actions>
             <form method="GET" action="{{ route('saas.payments') }}" class="flex items-center gap-2">
                 <x-form.select name="institution_id" style="width:200px;">
@@ -20,7 +20,7 @@
                     @endforeach
                 </x-form.select>
                 <x-form.input type="text" name="q" value="{{ request('q') }}" placeholder="Reference / loan no..." style="width:200px;" />
-                <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-search"></i> Filter</button>
+                <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-magnifying-glass"></i> Filter</button>
             </form>
         </x-slot:actions>
     </x-page-head>

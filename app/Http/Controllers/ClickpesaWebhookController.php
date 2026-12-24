@@ -5,9 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\ClickpesaTransaction;
 use App\Models\InstitutionSetting;
 use App\Models\Loan;
+use App\Services\Alerts;
+use App\Services\ClickpesaService;
 use App\Services\RepaymentService;
 use App\Support\Tenant;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -43,18 +47,36 @@ class ClickpesaWebhookController extends Controller
             return response()->json(['status' => 'ignored'], 200);
         }
 
-        if (! $this->authorized($request, $transaction->institution_id)) {
-            Log::warning('Clickpesa webhook signature mismatch', ['orderReference' => $orderReference]);
+        if ($this->webhookSecret($transaction->institution_id)) {
+            if (! $this->authorized($request, $transaction->institution_id)) {
+                Log::warning('Clickpesa webhook signature mismatch', ['orderReference' => $orderReference]);
 
-            return response()->json(['status' => 'forbidden'], 403);
+                return response()->json(['status' => 'forbidden'], 403);
+            }
+        } else {
+            // Nothing proves who sent this request, so only trust what the gateway itself reports.
+            $data = $this->confirmWithGateway($transaction);
+            $event = '';
+
+            if ($data === null) {
+                return response()->json(['status' => 'unverified'], 503);
+            }
         }
+
+        Tenant::set($transaction->institution_id);
+
+        return DB::transaction(fn () => $this->process($transaction->id, $event, $data, $payload));
+    }
+
+    protected function process(int $transactionId, string $event, array $data, array $payload): JsonResponse
+    {
+        // Locked so that two deliveries of the same event cannot both record the repayment.
+        $transaction = ClickpesaTransaction::withoutGlobalScopes()->whereKey($transactionId)->lockForUpdate()->firstOrFail();
 
         // Idempotency: already settled, respond ok without re-processing.
         if ($transaction->status === 'Success') {
             return response()->json(['status' => 'ok', 'processed' => false]);
         }
-
-        Tenant::set($transaction->institution_id);
 
         $webhookStatus = strtoupper((string) ($data['status'] ?? ($event === 'PAYMENT RECEIVED' ? 'SUCCESS' : 'PROCESSING')));
 
@@ -83,7 +105,7 @@ class ClickpesaWebhookController extends Controller
         return response()->json(['status' => 'ok', 'processed' => false]);
     }
 
-    protected function settle(ClickpesaTransaction $transaction, array $data): \Illuminate\Http\JsonResponse
+    protected function settle(ClickpesaTransaction $transaction, array $data): JsonResponse
     {
         $transaction->save();
 
@@ -97,14 +119,17 @@ class ClickpesaWebhookController extends Controller
                     (float) $amount,
                     today(),
                     'Clickpesa',
-                    'Via Clickpesa ' . $transaction->order_reference,
+                    'Via Clickpesa '.$transaction->order_reference,
                     null,
-                    ['username' => 'clickpesa']
+                    ['username' => 'clickpesa'],
+                    allowExcess: true,
                 );
 
                 $transaction->status = 'Success';
                 $transaction->paid_at = now();
                 $transaction->save();
+
+                DB::afterCommit(fn () => app(Alerts::class)->mobilePaymentReceived($loan, (float) $amount));
 
                 return response()->json(['status' => 'ok', 'processed' => true]);
             } catch (\Throwable $e) {
@@ -122,21 +147,41 @@ class ClickpesaWebhookController extends Controller
     }
 
     /**
-     * Optional shared-secret check when a webhook secret is configured
-     * (per institution, else platform CLICKPESA_WEBHOOK_SECRET).
+     * The payment as Clickpesa's API reports it, or null when it cannot be confirmed.
+     *
+     * @return array<string, mixed>|null
      */
-    protected function authorized(Request $request, ?int $institutionId): bool
+    protected function confirmWithGateway(ClickpesaTransaction $transaction): ?array
     {
-        $secret = $institutionId
-            ? (InstitutionSetting::getValue($institutionId, 'clickpesa_webhook_secret') ?: config('clickpesa.webhook_secret'))
-            : config('clickpesa.webhook_secret');
+        try {
+            $payment = app(ClickpesaService::class)->queryPayment($transaction->institution_id, $transaction->order_reference);
+        } catch (\Throwable $e) {
+            Log::error('Clickpesa payment could not be confirmed', ['orderReference' => $transaction->order_reference, 'error' => $e->getMessage()]);
 
-        if (! $secret) {
-            return true;
+            return null;
         }
 
+        if (empty($payment['status']) || ($payment['orderReference'] ?? $transaction->order_reference) !== $transaction->order_reference) {
+            Log::warning('Clickpesa returned an unexpected payment', ['orderReference' => $transaction->order_reference]);
+
+            return null;
+        }
+
+        return $payment;
+    }
+
+    /** Shared secret for the institution, else the platform CLICKPESA_WEBHOOK_SECRET. */
+    protected function webhookSecret(?int $institutionId): ?string
+    {
+        $secret = $institutionId ? InstitutionSetting::getValue($institutionId, 'clickpesa_webhook_secret') : null;
+
+        return $secret ?: config('clickpesa.webhook_secret');
+    }
+
+    protected function authorized(Request $request, ?int $institutionId): bool
+    {
         $provided = $request->header('X-Clickpesa-Secret') ?: $request->input('secret');
 
-        return hash_equals((string) $secret, (string) $provided);
+        return hash_equals((string) $this->webhookSecret($institutionId), (string) $provided);
     }
 }

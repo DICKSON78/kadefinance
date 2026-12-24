@@ -5,7 +5,7 @@
     <title>BOT Loan Classification Return</title>
     <style>
         body { font-family: 'dejavu sans', sans-serif; font-size: 11px; color: #111827; }
-        h2 { margin: 6px 0 2px; font-size: 15px; color: #800020; text-align: center; }
+        h2 { margin: 6px 0 2px; font-size: 15px; color: #2F5D5B; text-align: center; }
         .center { text-align: center; }
         table { width: 100%; border-collapse: collapse; margin-top: 10px; }
         th, td { border: 1px solid #d1d5db; padding: 6px 8px; }

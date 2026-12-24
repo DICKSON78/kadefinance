@@ -6,11 +6,11 @@
 
 @include('partials.module-tabs', ['module' => 'accounting'])
 
-<x-page-head icon="fa-book-open" title="General Ledger" subtitle="Per-account transactions with running balances · Posted journals only">
+<x-page-head icon="ph-book-open" title="General Ledger" subtitle="Per-account transactions with running balances · Posted journals only">
     <x-slot:actions>
         <a href="{{ route('accounting.ledger', ['coa_id' => $coaId, 'from' => $from, 'to' => $to, 'export' => 'csv']) }}"
-            class="kade-btn kade-btn-outline"><i class="fas fa-file-csv"></i> CSV</a>
-        <button onclick="window.print()" class="kade-btn kade-btn-outline"><i class="fas fa-print"></i> Print</button>
+            class="kade-btn kade-btn-outline"><i class="ph ph-file-csv"></i> CSV</a>
+        <button onclick="window.print()" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</button>
     </x-slot:actions>
 </x-page-head>
 
@@ -34,7 +34,7 @@
             <x-form.input type="date" name="to" value="{{ $to }}" />
         </div>
         <div class="flex items-end">
-            <button type="submit" class="kade-btn"><i class="fas fa-filter"></i> Apply</button>
+            <button type="submit" class="kade-btn"><i class="ph ph-funnel"></i> Apply</button>
         </div>
     </form>
 </div>
@@ -42,7 +42,7 @@
 <div class="space-y-6">
     @forelse($coas as $block)
         @php $balanceColor = abs($block->closing) < 0.001 ? 'text-gray-500' : (($block->closing < 0) ? 'text-red-600' : 'text-green-700'); @endphp
-        <x-section icon="fa-book" :title="$block->coa->code.' — '.$block->coa->name" :subtitle="$block->coa->type.' ('.$block->coa->normal_balance.')'">
+        <x-section icon="ph-book" :title="$block->coa->code.' — '.$block->coa->name" :subtitle="$block->coa->type.' ('.$block->coa->normal_balance.')'">
             <x-slot:actions>
                 <div class="flex items-center gap-4 text-sm">
                     <span class="text-gray-500">Opening: <strong class="tabular-nums">{{ number_format($block->opening, 2) }}</strong></span>
@@ -61,7 +61,7 @@
                     @forelse($block->rows as $row)
                         <tr>
                             <td class="whitespace-nowrap">{{ $row->date }}</td>
-                            <td class="font-semibold" style="color:#800020;">{{ $row->journal_no }}</td>
+                            <td class="font-semibold" style="color:#2F5D5B;">{{ $row->journal_no }}</td>
                             <td>{{ $row->memo }}</td>
                             <td class="text-right tabular-nums">{{ $row->debit ? number_format($row->debit, 2) : '—' }}</td>
                             <td class="text-right tabular-nums">{{ $row->credit ? number_format($row->credit, 2) : '—' }}</td>
@@ -70,15 +70,15 @@
                     @empty
                         <tr>
                             <td colspan="6">
-                                <x-empty icon="fa-book-open" title="No posted transactions" subtitle="No posted transactions in range for this account." />
+                                <x-empty icon="ph-book-open" title="No posted transactions" subtitle="No posted transactions in range for this account." />
                             </td>
                         </tr>
                     @endforelse
                 </tbody>
                 <tfoot>
-                    <tr style="background: rgba(128,0,32,0.03); font-weight: 700;">
+                    <tr style="background: rgba(47,93,91,0.03); font-weight: 700;">
                         <td colspan="5" class="p-3 text-right text-gray-500">Closing balance</td>
-                        <td class="p-3 text-right tabular-nums" style="color:#800020;">{{ number_format($block->closing, 2) }}</td>
+                        <td class="p-3 text-right tabular-nums" style="color:#2F5D5B;">{{ number_format($block->closing, 2) }}</td>
                     </tr>
                 </tfoot>
             </table>
@@ -86,7 +86,7 @@
     @empty
         <div class="card">
             <div class="card-body">
-                <x-empty icon="fa-book-open" title="No account activity" subtitle="No account activity found for the selected filters." />
+                <x-empty icon="ph-book-open" title="No account activity" subtitle="No account activity found for the selected filters." />
             </div>
         </div>
     @endforelse

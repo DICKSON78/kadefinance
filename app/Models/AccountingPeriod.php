@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Exceptions\ClosedPeriodException;
 use Illuminate\Database\Eloquent\Model;
 
 class AccountingPeriod extends Model
@@ -10,6 +11,21 @@ class AccountingPeriod extends Model
         'name', 'start_date', 'end_date', 'status', 'notes',
         'closed_by', 'closed_at', 'institution_id', 'created_by',
     ];
+
+    /** @throws ClosedPeriodException when the books of that date are closed. */
+    public static function assertOpen(?int $institutionId, \DateTimeInterface $date): void
+    {
+        $period = self::withoutGlobalScopes()
+            ->where('institution_id', $institutionId)
+            ->whereIn('status', ['Closed', 'Locked'])
+            ->whereDate('start_date', '<=', $date->format('Y-m-d'))
+            ->whereDate('end_date', '>=', $date->format('Y-m-d'))
+            ->first();
+
+        if ($period) {
+            throw new ClosedPeriodException("The accounting period \"{$period->name}\" is closed. Use a date in an open period.");
+        }
+    }
 
     protected $casts = [
         'start_date' => 'date',

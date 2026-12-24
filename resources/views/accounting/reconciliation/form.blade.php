@@ -3,10 +3,10 @@
 @section('title', ($recon ? 'Edit ' : 'New ') . 'Reconciliation - KADEFinance')
 
 @section('content')
-<x-page-head icon="fa-handshake" title="{{ $recon ? 'Edit Reconciliation' : 'New Reconciliation' }}" subtitle="Match cleared bank items to the closing statement balance">
+<x-page-head icon="ph-handshake" title="{{ $recon ? 'Edit Reconciliation' : 'New Reconciliation' }}" subtitle="Match cleared bank items to the closing statement balance">
     <x-slot:actions>
         <a href="{{ route('accounting.reconciliation.index') }}" class="kade-btn kade-btn-outline">
-            <i class="fas fa-arrow-left"></i> All Reconciliations
+            <i class="ph ph-arrow-left"></i> All Reconciliations
         </a>
     </x-slot:actions>
 </x-page-head>
@@ -38,22 +38,22 @@
             <x-form.input type="date" name="ended_at" value="{{ $endedAt }}" />
         </div>
         <div>
-            <button type="submit" class="kade-btn kade-btn-gold"><i class="fas fa-filter"></i> Load items</button>
+            <button type="submit" class="kade-btn kade-btn-gold"><i class="ph ph-funnel"></i> Load items</button>
         </div>
     </form>
 </div>
 
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="fa-arrow-right-to-bracket" tone="brand" label="Opening Balance" value="{{ number_format($opening, 2) }}" />
-    <x-stat-card icon="fa-check-double" tone="green" label="Cleared" value="{{ number_format($clearedAmount, 2) }}" />
-    <x-stat-card icon="fa-arrow-right-from-bracket" tone="brand" label="Closing Balance" value="{{ number_format($closing, 2) }}" />
-    <x-stat-card icon="fa-not-equal" :tone="(abs($difference) < 0.01 && $closing > 0) ? 'green' : 'red'" label="Difference" value="{{ number_format($difference, 2) }}" />
+    <x-stat-card icon="ph-sign-in" tone="brand" label="Opening Balance" value="{{ number_format($opening, 2) }}" />
+    <x-stat-card icon="ph-checks" tone="green" label="Cleared" value="{{ number_format($clearedAmount, 2) }}" />
+    <x-stat-card icon="ph-sign-out" tone="brand" label="Closing Balance" value="{{ number_format($closing, 2) }}" />
+    <x-stat-card icon="ph-not-equals" :tone="(abs($difference) < 0.01 && $closing > 0) ? 'green' : 'red'" label="Difference" value="{{ number_format($difference, 2) }}" :hint2="(abs($difference) < 0.01 && $closing > 0) ? 'Reconciled' : 'Does not match yet'" />
 </div>
 
 @if($closing > 0 && abs($difference) < 0.01)
     <div class="card mb-6" style="border-left:4px solid #16a34a; border-color:#bbf7d0;">
         <div class="card-body flex items-center gap-2" style="color:#15803d;">
-            <i class="fas fa-circle-check"></i>
+            <i class="ph ph-check-circle"></i>
             <span class="text-sm font-medium">Reconciliation is balanced — cleared items match the closing statement balance.</span>
         </div>
     </div>
@@ -82,16 +82,16 @@
                 @forelse($items as $item)
                 <tr>
                     <td class="text-center">
-                        <input type="checkbox" name="cleared[]" value="{{ $item->id }}" @checked(in_array($item->id, $clearedIds)) class="form-checkbox" style="accent-color:#800020;">
+                        <input type="checkbox" name="cleared[]" value="{{ $item->id }}" @checked(in_array($item->id, $clearedIds)) class="form-checkbox" style="accent-color:#2F5D5B;">
                     </td>
                     <td class="whitespace-nowrap">{{ $item->journal->entry_date->format('Y-m-d') }}</td>
-                    <td class="font-semibold" style="color:#800020;">{{ $item->journal->journal_no }}</td>
+                    <td class="font-semibold" style="color:#2F5D5B;">{{ $item->journal->journal_no }}</td>
                     <td>{{ $item->memo ?: $item->journal->description }}</td>
                     <td class="text-right tabular-nums font-mono">{{ number_format($item->debit - $item->credit, 2) }}</td>
                 </tr>
                 @empty
                 <tr><td colspan="5">
-                    <x-empty icon="fa-list-check" title="No ledger lines" subtitle="No posted ledger lines for this account in the selected period." />
+                    <x-empty icon="ph-list-checks" title="No ledger lines" subtitle="No posted ledger lines for this account in the selected period." />
                 </td></tr>
                 @endforelse
             </tbody>
@@ -99,10 +99,10 @@
         <x-slot:footer>
             <div class="sticky-actions">
                 <label class="flex items-center gap-2 text-sm text-gray-600">
-                    <input type="checkbox" name="reconciled" value="1" @checked($recon ? $recon->reconciled : (abs($difference) < 0.01)) class="form-checkbox" style="accent-color:#800020;">
+                    <input type="checkbox" name="reconciled" value="1" @checked($recon ? $recon->reconciled : (abs($difference) < 0.01)) class="form-checkbox" style="accent-color:#2F5D5B;">
                     Mark as reconciled
                 </label>
-                <button type="submit" class="kade-btn kade-btn-primary"><i class="fas fa-save"></i> {{ $recon ? 'Update' : 'Save' }} Reconciliation</button>
+                <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> {{ $recon ? 'Update' : 'Save' }} Reconciliation</button>
             </div>
         </x-slot:footer>
     </x-data-card>

@@ -2,7 +2,7 @@
 
 namespace App\Http\Middleware;
 
-use App\Models\Institution;
+use App\Support\Tenant;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -13,11 +13,7 @@ class EnsureAppInstalled
     public function handle(Request $request, Closure $next, string $appKey): Response
     {
         $user = Auth::user();
-        // HQ platform owner (no own institution): gate by the institution they are browsing.
-        $institution = $user?->institution;
-        if (! $institution && $user && ($user->hasRole('super_admin') || $user->account_type === 'Super') && session('hq_tenant_id')) {
-            $institution = Institution::find(session('hq_tenant_id'));
-        }
+        $institution = Tenant::institution();
 
         if ($institution && ! $institution->appInstalled($appKey)) {
             if ($request->expectsJson()) {
@@ -26,11 +22,12 @@ class EnsureAppInstalled
                     'message' => 'This app is not installed for your institution.',
                 ], 403);
             }
-            if ($request->is('apps*')) {
-                return $next($request);
+            if (! $user->can('apps.manage')) {
+                abort(403, 'This app is not installed for your institution. Ask your director to enable it.');
             }
+
             return redirect()->route('app.store.index')
-                ->with('error', "The \"{$appKey}\" app is not installed. Enable it from the App Store.");
+                ->with('error', config("apps.{$appKey}.name").' is not installed. Install it from the App Store.');
         }
 
         return $next($request);
