@@ -36,8 +36,8 @@
                 <label class="kade-label">MFI Tier</label>
                 <x-form.select name="mfi_tier" id="mfiTier">
                     <option value="">— Select —</option>
-                    @foreach (['Tier 2' => 'Tier 2 (Deposit-taking microfinance)', 'Tier 3' => 'Tier 3 (Non-deposit-taking loans only)', 'Tier 4' => 'Tier 4 (Approved by SACCOS/Licensed)', 'VICOBA' => 'VICOBA (Community Microfinance Group)'] as $k => $v)
-                        <option value="{{ $k }}" {{ $institution?->mfi_tier === $k ? 'selected' : '' }}>{{ $v }}</option>
+                    @foreach (\App\Models\InstitutionType::ABOUT as $k => [$v])
+                        <option value="{{ $k }}" {{ $institution?->mfi_tier === $k ? 'selected' : '' }}>{{ $v === $k ? $v : "{$v} ({$k})" }}</option>
                     @endforeach
                 </x-form.select>
             </div>
@@ -58,7 +58,7 @@
                 <x-form.select name="bot_supervision">
                     <option value="">— Select —</option>
                     @foreach ([ 'Deposit-taking' => 'Deposit-taking', 'Non-deposit-taking' => 'Non-deposit-taking'] as $k => $v)
-                        <option value="{{ $k }}" {{ $institution?->bot_supervision === $k ? 'selected' : '' }}>{{ $v }}</option>
+                        <option value="{{ $k }}" {{ $institution?->bot_supervision === $k ? 'selected' : '' }}>{{ $v === $k ? $v : "{$v} ({$k})" }}</option>
                     @endforeach
                 </x-form.select>
             </div>

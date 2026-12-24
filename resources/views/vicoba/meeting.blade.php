@@ -29,7 +29,7 @@
         <div class="card-body flex flex-wrap items-end gap-3">
             <div>
                 <label class="kade-label">Meeting Date</label>
-                <x-form.input type="date" name="meeting_date" value="{{ today()->toDateString() }}" required />
+                <x-form.input type="date" name="meeting_date" value="{{ old('meeting_date', today()->toDateString()) }}" max="{{ today()->toDateString() }}" required />
             </div>
             <div class="flex-1">
                 <label class="kade-label">Notes (optional)</label>
@@ -41,7 +41,7 @@
                     Auto-fine absent members (TZS {{ number_format($expectedFine) }} each)
                 </label>
                 Share TZS {{ number_format($expectedShare) }} · Social TZS {{ number_format($expectedSocial) }} · Fine TZS {{ number_format($expectedFine) }}<br>
-                Max loan = shares &times; {{ $cf['max_loan_multiple'] }} (available fund TZS {{ number_format($group->loan_fund) }})
+                A member's loans together may reach shares &times; {{ $cf['max_loan_multiple'] }} (fund now TZS {{ number_format($group->loan_fund) }}, plus what comes in today)
             </div>
         </div>
     </div>
@@ -69,12 +69,13 @@
                     @php
                         $mb = $m->pivot;
                         $maxLoan = round($mb->share_capital * $cf['max_loan_multiple'], 2);
-                        $openLoan = \App\Models\VicobaLoan::where('member_id', $mb->id)->where('status', 'Open')->orderBy('id')->first();
+                        $openLoan = $openLoans->get($mb->id)?->first();
+                        $maxLoan = max(0, $maxLoan - (float) $openLoans->get($mb->id, collect())->sum('balance'));
                     @endphp
                     <tr>
                         <td class="font-medium" style="min-width:220px;">
                             {{ $m->full_name }}
-                            <span class="block text-xs text-gray-400">{{ $mb->member_no }} · Shares TZS {{ number_format($mb->share_capital, 2) }} · Max loan TZS {{ number_format($maxLoan) }}</span>
+                            <span class="block text-xs text-gray-400">{{ $mb->member_no }} · Shares TZS {{ number_format($mb->share_capital, 2) }} · Can still borrow TZS {{ number_format($maxLoan) }}</span>
                             @if ($openLoan)
                             <span class="block text-xs mt-0.5">
                                 <span class="text-amber-700">Open loan {{ $openLoan->loan_no }} · Bal TZS {{ number_format($openLoan->balance, 2) }} · Install TZS {{ number_format($openLoan->weekly_installment, 2) }}</span>
@@ -85,22 +86,22 @@
                             @endif
                         </td>
                         <td class="text-center">
-                            <x-form.input type="number" name="items[{{ $mb->id }}][shares]" class="text-center !py-1 share-input" min="0" value="0" data-pid="{{ $mb->id }}" />
+                            <x-form.input type="number" name="items[{{ $mb->id }}][shares]" class="text-center !py-1 share-input" min="0" value="{{ old('items.'.$mb->id.'.shares', 0) }}" data-pid="{{ $mb->id }}" />
                         </td>
                         <td class="text-center">
                             <span class="text-sm font-medium text-gray-700" id="shareAmt-{{ $mb->id }}">0.00</span>
                         </td>
                         <td class="text-center">
-                            <x-form.input type="number" name="items[{{ $mb->id }}][social_fund]" class="text-center !py-1" min="0" value="0" step="0.01" />
+                            <x-form.input type="number" name="items[{{ $mb->id }}][social_fund]" class="text-center !py-1" min="0" value="{{ old('items.'.$mb->id.'.social_fund', 0) }}" step="0.01" />
                         </td>
                         <td class="text-center">
-                            <x-form.input type="number" name="items[{{ $mb->id }}][fine]" class="text-center !py-1" min="0" value="0" step="0.01" />
+                            <x-form.input type="number" name="items[{{ $mb->id }}][fine]" class="text-center !py-1" min="0" value="{{ old('items.'.$mb->id.'.fine', 0) }}" step="0.01" />
                         </td>
                         <td class="text-center">
-                            <x-form.input type="number" name="items[{{ $mb->id }}][loan_repayment]" class="text-center !py-1" min="0" value="0" step="0.01" />
+                            <x-form.input type="number" name="items[{{ $mb->id }}][loan_repayment]" class="text-center !py-1" min="0" value="{{ old('items.'.$mb->id.'.loan_repayment', 0) }}" step="0.01" />
                         </td>
                         <td class="text-center">
-                            <x-form.input type="number" name="items[{{ $mb->id }}][loan_disbursed]" class="text-center !py-1" min="0" value="0" step="0.01" data-max="{{ $maxLoan }}" />
+                            <x-form.input type="number" name="items[{{ $mb->id }}][loan_disbursed]" class="text-center !py-1" min="0" value="{{ old('items.'.$mb->id.'.loan_disbursed', 0) }}" step="0.01" data-max="{{ $maxLoan }}" />
                         </td>
                     </tr>
                     @endforeach
@@ -124,6 +125,7 @@
     const shareValue = {{ $expectedShare }};
     document.querySelectorAll('.share-input').forEach(inp => {
         inp.addEventListener('input', () => refreshShare(inp));
+        refreshShare(inp);
     });
     function refreshShare(inp) {
         const pid = inp.dataset.pid;

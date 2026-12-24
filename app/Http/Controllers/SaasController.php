@@ -145,7 +145,8 @@ class SaasController extends Controller
         $payments = ClickpesaTransaction::withoutGlobalScopes()
             ->where('clickpesa_transactions.institution_id', $institution->id)
             ->leftJoin('loans', 'loans.id', '=', 'clickpesa_transactions.loan_id')
-            ->select('clickpesa_transactions.*', 'loans.loan_no as loan_no')
+            ->leftJoin('billing_invoices', 'billing_invoices.id', '=', 'clickpesa_transactions.billing_invoice_id')
+            ->select('clickpesa_transactions.*', 'loans.loan_no as loan_no', 'billing_invoices.invoice_no as invoice_no')
             ->orderByDesc('clickpesa_transactions.id')
             ->limit(15)
             ->get();
@@ -172,8 +173,12 @@ class SaasController extends Controller
 
         InstitutionSetting::setValue($institution->id, 'clickpesa_enabled', $request->boolean('clickpesa_enabled') ? '1' : '0');
         InstitutionSetting::setValue($institution->id, 'clickpesa_client_id', trim((string) $request->clickpesa_client_id));
-        InstitutionSetting::setValue($institution->id, 'clickpesa_api_key', trim((string) $request->clickpesa_api_key));
-        InstitutionSetting::setValue($institution->id, 'clickpesa_webhook_secret', trim((string) $request->clickpesa_webhook_secret));
+        if ($request->filled('clickpesa_api_key')) {
+            InstitutionSetting::setValue($institution->id, 'clickpesa_api_key', trim($request->clickpesa_api_key));
+        }
+        if ($request->filled('clickpesa_webhook_secret')) {
+            InstitutionSetting::setValue($institution->id, 'clickpesa_webhook_secret', trim($request->clickpesa_webhook_secret));
+        }
 
         return back()->with('success', 'Mobile payment (Clickpesa) settings saved for '.$institution->name.'.');
     }
@@ -183,10 +188,12 @@ class SaasController extends Controller
         $query = ClickpesaTransaction::withoutGlobalScopes()
             ->join('institutions', 'institutions.id', '=', 'clickpesa_transactions.institution_id')
             ->leftJoin('loans', 'loans.id', '=', 'clickpesa_transactions.loan_id')
+            ->leftJoin('billing_invoices', 'billing_invoices.id', '=', 'clickpesa_transactions.billing_invoice_id')
             ->select(
                 'clickpesa_transactions.*',
                 'institutions.name as institution_name',
                 'loans.loan_no as loan_no',
+                'billing_invoices.invoice_no as invoice_no',
             );
 
         if ($request->filled('institution_id')) {
@@ -198,7 +205,7 @@ class SaasController extends Controller
         }
 
         if ($request->filled('q')) {
-            $query->where(fn ($q) => $q->where('clickpesa_transactions.order_reference', 'like', "%{$request->q}%")->orWhere('loans.loan_no', 'like', "%{$request->q}%"));
+            $query->where(fn ($q) => $q->where('clickpesa_transactions.order_reference', 'like', "%{$request->q}%")->orWhere('loans.loan_no', 'like', "%{$request->q}%")->orWhere('billing_invoices.invoice_no', 'like', "%{$request->q}%"));
         }
 
         $transactions = $query->orderByDesc('clickpesa_transactions.id')->paginate(25)->withQueryString();
@@ -322,6 +329,10 @@ class SaasController extends Controller
 
         $install = $request->boolean('installed');
         $institution = Institution::withoutGlobalScopes()->findOrFail($request->institution_id);
+
+        if (! AppRegistry::suits(config("apps.{$request->app_key}"), $institution)) {
+            return back()->with('error', config("apps.{$request->app_key}.name")." is not for {$institution->name}'s kind of institution.");
+        }
 
         $institution->toggleApp($request->app_key, $install);
 

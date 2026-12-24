@@ -41,7 +41,7 @@
                     <td class="font-semibold text-gray-900">{{ $branch->name }}</td>
                     <td class="text-gray-500">{{ $branch->code }}</td>
                     <td class="text-gray-500">{{ $branch->short_name ?? '—' }}</td>
-                    <td class="text-gray-500">{{ $branch->region?->name ?? '—' }}</td>
+                    <td class="text-gray-500">{{ implode(', ', array_filter([$branch->district?->name, $branch->region?->name])) ?: '—' }}</td>
                     <td class="text-gray-500">{{ $branch->phone ?? '—' }}</td>
                     <td class="text-gray-500">{{ $branch->email ?? '—' }}</td>
                     <td class="text-gray-500">{{ $branch->institution?->name ?? '—' }}</td>
@@ -51,7 +51,7 @@
                     <td>
                         <div class="flex items-center justify-end gap-2">
                             <button type="button" class="kade-btn kade-btn-outline kade-btn-sm"
-                                onclick='editBranch({{ json_encode($branch->only(['id','name','code','short_name','address','phone','email','institution_id','region_id','is_active'])) }})'>
+                                onclick='editBranch({{ json_encode($branch->only(['id','name','code','short_name','address','phone','email','institution_id','region_id','district_id','ward_id','street_id','is_active'])) }})'>
                                 <i class="ph ph-pencil-simple-line"></i>
                             </button>
                             <form method="POST" action="{{ route('admin.branches.toggle', $branch) }}" data-confirm="Toggle status for {{ $branch->name }}?">
@@ -60,6 +60,7 @@
                                     <i class="ph {{ $branch->is_active ? 'ph-prohibit' : 'ph-check' }}"></i>
                                 </button>
                             </form>
+                            <x-record-actions kind="branch" :record="$branch" />
                         </div>
                     </td>
                 </tr>
@@ -86,7 +87,7 @@
                 <i class="ph ph-x"></i>
             </button>
         </div>
-        <form id="branchForm" method="POST" action="{{ route('admin.branches.store') }}" class="p-6 space-y-4">
+        <form id="branchForm" method="POST" action="{{ route('admin.branches.store') }}" class="p-6 space-y-4 max-h-[78vh] overflow-y-auto">
             @csrf
             <input type="hidden" name="id" value="">
             <div class="grid grid-cols-2 gap-4">
@@ -114,19 +115,8 @@
                     <label class="form-label">Email</label>
                     <x-form.input type="email" name="email" placeholder="branch@example.com" />
                 </div>
-                <div>
-                    <label class="form-label">Region</label>
-                    <x-form.select name="region_id">
-                        <option value="">Not recorded</option>
-                        @foreach($regions as $region)
-                            <option value="{{ $region->id }}">{{ $region->name }}</option>
-                        @endforeach
-                    </x-form.select>
-                </div>
-            </div>
-            <div>
-                <label class="form-label">Address</label>
-                <x-form.textarea name="address" rows="2" placeholder="Physical address"></x-form.textarea>
+                <x-field label="Address"><x-form.input name="address" placeholder="Road, building, plot number" /></x-field>
+                <x-location-fields />
             </div>
             <div class="grid grid-cols-2 gap-4">
                 <div>
@@ -157,6 +147,7 @@
 <script>
     function openBranchModal() {
         document.getElementById('branchForm').reset();
+        window.dispatchEvent(new CustomEvent('location-set', { detail: {} }));
         document.getElementById('branchForm').querySelector('input[name="id"]').value = '';
         document.getElementById('branchModal').classList.remove('hidden');
         document.getElementById('branchModal').classList.add('flex');
@@ -170,11 +161,12 @@
     function editBranch(data) {
         openBranchModal();
         const form = document.getElementById('branchForm');
-        const fields = ['id', 'name', 'code', 'short_name', 'address', 'phone', 'email', 'institution_id', 'region_id', 'is_active'];
+        const fields = ['id', 'name', 'code', 'short_name', 'address', 'phone', 'email', 'institution_id', 'is_active'];
         fields.forEach(f => {
             const el = form.querySelector(`[name="${f}"]`);
-            if (el) el.value = data[f] ?? '';
+            if (el) el.value = typeof data[f] === 'boolean' ? Number(data[f]) : (data[f] ?? '');
         });
+        window.dispatchEvent(new CustomEvent('location-set', { detail: data }));
     }
 </script>
 @endsection

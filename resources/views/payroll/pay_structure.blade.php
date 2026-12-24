@@ -12,7 +12,7 @@
         </div>
     </div>
     <div class="page-header-right">
-        <a href="{{ route('payroll.employees.show', $employee) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-left"></i> Back</a>
+        <a href="{{ route('hr.staff.show', $employee) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-left"></i> Back</a>
     </div>
 </div>
 

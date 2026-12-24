@@ -2,12 +2,15 @@
 
 namespace App\Providers;
 
+use App\Http\Controllers\Auth\LoginController;
 use App\Models\AccountingPeriod;
+use App\Models\AssetDepreciation;
 use App\Models\AuditLog;
 use App\Models\BankAccount;
 use App\Models\BankReconciliation;
 use App\Models\BillingInvoice;
 use App\Models\Branch;
+use App\Models\Budget;
 use App\Models\Center;
 use App\Models\CenterMeeting;
 use App\Models\CenterMeetingAttendance;
@@ -21,7 +24,9 @@ use App\Models\Collateral;
 use App\Models\Collection;
 use App\Models\Complaint;
 use App\Models\CreditScore;
+use App\Models\Document;
 use App\Models\Expense;
+use App\Models\FixedAsset;
 use App\Models\FixedDeposit;
 use App\Models\GeneralLedgerBalance;
 use App\Models\Group;
@@ -29,6 +34,7 @@ use App\Models\GroupMember;
 use App\Models\Guarantor;
 use App\Models\Institution;
 use App\Models\InstitutionApps;
+use App\Models\Insurance;
 use App\Models\InsuranceClaim;
 use App\Models\Insurer;
 use App\Models\InsurerPayment;
@@ -55,10 +61,19 @@ use App\Models\RepaymentSchedule;
 use App\Models\SavingsAccount;
 use App\Models\SavingsProduct;
 use App\Models\SavingsTransaction;
+use App\Models\Scopes\BranchScope;
 use App\Models\Scopes\InstitutionScope;
+use App\Models\StaffAdvance;
+use App\Models\StaffAdvancePayment;
+use App\Models\StaffAttendance;
+use App\Models\StaffRecord;
+use App\Models\StatutoryPayment;
 use App\Models\StrLog;
 use App\Models\Subscription;
+use App\Models\SupplierBill;
+use App\Models\SupplierPayment;
 use App\Models\SystemLog;
+use App\Models\TillSession;
 use App\Models\User;
 use App\Models\VicobaFundLedger;
 use App\Models\VicobaMeeting;
@@ -80,6 +95,26 @@ use Illuminate\Support\ServiceProvider;
 class AppServiceProvider extends ServiceProvider
 {
     /** Models that belong to a single institution (tenant). */
+    /** @var array<class-string<Model>, string> How each record is tied to a branch (see BranchScope). */
+    private const BRANCH_RECORDS = [
+        Branch::class => 'id',
+        Client::class => 'branch_id',
+        Group::class => 'branch_id',
+        Center::class => 'branch_id',
+        Loan::class => 'branch_id',
+        SavingsAccount::class => 'branch_id',
+        FixedDeposit::class => 'branch_id',
+        RecurringDeposit::class => 'branch_id',
+        LoanRepayment::class => 'loan',
+        RepaymentSchedule::class => 'loan',
+        Collection::class => 'loan',
+        Collateral::class => 'loan',
+        InsuranceClaim::class => 'loan',
+        SavingsTransaction::class => 'account',
+        CenterMeeting::class => 'center',
+        CreditScore::class => 'client',
+    ];
+
     protected static array $tenantModels = [
         Branch::class,
         Center::class,
@@ -140,6 +175,37 @@ class AppServiceProvider extends ServiceProvider
         Insurer::class,
         InsurerPayment::class,
         InsuranceClaim::class,
+        Document::class,
+        StaffAttendance::class,
+        StaffAdvance::class,
+        StaffAdvancePayment::class,
+        StaffRecord::class,
+        FixedAsset::class,
+        TillSession::class,
+        SupplierBill::class,
+        SupplierPayment::class,
+        Budget::class,
+        StatutoryPayment::class,
+        AssetDepreciation::class,
+        Insurance\Product::class,
+        Insurance\Customer::class,
+        Insurance\Intermediary::class,
+        Insurance\Reinsurer::class,
+        Insurance\Treaty::class,
+        Insurance\TreatyShare::class,
+        Insurance\Policy::class,
+        Insurance\PolicyItem::class,
+        Insurance\Beneficiary::class,
+        Insurance\Transaction::class,
+        Insurance\Instalment::class,
+        Insurance\Receipt::class,
+        Insurance\Claim::class,
+        Insurance\ClaimShare::class,
+        Insurance\ClaimMovement::class,
+        Insurance\ClaimCession::class,
+        Insurance\Cession::class,
+        Insurance\Settlement::class,
+        Insurance\Closing::class,
     ];
 
     public function register(): void
@@ -153,8 +219,16 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(5)->by($request->input('email') ?: $request->ip());
         });
 
+        // By account, not by address: whoever is here already knows the password.
+        RateLimiter::for('login-code', function (Request $request) {
+            $account = 'code:'.($request->session()->get(LoginController::WAITING)['id'] ?? $request->ip());
+
+            return [Limit::perMinute(5)->by($account.':minute'), Limit::perHour(30)->by($account.':hour')];
+        });
+
         $this->registerPermissions();
         $this->shareNavigation();
+        $this->limitToBranch();
 
         foreach (static::$tenantModels as $model) {
             $model::addGlobalScope(new InstitutionScope);
@@ -166,6 +240,20 @@ class AppServiceProvider extends ServiceProvider
                     $model->institution_id = $id;
                 }
             });
+        }
+    }
+
+    /** Staff limited to one branch neither see nor create the records of another. */
+    protected function limitToBranch(): void
+    {
+        foreach (self::BRANCH_RECORDS as $model => $path) {
+            $model::addGlobalScope(new BranchScope($path));
+
+            if ($path === 'branch_id') {
+                $model::creating(function (Model $record): void {
+                    $record->branch_id = BranchScope::branchId() ?? $record->branch_id;
+                });
+            }
         }
     }
 
@@ -195,6 +283,11 @@ class AppServiceProvider extends ServiceProvider
         foreach (config('permissions') as $ability => $roles) {
             Gate::define($ability, fn (User $user): bool => array_intersect($user->roleCodes(), $roles) !== []);
         }
+
+        // Everyone on the staff list has a page of their own, whatever their role is.
+        Gate::define('hr.self', fn (User $user): bool => PayrollEmployee::where('user_id', $user->id)->exists());
+
+        Gate::define('till.open', fn (User $user): bool => $user->can('till.use') || $user->can('till.review'));
 
         Gate::define('loans.approve', function (User $user, ?Loan $loan = null): bool {
             $roles = $user->roleCodes();

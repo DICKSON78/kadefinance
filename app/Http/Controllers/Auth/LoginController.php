@@ -5,12 +5,17 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\User;
+use App\Services\TwoFactor;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 
 class LoginController extends Controller
 {
+    /** Session key of a sign-in that still needs its code. */
+    public const WAITING = 'login.waiting';
+
     public function showLoginForm()
     {
         if (Auth::check()) {
@@ -41,6 +46,50 @@ class LoginController extends Controller
                 ->withInput($request->only('email'));
         }
 
+        if ($user->usesTwoFactor()) {
+            $request->session()->regenerate();
+            $request->session()->put(self::WAITING, ['id' => $user->id, 'until' => now()->addMinutes(10)->timestamp]);
+
+            return redirect()->route('login.code');
+        }
+
+        return $this->signIn($request, $user);
+    }
+
+    public function showCodeForm(Request $request)
+    {
+        return $this->waitingUser($request) ? view('auth.code') : redirect()->route('login');
+    }
+
+    /** The second step: a code from the phone, or one of the recovery codes. */
+    public function code(Request $request, TwoFactor $twoFactor)
+    {
+        $user = $this->waitingUser($request);
+        if (! $user) {
+            return redirect()->route('login')->withErrors(['email' => 'That took too long. Sign in again.']);
+        }
+
+        $data = $request->validate(['code' => ['required', 'string', 'max:30']]);
+        if (! $twoFactor->accepts($user, $data['code'])) {
+            return back()->withErrors(['code' => 'That code is not right. Wait for the next one and try again.']);
+        }
+        $request->session()->forget(self::WAITING);
+
+        return $this->signIn($request, $user);
+    }
+
+    /** The user whose password was right but who still owes a code. */
+    private function waitingUser(Request $request): ?User
+    {
+        $waiting = $request->session()->get(self::WAITING);
+
+        return $waiting && $waiting['until'] >= now()->timestamp
+            ? User::where('is_active', true)->find($waiting['id'])
+            : null;
+    }
+
+    private function signIn(Request $request, User $user): RedirectResponse
+    {
         Auth::login($user);
         $request->session()->regenerate();
 
@@ -54,7 +103,7 @@ class LoginController extends Controller
             'entity_id' => $user->id,
             'summary' => 'User logged in',
             'ip_address' => $request->ip(),
-            'user_agent' => substr($request->userAgent(), 0, 500),
+            'user_agent' => substr((string) $request->userAgent(), 0, 500),
             'institution_id' => $user->institution_id,
         ]);
 

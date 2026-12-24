@@ -42,6 +42,7 @@
                                         @csrf
                                         <button type="submit" class="kade-icon-btn {{ $charge->is_active ? 'kade-icon-btn-green' : 'kade-icon-btn-gray' }}" title="{{ $charge->is_active ? 'Turn off' : 'Turn on' }}" aria-label="{{ $charge->is_active ? 'Turn off' : 'Turn on' }} {{ $charge->name }}"><i class="ph ph-toggle-{{ $charge->is_active ? 'right' : 'left' }}"></i></button>
                                     </form>
+                                    <x-record-actions kind="charge" :record="$charge" />
                                 </div>
                             </td>
                         </tr>

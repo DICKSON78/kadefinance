@@ -14,7 +14,7 @@
     </x-slot:actions>
 </x-page-head>
 
-<x-section icon="ph-upload-simple" title="Post Interest" subtitle="Choose the product and date to process interest">
+<x-section icon="ph-upload-simple" title="Post Interest" subtitle="Interest is worked out on the balance of every day since the last posting">
     <form method="POST" action="{{ route('savings.post_interest.post') }}" class="flex flex-wrap items-end gap-4">
         @csrf
         <div class="flex-1 min-w-[220px]">
@@ -31,7 +31,12 @@
         </div>
         <div class="w-56">
             <x-field label="As of Date" name="as_of_date">
-                <x-form.input type="date" name="as_of_date" value="{{ $asOfDate ?? now()->toDateString() }}" />
+                <x-form.input type="date" name="as_of_date" max="{{ today()->toDateString() }}" value="{{ $asOfDate ?? now()->toDateString() }}" />
+            </x-field>
+        </div>
+        <div class="w-56">
+            <x-field label="First day (first posting only)" name="first_day">
+                <x-form.input type="date" name="first_day" max="{{ today()->toDateString() }}" />
             </x-field>
         </div>
         <button type="submit" class="kade-btn kade-btn-primary" data-confirm="Post interest for selected product(s)? This will create journal entries.">

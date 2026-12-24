@@ -52,6 +52,7 @@
                         <x-form.input type="text" name="id_number" value="{{ old('id_number') }}" />
                     </x-field>
                 </div>
+                @include('clients._guarantor_details', ['guarantor' => null, 'skip' => ['email', 'address']])
                 <button type="submit" class="kade-btn kade-btn-primary w-full justify-center">
                     <i class="ph ph-floppy-disk"></i>
                     <span>Save Guarantor</span>
@@ -167,6 +168,7 @@
         <x-field label="ID Number" name="id_number">
             <x-form.input type="text" name="id_number" value="{{ $guarantor->id_number }}" />
         </x-field>
+        @include('clients._guarantor_details')
         <x-field label="Status" name="is_active">
             <label class="inline-flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
                 <input type="checkbox" name="is_active" value="1" class="rounded" style="accent-color:#4E5186" {{ $guarantor->is_active ? 'checked' : '' }}>

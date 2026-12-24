@@ -3,24 +3,28 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
-use App\Models\Branch;
 use App\Models\Coa;
+use App\Models\Institution;
+use App\Models\JournalEntry;
 use App\Models\JournalEntryLine;
 use App\Models\PayeBand;
 use App\Models\PayrollEmployee;
 use App\Models\PayrollEmployeePayhead;
-use App\Models\PayrollLeave;
 use App\Models\PayrollPayhead;
 use App\Models\PayrollRun;
 use App\Models\PayrollSalary;
 use App\Models\PayrollSalaryBreakdown;
-use App\Models\User;
+use App\Models\StatutoryPayment;
 use App\Services\JournalPoster;
 use App\Support\AppSetup;
+use App\Support\PayDays;
 use App\Support\Tenant;
 use Carbon\Carbon;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class PayrollController extends Controller
@@ -28,6 +32,13 @@ class PayrollController extends Controller
     /** Payhead category => what the payslip calls it. */
     private const STATUTORY = [
         'stat-paye' => 'PAYE', 'stat-nssf-emp' => 'NSSF employee', 'stat-emp-nssf' => 'NSSF employer', 'stat-emp-sdl' => 'SDL', 'stat-emp-wcf' => 'WCF',
+    ];
+
+    /** Who each contribution is paid to. */
+    private const BODIES = [
+        'tra' => ['PAYE and SDL to TRA', ['stat-paye', 'stat-emp-sdl']],
+        'nssf' => ['NSSF, both shares', ['stat-nssf-emp', 'stat-emp-nssf']],
+        'wcf' => ['WCF', ['stat-emp-wcf']],
     ];
 
     public function index(Request $request)
@@ -38,16 +49,18 @@ class PayrollController extends Controller
             ->where('payroll_month', $month)
             ->latest('id')
             ->get();
+        $counted = $salaries->where('status', '!=', 'Cancelled');
 
         return view('payroll.index', [
+            'departments' => $counted->groupBy(fn (PayrollSalary $salary) => $salary->employee?->department ?: 'No department')->sortKeys(),
             'month' => $month,
             'salaries' => $salaries,
             'runs' => PayrollRun::latest('id')->take(10)->get(),
             'stats' => [
                 'employees' => PayrollEmployee::where('status', 'Active')->count(),
-                'gross' => $salaries->sum('gross_pay'),
-                'ded' => $salaries->sum('total_deductions'),
-                'net' => $salaries->sum('net_pay'),
+                'gross' => $counted->sum('gross_pay'),
+                'ded' => $counted->sum('total_deductions'),
+                'net' => $counted->sum('net_pay'),
                 'month' => $month,
             ],
         ]);
@@ -137,118 +150,54 @@ class PayrollController extends Controller
                     ->groupBy(fn ($item) => $item->payhead->category)->map(fn ($items) => (float) $items->sum('amount')),
             ]);
 
-        return view('payroll.statutory', ['month' => $month, 'rows' => $rows, 'columns' => self::STATUTORY]);
-    }
-
-    public function employees()
-    {
-        return view('payroll.employees', [
-            'employees' => PayrollEmployee::with(['branch', 'salaries'])->latest('id')->get(),
+        return view('payroll.statutory', [
+            'month' => $month, 'rows' => $rows, 'columns' => self::STATUTORY,
+            'bodies' => self::BODIES, 'due' => $this->statutoryDue($month),
+            'payments' => StatutoryPayment::where('payroll_month', $month)->latest('paid_on')->latest('id')->get(),
         ]);
     }
 
-    public function employeeCreate()
-    {
-        return view('payroll.employee_form', [
-            'employee' => null,
-            'users' => User::when(auth()->user()?->institution_id, fn ($q) => $q->where('institution_id', auth()->user()->institution_id))->orderBy('name')->get(),
-            'branches' => Branch::orderBy('name')->get(),
-        ]);
-    }
-
-    public function employeeStore(Request $request)
+    /** Hand over to TRA, NSSF or WCF what is still due for the month. */
+    public function statutoryPay(Request $request, JournalPoster $journals): RedirectResponse
     {
         $data = $request->validate([
-            'emp_no' => ['required', 'string', 'max:60'],
-            'user_id' => ['nullable', Tenant::exists('users')],
-            'first_name' => ['nullable', 'string', 'max:255'],
-            'last_name' => ['nullable', 'string', 'max:255'],
-            'gender' => ['nullable', 'string', 'max:20'],
-            'dob' => ['nullable', 'date'],
-            'phone' => ['nullable', 'string', 'max:60'],
-            'email' => ['nullable', 'email', 'max:120'],
-            'address' => ['nullable', 'string', 'max:255'],
-            'designation' => ['nullable', 'string', 'max:120'],
-            'department' => ['nullable', 'string', 'max:120'],
-            'employment_type' => ['nullable', 'string', 'max:40'],
-            'joining_date' => ['nullable', 'date'],
-            'exit_date' => ['nullable', 'date'],
-            'bank_name' => ['nullable', 'string', 'max:120'],
-            'bank_account_no' => ['nullable', 'string', 'max:60'],
-            'basic_salary' => ['nullable', 'numeric', 'min:0'],
-            'status' => ['nullable', 'string', 'max:40'],
-            'branch_id' => ['nullable', Tenant::exists('branches')],
+            'month' => ['required', 'date_format:Y-m'],
+            'body' => ['required', Rule::in(array_keys(self::BODIES))],
+            'paid_on' => ['required', 'date', 'before_or_equal:today'],
+            'payment_method' => ['required', 'in:Bank,Mobile_Money,Cash'],
+            'reference_no' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $isNew = empty($request->input('id'));
-        $employee = $isNew
-            ? PayrollEmployee::create(array_merge($data, [
-                'status' => $data['status'] ?? 'Active',
-                'institution_id' => Tenant::currentId(),
-                'created_by' => $request->user()?->id,
-            ]))
-            : tap(PayrollEmployee::findOrFail($request->input('id')))->update($data);
+        $amount = DB::transaction(function () use ($data, $request, $journals): float {
+            // Two people paying at once must not hand over the same money twice.
+            Institution::whereKey(Tenant::currentId())->lockForUpdate()->first();
+            $amounts = array_filter(array_intersect_key($this->statutoryDue($data['month']), array_flip(self::BODIES[$data['body']][1])), fn (float $left) => $left > 0);
+            if ($amounts === []) {
+                return 0;
+            }
 
-        if ($isNew) {
-            // Tax and social security apply to every employee from the first salary.
-            PayrollPayhead::where('category', 'like', 'stat-%')->where('status', 'Active')->get()
-                ->each(fn (PayrollPayhead $payhead) => PayrollEmployeePayhead::create([
-                    'employee_id' => $employee->id, 'payhead_id' => $payhead->id, 'amount' => 0,
-                    'effective_from' => $employee->joining_date ?? today(), 'is_active' => true, 'created_by' => $request->user()->id,
-                ]));
-        }
+            $payment = StatutoryPayment::create([
+                'payroll_month' => $data['month'], 'body' => $data['body'], 'amounts' => $amounts, 'amount' => round(array_sum($amounts), 2),
+                'paid_on' => $data['paid_on'], 'payment_method' => $data['payment_method'], 'reference_no' => $data['reference_no'] ?? null, 'created_by' => $request->user()->id,
+            ]);
+            $journals->post($journals->statutoryPayment($payment, PayrollPayhead::whereIn('category', array_keys($amounts))->get()->keyBy('category')));
+            AuditLog::record('PAY', $payment, $payment->reference_no, self::BODIES[$data['body']][0].' for '.$data['month'].', TZS '.number_format($payment->amount));
 
-        AuditLog::create([
-            'user_id' => $request->user()->id,
-            'username' => $request->user()->name,
-            'action' => $isNew ? 'CREATE' : 'UPDATE',
-            'entity_type' => 'PayrollEmployee',
-            'entity_id' => $employee->id,
-            'entity_code' => $employee->emp_no,
-            'summary' => ($isNew ? 'Created' : 'Updated').' employee '.$employee->full_name,
-            'old_values' => $isNew ? [] : $employee->getOriginal(),
-            'new_values' => $employee->getAttributes(),
-            'ip_address' => $request->ip(),
-            'user_agent' => $request->header('User-Agent'),
-            'institution_id' => $employee->institution_id,
-        ]);
+            return $payment->amount;
+        });
 
-        return redirect()->route('payroll.employees.show', $employee)
-            ->with('success', 'Employee "'.$employee->full_name.'" '.($isNew ? 'created.' : 'updated.'));
+        return back()->with($amount ? 'success' : 'error', $amount ? 'TZS '.number_format($amount).' recorded as paid.' : 'Nothing is due for that month.');
     }
 
-    public function employeeShow(PayrollEmployee $employee)
+    /** @return array<string, float> What the approved salaries of the month still owe, by contribution. */
+    private function statutoryDue(string $month): array
     {
-        return view('payroll.employee_show', [
-            'employee' => $employee->load(['branch', 'user']),
-            'payheads' => PayrollPayhead::where('status', 'Active')->orderBy('name')->get(),
-            'assigns' => $employee->payheads()->with('payhead')->latest('id')->get(),
-            'salaries' => $employee->salaries()->latest('id')->take(12)->get(),
-            'leaves' => $employee->leaves()->latest('id')->get(),
-            'allLeaves' => PayrollLeave::with('employee')->latest('id')->take(12)->get(),
-        ]);
-    }
+        $owed = PayrollSalaryBreakdown::whereHas('salary', fn ($salary) => $salary->where('payroll_month', $month)->whereIn('status', ['Approved', 'Paid']))
+            ->whereHas('payhead', fn ($payhead) => $payhead->whereIn('category', array_keys(self::STATUTORY)))
+            ->with('payhead')->get()->groupBy(fn ($item) => $item->payhead->category)->map(fn ($items) => (float) $items->sum('amount'));
+        $paid = StatutoryPayment::where('payroll_month', $month)->get()->pluck('amounts');
 
-    public function employeeToggle(Request $request, PayrollEmployee $employee)
-    {
-        $employee->update(['status' => $employee->status === 'Active' ? 'Inactive' : 'Active']);
-
-        AuditLog::create([
-            'user_id' => $request->user()->id,
-            'username' => $request->user()->name,
-            'action' => 'UPDATE',
-            'entity_type' => 'PayrollEmployee',
-            'entity_id' => $employee->id,
-            'entity_code' => $employee->emp_no,
-            'summary' => ($employee->status === 'Active' ? 'Activated' : 'Deactivated').' employee '.$employee->full_name,
-            'old_values' => ['status' => $employee->status === 'Active' ? 'Inactive' : 'Active'],
-            'new_values' => ['status' => $employee->status],
-            'ip_address' => $request->ip(),
-            'user_agent' => $request->header('User-Agent'),
-            'institution_id' => $employee->institution_id,
-        ]);
-
-        return back()->with('success', 'Employee "'.$employee->full_name.'" '.($employee->status === 'Active' ? 'activated.' : 'deactivated.'));
+        return collect(self::STATUTORY)->map(fn ($label, string $category) => round($owed->get($category, 0) - $paid->sum(fn (array $amounts) => $amounts[$category] ?? 0), 2))->all();
     }
 
     public function payheads()
@@ -363,8 +312,8 @@ class PayrollController extends Controller
             ->where(function ($q) use ($monthEnd) {
                 $q->whereNull('joining_date')->orWhere('joining_date', '<=', $monthEnd);
             })
-            ->where(function ($q) use ($monthEnd) {
-                $q->whereNull('exit_date')->orWhere('exit_date', '>', $monthEnd);
+            ->where(function ($q) use ($monthStart) {
+                $q->whereNull('exit_date')->orWhere('exit_date', '>=', $monthStart);
             })
             ->get();
 
@@ -372,23 +321,23 @@ class PayrollController extends Controller
             return back()->withErrors(['general' => 'No active employees for '.$month]);
         }
 
-        $workingDays = $this->workingDaysInMonth($monthStart);
-        $existingIds = PayrollSalary::where('payroll_month', $month)->pluck('employee_id')->all();
+        $existingIds = PayrollSalary::where('payroll_month', $month)->where('status', '!=', 'Cancelled')->pluck('employee_id')->all();
 
         $totals = ['employees' => 0, 'gross' => 0.0, 'ded' => 0.0, 'net' => 0.0];
         $created = 0;
 
         DB::beginTransaction();
         try {
+            // A cancelled draft was never posted, so running the month again replaces it.
+            PayrollSalary::where('payroll_month', $month)->where('status', 'Cancelled')->get()->each->delete();
+
             foreach ($employees as $employee) {
                 if (in_array($employee->id, $existingIds)) {
                     continue;
                 }
 
-                $lop = $this->approvedLeaveDays($employee, $monthStart, $monthEnd);
-                $presentDays = max(0, $workingDays - $lop);
-
-                $pay = $this->computePay($employee, $workingDays, $presentDays);
+                $days = PayDays::of($employee, CarbonImmutable::parse($monthStart));
+                $pay = $this->computePay($employee, $days->working, $days->paid(), $month);
                 $earnings = $pay['earnings'];
                 $deductions = $pay['deductions'];
                 $statutory = $pay['statutory'];
@@ -405,10 +354,10 @@ class PayrollController extends Controller
                     'total_deductions' => $ded,
                     'gross_pay' => $gross,
                     'net_pay' => $net,
-                    'working_days' => $workingDays,
-                    'present_days' => $presentDays,
-                    'lop_days' => $lop,
-                    'paid_leaves' => $lop,
+                    'working_days' => $days->working,
+                    'present_days' => $days->paid(),
+                    'lop_days' => $days->unpaid,
+                    'paid_leaves' => $days->leave,
                     'status' => 'Draft',
                 ]);
 
@@ -420,6 +369,7 @@ class PayrollController extends Controller
                             'payhead_name' => $item['name'],
                             'type' => $type === 'earnings' ? 'Earning' : 'Deduction',
                             'amount' => $item['amount'],
+                            'advance_id' => $item['advance_id'] ?? null,
                         ]);
                     }
                 }
@@ -468,7 +418,7 @@ class PayrollController extends Controller
             ->with('success', 'Payroll processed for '.$month.': '.$created.' salary/s created.');
     }
 
-    protected function computePay(PayrollEmployee $employee, int $workingDays, int $presentDays): array
+    protected function computePay(PayrollEmployee $employee, int $workingDays, float $presentDays, string $month): array
     {
         $ratio = $workingDays > 0 && $presentDays < $workingDays ? $presentDays / $workingDays : 1;
         $assigned = $employee->activePayheads->filter(fn ($assign) => $assign->payhead?->status === 'Active' && $assign->payhead->code !== 'BASIC');
@@ -526,6 +476,17 @@ class PayrollController extends Controller
             }
         }
 
+        // Advances come last and never take more than what is left to pay out.
+        $net = $gross - array_sum(array_column($deductions, 'amount'));
+        foreach ($employee->advances()->where('status', 'Active')->where('first_month', '<=', $month)->oldest('id')->get() as $advance) {
+            $amount = round(min($advance->installment(), $advance->notYetTaken(), max(0, $net)), 2);
+
+            if ($amount > 0) {
+                $deductions[] = $item(null, 'Salary advance', $amount) + ['advance_id' => $advance->id];
+                $net -= $amount;
+            }
+        }
+
         return [
             'earnings' => ['items' => $earnings, 'amounts' => array_column($earnings, 'amount')],
             'deductions' => ['items' => $deductions, 'amounts' => array_column($deductions, 'amount')],
@@ -567,58 +528,48 @@ class PayrollController extends Controller
         return $base * (float) $ph->percentage_value / 100;
     }
 
-    protected function workingDaysInMonth(Carbon $start): int
-    {
-        $days = 0;
-        $cursor = $start->copy();
-        while ($cursor->month === $start->month) {
-            if ($cursor->dayOfWeek !== Carbon::SATURDAY && $cursor->dayOfWeek !== Carbon::SUNDAY) {
-                $days++;
-            }
-            $cursor->addDay();
-        }
-
-        return $days;
-    }
-
-    protected function approvedLeaveDays(PayrollEmployee $employee, Carbon $start, Carbon $end): int
-    {
-        $days = 0;
-        foreach ($employee->leaves->where('status', 'Approved') as $leave) {
-            $from = $leave->leave_from->copy();
-            $to = $leave->leave_to->copy();
-            $overlapFrom = $from->lessThan($start) ? $start : $from;
-            $overlapTo = $to->greaterThan($end) ? $end : $to;
-            if ($overlapTo->greaterThanOrEqualTo($overlapFrom)) {
-                $days += $overlapFrom->diffInDays($overlapTo) + 1;
-            }
-        }
-
-        return $days;
-    }
-
     public function salaryApprove(Request $request, PayrollSalary $salary)
     {
         if ($salary->status !== 'Draft') {
             return back()->withErrors(['general' => 'Only draft salaries can be approved.']);
         }
 
-        $journal = DB::transaction(function () use ($salary, $request) {
-            $journals = app(JournalPoster::class);
-            $journal = $journals->post($journals->salaryApproved($salary, $request->user()->id));
-
-            $salary->update([
-                'status' => 'Approved',
-                'approved_by' => $request->user()->id,
-                'approved_at' => now(),
-                'journal_id' => $journal?->id,
-            ]);
-
-            return $journal;
-        });
+        $journal = DB::transaction(fn () => $this->approveSalary($salary, $request->user()->id));
 
         return redirect()->route('payroll.index', ['month' => $salary->payroll_month])
             ->with('success', 'Salary approved and posted to accounting'.($journal ? " (JE {$journal->journal_no})." : '.'));
+    }
+
+    /** Approve every draft of the month, all or none. */
+    public function approveAll(Request $request): RedirectResponse
+    {
+        $month = $request->validate(['month' => ['required', 'date_format:Y-m']])['month'];
+
+        $count = DB::transaction(function () use ($month, $request): int {
+            $drafts = PayrollSalary::where('payroll_month', $month)->where('status', 'Draft')->with('employee')->lockForUpdate()->get();
+            $drafts->each(fn (PayrollSalary $salary) => $this->approveSalary($salary, $request->user()->id));
+
+            return $drafts->count();
+        });
+
+        return redirect()->route('payroll.index', ['month' => $month])
+            ->with($count ? 'success' : 'error', $count ? $count.' salaries approved and posted to accounting.' : 'There are no draft salaries for '.$month.'.');
+    }
+
+    private function approveSalary(PayrollSalary $salary, int $userId): ?JournalEntry
+    {
+        $journals = app(JournalPoster::class);
+        $journal = $journals->post($journals->salaryApproved($salary, $userId));
+
+        $salary->update([
+            'status' => 'Approved',
+            'approved_by' => $userId,
+            'approved_at' => now(),
+            'journal_id' => $journal?->id,
+        ]);
+        $salary->breakdowns()->whereNotNull('advance_id')->with('advance')->get()->each(fn ($item) => $item->advance->closeWhenRepaid());
+
+        return $journal;
     }
 
     public function salaryPaid(Request $request, PayrollSalary $salary)
@@ -629,25 +580,39 @@ class PayrollController extends Controller
             return back()->withErrors(['general' => 'Only approved salaries can be paid.']);
         }
 
-        DB::transaction(function () use ($salary, $data, $request) {
-            $salary->update([
-                'status' => 'Paid',
-                'payment_date' => today(),
-                'payment_mode' => $data['payment_mode'] ?? 'Bank',
-            ]);
-
-            // Salaries approved before payables existed already took the money out of the bank.
-            $owes = JournalEntryLine::where('journal_id', $salary->journal_id)
-                ->whereHas('coa', fn ($query) => $query->where('code', JournalPoster::SALARIES_PAYABLE))->exists();
-
-            if ($owes) {
-                $journals = app(JournalPoster::class);
-                $journals->post($journals->salaryPaid($salary, $request->user()->id));
-            }
-        });
+        DB::transaction(fn () => $this->paySalary($salary, $data['payment_mode'] ?? 'Bank', $request->user()->id));
 
         return redirect()->route('payroll.index', ['month' => $salary->payroll_month])
             ->with('success', 'Salary paid to '.$salary->employee->full_name.'.');
+    }
+
+    /** Mark every approved salary of the month as paid, for example once the bank has run the bank file. */
+    public function payAll(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['month' => ['required', 'date_format:Y-m'], 'payment_mode' => ['required', 'in:Bank,Cash,Mobile Money']]);
+
+        $paid = DB::transaction(function () use ($data, $request) {
+            $approved = PayrollSalary::where('payroll_month', $data['month'])->where('status', 'Approved')->with('employee')->lockForUpdate()->get();
+
+            return $approved->each(fn (PayrollSalary $salary) => $this->paySalary($salary, $data['payment_mode'], $request->user()->id));
+        });
+
+        return redirect()->route('payroll.index', ['month' => $data['month']])
+            ->with($paid->isEmpty() ? 'error' : 'success', $paid->isEmpty() ? 'There are no approved salaries waiting for '.$data['month'].'.' : $paid->count().' salaries paid, TZS '.number_format((float) $paid->sum('net_pay')).'.');
+    }
+
+    private function paySalary(PayrollSalary $salary, string $mode, int $userId): void
+    {
+        $salary->update(['status' => 'Paid', 'payment_date' => today(), 'payment_mode' => $mode]);
+
+        // Salaries approved before payables existed already took the money out of the bank.
+        $owes = JournalEntryLine::where('journal_id', $salary->journal_id)
+            ->whereHas('coa', fn ($query) => $query->where('code', JournalPoster::SALARIES_PAYABLE))->exists();
+
+        if ($owes) {
+            $journals = app(JournalPoster::class);
+            $journals->post($journals->salaryPaid($salary, $userId));
+        }
     }
 
     public function salaryCancel(Request $request, PayrollSalary $salary)
@@ -668,62 +633,5 @@ class PayrollController extends Controller
         return view('payroll.payslip', [
             'salary' => $salary->load(['employee', 'breakdowns.payhead', 'run']),
         ]);
-    }
-
-    public function leaves()
-    {
-        return view('payroll.leaves', [
-            'leaves' => PayrollLeave::with(['employee', 'approver'])->latest('id')->paginate(25),
-            'employees' => PayrollEmployee::where('status', 'Active')->orderBy('first_name')->get(),
-        ]);
-    }
-
-    public function leaveStore(Request $request)
-    {
-        $data = $request->validate([
-            'employee_id' => ['required', Tenant::exists('payroll_employees')],
-            'leave_type' => ['required', 'string', 'max:60'],
-            'leave_from' => ['required', 'date'],
-            'leave_to' => ['required', 'date', 'after_or_equal:leave_from'],
-            'reason' => ['nullable', 'string'],
-        ]);
-
-        $days = Carbon::parse($data['leave_from'])->diffInDays(Carbon::parse($data['leave_to'])) + 1;
-
-        PayrollLeave::create(array_merge($data, [
-            'total_days' => $days,
-            'status' => 'Pending',
-            'created_by' => $request->user()?->id,
-        ]));
-
-        return redirect()->route('payroll.leaves')->with('success', 'Leave request submitted ('.$days.' day/s).');
-    }
-
-    public function leaveApprove(Request $request, PayrollLeave $leave)
-    {
-        if ($leave->status !== 'Pending') {
-            return back()->withErrors(['general' => 'Only pending leaves can be approved.']);
-        }
-
-        $leave->update([
-            'status' => 'Approved',
-            'approved_by' => $request->user()?->id,
-            'approved_at' => now(),
-        ]);
-
-        return back()->with('success', 'Leave approved for '.$leave->employee->full_name.'.');
-    }
-
-    public function leaveReject(Request $request, PayrollLeave $leave)
-    {
-        if ($leave->status === 'Pending') {
-            $leave->update([
-                'status' => 'Rejected',
-                'approved_by' => $request->user()?->id,
-                'approved_at' => now(),
-            ]);
-        }
-
-        return back()->with('success', 'Leave rejected.');
     }
 }

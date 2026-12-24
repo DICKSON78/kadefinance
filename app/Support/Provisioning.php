@@ -2,8 +2,6 @@
 
 namespace App\Support;
 
-use App\Models\ProvisioningRule;
-
 /**
  * Regulatory loan classification & provisioning schedules aligned to
  * Bank of Tanzania standards:
@@ -75,16 +73,47 @@ class Provisioning
     }
 
     /**
+     * The band a loan falls in. A loan still being watched after a restructure is at least Substandard.
+     *
+     * @param  list<array{classification: string, min: int, max: int|null, rate: float}>  $bands
+     * @return array{classification: string, min: int, max: int|null, rate: float}|null
+     */
+    public static function bandFor(array $bands, int $daysPastDue, bool $watched = false): ?array
+    {
+        $found = collect($bands)->search(fn (array $band) => $daysPastDue >= $band['min'] && ($band['max'] === null || $daysPastDue <= $band['max']));
+        $position = $found === false ? null : $found;
+
+        if ($watched) {
+            $position = max($position ?? 0, self::nonPerformingFrom($bands));
+        }
+
+        return $position === null ? null : ($bands[$position] ?? null);
+    }
+
+    /**
+     * Where non-performing loans start: Substandard, or the third band when the institution uses its own names.
+     *
+     * @param  list<array{classification: string, min: int, max: int|null, rate: float}>  $bands
+     */
+    public static function nonPerformingFrom(array $bands): int
+    {
+        $found = collect($bands)->search(fn (array $band) => strcasecmp($band['classification'], 'Substandard') === 0);
+
+        return $found === false ? max(0, min(2, count($bands) - 1)) : $found;
+    }
+
+    /**
      * Resolve DB-stored rules for an institution if present, otherwise the
      * built-in BOT schedule. Returns a normalized list of bands.
      */
     public static function rulesFor(iterable $dbRules, ?string $mfiTier): array
     {
-        if (! empty($dbRules)) {
+        if (collect($dbRules)->isNotEmpty()) {
             return collect($dbRules)
                 ->sortBy('min_par_days')
                 ->values()
                 ->map(fn ($r) => [
+                    'id' => $r->id ?? null,
                     'classification' => $r->name ?? 'Unclassified',
                     'min' => (int) $r->min_par_days,
                     'max' => $r->max_par_days === null ? null : (int) $r->max_par_days,

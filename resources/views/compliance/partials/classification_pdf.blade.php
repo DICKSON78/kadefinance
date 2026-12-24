@@ -28,7 +28,7 @@
                 <th class="r">Outstanding (TZS)</th>
                 <th class="r">Provision Rate</th>
                 <th class="r">Provision Amount (TZS)</th>
-                <th class="r">Total Amount (TZS)</th>
+                <th class="r">Net of Provision (TZS)</th>
             </tr>
         </thead>
         <tbody>
@@ -46,8 +46,8 @@
     </table>
 
     <p class="note">
-        NPL Ratio (outstanding with DPD &gt; 30 days): {{ number_format($return['nplRatio'] * 100, 2) }}% &nbsp;|&nbsp;
-        Net non-performing loans: TZS {{ number_format($return['npl']) }} &nbsp;|&nbsp;
+        NPL Ratio ({{ $return['nplFrom'] }} and worse): {{ number_format($return['nplRatio'] * 100, 2) }}% &nbsp;|&nbsp;
+        Non-performing loans: TZS {{ number_format($return['npl']) }} &nbsp;|&nbsp;
         Generated: {{ now()->format('d F Y H:i') }}
     </p>
     <p class="note">

@@ -35,7 +35,8 @@
                     </tr>
                 @endforeach
                 @if($type === 'Equity')
-                    <tr><td class="wrap">Profit not yet closed to retained earnings</td><td class="num">{{ $figure($now['earnings']) }}</td><td class="num text-gray-600">{{ $figure($earlier['earnings']) }}</td></tr>
+                    <tr><td class="wrap">Profit kept from earlier years</td><td class="num">{{ $figure($now['earnings'] - $now['thisYear']) }}</td><td class="num text-gray-600">{{ $figure($earlier['earnings'] - $earlier['thisYear']) }}</td></tr>
+                    <tr><td class="wrap">Profit of the year so far</td><td class="num">{{ $figure($now['thisYear']) }}</td><td class="num text-gray-600">{{ $figure($earlier['thisYear']) }}</td></tr>
                 @endif
                 <tr class="{{ $type === 'Asset' ? 'is-grand' : 'is-total' }}"><td>Total {{ Str::lower($heading) }}</td><td class="num">{{ $figure($now[$type]) }}</td><td class="num">{{ $figure($earlier[$type]) }}</td></tr>
             @endforeach

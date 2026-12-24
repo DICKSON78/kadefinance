@@ -38,7 +38,8 @@
                         <th>Date</th>
                         <th>Time</th>
                         <th>Status</th>
-                        <th>Attendance</th>
+                        <th>Came</th>
+                        <th class="text-right">Collected</th>
                         <th>Notes</th>
                         <th>Actions</th>
                     </tr>
@@ -50,18 +51,20 @@
                         <td class="font-semibold">{{ $meeting->meeting_date?->format('d M Y') }}</td>
                         <td class="text-gray-500">{{ $meeting->meeting_time ?? '—' }}</td>
                         <td><span class="badge badge-brand">{{ str_replace('_', ' ', $meeting->status) }}</span></td>
-                        <td><span class="badge badge-info">{{ $meeting->attendance_count }}</span></td>
+                        <td>{{ $meeting->present_count }} of {{ $meeting->attendance_count }}</td>
+                        <td class="text-right tabular-nums">{{ number_format($meeting->collected) }}</td>
                         <td class="text-gray-500">{{ $meeting->notes ?? '—' }}</td>
                         <td>
                             <a href="{{ route('centers.attendance', $meeting) }}" class="kade-btn kade-btn-outline kade-btn-sm">
                                 <i class="ph ph-clipboard-text"></i>
-                                <span>Attendance</span>
+                                <span>Collection sheet</span>
                             </a>
+                            <x-record-actions kind="center-meeting" :record="$meeting" />
                         </td>
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="7" class="text-center py-10 text-gray-400">No meetings yet.</td>
+                        <td colspan="8" class="text-center py-10 text-gray-400">No meetings yet.</td>
                     </tr>
                     @endforelse
                 </tbody>

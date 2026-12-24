@@ -23,12 +23,16 @@ class SmsService
     {
         $recipient = preg_replace('/[^0-9+]/', '', $phone) ?: $phone;
 
-        $settings = InstitutionSetting::group($institutionId, 'sms_gateway', ['sms_api_key', 'sms_api_secret', 'sms_sender_id', 'sms_phone_whitelist']);
+        $settings = InstitutionSetting::group($institutionId, 'sms_gateway', ['sms_username', 'sms_api_key', 'sms_sender_id', 'sms_phone_whitelist']);
         $gateway = $settings['sms_gateway'] ?: 'log';
         $whitelist = $this->whitelist($settings['sms_phone_whitelist']);
 
         if ($whitelist !== null && ! in_array($this->e164($recipient), $whitelist, true)) {
             return $this->log($recipient, $message, $institutionId, $related, 'Skipped', 'Phone not in SMS whitelist');
+        }
+
+        if ($gateway !== 'log' && (blank($settings['sms_username']) || blank($settings['sms_api_key']))) {
+            return $this->log($recipient, $message, $institutionId, $related, 'Failed', 'The SMS username or API key is missing in Settings.');
         }
 
         $status = 'Sent';
@@ -50,18 +54,25 @@ class SmsService
     {
         switch ($gateway) {
             case 'africastalking':
-                Http::timeout(15)->post('https://api.africastalking.com/version1/messaging', [
-                    'username' => $settings['sms_api_key'],
-                    'to' => $this->e164($recipient),
-                    'message' => $message,
-                    'from' => $settings['sms_sender_id'],
-                ])->throw();
+                $username = (string) $settings['sms_username'];
+                $response = Http::timeout(15)->asForm()->acceptJson()->withHeaders(['apiKey' => (string) $settings['sms_api_key']])
+                    ->post('https://api.'.($username === 'sandbox' ? 'sandbox.' : '').'africastalking.com/version1/messaging', array_filter([
+                        'username' => $username,
+                        'to' => $this->e164($recipient),
+                        'message' => $message,
+                        'from' => $settings['sms_sender_id'],
+                    ]))->throw();
+
+                // The request can succeed while the message itself is refused (no credit, bad number).
+                $answer = $response->json('SMSMessageData.Recipients.0.status') ?? $response->json('SMSMessageData.Message') ?? 'No answer';
+                if ($answer !== 'Success') {
+                    throw new \RuntimeException("Africa's Talking: {$answer}");
+                }
                 break;
 
             case 'twilio':
-                $sid = $settings['sms_api_key'];
-                $token = $settings['sms_api_secret'] ?: $settings['sms_api_key'];
-                Http::timeout(15)->asForm()->withBasicAuth($sid, $token)
+                $sid = (string) $settings['sms_username'];
+                Http::timeout(15)->asForm()->withBasicAuth($sid, (string) $settings['sms_api_key'])
                     ->post('https://api.twilio.com/2010-04-01/Accounts/'.$sid.'/Messages.json', [
                         'From' => $settings['sms_sender_id'],
                         'To' => $this->e164($recipient),

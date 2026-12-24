@@ -10,7 +10,7 @@ class ClickpesaTransaction extends Model
     use HasFactory;
 
     protected $fillable = [
-        'institution_id', 'loan_id', 'client_id', 'order_reference',
+        'institution_id', 'billing_invoice_id', 'loan_id', 'client_id', 'order_reference',
         'amount', 'currency', 'phone', 'channel', 'status',
         'clickpesa_id', 'message', 'payload', 'initiated_by', 'paid_at',
     ];
@@ -29,6 +29,11 @@ class ClickpesaTransaction extends Model
     public function loan()
     {
         return $this->belongsTo(Loan::class);
+    }
+
+    public function invoice()
+    {
+        return $this->belongsTo(BillingInvoice::class, 'billing_invoice_id');
     }
 
     public function client()

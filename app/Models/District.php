@@ -11,11 +11,18 @@ class District extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['name', 'code', 'region_id'];
+    protected $fillable = ['name', 'code', 'region_id', 'is_listed'];
+
+    protected $casts = ['is_listed' => 'boolean'];
 
     public function region()
     {
         return $this->belongsTo(Region::class);
+    }
+
+    public function wards()
+    {
+        return $this->hasMany(Ward::class);
     }
 
     public function clients()

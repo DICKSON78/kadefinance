@@ -42,6 +42,7 @@
         'Term' => $product->min_duration.' to '.$product->max_duration.' '.$product->duration_unit,
         'Collateral' => $product->requires_collateral ? 'Required' : 'Not required',
         'Guarantors' => $product->requires_guarantors ?: 'Not required',
+        'Largest installment' => $product->max_installment_share ? (float) $product->max_installment_share.'% of what the client keeps' : 'No limit',
     ]" />
     <x-terms title="Fees and penalty" :items="[
         'Processing fee' => $percent($product->processing_fee_pct),

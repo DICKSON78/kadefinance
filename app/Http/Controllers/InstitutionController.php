@@ -3,11 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
-use App\Models\District;
 use App\Models\Institution;
-use App\Models\Region;
 use App\Services\SubscriptionService;
 use App\Support\AppSetup;
+use App\Support\Locations;
 use Illuminate\Http\Request;
 
 class InstitutionController extends Controller
@@ -16,8 +15,6 @@ class InstitutionController extends Controller
     {
         return view('admin.institutions', [
             'institutions' => Institution::withCount('branches')->latest('id')->get(),
-            'regions' => Region::orderBy('name')->get(),
-            'districts' => District::orderBy('name')->get(),
         ]);
     }
 
@@ -29,8 +26,7 @@ class InstitutionController extends Controller
             'address' => ['nullable', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:60'],
             'email' => ['nullable', 'email', 'max:120'],
-            'region_id' => ['nullable', 'exists:regions,id'],
-            'district_id' => ['nullable', 'exists:districts,id'],
+            ...Locations::rules($request),
             'logo' => ['nullable', 'string', 'max:255'],
             'is_active' => ['nullable', 'boolean'],
         ]);

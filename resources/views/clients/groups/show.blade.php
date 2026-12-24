@@ -11,6 +11,7 @@
             <span>Edit</span>
         </a>
         @endcan
+        <x-record-actions kind="group" :record="$group" labels />
         @can('loans.apply')
         <a href="{{ route('loans.create', ['group_id' => $group->id]) }}" class="kade-btn kade-btn-primary">
             <i class="ph ph-money-wavy"></i>

@@ -24,6 +24,7 @@
             </button>
             @endcan
         @endif
+        <x-record-actions kind="fixed-deposit" :record="$deposit" labels />
         <a href="{{ route('savings.fixed_deposits') }}" class="kade-btn kade-btn-outline">
             <i class="ph ph-arrow-left"></i> Back
         </a>

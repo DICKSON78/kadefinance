@@ -90,6 +90,20 @@
                         @enderror
                     </div>
 
+                    @if(auth()->user()->isAdministrator() && ! \App\Support\Tenant::institution()?->isInsurer())
+                    <x-field label="Largest loan they may approve (TZS)" name="approval_limit" hint="Leave empty for no limit. It only matters for roles that approve loans." :error="$errors->first('approval_limit')">
+                        <x-form.input type="number" name="approval_limit" id="approval_limit" min="0" step="any" value="{{ old('approval_limit', $user->approval_limit) }}" />
+                    </x-field>
+
+                    <div>
+                        <label class="flex items-start gap-2">
+                            <input type="hidden" name="branch_only" value="0">
+                            <input type="checkbox" name="branch_only" value="1" @checked(old('branch_only', $user->branch_only)) class="mt-0.5 rounded border-gray-300 text-[#4E5186] focus:ring-[#6E72A8]">
+                            <span class="text-sm text-gray-700">Sees only their own branch<span class="block text-xs text-gray-600">Clients, loans, savings and reports of other branches are hidden. Directors always see everything.</span></span>
+                        </label>
+                    </div>
+                    @endif
+
                     <div>
                         <label class="flex items-center gap-2">
                             <input type="hidden" name="is_active" value="0">
@@ -110,5 +124,17 @@
             </form>
         </div>
     </div>
+
+    @if($editing && $user->usesTwoFactor())
+        <div class="card mt-6">
+            <div class="card-body flex flex-wrap items-center justify-between gap-3">
+                <p class="text-sm text-gray-600 max-w-md"><strong class="text-gray-900">Two-step sign-in is on.</strong> If {{ $user->name }} lost the phone, turn it off so they can sign in and set it up again.</p>
+                <form method="POST" action="{{ route('users.two_factor.reset', $user) }}" onsubmit="return confirm('Turn off two-step sign-in for this user?')">
+                    @csrf @method('DELETE')
+                    <button type="submit" class="kade-btn kade-btn-outline kade-btn-sm">Turn off</button>
+                </form>
+            </div>
+        </div>
+    @endif
 </div>
 @endsection

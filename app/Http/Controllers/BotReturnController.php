@@ -295,7 +295,7 @@ class BotReturnController extends Controller
                 'subtitle' => 'Geographic Distribution of Branches, Employees and Loans by Age for the Quarter',
                 'kind' => 'rows',
                 'refType' => 'district',
-                'reference' => fn () => District::with('region')->orderBy('name')->get(['id', 'name', 'region_id']),
+                'reference' => fn () => District::with('region')->where('is_listed', true)->orderBy('name')->get(['id', 'name', 'region_id']),
                 'label' => 'Region / District',
                 'sections' => [
                     ['label' => 'BRANCHES, EMPLOYEES AND LOANS BY AGE & GENDER', 'fields' => [
@@ -415,7 +415,7 @@ class BotReturnController extends Controller
             'schemaList' => $this->reports(),
             'entriesByReport' => $botReturn->entriesByReport(),
             'referencesByReport' => $refsByReport,
-            'districts' => District::with('region')->orderBy('name')->get(['id', 'name', 'region_id']),
+            'districts' => District::with('region')->where('is_listed', true)->orderBy('name')->get(['id', 'name', 'region_id']),
             'canSubmit' => Auth::user()?->isAdministrator(),
             'year' => $year,
             'quarter' => $quarter,

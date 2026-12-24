@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'AI Credit Assessment - FedhaDesk')
+@section('title', 'Credit Assessment - FedhaDesk')
 
 @php
     $pct = $result ? $result['score'] : 0;
@@ -10,11 +10,11 @@
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
-            <i class="ph ph-brain"></i>
+            <i class="ph ph-gauge"></i>
         </div>
         <div>
-            <h1>AI Credit Assessment</h1>
-            <p class="subtitle">Data-driven decision support for loan applications</p>
+            <h1>Credit Assessment</h1>
+            <p class="subtitle">A score you can explain, for deciding a loan application</p>
         </div>
     </div>
     <div class="flex gap-3">
@@ -57,7 +57,7 @@
                             </option>
                         @endforeach
                     </x-form.select>
-                    <button type="submit" class="kade-btn kade-btn-block mt-4">
+                    <button type="submit" class="kade-btn kade-btn-primary kade-btn-block mt-4">
                         <i class="ph ph-chart-line-up"></i> Run Assessment
                     </button>
                 </form>
@@ -103,9 +103,9 @@
         @if(!$result)
             <div class="card">
                 <div class="card-body py-16 text-center">
-                    <i class="ph ph-robot text-4xl mb-4" style="color:#d1d5db;"></i>
+                    <i class="ph ph-gauge text-4xl mb-4" style="color:#d1d5db;"></i>
                     <h3 class="text-lg font-semibold text-gray-700">No assessment yet</h3>
-                    <p class="text-sm text-gray-500 mt-2">Choose a client to compute the AI decision-support score.<br>Scoring factors: repayment history, current standing, savings culture, relationship, VICOBA and group support.</p>
+                    <p class="text-sm text-gray-500 mt-2">Choose a client to see their score: paying on time, loans running now, ability to repay, saving, history with us and group support.</p>
                 </div>
             </div>
         @else
@@ -127,9 +127,9 @@
                             </div>
                         </div>
                         <div class="flex-1">
-                            <div class="text-xs uppercase tracking-wider text-gray-400 mb-1">Decision-support recommendation</div>
+                            <div class="text-xs uppercase tracking-wider text-gray-400 mb-1">Recommendation</div>
                             <p class="text-lg font-semibold text-gray-800 leading-snug">{{ $result['recommendation'] }}</p>
-                            <p class="text-xs text-gray-400 mt-2">Computed {{ \Carbon\Carbon::parse($result['computed_at'])->format('d M Y H:i') }} · Scorecard model (transparent, human-auditable)</p>
+                            <p class="text-xs text-gray-400 mt-2">Computed {{ \Carbon\Carbon::parse($result['computed_at'])->format('d M Y H:i') }} @if($result['loan_no']) · for application {{ $result['loan_no'] }}@endif</p>
                             @if(!empty($result['flags']))
                                 <div class="mt-3 space-y-1">
                                     @foreach($result['flags'] as $flag)
@@ -163,7 +163,7 @@
                                     <span class="text-sm font-semibold text-gray-800">{{ $factor['label'] }}</span>
                                     <span class="text-xs text-gray-400 ml-2">{{ $factor['detail'] }}</span>
                                 </div>
-                                <span class="text-sm font-bold" style="color:#4E5186;">{{ $factor['points'] }} / {{ $factor['max'] }}</span>
+                                <span class="text-sm font-bold whitespace-nowrap" style="color:#4E5186;">{{ $factor['points'] === null ? 'Not scored' : $factor['points'].' / '.$factor['max'] }}</span>
                             </div>
                             <div class="w-full h-2 rounded-full bg-gray-200 overflow-hidden">
                                 <div class="h-full rounded-full" style="width: {{ $factor['max'] ? $factor['points'] / $factor['max'] * 100 : 0 }}%; background:#6E72A8;"></div>

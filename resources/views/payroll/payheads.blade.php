@@ -127,6 +127,7 @@
                                 @csrf
                                 <button class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-{{ $payhead->status === 'Active' ? 'eye-slash' : 'eye' }}"></i></button>
                             </form>
+                            <x-record-actions kind="payhead" :record="$payhead" />
                         </div>
                     </td>
                 </tr>

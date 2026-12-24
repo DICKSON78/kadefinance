@@ -5,18 +5,23 @@ namespace App\Http\Controllers;
 use App\Models\Client;
 use App\Models\FixedDeposit;
 use App\Models\Loan;
+use App\Models\LoanRepayment;
 use App\Models\RecurringDeposit;
 use App\Models\RepaymentSchedule;
 use App\Models\SavingsAccount;
+use App\Services\LoanBook;
 use App\Support\Tenant;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
     public function index(Request $request)
     {
+        if (Tenant::institution()?->isInsurer()) {
+            return redirect()->route($request->user()->can('ins.view') ? 'ins.index' : 'home');
+        }
+
         $institutionId = Tenant::currentId();
 
         $scope = fn ($query, string $column = 'institution_id') => $institutionId
@@ -29,32 +34,22 @@ class DashboardController extends Controller
 
         $totalClients = $scope(Client::query())->count();
 
-        $activeLoans = $scope(Loan::query())->whereIn('status', ['Disbursed', 'Active'])->get();
-        $schedules = RepaymentSchedule::whereIn('loan_id', $activeLoans->modelKeys())->toBase()
-            ->selectRaw('loan_id, SUM(principal + interest + fees - paid_principal - paid_interest - paid_fees) as balance')
-            ->selectRaw("MIN(CASE WHEN due_date < ? AND status IN ('Pending', 'Partially_Paid') THEN due_date END) as overdue_since", [today()->toDateString()])
-            ->groupBy('loan_id')->get()->keyBy('loan_id');
-
-        $totalActiveLoans = $activeLoans->count();
-        $portfolioOutstanding = 0.0;
+        // Principal only: interest that has not been earned yet is not part of the portfolio.
+        $book = app(LoanBook::class)->at(today());
+        $activeLoans = $book->pluck('loan');
+        $totalActiveLoans = $book->count();
+        $portfolioOutstanding = $book->sum('principal');
         $arrears = ['1-30' => 0.0, '31-60' => 0.0, '61-90' => 0.0, '90+' => 0.0];
 
-        foreach ($activeLoans as $loan) {
-            $schedule = $schedules->get($loan->id);
-            $balance = $schedule ? max(0, (float) $schedule->balance) : $loan->outstandingBalance;
-            $portfolioOutstanding += $balance;
-
-            if ($schedule?->overdue_since) {
-                $days = Carbon::parse($schedule->overdue_since)->diffInDays(today());
-                $arrears[match (true) {
-                    $days <= 30 => '1-30', $days <= 60 => '31-60', $days <= 90 => '61-90', default => '90+'
-                }] += $balance;
-            }
+        foreach ($book->where('days', '>', 0) as ['days' => $days, 'principal' => $principal]) {
+            $arrears[match (true) {
+                $days <= 30 => '1-30', $days <= 60 => '31-60', $days <= 90 => '61-90', default => '90+'
+            }] += $principal;
         }
 
         $parRatio = $portfolioOutstanding > 0 ? round(array_sum($arrears) / $portfolioOutstanding * 100, 1) : 0;
 
-        $dueThisWeek = (float) RepaymentSchedule::whereIn('loan_id', $activeLoans->modelKeys())
+        $dueThisWeek = (float) RepaymentSchedule::whereIn('loan_id', $activeLoans->pluck('id'))
             ->whereIn('status', ['Pending', 'Partially_Paid'])
             ->whereDate('due_date', '>=', today())->whereDate('due_date', '<=', today()->addDays(6))
             ->sum(DB::raw('principal + interest + fees - paid_principal - paid_interest - paid_fees'));
@@ -85,8 +80,8 @@ class DashboardController extends Controller
             ->groupBy('month')->pluck('total', 'month')
             ->only($months->keys())->map(fn ($total) => (float) $total));
 
-        $monthlyDisbursements = $monthly(DB::table('loans'), 'loans.disbursement_date', 'loans.disbursed_amount');
-        $monthlyCollections = $monthly(DB::table('loan_repayments')
+        $monthlyDisbursements = $monthly(Loan::query()->toBase(), 'loans.disbursement_date', 'loans.disbursed_amount');
+        $monthlyCollections = $monthly(LoanRepayment::query()->toBase()
             ->join('loans', 'loans.id', '=', 'loan_repayments.loan_id')
             ->whereNull('loan_repayments.reversed_at'), 'loan_repayments.payment_date', 'loan_repayments.amount');
         $collectionsThisMonth = $monthlyCollections[$monthStart->format('Y-m')];

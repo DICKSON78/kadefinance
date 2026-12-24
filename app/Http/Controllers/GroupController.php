@@ -5,9 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\Client;
 use App\Models\Group;
+use App\Services\RecordKeeper;
 use App\Support\Tenant;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class GroupController extends Controller
 {
@@ -106,18 +110,24 @@ class GroupController extends Controller
             'member_ids.*' => [Tenant::exists('clients')],
         ]);
 
-        $group->update([
-            'name' => $request->name,
-            'code' => $request->code,
-            'description' => $request->description,
-            'branch_id' => $request->branch_id,
-            'center_id' => $request->center_id,
-            'is_active' => $request->boolean('is_active', true),
-        ]);
+        DB::transaction(function () use ($request, $group): void {
+            $group->update([
+                'name' => $request->name,
+                'code' => $request->code,
+                'description' => $request->description,
+                'branch_id' => $request->branch_id,
+                'center_id' => $request->center_id,
+                'is_active' => $request->boolean('is_active', $group->is_active),
+            ]);
 
-        if ($request->has('member_ids') && $request->member_ids) {
-            $group->members()->sync($request->member_ids);
-        }
+            if ($request->has('member_ids') && $request->member_ids) {
+                // Clients who are switched off are not on the form, so leaving them out does not remove them.
+                $left = $group->members->where('is_active', true)->whereNotIn('id', $request->member_ids);
+                $left->each(fn (Client $client) => $this->ensureMayLeave($client));
+                $group->members()->detach($left->pluck('id'));
+                $group->members()->syncWithoutDetaching(collect($request->member_ids)->mapWithKeys(fn ($id) => [$id => ['institution_id' => $group->institution_id]])->all());
+            }
+        });
 
         AuditLog::create([
             'user_id' => Auth::id(),
@@ -134,13 +144,11 @@ class GroupController extends Controller
             ->with('success', 'Group updated successfully.');
     }
 
-    public function destroy(Group $group)
+    public function destroy(Group $group, RecordKeeper $keeper): RedirectResponse
     {
-        $group->members()->detach();
-        $group->delete();
+        $keeper->delete('group', $group);
 
-        return redirect()->route('clients.groups')
-            ->with('success', 'Group deleted successfully.');
+        return redirect()->route('clients.groups')->with('success', 'Group deleted.');
     }
 
     public function addMember(Request $request, Group $group)
@@ -153,8 +161,17 @@ class GroupController extends Controller
 
     public function removeMember(Group $group, Client $client)
     {
-        $group->members()->detach($client->id);
+        $member = $group->members()->findOrFail($client->id);
+        $this->ensureMayLeave($member);
+        $group->members()->detach($member->id);
 
         return back()->with('success', 'Client removed from group.');
+    }
+
+    private function ensureMayLeave(Client $member): void
+    {
+        if ($member->pivot->hasHistory()) {
+            throw ValidationException::withMessages(['general' => $member->full_name.' has savings, loans or meetings in this group, so they are kept in it. Make them inactive on the group’s VICOBA page.']);
+        }
     }
 }

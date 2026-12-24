@@ -49,9 +49,6 @@ class RegistrationTest extends TestCase
             'branch_address' => 'Boma Road, Moshi',
             'branch_phone' => '+255 712 345 679',
             'branch_email' => 'hq@kisavings.co.tz',
-            'branches' => [
-                ['name' => 'Mwika Branch', 'address' => 'Mwika, Moshi', 'phone' => '+255 713 111 222'],
-            ],
             'name' => 'Grace Mushi',
             'username' => 'gmushi',
             'email' => 'grace@kisavings.co.tz',
@@ -93,14 +90,10 @@ class RegistrationTest extends TestCase
         $this->assertSame('MFI-000123', $institution->bot_license_no);
         $this->assertTrue((bool) $institution->onboarding_complete);
 
-        $this->assertSame(2, $institution->branches()->count());
+        $this->assertSame(1, $institution->branches()->count());
         $headOffice = $institution->branches()->where('name', 'Head Office')->first();
         $this->assertNotNull($headOffice);
         $this->assertSame('Boma Road, Moshi', $headOffice->address);
-        $branch = $institution->branches()->where('name', 'Mwika Branch')->first();
-        $this->assertNotNull($branch);
-        $this->assertSame('Mwika, Moshi', $branch->address);
-        $this->assertNotSame($headOffice->code, $branch->code);
         $this->assertMatchesRegularExpression('/^[A-Z]{3}/', $headOffice->code);
 
         $subscription = Subscription::where('institution_id', $institution->id)->first();
@@ -112,6 +105,48 @@ class RegistrationTest extends TestCase
         Mail::assertSent(WelcomeEmail::class, function (WelcomeEmail $mail) use ($user) {
             return $mail->hasTo($user->email) && $mail->institution->id === $user->institution_id;
         });
+    }
+
+    public function test_no_other_branch_can_be_created_while_registering(): void
+    {
+        Mail::fake();
+
+        $this->get(route('register'))->assertDontSee('Add another branch');
+        $this->post(route('register.post'), $this->validPayload(['branches' => [['name' => 'Mwika Branch']]]))->assertRedirect(route('home'));
+
+        $this->assertSame(['Head Office'], Institution::where('code', 'KIL')->sole()->branches()->pluck('name')->all());
+    }
+
+    public function test_an_insurance_company_can_register_and_the_retired_type_cannot(): void
+    {
+        Mail::fake();
+
+        $this->get(route('register'))->assertSee('Insurance company')->assertDontSee('Community group');
+        $this->post(route('register.post'), $this->validPayload(['institution_type' => 'Tier 4']))->assertSessionHasErrors('institution_type');
+        $this->post(route('register.post'), $this->validPayload(['institution_type' => 'BIMA', 'bot_supervision' => null]))->assertRedirect(route('home'));
+
+        $institution = Institution::where('code', 'KIL')->sole();
+        $this->assertSame('BIMA', $institution->mfi_tier);
+        $this->assertTrue($institution->onboarding_complete);
+        $this->assertTrue($institution->appInstalled('insurer'));
+        $this->assertFalse($institution->appInstalled('insurance'));
+    }
+
+    public function test_apps_left_out_at_registration_start_switched_off(): void
+    {
+        Mail::fake();
+
+        $this->post(route('register.post'), $this->validPayload(['apps' => ['', 'accounting', 'savings']]))->assertRedirect(route('home'));
+
+        $institution = Institution::where('code', 'KIL')->sole();
+        $this->assertTrue($institution->appInstalled('accounting') && $institution->appInstalled('mfi'));
+        $this->assertFalse($institution->appInstalled('vicoba') || $institution->appInstalled('payroll'));
+    }
+
+    public function test_registration_rejects_an_unknown_app(): void
+    {
+        $this->post(route('register.post'), $this->validPayload(['apps' => ['saas']]))->assertSessionHasErrors('apps.0');
+        $this->assertGuest();
     }
 
     public function test_registration_rejects_duplicate_admin_email(): void

@@ -7,10 +7,15 @@ use App\Models\Center;
 use App\Models\CenterMeeting;
 use App\Models\CenterMeetingAttendance;
 use App\Models\Client;
+use App\Services\CenterCollection;
 use App\Support\Tenant;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 class CenterController extends Controller
 {
@@ -140,8 +145,9 @@ class CenterController extends Controller
             ->get();
 
         $meetings = $center->meetings()
-            ->withCount('attendance')
-            ->orderByDesc('meeting_date')
+            ->withCount(['attendance', 'attendance as present_count' => fn ($query) => $query->where('present', true)])
+            ->withSum('attendance as collected', 'collected_amount')
+            ->orderByDesc('meeting_date')->orderByDesc('id')
             ->get();
 
         return view('centers.show', compact('center', 'clients', 'meetings'));
@@ -165,8 +171,9 @@ class CenterController extends Controller
     public function meetings(Center $center)
     {
         $meetings = $center->meetings()
-            ->withCount('attendance')
-            ->orderByDesc('meeting_date')
+            ->withCount(['attendance', 'attendance as present_count' => fn ($query) => $query->where('present', true)])
+            ->withSum('attendance as collected', 'collected_amount')
+            ->orderByDesc('meeting_date')->orderByDesc('id')
             ->paginate(15);
 
         return view('centers.meetings', compact('center', 'meetings'));
@@ -193,36 +200,60 @@ class CenterController extends Controller
             );
         }
 
-        return redirect()->route('centers.meetings', $center)->with('success', 'Meeting created successfully.');
+        return redirect()->route('centers.attendance', $meeting)->with('success', 'Meeting created successfully.');
     }
 
-    public function attendance(CenterMeeting $meeting)
+    /** The collection sheet: who came, what they should pay and what they paid. */
+    public function attendance(CenterMeeting $meeting, CenterCollection $collection): View
     {
-        $meeting->load(['center', 'attendance.client']);
-
-        return view('centers.attendance', compact('meeting'));
+        return view('centers.attendance', [
+            'meeting' => $meeting->load('center.members'),
+            'sheet' => $collection->sheet($meeting),
+            'collected' => $collection->collected($meeting),
+        ]);
     }
 
-    public function saveAttendance(Request $request, CenterMeeting $meeting)
+    public function saveAttendance(Request $request, CenterMeeting $meeting, CenterCollection $collection): RedirectResponse
     {
-        $request->validate([
+        $data = $request->validate([
             'attendance' => ['required', 'array'],
             'attendance.*.present' => ['sometimes', 'boolean'],
-            'attendance.*.collected_amount' => ['nullable', 'numeric', 'min:0'],
         ]);
+        $members = $collection->sheet($meeting)->pluck('client.id');
 
-        foreach ($request->attendance as $clientId => $row) {
+        foreach ($data['attendance'] as $clientId => $row) {
+            if (! $members->contains((int) $clientId)) {
+                throw ValidationException::withMessages(['attendance' => 'One of the people is not a member of this center.']);
+            }
             CenterMeetingAttendance::updateOrCreate(
                 ['meeting_id' => $meeting->id, 'client_id' => $clientId],
-                [
-                    'present' => ! empty($row['present']),
-                    'status' => ! empty($row['present']) ? 'Present' : 'Absent',
-                    'collected_amount' => $row['collected_amount'] ?? 0,
-                ]
+                ['present' => ! empty($row['present']), 'status' => ! empty($row['present']) ? 'Present' : 'Absent'],
             );
         }
 
-        return redirect()->route('centers.meetings', $meeting->center)
-            ->with('success', 'Attendance saved successfully.');
+        return back()->with('success', 'Attendance saved successfully.');
+    }
+
+    /** Post what members paid at the meeting onto their loans and savings. */
+    public function collect(Request $request, CenterMeeting $meeting, CenterCollection $collection): RedirectResponse
+    {
+        $data = $request->validate([
+            'loans' => ['nullable', 'array'], 'loans.*' => ['nullable', 'numeric', 'min:0'],
+            'savings' => ['nullable', 'array'], 'savings.*' => ['nullable', 'numeric', 'min:0'],
+            'payment_method' => ['required', 'in:Cash,Bank,Mobile_Money'],
+            'collected_before' => ['required', 'numeric'],
+        ]);
+
+        if (array_filter($data['savings'] ?? [])) {
+            Gate::authorize('savings.transact');
+        }
+
+        try {
+            $total = $collection->collect($meeting, $data['loans'] ?? [], $data['savings'] ?? [], $data['payment_method'], (float) $data['collected_before'], Auth::id());
+        } catch (\DomainException $e) {
+            return back()->withInput()->withErrors(['loans' => $e->getMessage()]);
+        }
+
+        return back()->with('success', 'TZS '.number_format($total).' was posted to the members’ loans and savings.');
     }
 }

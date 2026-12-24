@@ -15,9 +15,9 @@ class AuthorizationTest extends TestCase
 
     private const OFFICER = ['loans.follow_up', 'clients.manage', 'loans.apply', 'loans.approve', 'savings.view', 'credit.manage', 'insurance.view'];
 
-    private const CASHIER = ['loans.disburse', 'loans.repay', 'savings.view', 'savings.transact'];
+    private const CASHIER = ['till.use', 'loans.disburse', 'loans.repay', 'savings.view', 'savings.transact', 'ins.view', 'ins.cash'];
 
-    private const ACCOUNTANT = ['loans.reverse', 'savings.interest', 'accounting.manage', 'payroll.manage', 'reports.branches', 'compliance.manage', 'insurance.view', 'insurance.manage'];
+    private const ACCOUNTANT = ['till.review', 'loans.reverse', 'savings.reverse', 'savings.interest', 'accounting.manage', 'payroll.manage', 'hr.manage', 'reports.branches', 'compliance.manage', 'insurance.view', 'insurance.manage', 'ins.view', 'ins.cash', 'ins.books'];
 
     /** @return array<string, array{string, list<string>}> */
     public static function limitedRoles(): array

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Accounting;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\BankReconciliation;
 use App\Models\Coa;
 use App\Models\JournalEntry;
@@ -17,6 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -46,60 +48,81 @@ class JournalController extends Controller
         ]);
     }
 
-    public function create()
+    public function create(): View
     {
-        $coas = Coa::where('is_active', true)->orderBy('code')->get();
-
-        return view('accounting.journals.create', ['coas' => $coas]);
+        return view('accounting.journals.create', ['coas' => Coa::where('is_active', true)->orderBy('code')->get(), 'journal' => new JournalEntry]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request): RedirectResponse
     {
-        $request->validate([
+        $this->write($request, new JournalEntry(['status' => 'Draft', 'created_by' => Auth::id()]));
+
+        return redirect()->route('accounting.journals')
+            ->with('success', 'Journal entry registered successfully.');
+    }
+
+    public function edit(JournalEntry $journal): View
+    {
+        $this->ensureOwnDraft($journal);
+
+        return view('accounting.journals.create', [
+            'journal' => $journal->load('lines'),
+            'coas' => Coa::where('is_active', true)->orWhereIn('id', $journal->lines->pluck('coa_id'))->orderBy('code')->get(),
+        ]);
+    }
+
+    public function update(Request $request, JournalEntry $journal): RedirectResponse
+    {
+        $this->ensureOwnDraft($journal);
+        $this->write($request, $journal);
+        AuditLog::record('UPDATE', $journal, $journal->journal_no, 'Draft journal changed: '.$journal->journal_no);
+
+        return redirect()->route('accounting.journals.show', $journal)->with('success', 'Draft saved.');
+    }
+
+    /** What reached the books is voided, and what the system wrote is corrected where it came from. */
+    private function ensureOwnDraft(JournalEntry $journal): void
+    {
+        abort_unless($journal->status === 'Draft' && $journal->reference_type === null, 403, 'Only a draft you wrote can be changed.');
+    }
+
+    private function write(Request $request, JournalEntry $journal): void
+    {
+        $data = $request->validate([
             'entry_date' => ['required', 'date'],
             'description' => ['required', 'string', 'max:255'],
             'lines' => ['required', 'array', 'min:2'],
             'lines.*.coa_id' => ['required', Tenant::exists('coas')],
             'lines.*.debit' => ['nullable', 'numeric', 'min:0'],
             'lines.*.credit' => ['nullable', 'numeric', 'min:0'],
-            'lines.*.memo' => ['nullable', 'string'],
+            'lines.*.memo' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $lines = collect($request->lines)->map(fn (array $line) => [...$line, 'debit' => (float) ($line['debit'] ?? 0), 'credit' => (float) ($line['credit'] ?? 0)]);
-        $totalDebit = $lines->sum('debit');
-        $totalCredit = $lines->sum('credit');
-
-        if (round($totalDebit, 2) !== round($totalCredit, 2)) {
-            return back()->withInput()->withErrors(['general' => 'Debit (TZS '.number_format($totalDebit, 2).') does not match Credit (TZS '.number_format($totalCredit, 2).')']);
+        $lines = collect($data['lines'])->map(fn (array $line) => [
+            'coa_id' => $line['coa_id'], 'debit' => (float) ($line['debit'] ?? 0), 'credit' => (float) ($line['credit'] ?? 0), 'memo' => $line['memo'] ?? null,
+        ]);
+        $debit = $lines->sum('debit');
+        $credit = $lines->sum('credit');
+        if (round($debit, 2) !== round($credit, 2)) {
+            throw ValidationException::withMessages(['general' => 'Debit (TZS '.number_format($debit, 2).') does not match Credit (TZS '.number_format($credit, 2).')']);
         }
 
-        $linesData = $lines->filter(fn (array $line) => $line['debit'] > 0 || $line['credit'] > 0);
-        if ($linesData->count() < 2) {
-            return back()->withInput()->withErrors(['general' => 'An entry must have at least 2 lines.']);
+        $lines = $lines->filter(fn (array $line) => $line['debit'] > 0 || $line['credit'] > 0);
+        if ($lines->count() < 2) {
+            throw ValidationException::withMessages(['general' => 'An entry must have at least 2 lines.']);
         }
 
-        DB::transaction(function () use ($request, $linesData) {
-            $entry = JournalEntry::create([
-                'journal_no' => 'JE-'.date('Y').'-'.str_pad((JournalEntry::withoutGlobalScopes()->max('id') ?? 0) + 1, 5, '0', STR_PAD_LEFT),
-                'entry_date' => $request->entry_date,
-                'description' => $request->description,
-                'status' => 'Draft',
-                'created_by' => Auth::id(),
-            ]);
-
-            foreach ($linesData as $line) {
-                JournalEntryLine::create([
-                    'journal_id' => $entry->id,
-                    'coa_id' => $line['coa_id'],
-                    'debit' => $line['debit'],
-                    'credit' => $line['credit'],
-                    'memo' => $line['memo'] ?? null,
-                ]);
+        DB::transaction(function () use ($journal, $data, $lines): void {
+            if ($journal->exists) {
+                // Someone may have posted it while this form was open.
+                $this->ensureOwnDraft(JournalEntry::lockForUpdate()->findOrFail($journal->id));
+                $journal->lines()->delete();
+            } else {
+                $journal->journal_no = 'JE-'.date('Y').'-'.str_pad((JournalEntry::withoutGlobalScopes()->max('id') ?? 0) + 1, 5, '0', STR_PAD_LEFT);
             }
+            $journal->fill(['entry_date' => $data['entry_date'], 'description' => $data['description']])->save();
+            $lines->each(fn (array $line) => JournalEntryLine::create(['journal_id' => $journal->id, ...$line]));
         });
-
-        return redirect()->route('accounting.journals')
-            ->with('success', 'Journal entry registered successfully.');
     }
 
     public function show(JournalEntry $journal)
@@ -222,9 +245,14 @@ class JournalController extends Controller
         // Profit not yet closed to retained earnings belongs to equity.
         $earnings = $accounts->where('type', 'Income')->sum('balance') - $accounts->where('type', 'Expense')->sum('balance');
 
+        // Each new year starts from zero and the profit of the years before is kept earnings, so no closing entry is needed.
+        $thisYear = $this->results($date->startOfYear()->toDateString(), $date->toDateString());
+        $thisYear = $thisYear->where('type', 'Income')->sum('balance') - $thisYear->where('type', 'Expense')->sum('balance');
+
         return [
             'accounts' => $accounts->whereIn('type', ['Asset', 'Liability', 'Equity']),
             'earnings' => $earnings,
+            'thisYear' => $thisYear,
             'Asset' => $accounts->where('type', 'Asset')->sum('balance'),
             'Liability' => $accounts->where('type', 'Liability')->sum('balance'),
             'Equity' => $accounts->where('type', 'Equity')->sum('balance') + $earnings,

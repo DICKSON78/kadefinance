@@ -32,7 +32,7 @@
                     <tr>
                         <th>Ref</th>
                         <th>Institution</th>
-                        <th>Loan</th>
+                        <th>For</th>
                         <th>Customer</th>
                         <th>Amount</th>
                         <th>Channel</th>
@@ -45,7 +45,7 @@
                         <tr>
                             <td class="font-mono text-xs">{{ $transaction->order_reference }}</td>
                             <td class="font-medium">{{ $transaction->institution_name }}</td>
-                            <td>{{ $transaction->loan_no ?? '-' }}</td>
+                            <td>{{ $transaction->loan_no ?? $transaction->invoice_no ?? '-' }}</td>
                             <td>{{ $transaction->phone }}</td>
                             <td>TZS {{ number_format($transaction->amount) }}</td>
                             <td>{{ $transaction->channel ?? '-' }}</td>
@@ -55,6 +55,7 @@
                                     'Failed' => 'bg-red-100 text-red-800',
                                     default => 'bg-blue-100 text-blue-800',
                                 } }}">{{ $transaction->status }}</span>
+                                @if($transaction->message)<span class="block text-xs text-gray-500">{{ $transaction->message }}</span>@endif
                             </td>
                             <td>{{ optional($transaction->paid_at)->format('d M Y H:i') }}</td>
                         </tr>

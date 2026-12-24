@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Coa;
+use App\Models\Institution;
 
 /**
  * Standard chart of accounts every institution starts with. The automatic
@@ -25,10 +26,12 @@ class ChartOfAccounts
         ['1700', 'Furniture & Equipment', 'Asset', 'Debit'],
         ['1800', 'Accumulated Depreciation', 'Asset', 'Credit'],
         ['1900', 'Prepaid Expenses', 'Asset', 'Debit'],
+        ['1950', 'Staff Advances', 'Asset', 'Debit'],
         ['2000', 'Client Savings Liab.', 'Liability', 'Credit'],
         ['2100', 'Fixed Deposit Liab.', 'Liability', 'Credit'],
         ['2200', 'Recurring Deposit Liab.', 'Liability', 'Credit'],
         ['2300', 'Accounts Payable', 'Liability', 'Credit'],
+        ['2310', 'Suppliers Payable', 'Liability', 'Credit'],
         ['2350', 'Salaries Payable', 'Liability', 'Credit'],
         ['2400', 'Accrued Interest Payable', 'Liability', 'Credit'],
         ['2500', 'Tax Payable', 'Liability', 'Credit'],
@@ -41,6 +44,7 @@ class ChartOfAccounts
         ['3100', 'Retained Earnings', 'Equity', 'Credit'],
         ['3200', 'Statutory Reserve', 'Equity', 'Credit'],
         ['3300', 'Capital Reserve', 'Equity', 'Credit'],
+        ['3900', 'Opening Balances', 'Equity', 'Credit'],
         ['4000', 'Interest Income – Loans', 'Income', 'Credit'],
         ['4100', 'Penalty Income', 'Income', 'Credit'],
         ['4200', 'Processing Fee Income', 'Income', 'Credit'],
@@ -48,6 +52,7 @@ class ChartOfAccounts
         ['4400', 'Interest on Savings', 'Income', 'Credit'],
         ['4500', 'Foreign Exchange Income', 'Income', 'Credit'],
         ['4600', 'Investment Income', 'Income', 'Credit'],
+        ['4700', 'Gain on Asset Disposal', 'Income', 'Credit'],
         ['5000', 'Interest on Deposits', 'Expense', 'Debit'],
         ['5100', 'Salaries & Wages', 'Expense', 'Debit'],
         ['5200', 'Staff Benefits', 'Expense', 'Debit'],
@@ -67,7 +72,41 @@ class ChartOfAccounts
         ['6500', 'Interest Expense', 'Expense', 'Debit'],
         ['6600', 'Audit & Accounting Fees', 'Expense', 'Debit'],
         ['6700', 'Miscellaneous Expense', 'Expense', 'Debit'],
+        ['6800', 'Loss on Asset Disposal', 'Expense', 'Debit'],
+        ['6850', 'Cash Shortages and Surpluses', 'Expense', 'Debit'],
     ];
+
+    /** Added for insurance companies only. */
+    public const INSURANCE_ACCOUNTS = [
+        ['1560', 'Premiums Receivable', 'Asset', 'Debit'],
+        ['1570', "Reinsurers' Share of Claims", 'Asset', 'Debit'],
+        ['1580', "Reinsurers' Share of Unearned Premium", 'Asset', 'Debit'],
+        ['1590', 'Deferred Commission Cost', 'Asset', 'Debit'],
+        ['2810', 'Commission Payable', 'Liability', 'Credit'],
+        ['2820', 'Due to Reinsurers', 'Liability', 'Credit'],
+        ['2830', 'VAT Payable on Premium', 'Liability', 'Credit'],
+        ['2840', 'Insurance Levy and Stamp Duty Payable', 'Liability', 'Credit'],
+        ['2850', 'Unearned Premium Reserve', 'Liability', 'Credit'],
+        ['2860', 'Outstanding Claims', 'Liability', 'Credit'],
+        ['2870', 'Claims Not Reported Yet (IBNR)', 'Liability', 'Credit'],
+        ['2880', 'Deferred Reinsurance Commission', 'Liability', 'Credit'],
+        ['4800', 'Gross Written Premium', 'Income', 'Credit'],
+        ['4810', 'Change in Unearned Premium', 'Income', 'Credit'],
+        ['4820', 'Premium Ceded to Reinsurers', 'Income', 'Credit'],
+        ['4830', 'Reinsurance Commission', 'Income', 'Credit'],
+        ['7000', 'Claims Incurred', 'Expense', 'Debit'],
+        ['7010', "Reinsurers' Share of Claims Incurred", 'Expense', 'Debit'],
+        ['7020', 'Salvage and Recoveries', 'Expense', 'Debit'],
+        ['7030', 'Claims Handling Costs', 'Expense', 'Debit'],
+        ['7040', 'Change in Claims Not Reported Yet', 'Expense', 'Debit'],
+        ['7100', 'Commission to Agents and Brokers', 'Expense', 'Debit'],
+    ];
+
+    /** @return list<string> Codes of the accounts the system posts to. */
+    public static function codes(): array
+    {
+        return array_column([...self::ACCOUNTS, ...self::INSURANCE_ACCOUNTS], 0);
+    }
 
     /**
      * Add the standard accounts an institution is missing. Accounts it already
@@ -81,7 +120,8 @@ class ChartOfAccounts
             ->all();
 
         $created = 0;
-        foreach (self::ACCOUNTS as [$code, $name, $type, $normalBalance]) {
+        $insurer = Institution::withoutGlobalScopes()->find($institutionId)?->isInsurer() ?? false;
+        foreach ([...self::ACCOUNTS, ...($insurer ? self::INSURANCE_ACCOUNTS : [])] as [$code, $name, $type, $normalBalance]) {
             if (in_array($code, $existing, true)) {
                 continue;
             }

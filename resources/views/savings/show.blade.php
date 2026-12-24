@@ -18,7 +18,9 @@
     <a href="{{ route('savings.index') }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-left"></i> Back</a>
     <div class="flex flex-wrap items-center gap-2">
         <a href="{{ route('savings.transactions', $account) }}" class="kade-btn kade-btn-outline"><i class="ph ph-file-text"></i> Statement</a>
+        @if($account->status === 'Active' && auth()->user()->can('savings.hold'))<button type="button" onclick="openModal('holdModal')" class="kade-btn kade-btn-outline"><i class="ph ph-lock-simple"></i> Hold</button>@endif
         @if($canMove)
+            @if($loans->isNotEmpty() && $account->balance > 0 && auth()->user()->can('loans.repay'))<button type="button" onclick="openModal('loanModal')" class="kade-btn kade-btn-outline"><i class="ph ph-hand-coins"></i> Pay loan</button>@endif
             @if($charges->isNotEmpty())<button type="button" onclick="openModal('chargeModal')" class="kade-btn kade-btn-outline"><i class="ph ph-receipt"></i> Add charge</button>@endif
             <button type="button" onclick="openModal('closeModalBox')" class="kade-btn kade-btn-outline"><i class="ph ph-x"></i> Close account</button>
             <a href="{{ route('savings.transfer', $account) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrows-left-right"></i> Transfer</a>
@@ -40,15 +42,16 @@
                 <span><i class="ph ph-calendar-blank"></i> Opened {{ $account->opened_at?->format('d M Y') }}</span>
             </div>
         </div>
+        @if($account->is_dormant)<span class="badge badge-amber">Dormant since {{ $account->dormant_date?->format('d M Y') }}</span>@endif
         <span class="badge badge-{{ ['Active' => 'green', 'Matured' => 'amber', 'Closed' => 'red'][$account->status] ?? 'gray' }}">{{ $account->status }}</span>
     </div>
 </div>
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-wallet" label="Balance" value="TZS {{ number_format($account->balance) }}" :hint2="$locked ? 'Locked in until '.$locked->format('d M Y') : null" />
-    <x-stat-card icon="ph-arrow-down" label="Paid in" :value="Money::short($transactions->where('type', 'Deposit')->sum('amount'))" />
-    <x-stat-card icon="ph-arrow-up" label="Taken out" :value="Money::short($transactions->where('type', 'Withdrawal')->sum('amount'))" />
-    <x-stat-card icon="ph-percent" label="Interest earned" :value="Money::short($transactions->where('type', 'Interest')->sum('amount'))" :hint2="'Not yet added: TZS '.number_format($account->interest_accrued)" />
+    <x-stat-card icon="ph-wallet" label="Balance" value="TZS {{ number_format($account->balance) }}" :hint2="$locked ? 'Locked in until '.$locked->format('d M Y') : ($account->held_amount > 0 ? 'TZS '.number_format($account->held_amount).' of it is held' : null)" />
+    <x-stat-card icon="ph-arrow-down" label="Paid in" :value="Money::short($transactions->where('type', 'Deposit')->whereNull('reversed_at')->sum('amount'))" />
+    <x-stat-card icon="ph-arrow-up" label="Taken out" :value="Money::short($transactions->where('type', 'Withdrawal')->whereNull('reversed_at')->sum('amount'))" />
+    <x-stat-card icon="ph-percent" label="Interest earned" :value="Money::short($transactions->where('type', 'Interest')->sum('amount'))" />
 </div>
 
 <div class="grid xl:grid-cols-[minmax(0,1fr)_22rem] gap-4 items-start">
@@ -66,6 +69,7 @@
             <div><dt>Smallest withdrawal</dt><dd>{{ $limit($product?->min_withdrawal) }}</dd></div>
             <div><dt>Most taken out in a day</dt><dd>{{ $limit($product?->max_withdrawal_per_day) }}</dd></div>
             <div><dt>Locked in</dt><dd>{{ $locked ? 'Until '.$locked->format('d M Y') : 'No' }}</dd></div>
+            @if($account->held_amount > 0)<div><dt>Held</dt><dd>TZS {{ number_format($account->held_amount) }}<span class="block text-xs font-normal text-gray-600">{{ $account->held_reason }}</span></dd></div>@endif
             @if($account->maturity_date)<div><dt>Matures</dt><dd>{{ $account->maturity_date->format('d M Y') }}</dd></div>@endif
         </dl>
     </section>
@@ -105,4 +109,46 @@
         </x-modal>
     @endif
 @endif
+
+@if($canMove && $loans->isNotEmpty())
+    <x-modal id="loanModal" icon="ph-hand-coins" title="Pay a loan from savings" subtitle="No cash moves. Balance now: TZS {{ number_format($account->balance) }}">
+        <form action="{{ route('savings.pay_loan', $account) }}" method="POST" class="space-y-4">
+            @csrf
+            <div><label class="form-label" for="loan_id">Loan <span class="req">*</span></label><x-form.select id="loan_id" name="loan_id" required>@foreach($loans as $loan)<option value="{{ $loan->id }}">{{ $loan->loan_no }}, TZS {{ number_format($loan->outstandingBalance) }} owed</option>@endforeach</x-form.select></div>
+            <div><label class="form-label" for="loan_amount">Amount (TZS) <span class="req">*</span></label><x-form.input type="number" id="loan_amount" name="amount" min="1" max="{{ floor($account->balance) }}" step="1" required /></div>
+            <div class="flex justify-end gap-3"><button type="button" onclick="closeModal('loanModal')" class="kade-btn kade-btn-outline">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">Pay loan</button></div>
+        </form>
+    </x-modal>
+@endif
+
+@can('savings.hold')
+    <x-modal id="holdModal" icon="ph-lock-simple" title="Hold savings" subtitle="Held money cannot be taken out, but it can still pay a loan">
+        <form action="{{ route('savings.hold', $account) }}" method="POST" class="space-y-4">
+            @csrf
+            <div><label class="form-label" for="held_amount">Amount to hold (TZS) <span class="req">*</span></label><x-form.input type="number" id="held_amount" name="held_amount" min="0" max="{{ $account->balance }}" step="1" value="{{ (float) $account->held_amount }}" required /><p class="text-xs text-gray-600 mt-1">Type 0 to free it.</p></div>
+            <div><label class="form-label" for="held_reason">Reason</label><x-form.input id="held_reason" name="held_reason" value="{{ $account->held_reason }}" placeholder="e.g. Security for loan LN-00012" /></div>
+            <div class="flex justify-end gap-3"><button type="button" onclick="closeModal('holdModal')" class="kade-btn kade-btn-outline">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">Save</button></div>
+        </form>
+    </x-modal>
+@endcan
+
+@can('savings.reverse')
+    <x-modal id="reverseModal" icon="ph-arrow-counter-clockwise" title="Reverse a transaction" subtitle="The opposite movement is recorded today, in the account and in the books">
+        <form method="POST" class="space-y-4" id="reverseForm">
+            @csrf
+            <p class="text-sm">Reversing <strong id="reverseWhat"></strong></p>
+            <div><label class="form-label" for="reversal_reason">Reason <span class="req">*</span></label><x-form.input id="reversal_reason" name="reversal_reason" required minlength="5" placeholder="e.g. Typed on the wrong account" /></div>
+            <div class="flex justify-end gap-3"><button type="button" onclick="closeModal('reverseModal')" class="kade-btn kade-btn-outline">Cancel</button><button type="submit" class="kade-btn kade-btn-danger">Reverse</button></div>
+        </form>
+    </x-modal>
+    @push('scripts')
+    <script>
+        document.querySelectorAll('.js-reverse').forEach(button => button.addEventListener('click', () => {
+            document.getElementById('reverseForm').action = button.dataset.url;
+            document.getElementById('reverseWhat').textContent = button.dataset.what;
+            openModal('reverseModal');
+        }));
+    </script>
+    @endpush
+@endcan
 @endsection

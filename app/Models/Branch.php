@@ -2,15 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasLocation;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class Branch extends Model
 {
-    use HasFactory;
+    use HasFactory, HasLocation;
 
     protected $fillable = [
-        'name', 'code', 'short_name', 'address', 'phone', 'email', 'institution_id', 'region_id', 'is_active',
+        'name', 'code', 'short_name', 'address', 'phone', 'email', 'institution_id', 'region_id', 'district_id', 'ward_id', 'street_id', 'is_active',
     ];
 
     protected $casts = [
@@ -20,11 +21,6 @@ class Branch extends Model
     public function institution()
     {
         return $this->belongsTo(Institution::class);
-    }
-
-    public function region()
-    {
-        return $this->belongsTo(Region::class);
     }
 
     public function clients()

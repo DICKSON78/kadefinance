@@ -16,9 +16,40 @@
 |          `can:` middleware; `scope` marks a screen of one group or member,
 |          shown as a tab there; `action` marks a form without its own screen;
 |          `section` groups entries under a heading in the sidebar.
+| for      'insurers' or 'lenders': an app or a screen only that kind of
+|          institution has. Without it, everyone has it.
 */
 
 return [
+
+    'insurer' => [
+        'for' => 'insurers',
+        'name' => 'Insurance',
+        'icon' => 'ph-umbrella',
+        'color' => '#2f5d5b',
+        'tagline' => 'Quotations, policies, premium, claims, reinsurance and commission.',
+        'group' => 'Insurance',
+        'install' => 'core',
+        'feature' => null,
+        'menu-order' => 1,
+        'routes' => ['ins.*'],
+        'menu' => [
+            ['route' => 'ins.index', 'label' => 'Overview', 'icon' => 'ph-gauge'],
+            ['route' => 'ins.customers.index', 'label' => 'Customers', 'icon' => 'ph-users-three', 'section' => 'Policies'],
+            ['route' => 'ins.quotes', 'label' => 'Quotations', 'icon' => 'ph-file-text', 'section' => 'Policies'],
+            ['route' => 'ins.policies.index', 'label' => 'Policies', 'icon' => 'ph-shield-check', 'section' => 'Policies'],
+            ['route' => 'ins.renewals', 'label' => 'Renewals', 'icon' => 'ph-arrows-clockwise', 'section' => 'Policies'],
+            ['route' => 'ins.premium', 'label' => 'Premium', 'icon' => 'ph-money', 'section' => 'Money'],
+            ['route' => 'ins.commission', 'label' => 'Commission', 'icon' => 'ph-hand-coins', 'section' => 'Money'],
+            ['route' => 'ins.claims.index', 'label' => 'Claims', 'icon' => 'ph-first-aid-kit', 'section' => 'Claims'],
+            ['route' => 'ins.reinsurance', 'label' => 'Reinsurance', 'icon' => 'ph-share-network', 'section' => 'Reinsurance'],
+            ['route' => 'ins.reports', 'label' => 'Performance', 'icon' => 'ph-chart-bar', 'section' => 'Reports'],
+            ['route' => 'ins.reports.premium', 'label' => 'Premium Register', 'icon' => 'ph-notebook', 'section' => 'Reports'],
+            ['route' => 'ins.closings', 'label' => 'Month-end Reserves', 'icon' => 'ph-calendar-check', 'section' => 'Reports'],
+            ['route' => 'ins.products.index', 'label' => 'Products', 'icon' => 'ph-tag', 'section' => 'Setup'],
+            ['route' => 'ins.intermediaries', 'label' => 'Agents & Brokers', 'icon' => 'ph-handshake', 'section' => 'Setup'],
+        ],
+    ],
 
     'accounting' => [
         'name' => 'Accounting',
@@ -32,22 +63,27 @@ return [
         'routes' => ['accounting.*'],
         'menu' => [
             ['route' => 'accounting.coa',             'label' => 'Chart of Accounts',  'icon' => 'ph-list-bullets', 'section' => 'Ledgers'],
+            ['route' => 'accounting.till', 'label' => 'Cashier Till', 'icon' => 'ph-cash-register', 'section' => 'Ledgers'],
             ['route' => 'accounting.expenses', 'label' => 'Expenses', 'icon' => 'ph-wallet', 'section' => 'Ledgers'],
+            ['route' => 'accounting.bills', 'label' => 'Supplier Bills', 'icon' => 'ph-file-text', 'section' => 'Ledgers'],
             ['route' => 'accounting.journals',        'label' => 'Journal',            'icon' => 'ph-notebook', 'section' => 'Ledgers'],
             ['route' => 'accounting.ledger',          'label' => 'General Ledger',     'icon' => 'ph-book-open', 'section' => 'Ledgers'],
             ['route' => 'accounting.trial_balance',   'label' => 'Trial Balance',      'icon' => 'ph-scales', 'section' => 'Statements'],
             ['route' => 'accounting.income_statement', 'label' => 'P&L Statement',      'icon' => 'ph-chart-line-up', 'section' => 'Statements'],
             ['route' => 'accounting.balance_sheet',   'label' => 'Balance Sheet',      'icon' => 'ph-invoice', 'section' => 'Statements'],
+            ['route' => 'accounting.budget', 'label' => 'Budget', 'icon' => 'ph-target', 'section' => 'Statements'],
             ['route' => 'accounting.cash_flow',       'label' => 'Cash Flow',          'icon' => 'ph-money-wavy', 'section' => 'Statements'],
             ['route' => 'accounting.reconciliation.index', 'label' => 'Bank Reconciliation', 'icon' => 'ph-handshake', 'section' => 'Ledgers'],
-            ['route' => 'accounting.loan_fund',       'label' => 'Loan Fund',          'icon' => 'ph-coins', 'section' => 'Lending funds'],
-            ['route' => 'accounting.provisions',      'label' => 'Provisions',         'icon' => 'ph-shield-check', 'section' => 'Lending funds'],
-            ['route' => 'accounting.charges',         'label' => 'Charges',            'icon' => 'ph-receipt', 'section' => 'Setup'],
+            ['route' => 'accounting.loan_fund', 'for' => 'lenders',       'label' => 'Loan Fund',          'icon' => 'ph-coins', 'section' => 'Lending funds'],
+            ['route' => 'accounting.provisions', 'for' => 'lenders',      'label' => 'Provisions',         'icon' => 'ph-shield-check', 'section' => 'Lending funds'],
+            ['route' => 'accounting.assets', 'label' => 'Office Assets', 'icon' => 'ph-desktop-tower', 'section' => 'Ledgers'],
+            ['route' => 'accounting.charges', 'for' => 'lenders',         'label' => 'Charges',            'icon' => 'ph-receipt', 'section' => 'Setup'],
             ['route' => 'accounting.periods',         'label' => 'Periods',            'icon' => 'ph-calendar-blank', 'section' => 'Setup'],
         ],
     ],
 
     'vicoba' => [
+        'for' => 'lenders',
         'name' => 'VICOBA',
         'icon' => 'ph-house-line',
         'color' => '#4d7c0f',
@@ -74,6 +110,27 @@ return [
         ],
     ],
 
+    'hr' => [
+        'name' => 'HR & Staff',
+        'short' => 'HR',
+        'icon' => 'ph-identification-badge',
+        'color' => '#b45f3a',
+        'tagline' => 'Staff files and contracts, attendance, leave and salary advances.',
+        'group' => 'HR',
+        'install' => 'core',
+        'feature' => null,
+        'menu-order' => 45,
+        'routes' => ['hr.*'],
+        'menu' => [
+            ['route' => 'hr.index', 'label' => 'Overview', 'icon' => 'ph-gauge'],
+            ['route' => 'hr.staff.index', 'label' => 'Staff', 'icon' => 'ph-users-three'],
+            ['route' => 'hr.attendance', 'label' => 'Attendance', 'icon' => 'ph-clock'],
+            ['route' => 'hr.leaves', 'label' => 'Leave', 'icon' => 'ph-calendar-minus'],
+            ['route' => 'hr.advances', 'label' => 'Salary Advances', 'icon' => 'ph-hand-deposit'],
+            ['route' => 'hr.me', 'label' => 'My Work', 'icon' => 'ph-user-circle'],
+        ],
+    ],
+
     'payroll' => [
         'name' => 'Payroll',
         'icon' => 'ph-money',
@@ -86,10 +143,8 @@ return [
         'routes' => ['payroll.*'],
         'menu' => [
             ['route' => 'payroll.index',    'label' => 'Payroll',    'icon' => 'ph-money'],
-            ['route' => 'payroll.employees', 'label' => 'Employees',  'icon' => 'ph-users-three'],
             ['route' => 'payroll.payheads', 'label' => 'Payheads',   'icon' => 'ph-coins'],
             ['route' => 'payroll.statutory', 'label' => 'Statutory Returns', 'icon' => 'ph-bank'],
-            ['route' => 'payroll.leaves',   'label' => 'Leaves',     'icon' => 'ph-calendar-minus'],
         ],
     ],
 
@@ -97,45 +152,47 @@ return [
         'name' => 'Compliance',
         'icon' => 'ph-gavel',
         'color' => '#4e5186',
-        'tagline' => 'BOT returns & reporting, AML CTR/STR, complaints & borrower categories.',
+        'tagline' => 'Returns to the regulator, large cash and suspicious transactions, and customer complaints.',
         'group' => 'Compliance',
         'install' => 'side',
         'feature' => 'compliance',
         'menu-order' => 60,
         'routes' => ['compliance.*'],
         'menu' => [
-            ['route' => 'compliance.index',         'label' => 'Compliance Centre', 'icon' => 'ph-shield-check'],
-            ['route' => 'compliance.bot.index',     'label' => 'MSP2 Returns',      'icon' => 'ph-invoice'],
-            ['route' => 'compliance.classification', 'label' => 'Classification',    'icon' => 'ph-stack'],
-            ['route' => 'compliance.statistical',   'label' => 'Statistical Return', 'icon' => 'ph-chart-bar'],
-            ['route' => 'compliance.ctr',           'label' => 'Large Cash (CTR)',  'icon' => 'ph-money-wavy'],
-            ['route' => 'compliance.str',           'label' => 'Suspicious (STR)',  'icon' => 'ph-eye'],
-            ['route' => 'compliance.dormant',       'label' => 'Dormant Accounts',  'icon' => 'ph-moon'],
-            ['route' => 'compliance.fiu', 'label' => 'FIU Report', 'icon' => 'ph-file-magnifying-glass'],
-            ['route' => 'compliance.crb', 'label' => 'Credit Bureau File', 'icon' => 'ph-identification-card'],
-            ['route' => 'compliance.rates',         'label' => 'Lending Rates',     'icon' => 'ph-percent'],
+            ['route' => 'compliance.index', 'for' => 'lenders',         'label' => 'Compliance Centre', 'icon' => 'ph-shield-check'],
+            ['route' => 'compliance.bot.index', 'for' => 'lenders',     'label' => 'MSP2 Returns',      'icon' => 'ph-invoice'],
+            ['route' => 'compliance.classification', 'for' => 'lenders', 'label' => 'Classification',    'icon' => 'ph-stack'],
+            ['route' => 'compliance.statistical', 'for' => 'lenders',   'label' => 'Statistical Return', 'icon' => 'ph-chart-bar'],
+            ['route' => 'compliance.ctr', 'for' => 'lenders',           'label' => 'Large Cash (CTR)',  'icon' => 'ph-money-wavy'],
+            ['route' => 'compliance.str', 'for' => 'lenders',           'label' => 'Suspicious (STR)',  'icon' => 'ph-eye'],
+            ['route' => 'compliance.dormant', 'for' => 'lenders',       'label' => 'Dormant Accounts',  'icon' => 'ph-moon'],
+            ['route' => 'compliance.fiu', 'for' => 'lenders', 'label' => 'FIU Report', 'icon' => 'ph-file-magnifying-glass'],
+            ['route' => 'compliance.crb', 'for' => 'lenders', 'label' => 'Credit Bureau File', 'icon' => 'ph-identification-card'],
+            ['route' => 'compliance.rates', 'for' => 'lenders',         'label' => 'Lending Rates',     'icon' => 'ph-percent'],
             ['route' => 'compliance.complaints',    'label' => 'Complaints',        'icon' => 'ph-chats'],
         ],
     ],
 
     'credit' => [
+        'for' => 'lenders',
         'name' => 'Credit Profile',
         'short' => 'Credit',
-        'icon' => 'ph-brain',
+        'icon' => 'ph-gauge',
         'color' => '#a8660f',
-        'tagline' => 'AI decision-support scorecard & early-warning watchlist.',
+        'tagline' => 'Client scorecard and early-warning watchlist.',
         'group' => 'Credit',
         'install' => 'side',
         'feature' => 'ai_credit_score',
         'menu-order' => 70,
         'routes' => ['credit.*'],
         'menu' => [
-            ['route' => 'credit.index',   'label' => 'AI Assessment', 'icon' => 'ph-brain'],
+            ['route' => 'credit.index',   'label' => 'Assessment', 'icon' => 'ph-gauge'],
             ['route' => 'credit.monitor', 'label' => 'Watchlist',     'icon' => 'ph-bell'],
         ],
     ],
 
     'mfi' => [
+        'for' => 'lenders',
         'name' => 'MFI Core',
         'icon' => 'ph-money-wavy',
         'color' => '#c2552f',
@@ -165,6 +222,7 @@ return [
     ],
 
     'savings' => [
+        'for' => 'lenders',
         'name' => 'Savings & Deposits',
         'short' => 'Savings',
         'icon' => 'ph-piggy-bank',
@@ -186,6 +244,7 @@ return [
     ],
 
     'insurance' => [
+        'for' => 'lenders',
         'name' => 'Loan Insurance',
         'short' => 'Insurance',
         'icon' => 'ph-shield-check',
@@ -205,6 +264,7 @@ return [
     ],
 
     'reports' => [
+        'for' => 'lenders',
         'name' => 'Reports',
         'icon' => 'ph-chart-bar',
         'color' => '#3f7c79',
@@ -221,6 +281,7 @@ return [
             ['route' => 'reports.collections',          'label' => 'Collections',            'icon' => 'ph-money-wavy'],
             ['route' => 'reports.client_survival',      'label' => 'Client Survival',        'icon' => 'ph-users-three'],
             ['route' => 'reports.branches',             'label' => 'Branch Performance',     'icon' => 'ph-map-trifold', 'can' => 'reports.branches'],
+            ['route' => 'reports.areas',                'label' => 'Area Analysis',          'icon' => 'ph-map-pin-area'],
             ['route' => 'reports.gender',               'label' => 'Women & Men',            'icon' => 'ph-gender-intersex'],
             ['route' => 'reports.operations',           'label' => 'Operations',             'icon' => 'ph-gauge'],
             ['route' => 'reports.portfolio_trend',      'label' => 'Portfolio Trend',        'icon' => 'ph-chart-line-up'],
@@ -244,6 +305,7 @@ return [
             ['route' => 'admin.branches',       'label' => 'Branches',         'icon' => 'ph-buildings'],
             ['route' => 'admin.institutions',   'label' => 'Institutions',     'icon' => 'ph-bank'],
             ['route' => 'settings.index',       'label' => 'Settings',         'icon' => 'ph-wrench'],
+            ['route' => 'admin.import', 'for' => 'lenders', 'label' => 'Bring in Data', 'icon' => 'ph-upload-simple'],
             ['route' => 'admin.audit',          'label' => 'Audit Trail',      'icon' => 'ph-clipboard-text'],
             ['route' => 'admin.logs',           'label' => 'System Logs',      'icon' => 'ph-list-bullets'],
             ['route' => 'app.store.index',      'label' => 'App Store',        'icon' => 'ph-storefront'],
@@ -269,6 +331,7 @@ return [
             ['route' => 'saas.institutions', 'label' => 'Tenants',         'icon' => 'ph-bank'],
             ['route' => 'saas.plans',        'label' => 'Plans & Pricing', 'icon' => 'ph-tag'],
             ['route' => 'saas.apps',         'label' => 'App Catalogue',   'icon' => 'ph-storefront'],
+            ['route' => 'saas.lists',        'label' => 'Shared lists',    'icon' => 'ph-list-bullets'],
             ['route' => 'saas.payments',     'label' => 'Payments',        'icon' => 'ph-credit-card'],
         ],
     ],

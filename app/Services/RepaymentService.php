@@ -56,6 +56,7 @@ class RepaymentService
      * @param  \DateTimeInterface|string  $paymentDate
      * @param  bool  $allowExcess  Accept more than is owed and hold the rest as a payable (money already collected by a gateway).
      * @param  array{user_id?: int, username?: string}  $actor  Overrides the audit actor (defaults to the authenticated user; use 'system' style actors for webhook-driven payments).
+     * @param  array{center_meeting_id?: int, savings_transaction_id?: int}  $links  Where the money came from.
      * @param  string  $excessTo  What money above the installments due does: ADVANCE or REDUCE_PRINCIPAL.
      */
     public function record(
@@ -68,12 +69,13 @@ class RepaymentService
         array $actor = [],
         bool $allowExcess = false,
         string $excessTo = self::ADVANCE,
+        array $links = [],
     ): LoanRepayment {
         $amount = round($amount, 0);
         $date = Carbon::parse($paymentDate)->startOfDay();
         $createdBy = $createdBy ?? Auth::id();
 
-        return DB::transaction(function () use ($loan, $amount, $date, $method, $notes, $createdBy, $actor, $allowExcess, $excessTo) {
+        return DB::transaction(function () use ($loan, $amount, $date, $method, $notes, $createdBy, $actor, $allowExcess, $excessTo, $links) {
             // Serialise payments on the same loan so two of them cannot settle the same installment.
             Loan::withoutGlobalScopes()->whereKey($loan->id)->lockForUpdate()->first();
             $loan->refresh();
@@ -99,7 +101,7 @@ class RepaymentService
                 $this->allocate($schedules, $amount, $date, $excessTo, $paid);
             }
 
-            $schedules->each(fn (RepaymentSchedule $schedule) => $this->refreshTotals($schedule)->save());
+            $schedules->each(fn (RepaymentSchedule $schedule) => $this->refreshTotals($schedule, $date)->save());
 
             $repayment = LoanRepayment::create([
                 'loan_id' => $loan->id,
@@ -110,6 +112,7 @@ class RepaymentService
                 'payment_method' => $method,
                 'notes' => $notes,
                 'state_before' => $before,
+                ...$links,
                 'created_by' => $createdBy,
             ]);
 
@@ -140,6 +143,9 @@ class RepaymentService
             if ($repayment->reversed_at) {
                 throw new \DomainException('This payment has already been reversed.');
             }
+            if ($repayment->payment_method === JournalPoster::TOP_UP) {
+                throw new \DomainException('This loan was cleared by a new loan, so the payment stands as long as that loan does.');
+            }
             if (! $before) {
                 throw new \DomainException('This payment was recorded before reversals were supported and cannot be undone automatically.');
             }
@@ -156,6 +162,10 @@ class RepaymentService
 
             $loan->update(['status' => $before['status'], 'closed_date' => $before['closed_date']]);
             $repayment->update(['reversed_at' => now(), 'reversed_by' => $userId, 'reversal_reason' => $reason]);
+
+            if ($repayment->savingsTransaction) {
+                app(SavingsService::class)->returnLoanPayment($repayment->savingsTransaction, $reason, $userId);
+            }
 
             InsuranceClaim::withoutGlobalScopes()->where('repayment_id', $repayment->id)
                 ->update(['status' => 'Approved', 'repayment_id' => null, 'amount_paid' => null, 'paid_on' => null]);
@@ -313,13 +323,13 @@ class RepaymentService
         $remaining = round($remaining - $take, 2);
     }
 
-    private function refreshTotals(RepaymentSchedule $schedule): RepaymentSchedule
+    private function refreshTotals(RepaymentSchedule $schedule, Carbon $date): RepaymentSchedule
     {
         $schedule->total = $schedule->principal + $schedule->interest + $schedule->fees;
         $schedule->paid_total = $schedule->paid_principal + $schedule->paid_interest + $schedule->paid_fees + $schedule->paid_penalty;
         $schedule->balance = $schedule->unpaid();
         $schedule->status = $schedule->isFullyPaid() ? 'Paid' : ($schedule->paid_total > 0 ? 'Partially_Paid' : 'Pending');
-        $schedule->paid_at = $schedule->isFullyPaid() ? ($schedule->paid_at ?? now()) : null;
+        $schedule->paid_at = $schedule->isFullyPaid() ? ($schedule->paid_at ?? $date) : null;
 
         return $schedule;
     }

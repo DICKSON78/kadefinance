@@ -7,10 +7,13 @@ use App\Models\BillingInvoice;
 use App\Models\Branch;
 use App\Models\Client;
 use App\Models\Institution;
+use App\Models\InstitutionType;
 use App\Models\Loan;
 use App\Models\Plan;
 use App\Models\SavingsAccount;
 use App\Models\User;
+use App\Services\ClickpesaService;
+use App\Services\GatewayPayments;
 use App\Services\SubscriptionService;
 use App\Support\Tenant;
 use Illuminate\Http\Request;
@@ -83,8 +86,10 @@ class BillingController extends Controller
             'invoices' => $invoices,
             'usage' => $this->usage(),
             'platformMode' => false,
+            'canPayByPhone' => app(ClickpesaService::class)->isConfigured(GatewayPayments::PLATFORM),
+            'waiting' => app(GatewayPayments::class)->waitingFor($invoices->pluck('id')),
             'onboardingChecklist' => [
-                'mfiTier' => in_array($institution->mfi_tier, ['Tier 2', 'Tier 3', 'Tier 4', 'VICOBA']),
+                'mfiTier' => array_key_exists((string) $institution->mfi_tier, InstitutionType::ABOUT),
                 'botLicence' => ! empty($institution->bot_license_no),
                 'tin' => ! empty($institution->tin_no),
                 'planChosen' => $subscription && in_array($subscription->status, ['Trial', 'Active']),
@@ -135,6 +140,36 @@ class BillingController extends Controller
         return back()->with('success', 'Invoice '.$subscriptions->renewalInvoice($subscription)->invoice_no.' is ready for payment.');
     }
 
+    /** Send a mobile money prompt for an invoice to the phone that will pay it. */
+    public function payByPhone(Request $request, int $invoice, GatewayPayments $payments)
+    {
+        $data = $request->validate(['phone' => ['required', 'string', 'max:20', 'regex:/^(\D*\d){9,12}\D*$/']], ['phone.regex' => 'Enter the phone number that will pay, such as 0712 345 678.']);
+        $invoice = $this->institution()?->invoices()->findOrFail($invoice) ?? abort(404);
+        $transaction = $payments->requestInvoice($invoice, $data['phone'], Auth::id());
+        AuditLog::record('PAY', $invoice, $invoice->invoice_no, 'Mobile money request sent to '.$transaction->phone);
+
+        return match ($transaction->status) {
+            'Success' => back()->with('success', "Invoice {$invoice->invoice_no} is paid. Thank you."),
+            'Failed' => back()->withErrors(['phone' => 'The payment did not go through'.($transaction->message ? ': '.$transaction->message : '.')]),
+            default => back()->with('info', "Check {$transaction->phone} and enter your PIN to pay invoice {$invoice->invoice_no}."),
+        };
+    }
+
+    /** Ask the gateway about a payment that is still waiting. */
+    public function checkPayment(int $invoice, GatewayPayments $payments)
+    {
+        $invoice = $this->institution()?->invoices()->findOrFail($invoice) ?? abort(404);
+        $transaction = $payments->waitingFor(collect([$invoice->id]))->first();
+        $answer = $transaction ? $payments->confirm($transaction) : [];
+
+        return match (true) {
+            $invoice->refresh()->status === 'Paid' => back()->with('success', "Invoice {$invoice->invoice_no} is paid. Thank you."),
+            $answer === null => back()->with('error', 'The payment company did not answer. We keep checking by ourselves.'),
+            $transaction?->refresh()->status === 'Failed' => back()->withErrors(['phone' => 'The payment did not go through. You can send it again.']),
+            default => back()->with('info', 'Not paid yet. Enter your PIN on the phone, then check again.'),
+        };
+    }
+
     public function markPaid(Request $request, BillingInvoice $invoice, SubscriptionService $subscriptions)
     {
         $data = $request->validate(['payment_method' => ['nullable', 'string', 'max:40']]);
@@ -154,7 +189,7 @@ class BillingController extends Controller
     protected function maybeCompleteOnboarding(Institution $institution): void
     {
         if (! $institution->onboarding_complete
-            && in_array($institution->mfi_tier, ['Tier 2', 'Tier 3', 'Tier 4', 'VICOBA'])
+            && array_key_exists((string) $institution->mfi_tier, InstitutionType::ABOUT)
             && ! empty($institution->bot_license_no)
             && ! empty($institution->tin_no)) {
             $institution->update(['onboarding_complete' => true]);

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Client;
 use App\Models\CreditScore;
 use App\Services\CreditScoringService;
+use App\Support\Csv;
 use App\Support\Tenant;
 use Illuminate\Http\Request;
 
@@ -15,7 +16,6 @@ class CreditController extends Controller
     public function index(Request $request)
     {
         $clients = Client::query()
-            ->withCount(['loans', 'activeLoans'])
             ->orderBy('last_name')->orderBy('first_name')
             ->get()
             ->map(fn ($c) => [
@@ -77,7 +77,7 @@ class CreditController extends Controller
         $client = Client::find($request->integer('client_id'));
         $this->scoring->assessAndStore($client, null, $request->input('source', 'scorecard'));
 
-        return back()->with('success', 'AI credit assessment saved for '.$client->full_name.'.');
+        return back()->with('success', 'Credit assessment saved for '.$client->full_name.'.');
     }
 
     public function monitor(Request $request)
@@ -85,12 +85,7 @@ class CreditController extends Controller
         $watchlist = $this->scoring->watchlist();
 
         if ($request->query('export') === 'csv') {
-            $csv = $this->scoring->makeCsv($watchlist);
-
-            return response($csv, 200, [
-                'Content-Type' => 'text/csv; charset=UTF-8',
-                'Content-Disposition' => 'attachment; filename="credit-watchlist-'.now()->format('Y-m-d').'.csv"',
-            ])->header('Content-Length', strlen($csv));
+            return Csv::download('credit-watchlist-'.now()->format('Y-m-d').'.csv', $this->scoring->csvRows($watchlist));
         }
 
         return view('credit.monitor', [

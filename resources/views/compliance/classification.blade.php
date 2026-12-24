@@ -51,10 +51,10 @@
                 <tr>
                     <th>Classification</th>
                     <th class="text-right">Number of Loans</th>
-                    <th class="text-right">Outstanding (TZS)</th>
+                    <th class="text-right">Principal owed (TZS)</th>
                     <th class="text-right">Provision Rate</th>
                     <th class="text-right">Provision (TZS)</th>
-                    <th class="text-right">Total (TZS)</th>
+                    <th class="text-right">Net of provision (TZS)</th>
                 </tr>
             </thead>
             <tbody>
@@ -73,7 +73,7 @@
     </div>
     <div class="card-body border-t border-gray-200">
         <p class="text-sm text-gray-600">
-            <span class="font-semibold" style="color:#4E5186;">NPL (DPD &gt; 30 days):</span> TZS {{ number_format($return['npl']) }}
+            <span class="font-semibold" style="color:#4E5186;">Non-performing ({{ $return['nplFrom'] }} and worse):</span> TZS {{ number_format($return['npl']) }}
             &nbsp;·&nbsp; <span class="font-semibold" style="color:#4E5186;">NPL Ratio:</span> {{ number_format($return['nplRatio'] * 100, 2) }}%
         </p>
     </div>

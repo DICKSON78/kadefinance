@@ -20,6 +20,13 @@ class VicobaMember extends Pivot
         'is_active' => 'boolean',
     ];
 
+    /** Money or meetings are tied to this membership; deleting it would delete them too. */
+    public function hasHistory(): bool
+    {
+        return $this->share_capital > 0 || $this->social_fund > 0
+            || $this->loans()->exists() || $this->loanRepayments()->exists() || $this->meetingItems()->exists();
+    }
+
     public function client()
     {
         return $this->belongsTo(Client::class, 'client_id');

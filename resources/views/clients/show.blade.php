@@ -16,6 +16,7 @@
             <i class="ph ph-pencil-simple"></i>
             <span>Edit</span>
         </a>
+        <x-record-actions kind="client" :record="$client" labels />
         @endcan
     </x-slot:actions>
 </x-page-head>
@@ -55,10 +56,21 @@
         <x-section icon="ph-identification-card" title="Personal Information" subtitle="Profile and identification details">
             <x-show-row icon="ph-phone" tone="green" label="Phone" value="{{ $client->phone }}{{ $client->phone2 ? ' / ' . $client->phone2 : '' }}" />
             <x-show-row icon="ph-envelope-simple" tone="blue" label="Email" value="{{ $client->email ?? '—' }}" />
-            <x-show-row icon="ph-map-pin" tone="brand" label="Address" value="{{ implode(', ', array_filter([$client->region?->name, $client->district?->name])) ?: '—' }}" />
+            <x-show-row icon="ph-map-pin" tone="brand" label="Address" value="{{ implode(', ', array_filter([$client->address, $client->location])) ?: '—' }}" />
             <x-show-row icon="ph-identification-card" tone="gold" label="ID" value="{{ implode(': ', array_filter([$client->id_type, $client->id_number])) ?: '—' }}" />
             <x-show-row icon="ph-cake" tone="purple" label="Date of Birth" value="{{ $client->date_of_birth?->format('d M Y') ?? '—' }}" />
             <x-show-row icon="ph-buildings" tone="gray" label="Branch" value="{{ $client->branch?->name ?? '—' }}" />
+        </x-section>
+
+        <x-section icon="ph-briefcase" title="Work, bank and next of kin">
+            @foreach([
+                ['ph-briefcase', 'blue', 'Employer', [$client->employer, $client->work_station]],
+                ['ph-hash', 'gold', 'Check number, vote and department', [$client->check_no, $client->vote_code, $client->department_code]],
+                ['ph-bank', 'green', 'Bank', [$client->bank_name, $client->bank_account_no]],
+                ['ph-users', 'purple', 'Next of kin', [$client->next_of_kin_name, $client->next_of_kin_relationship, $client->next_of_kin_phone]],
+            ] as [$icon, $tone, $label, $parts])
+                <x-show-row :icon="$icon" :tone="$tone" :label="$label" :value="e(implode(', ', array_filter($parts))) ?: '—'" />
+            @endforeach
         </x-section>
 
         <x-section icon="ph-vault" title="Financial Assessment" subtitle="BOT Regulation 38 capacity indicators">
@@ -218,6 +230,8 @@
                 </div>
             </x-section>
         </div>
+
+        @include('partials.documents', ['kind' => 'client', 'owner' => $client, 'types' => \App\Models\Document::LOAN_TYPES, 'canAdd' => auth()->user()->can('clients.manage'), 'canDelete' => auth()->user()->can('clients.manage')])
     </div>
 </div>
 @endsection

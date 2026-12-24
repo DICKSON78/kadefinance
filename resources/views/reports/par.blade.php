@@ -6,12 +6,13 @@
 <div class="space-y-6">
     <div class="flex items-center justify-between">
         <h1 class="text-2xl font-bold text-gray-900">Portfolio at Risk (PAR)</h1>
-        <button onclick="window.print()" class="kade-btn kade-btn-outline no-print"><i class="ph ph-printer"></i> Print</button>
+        <form method="GET" class="flex items-end gap-2 no-print"><div><label class="form-label" for="as_of">As at</label><x-form.input type="date" id="as_of" name="as_of" value="{{ $asOf->toDateString() }}" max="{{ today()->toDateString() }}" onchange="this.form.submit()" /></div>
+        <button type="button" onclick="window.print()" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</button></form>
     </div>
 
     <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
-        <x-stat-card icon="ph-briefcase" label="Total Outstanding" value="{{ number_format($totalOutstanding, 0) }}" />
-        <x-stat-card icon="ph-warning" label="Overdue Amount" value="{{ number_format($overdueAmount, 0) }}" />
+        <x-stat-card icon="ph-briefcase" label="Portfolio" hint2="Principal still owed" value="{{ number_format($totalOutstanding, 0) }}" />
+        <x-stat-card icon="ph-warning" label="On late loans" hint2="Whole principal of loans in arrears" value="{{ number_format($overdueAmount, 0) }}" />
         <x-stat-card icon="ph-percent" label="Risk Ratio (PAR)" value="{{ number_format($parRatio, 1) }}%" />
     </div>
 

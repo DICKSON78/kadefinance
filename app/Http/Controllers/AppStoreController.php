@@ -28,7 +28,7 @@ class AppStoreController extends Controller
     {
         $institution = Tenant::institution();
 
-        $apps = collect(AppRegistry::forInstitutions())->map(fn (array $app, string $key) => $app + [
+        $apps = collect(AppRegistry::forInstitutions())->filter(fn (array $app) => ! $institution || AppRegistry::suits($app, $institution))->map(fn (array $app, string $key) => $app + [
             'key' => $key,
             'core' => AppRegistry::isCore($key),
             'installed' => $institution?->appInstalled($key) ?? false,
@@ -53,6 +53,7 @@ class AppStoreController extends Controller
         }
 
         $app = AppRegistry::forInstitutions()[$appKey] ?? abort(404);
+        abort_unless(AppRegistry::suits($app, $institution), 404);
         if (AppRegistry::isCore($appKey)) {
             return back()->with('error', $app['name'].' is part of the core and is always on.');
         }

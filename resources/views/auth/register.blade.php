@@ -1,664 +1,171 @@
 @extends('layouts.auth')
 
-@section('title', 'FedhaDesk - Create Account')
-
+@section('title', 'Start your free trial - FedhaDesk')
 @section('auth-width', 'max-w-2xl')
 
 @section('content')
 @php
-    $errStep = 0;
-    if ($errors->hasAny(['branch_name', 'branch_address', 'branch_phone', 'branch_email', 'branches'])) {
-        $errStep = 1;
-    } elseif ($errors->hasAny(['name', 'username', 'email', 'phone', 'password', 'password_confirmation'])) {
-        $errStep = 2;
-    }
+    $steps = [
+        ['Institution', 'Tell us about your institution', 'ph-bank', ['institution_name', 'institution_type', 'institution_phone', 'institution_email']],
+        ['Registration', 'Where you are and how you are licensed', 'ph-certificate', ['region_id', 'district_id', 'ward_id', 'street_id', 'institution_address', 'tin_no', 'bot_license_no', 'bot_supervision', 'bot_registration_date']],
+        ['Main office', 'Your main office', 'ph-buildings', ['branch_name', 'branch_phone', 'branch_email', 'branch_address']],
+        ['Apps', 'Choose what your office needs', 'ph-squares-four', ['apps', 'apps.*']],
+        ['Your account', 'The first login, with full access', 'ph-user-circle', ['name', 'username', 'email', 'phone', 'password']],
+    ];
+    $failed = collect($steps)->search(fn (array $step) => $errors->hasAny($step[3]));
+    $chosen = old('apps', array_keys($optionalApps));
 @endphp
-
-<!-- Header -->
-<div class="mb-8">
-    <h1 class="text-2xl font-semibold mb-1">Register Your Institution</h1>
-    <p id="stepLabel" class="text-gray-500">Step 1 of 4 — Tell us about your institution</p>
-
-    <!-- Step Indicator -->
-    <div id="regProgress" class="flex items-center gap-2 mt-5">
-        @php $stepLabels = ['Tell us about your institution', 'Confirm location & add branches', 'Create the administrator account', 'Review & finish']; @endphp
-        @foreach($stepLabels as $i => $label)
-            <button type="button" class="reg-step-ind" data-step="{{ $i }}" style="border:none;background:none;padding:0;">
-                <div class="flex items-center gap-2">
-                    <span class="reg-step-num w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold" style="color:#fff;background:#d1d5db;">{{ $i + 1 }}</span>
-                </div>
-            </button>
-            @if(!$loop->last)
-                <span class="reg-step-line" style="width:1rem;height:2px;background:#e5e7eb;border-radius:9999px;"></span>
-            @endif
-        @endforeach
-    </div>
-</div>
-
-<!-- Display Errors -->
-@if($errors->any())
-<div class="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
-    <div class="flex items-center mb-2">
-        <i class="ph ph-warning-circle mr-2 text-red-600"></i>
-        <span class="font-semibold text-red-600 text-sm">There are errors in the form:</span>
-    </div>
-    <ul class="list-disc list-inside ml-4 text-sm">
-        @foreach($errors->all() as $error)
-            <li class="text-red-600">{{ $error }}</li>
-        @endforeach
-    </ul>
-</div>
-@endif
-
-<!-- Registration Form -->
-<form id="regForm" method="POST" action="{{ route('register.post') }}" class="space-y-5">
-    @csrf
-
-    {{-- ============ STEP 1: INSTITUTION ============ --}}
-    <div class="reg-step space-y-5">
-        <div>
-            <label for="institution_name" class="block text-sm font-semibold text-gray-600 mb-1.5">
-                Institution / MFI / SACCO name <span class="text-red-500">*</span>
-            </label>
-            <div class="relative">
-                <i class="ph ph-bank absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                <input type="text" name="institution_name" id="institution_name" value="{{ old('institution_name') }}" required
-                       class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8]"
-                       placeholder="e.g. Kiva Savings & Credit Co-op">
-            </div>
-            @error('institution_name')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
-        </div>
-
-        <div class="grid md:grid-cols-2 gap-5">
-            <div>
-                <label for="institution_type" class="block text-sm font-semibold text-gray-600 mb-1.5">
-                    Institution type (MFI tier) <span class="text-red-500">*</span>
-                </label>
-                <div class="relative">
-                    <i class="ph ph-tag absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                    <select name="institution_type" id="institution_type" required
-                            class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 outline-none bg-white appearance-none cursor-pointer transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8]">
-                        <option value="">Select type</option>
-                        @foreach($institutionTypes as $type)
-                            <option value="{{ $type->name }}" {{ old('institution_type') === $type->name ? 'selected' : '' }}>{{ $type->name }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                @error('institution_type')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
-            </div>
-
-            <div>
-                <label for="bot_supervision" class="block text-sm font-semibold text-gray-600 mb-1.5">BOT supervision</label>
-                <div class="relative">
-                    <i class="ph ph-scales absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                    <select name="bot_supervision" id="bot_supervision"
-                            class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 outline-none bg-white appearance-none cursor-pointer transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8]">
-                        <option value="">Select supervision</option>
-                        @foreach($botSupervisions as $sup)
-                            <option value="{{ $sup->name }}" {{ old('bot_supervision') === $sup->name ? 'selected' : '' }}>{{ $sup->name }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                @error('bot_supervision')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
-            </div>
-        </div>
-
-        <div class="grid md:grid-cols-2 gap-5">
-            <div>
-                <label for="institution_phone" class="block text-sm font-semibold text-gray-600 mb-1.5">Institution phone</label>
-                <div class="relative">
-                    <i class="ph ph-phone absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                    <input type="text" name="institution_phone" id="institution_phone" value="{{ old('institution_phone') }}"
-                           class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8]"
-                           placeholder="+255 000 000 000">
-                </div>
-                @error('institution_phone')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
-            </div>
-
-            <div>
-                <label for="institution_email" class="block text-sm font-semibold text-gray-600 mb-1.5">Institution email</label>
-                <div class="relative">
-                    <i class="ph ph-envelope-simple absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                    <input type="email" name="institution_email" id="institution_email" value="{{ old('institution_email') }}"
-                           class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8]"
-                           placeholder="info@institution.co.tz">
-                </div>
-                @error('institution_email')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
-            </div>
-        </div>
-
-        <div class="grid md:grid-cols-2 gap-5">
-            <div>
-                <label for="region_id" class="block text-sm font-semibold text-gray-600 mb-1.5">Region</label>
-                <div class="relative">
-                    <i class="ph ph-map-trifold absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                    <select name="region_id" id="region_id"
-                            class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 outline-none bg-white appearance-none cursor-pointer transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8]">
-                        <option value="">Select region</option>
-                        @foreach($regions as $region)
-                            <option value="{{ $region->id }}" {{ old('region_id') == $region->id ? 'selected' : '' }}>{{ $region->name }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                @error('region_id')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
-            </div>
-
-            <div>
-                <label for="district_id" class="block text-sm font-semibold text-gray-600 mb-1.5">District</label>
-                <div class="relative">
-                    <i class="ph ph-navigation-arrow absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                    <select name="district_id" id="district_id"
-                            class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 outline-none bg-white appearance-none cursor-pointer transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8]">
-                        <option value="">Select district</option>
-                        @foreach($regions as $region)
-                            @foreach($region->districts as $district)
-                                <option value="{{ $district->id }}" data-region="{{ $region->id }}" {{ old('district_id') == $district->id ? 'selected' : '' }}>{{ $district->name }}, {{ $region->name }}</option>
-                            @endforeach
-                        @endforeach
-                    </select>
-                </div>
-                @error('district_id')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
-            </div>
-        </div>
-
-        <div>
-            <label for="institution_address" class="block text-sm font-semibold text-gray-600 mb-1.5">Physical address</label>
-            <div class="relative">
-                <i class="ph ph-map-pin absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                <input type="text" name="institution_address" id="institution_address" value="{{ old('institution_address') }}"
-                       class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8]"
-                       placeholder="Street, building, area">
-            </div>
-            @error('institution_address')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
-        </div>
-
-        <div class="grid md:grid-cols-2 gap-5">
-            <div>
-                <label for="tin_no" class="block text-sm font-semibold text-gray-600 mb-1.5">TIN number</label>
-                <div class="relative">
-                    <i class="ph ph-identification-card absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                    <input type="text" name="tin_no" id="tin_no" value="{{ old('tin_no') }}"
-                           class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8]"
-                           placeholder="e.g. 123-456-789">
-                </div>
-                @error('tin_no')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
-            </div>
-
-            <div>
-                <label for="bot_license_no" class="block text-sm font-semibold text-gray-600 mb-1.5">BOT licence / registration no.</label>
-                <div class="relative">
-                    <i class="ph ph-certificate absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                    <input type="text" name="bot_license_no" id="bot_license_no" value="{{ old('bot_license_no') }}"
-                           class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8]"
-                           placeholder="e.g. MFI-000123">
-                </div>
-                @error('bot_license_no')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
-            </div>
-        </div>
-
-        <div>
-            <label for="bot_registration_date" class="block text-sm font-semibold text-gray-600 mb-1.5">BOT registration date</label>
-            <div class="relative">
-                <i class="ph ph-calendar-blank absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                <input type="date" name="bot_registration_date" id="bot_registration_date" value="{{ old('bot_registration_date') }}"
-                       class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8]">
-            </div>
-            @error('bot_registration_date')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
-        </div>
+<div x-data="registration()">
+    <div class="flex items-baseline justify-between gap-4">
+        <h1 class="text-2xl font-semibold" x-text="titles[step]">{{ $steps[0][1] }}</h1>
+        <span class="text-sm text-gray-600 whitespace-nowrap" x-text="`Step ${step + 1} of ${titles.length}`">Step 1 of {{ count($steps) }}</span>
     </div>
 
-    {{-- ============ STEP 2: LOCATION & BRANCHES ============ --}}
-    <div class="reg-step space-y-5" style="display:none;">
-        <div class="bg-gray-50 border border-gray-200 rounded-lg p-4">
-            <h4 class="text-sm font-semibold text-gray-800 mb-3 flex items-center">
-                <i class="ph ph-buildings text-[#2F5D5B] mr-2"></i> Head Office Branch
-            </h4>
-            <div class="space-y-4">
-                <div>
-                    <label for="branch_name" class="block text-sm font-semibold text-gray-600 mb-1.5">
-                        Head office / main branch name <span class="text-red-500">*</span>
-                    </label>
-                    <div class="relative">
-                        <i class="ph ph-buildings absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                        <input type="text" name="branch_name" id="branch_name" value="{{ old('branch_name') ?: 'Head Office' }}" required
-                               class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8] bg-white">
-                    </div>
-                    @error('branch_name')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
-                </div>
-                <div class="grid md:grid-cols-2 gap-4">
-                    <div>
-                        <label for="branch_phone" class="block text-sm font-semibold text-gray-600 mb-1.5">Branch phone</label>
-                        <div class="relative">
-                            <i class="ph ph-phone absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                            <input type="text" name="branch_phone" id="branch_phone" value="{{ old('branch_phone') }}"
-                                   class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8] bg-white">
-                        </div>
-                    </div>
-                    <div>
-                        <label for="branch_email" class="block text-sm font-semibold text-gray-600 mb-1.5">Branch email</label>
-                        <div class="relative">
-                            <i class="ph ph-envelope-simple absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                            <input type="email" name="branch_email" id="branch_email" value="{{ old('branch_email') }}"
-                                   class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8] bg-white">
-                        </div>
-                    </div>
-                </div>
-                <div>
-                    <label for="branch_address" class="block text-sm font-semibold text-gray-600 mb-1.5">Branch address</label>
-                    <div class="relative">
-                        <i class="ph ph-map-pin absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                        <input type="text" name="branch_address" id="branch_address" value="{{ old('branch_address') }}"
-                               class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8] bg-white">
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div>
-            <div class="flex items-center justify-between mb-2">
-                <p class="block text-sm font-semibold text-gray-600">Additional branches</p>
-                <button type="button" id="addBranch" class="px-4 py-2 border border-gray-200 rounded-lg text-xs font-semibold text-gray-500 hover:bg-gray-50 transition-all inline-flex items-center gap-2">
-                    <i class="ph ph-plus"></i> Add Branch
+    <ol class="reg-steps" aria-label="Registration steps">
+        @foreach($steps as $index => [$label, , $icon])
+            <li :class="{ 'is-done': step > {{ $index }}, 'is-now': step === {{ $index }} }" class="{{ $index === 0 ? 'is-now' : '' }}">
+                <button type="button" @click="open({{ $index }})" :disabled="{{ $index }} > reached" :aria-current="step === {{ $index }} ? 'step' : false" aria-label="{{ $label }}">
+                    <span><i class="ph" :class="step > {{ $index }} ? 'ph-check' : '{{ $icon }}'"></i></span>
+                    <b>{{ $label }}</b>
                 </button>
-            </div>
-            <p class="text-xs text-gray-400">
-                <i class="ph ph-info"></i> Optional. You can add more branches anytime from Settings.
-            </p>
-        </div>
+            </li>
+        @endforeach
+    </ol>
 
-        <div id="branchRows" class="space-y-4">
-            @if(old('branches'))
-                @foreach(old('branches') as $i => $b)
-                    @include('auth._branch_row', ['index' => $i, 'b' => $b])
+    @if($errors->any())
+        <div class="notice notice-danger !block" role="alert">
+            <ul class="list-disc ml-5">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+        </div>
+    @endif
+
+    <form method="POST" action="{{ route('register.post') }}" novalidate x-ref="form" @submit="submit($event)">
+        @csrf
+
+        <fieldset class="reg-step" x-show="step === 0">
+            <x-field label="Institution name" name="institution_name" required><x-form.input id="institution_name" name="institution_name" :value="old('institution_name')" placeholder="Kilimanjaro Savings" autocomplete="organization" required /></x-field>
+            <div>
+                <p class="form-label">Type <span class="req">*</span></p>
+                <div class="grid grid-cols-2 gap-3">
+                    @foreach($institutionTypes as $type)
+                        @php $about = \App\Models\InstitutionType::ABOUT[$type->name] ?? [$type->name, '']; @endphp
+                        <label class="reg-option">
+                            <input type="radio" name="institution_type" x-model="type" value="{{ $type->name }}" @checked(old('institution_type') === $type->name) required>
+                            <span><b>{{ $about[0] }}</b><small>{{ $about[1] }}</small></span>
+                        </label>
+                    @endforeach
+                </div>
+            </div>
+            <div class="grid sm:grid-cols-2 gap-4">
+                <x-field label="Phone" name="institution_phone"><x-form.input type="tel" id="institution_phone" name="institution_phone" :value="old('institution_phone')" placeholder="+255 700 000 000" /></x-field>
+                <x-field label="Email" name="institution_email"><x-form.input type="email" id="institution_email" name="institution_email" :value="old('institution_email')" placeholder="info@institution.co.tz" /></x-field>
+            </div>
+        </fieldset>
+
+        <fieldset class="reg-step" x-show="step === 1" x-cloak>
+            <div class="grid sm:grid-cols-2 gap-4">
+                <x-location-fields :required="['region', 'district']" />
+                <div class="sm:col-span-2"><x-field label="Physical address" name="institution_address"><x-form.input id="institution_address" name="institution_address" :value="old('institution_address')" placeholder="Road, building, plot number" /></x-field></div>
+                <x-field label="TIN" name="tin_no"><x-form.input id="tin_no" name="tin_no" :value="old('tin_no')" placeholder="123-456-789" /></x-field>
+                <x-field label="Licence or registration number" name="bot_license_no"><x-form.input id="bot_license_no" name="bot_license_no" :value="old('bot_license_no')" /></x-field>
+                <div x-show="type !== 'BIMA'"><x-field label="Supervision" name="bot_supervision"><x-form.select id="bot_supervision" name="bot_supervision" ::disabled="type === 'BIMA'"><option value="">Choose</option>@foreach($botSupervisions as $supervision)<option @selected(old('bot_supervision') === $supervision->name)>{{ $supervision->name }}</option>@endforeach</x-form.select></x-field></div>
+                <x-field label="Registered on" name="bot_registration_date"><x-form.input type="date" id="bot_registration_date" name="bot_registration_date" max="{{ today()->toDateString() }}" :value="old('bot_registration_date')" /></x-field>
+            </div>
+            <p class="form-help">No papers at hand? Leave the tax and licence details blank and fill them in later under Settings.</p>
+        </fieldset>
+
+        <fieldset class="reg-step" x-show="step === 2" x-cloak>
+            <x-field label="Office name" name="branch_name" required><x-form.input id="branch_name" name="branch_name" :value="old('branch_name', 'Head Office')" required /></x-field>
+            <div class="grid sm:grid-cols-2 gap-4">
+                <x-field label="Phone" name="branch_phone"><x-form.input type="tel" id="branch_phone" name="branch_phone" :value="old('branch_phone')" placeholder="+255 700 000 000" /></x-field>
+                <x-field label="Email" name="branch_email"><x-form.input type="email" id="branch_email" name="branch_email" :value="old('branch_email')" placeholder="office@institution.co.tz" /></x-field>
+            </div>
+            <x-field label="Address" name="branch_address"><x-form.input id="branch_address" name="branch_address" :value="old('branch_address')" placeholder="Road, building, plot number" /></x-field>
+            <p class="form-help">Anything left blank is taken from your institution. You can add other branches after signing in.</p>
+        </fieldset>
+
+        <fieldset class="reg-step" x-show="step === 3" x-cloak>
+            <input type="hidden" name="apps[]" value="">
+            <div class="grid sm:grid-cols-2 gap-3">
+                @foreach($optionalApps as $key => $app)
+                    <label class="reg-option" @if(isset($app['for'])) x-show="(type === 'BIMA') === {{ $app['for'] === 'insurers' ? 'true' : 'false' }}" @endif>
+                        <input type="checkbox" name="apps[]" value="{{ $key }}" @checked(in_array($key, $chosen, true))>
+                        <i class="ph-fill {{ $app['icon'] }}"></i>
+                        <span><b>{{ $app['name'] }}</b><small>{{ $app['tagline'] }}</small></span>
+                    </label>
                 @endforeach
-            @endif
-        </div>
-
-        <template id="branchRowTemplate">
-            <div class="branch-row bg-gray-50 border border-gray-200 rounded-lg p-4">
-                <div class="flex items-center justify-between mb-3">
-                    <h4 class="text-sm font-semibold text-gray-800 flex items-center">
-                        <i class="ph ph-git-branch text-[#2F5D5B] mr-2"></i> Branch
-                    </h4>
-                    <button type="button" class="remove-branch text-red-600 hover:text-red-800" style="background:none;border:none;cursor:pointer;">
-                        <i class="ph ph-trash"></i>
-                    </button>
-                </div>
-                <div class="space-y-4">
-                    <div>
-                        <label class="block text-sm font-semibold text-gray-600 mb-1.5">Branch name <span class="text-red-500">*</span></label>
-                        <div class="relative">
-                            <i class="ph ph-git-branch absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                            <input type="text" name="branches[__IDX__][name]" class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8] bg-white" placeholder="e.g. Mwanza Branch">
-                        </div>
-                    </div>
-                    <div class="grid md:grid-cols-2 gap-4">
-                        <div>
-                            <label class="block text-sm font-semibold text-gray-600 mb-1.5">Branch phone</label>
-                            <div class="relative">
-                                <i class="ph ph-phone absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                                <input type="text" name="branches[__IDX__][phone]" class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8] bg-white">
-                            </div>
-                        </div>
-                        <div>
-                            <label class="block text-sm font-semibold text-gray-600 mb-1.5">Branch email</label>
-                            <div class="relative">
-                                <i class="ph ph-envelope-simple absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                                <input type="email" name="branches[__IDX__][email]" class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8] bg-white">
-                            </div>
-                        </div>
-                    </div>
-                    <div>
-                        <label class="block text-sm font-semibold text-gray-600 mb-1.5">Branch address</label>
-                        <div class="relative">
-                            <i class="ph ph-map-pin absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                            <input type="text" name="branches[__IDX__][address]" class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8] bg-white">
-                        </div>
-                    </div>
-                </div>
             </div>
-        </template>
-    </div>
+            <p class="form-help"><span x-text="type === 'BIMA' ? 'Policies, premium, claims, reinsurance' : 'Borrowers, loans'">Borrowers, loans</span>, staff and settings are always included. You can add or remove apps at any time.</p>
+        </fieldset>
 
-    {{-- ============ STEP 3: ADMINISTRATOR ============ --}}
-    <div class="reg-step space-y-5" style="display:none;">
-        <div>
-            <label for="name" class="block text-sm font-semibold text-gray-600 mb-1.5">
-                Full name <span class="text-red-500">*</span>
-            </label>
-            <div class="relative">
-                <i class="ph ph-user absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                <input type="text" name="name" id="name" value="{{ old('name') }}" required
-                       class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8]"
-                       placeholder="e.g. Grace Mushi">
-            </div>
-            @error('name')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
-        </div>
-
-        <div class="grid md:grid-cols-2 gap-5">
-            <div>
-                <label for="email" class="block text-sm font-semibold text-gray-600 mb-1.5">
-                    Email address <span class="text-red-500">*</span>
-                </label>
-                <div class="relative">
-                    <i class="ph ph-envelope-simple absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                    <input type="email" name="email" id="email" value="{{ old('email') }}" required
-                           class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8]"
-                           placeholder="you@institution.co.tz">
-                </div>
-                @error('email')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
-            </div>
-
-            <div>
-                <label for="username" class="block text-sm font-semibold text-gray-600 mb-1.5">Username (optional)</label>
-                <div class="relative">
-                    <i class="ph ph-at absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                    <input type="text" name="username" id="username" value="{{ old('username') }}"
-                           class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8]"
-                           placeholder="e.g. gmushi">
-                </div>
-                @error('username')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
-            </div>
-        </div>
-
-        <div>
-            <label for="phone" class="block text-sm font-semibold text-gray-600 mb-1.5">Phone</label>
-            <div class="relative">
-                <i class="ph ph-phone absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                <input type="text" name="phone" id="phone" value="{{ old('phone') }}"
-                       class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8]"
-                       placeholder="+255 700 000 000">
-            </div>
-            @error('phone')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
-        </div>
-
-        <div class="grid md:grid-cols-2 gap-5">
-            <div>
-                <label for="password" class="block text-sm font-semibold text-gray-600 mb-1.5">
-                    Password <span class="text-red-500">*</span>
-                </label>
-                <div class="relative">
-                    <i class="ph ph-lock-simple absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                    <input type="password" name="password" id="password" required
-                           class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8]"
-                           placeholder="Min 8 chars: letters & numbers">
-                </div>
-                @error('password')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
-            </div>
-
-            <div>
-                <label for="password_confirmation" class="block text-sm font-semibold text-gray-600 mb-1.5">
-                    Confirm password <span class="text-red-500">*</span>
-                </label>
-                <div class="relative">
-                    <i class="ph ph-lock-simple absolute left-3.5 top-1/2 -translate-y-1/2 w-5 text-gray-400 pointer-events-none"></i>
-                    <input type="password" name="password_confirmation" id="password_confirmation" required
-                           class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8]">
-                </div>
-            </div>
-        </div>
-    </div>
-
-    {{-- ============ STEP 4: REVIEW ============ --}}
-    <div class="reg-step space-y-4" style="display:none;">
-        <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
-            <div class="flex items-start">
-                <div class="h-10 w-10 bg-blue-100 rounded-lg flex items-center justify-center mr-3 shrink-0">
-                    <i class="ph ph-info text-blue-600"></i>
-                </div>
+        <fieldset class="reg-step" x-show="step === 4" x-cloak>
+            <x-field label="Full name" name="name" required><x-form.input id="name" name="name" :value="old('name')" autocomplete="name" required /></x-field>
+            <div class="grid sm:grid-cols-2 gap-4">
+                <x-field label="Email" name="email" required hint="You sign in with this"><x-form.input type="email" id="email" name="email" :value="old('email')" autocomplete="email" required /></x-field>
+                <x-field label="Phone" name="phone"><x-form.input type="tel" id="phone" name="phone" :value="old('phone')" autocomplete="tel" /></x-field>
                 <div>
-                    <h4 class="font-semibold text-gray-800 text-sm mb-1">What happens next</h4>
-                    <p class="text-sm text-gray-600">Your institution is created instantly and you get access to FedhaDesk with <strong>5 days free</strong> — no card required. Add members, loans and savings right away.</p>
+                    <label class="form-label" for="password">Password <span class="req">*</span></label>
+                    <div class="relative">
+                        <x-form.input ::type="shown ? 'text' : 'password'" type="password" id="password" name="password" x-model="password" class="!pr-11" autocomplete="new-password" required />
+                        <button type="button" class="absolute inset-y-0 right-0 px-3.5 text-gray-500" @click="shown = ! shown" :aria-label="shown ? 'Hide password' : 'Show password'"><i class="ph" :class="shown ? 'ph-eye-slash' : 'ph-eye'"></i></button>
+                    </div>
                 </div>
+                <x-field label="Password again" name="password_confirmation" required><x-form.input ::type="shown ? 'text' : 'password'" type="password" id="password_confirmation" name="password_confirmation" x-model="again" autocomplete="new-password" required /></x-field>
             </div>
+            <ul class="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+                <template x-for="[label, ok] in checks" :key="label"><li class="flex items-center gap-1.5" :class="ok ? 'text-green-700' : 'text-gray-600'"><i class="ph" :class="ok ? 'ph-check-circle' : 'ph-circle'"></i><span x-text="label"></span></li></template>
+            </ul>
+            <label class="flex items-start gap-2 text-sm"><input type="checkbox" id="terms" class="mt-1" required> <span>I may register this institution, and I agree to the <a href="{{ route('terms') }}" target="_blank" class="underline">Terms of Service</a> and <a href="{{ route('privacy') }}" target="_blank" class="underline">Privacy Policy</a>.</span></label>
+        </fieldset>
+
+        <div class="flex items-center justify-between gap-3 mt-7">
+            <button type="button" class="kade-btn kade-btn-outline" x-show="step > 0" x-cloak @click="open(step - 1)"><i class="ph ph-arrow-left"></i> Back</button>
+            <button type="submit" class="kade-btn kade-btn-primary !px-6 !py-2.5 ml-auto" :disabled="sending"><span x-text="step === titles.length - 1 ? 'Start free trial' : 'Continue'">Continue</span> <i class="ph ph-arrow-right"></i></button>
         </div>
+    </form>
 
-        <div class="bg-gray-50 border border-gray-200 rounded-lg p-4">
-            <h4 class="font-semibold text-gray-800 text-sm mb-3 flex items-center">
-                <i class="ph ph-bank text-[#2F5D5B] mr-2"></i> Institution
-            </h4>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
-                @php
-                    $reviewItems = [
-                        ['Name', 'rv-institution'], ['Type', 'rv-type'], ['Phone', 'rv-iphone'],
-                        ['Email', 'rv-iemail'], ['Location', 'rv-location'], ['Address', 'rv-address'],
-                        ['TIN', 'rv-tin'], ['BOT licence', 'rv-bot'],
-                    ];
-                @endphp
-                @foreach($reviewItems as $item)
-                    <div>
-                        <span class="text-gray-500">{{ $item[0] }}:</span>
-                        <span id="{{ $item[1] }}" class="font-medium text-gray-900 ml-1">-</span>
-                    </div>
-                @endforeach
-            </div>
-        </div>
-
-        <div class="bg-gray-50 border border-gray-200 rounded-lg p-4">
-            <h4 class="font-semibold text-gray-800 text-sm mb-3 flex items-center">
-                <i class="ph ph-git-branch text-[#2F5D5B] mr-2"></i> Branches
-            </h4>
-            <div id="rv-branches" class="text-sm space-y-1 text-gray-700">-</div>
-        </div>
-
-        <div class="bg-gray-50 border border-gray-200 rounded-lg p-4">
-            <h4 class="font-semibold text-gray-800 text-sm mb-3 flex items-center">
-                <i class="ph ph-user text-[#2F5D5B] mr-2"></i> Administrator
-            </h4>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
-                @php
-                    $adminItems = [['Name', 'rv-name'], ['Email', 'rv-email'], ['Phone', 'rv-phone'], ['Password', 'rv-password']];
-                @endphp
-                @foreach($adminItems as $item)
-                    <div>
-                        <span class="text-gray-500">{{ $item[0] }}:</span>
-                        <span id="{{ $item[1] }}" class="font-medium text-gray-900 ml-1">-</span>
-                    </div>
-                @endforeach
-            </div>
-        </div>
-
-        <div class="flex items-start">
-            <input type="checkbox" id="terms" required class="mt-1 h-4 w-4 rounded border-gray-300 text-[#5F6299] focus:ring-[#6E72A8] bg-white">
-            <label for="terms" class="ml-2 text-sm text-gray-500">
-                I confirm the details above are accurate and I am authorized to register this institution.
-            </label>
-        </div>
-        <p class="text-xs text-gray-400">
-            By registering you agree to the
-            <a href="{{ route('terms') }}" class="text-gray-500 hover:text-[#2F5D5B] underline">Terms of Service</a>
-            and
-            <a href="{{ route('privacy') }}" class="text-gray-500 hover:text-[#2F5D5B] underline">Privacy Policy</a>.
-        </p>
-    </div>
-
-    <!-- Navigation Buttons -->
-    <div class="flex items-center justify-between gap-3 pt-2 mt-4 border-t border-gray-100">
-        <button type="button" id="regBack" onclick="changeStep(-1)" style="display:none;" class="px-6 py-2.5 border border-gray-200 rounded-lg text-sm font-semibold text-gray-500 hover:bg-gray-50 transition-all inline-flex items-center gap-2">
-            <i class="ph ph-arrow-left"></i>
-            <span>Back</span>
-        </button>
-        <button type="button" id="regNext" onclick="changeStep(1)" class="ml-auto px-8 py-2.5 text-white rounded-lg font-bold text-sm transition-colors inline-flex items-center gap-2"
-                style="background:#5F6299;" onmouseover="this.style.background='#4E5186'" onmouseout="this.style.background='#5F6299'">
-            <span>Continue</span>
-            <i class="ph ph-arrow-right"></i>
-        </button>
-        <button type="submit" id="regSubmit" style="display:none;background:#5F6299;" class="ml-auto px-8 py-2.5 text-white rounded-lg font-bold text-sm transition-colors inline-flex items-center gap-2"
-                onmouseover="this.style.background='#4E5186'" onmouseout="this.style.background='#5F6299'">
-            <i class="ph ph-rocket-launch"></i>
-            <span>Create Account & Start Trial</span>
-        </button>
-    </div>
-
-    <p class="text-center text-xs text-gray-400 mt-2 mb-0">
-        <i class="ph ph-gift mr-1"></i> 5 days free. No card required. No commitment.
-    </p>
-</form>
-
-<!-- Login Link -->
-<div class="mt-8 text-center">
-    <p class="text-gray-500 text-sm">
-        Already have an account?
-        <a href="{{ route('login') }}" class="text-[#2F5D5B] hover:text-[#244A48] font-semibold transition-colors">Sign in</a>
-    </p>
-</div>
-
-<!-- Validation Modal -->
-<div id="validationModal" style="display:none;" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-    <div class="absolute inset-0" style="background:rgba(18,40,39,.55);backdrop-filter:blur(2px);" onclick="hideValidationModal()"></div>
-    <div class="relative bg-white rounded-lg shadow-2xl p-8 max-w-sm w-full text-center">
-        <div class="w-16 h-16 rounded-full mx-auto mb-4 flex items-center justify-center" style="background:rgba(131,135,183,.15);border:2px solid #8387B7;box-shadow:0 4px 12px rgba(131,135,183,.4);">
-            <i class="ph ph-warning" style="color:#6E72A8;font-size:1.6rem;"></i>
-        </div>
-        <h3 class="text-xl font-black text-gray-800 mb-2">Almost there</h3>
-        <p class="text-sm text-gray-500 mb-6">Please fill all required fields marked with <span class="text-red-500 font-semibold">*</span> before continuing.</p>
-        <button type="button" onclick="hideValidationModal()" class="w-full px-6 py-2.5 rounded-lg font-bold text-sm text-white transition-colors"
-                style="background:#5F6299;" onmouseover="this.style.background='#4E5186'" onmouseout="this.style.background='#5F6299'">
-            Got it
-        </button>
-    </div>
+    <p class="text-center text-sm text-gray-600 mt-7">{{ config('saas.trial_days') }} days free, no card needed. Already registered? <a href="{{ route('login') }}" class="text-[#2F5D5B] font-semibold">Sign in</a></p>
 </div>
 
 <script>
-let current = {{ $errStep }};
-const totalSteps = 4;
+    function registration() {
+        return {
+            titles: @js(array_column($steps, 1)), step: {{ $failed === false ? 0 : $failed }}, reached: {{ $errors->any() ? count($steps) - 1 : 0 }}, sending: false, type: @js(old('institution_type', '')),
+           
+            password: '', again: '', shown: false,
 
-const stepLabels = {
-    1: 'Step 1 of 4 — Tell us about your institution',
-    2: 'Step 2 of 4 — Confirm location and add branches',
-    3: 'Step 3 of 4 — Create the administrator account',
-    4: 'Step 4 of 4 — Review and finish your free trial setup'
-};
+            get checks() {
+                return [['8 characters', this.password.length >= 8], ['A capital and a small letter', /[a-z]/.test(this.password) && /[A-Z]/.test(this.password)], ['A number', /\d/.test(this.password)], ['Both the same', this.password !== '' && this.password === this.again]];
+            },
 
-function paint() {
-    const steps = document.querySelectorAll('.reg-step');
-    steps.forEach((s, i) => s.style.display = (i === current) ? 'block' : 'none');
+            // The first field of a step the browser itself would refuse.
+            refused(step) { return [...this.$refs.form.querySelectorAll('fieldset')[step].querySelectorAll('input, select')].find(field => ! field.checkValidity()); },
 
-    const indicators = document.querySelectorAll('.reg-step-num');
-    indicators.forEach((num, i) => {
-        const active = i <= current, done = i < current;
-        if (done) { num.style.background = '#2F5D5B'; num.innerHTML = '<i class="ph ph-check text-sm"></i>'; }
-        else if (active) { num.style.background = '#2F5D5B'; num.style.boxShadow = '0 0 0 3px rgba(131,135,183,.45), 0 2px 8px rgba(0,0,0,.15)'; num.innerHTML = (i + 1); }
-        else { num.style.background = '#e5e7eb'; num.style.boxShadow = 'none'; num.innerHTML = (i + 1); }
-    });
+            open(step) {
+                if (step > this.reached) { return; }
+                this.step = step;
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            },
 
-    document.querySelectorAll('.reg-step-line').forEach((l, i) => {
-        l.style.background = (i < current) ? '#2F5D5B' : '#e5e7eb';
-    });
+            submit(event) {
+                // Enter and the button both mean "go on" until the last step.
+                const last = this.step === this.titles.length - 1;
+                const wrong = last ? this.titles.findIndex((title, step) => this.refused(step)) : (this.refused(this.step) ? this.step : -1);
+                const weak = last && this.checks.some(([label, ok]) => ! ok);
 
-    document.getElementById('regBack').style.display = (current === 0 || current === totalSteps - 1) ? 'none' : 'inline-flex';
-    document.getElementById('regNext').style.display = (current === totalSteps - 1) ? 'none' : 'inline-flex';
-    document.getElementById('regSubmit').style.display = (current === totalSteps - 1) ? 'inline-flex' : 'none';
+                if (last && wrong === -1 && ! weak && ! this.sending) { this.sending = true; return; }
+                event.preventDefault();
 
-    document.getElementById('stepLabel').textContent = stepLabels[current + 1];
-
-    if (current === totalSteps - 1) updateSummary();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-function changeStep(direction) {
-    if (direction === 1 && !validateStep(current)) {
-        showValidationModal();
-        return;
+                if (wrong !== -1) {
+                    this.step = wrong;
+                    this.$nextTick(() => this.refused(wrong).reportValidity());
+                } else if (weak) {
+                    document.getElementById('password').focus();
+                } else if (! last) {
+                    this.reached = Math.max(this.reached, this.step + 1);
+                    this.open(this.step + 1);
+                }
+            },
+        };
     }
-    current += direction;
-    if (current < 0) current = 0;
-    if (current > totalSteps - 1) current = totalSteps - 1;
-    paint();
-}
-
-function showValidationModal() {
-    document.getElementById('validationModal').style.display = 'flex';
-}
-
-function hideValidationModal() {
-    document.getElementById('validationModal').style.display = 'none';
-}
-
-function validateStep(step) {
-    const stepElement = document.querySelectorAll('.reg-step')[step];
-    const requiredFields = stepElement.querySelectorAll('[required]');
-    let isValid = true;
-    requiredFields.forEach(field => {
-        if (!field.value.trim()) {
-            field.classList.add('border-red-500');
-            isValid = false;
-        } else {
-            field.classList.remove('border-red-500');
-        }
-    });
-    return isValid;
-}
-
-// Step indicator click (can go back)
-document.querySelectorAll('.reg-step-ind').forEach(ind => ind.addEventListener('click', function () {
-    const i = parseInt(this.dataset.step, 10);
-    if (i <= current) { current = i; paint(); }
-}));
-
-function updateSummary() {
-    const f = document.getElementById('regForm');
-    const val = (n) => { const el = f.querySelector('[name="' + n + '"]'); return el ? el.value.trim() : ''; };
-    const selText = (n) => { const el = f.querySelector('[name="' + n + '"]'); return el && el.options ? (el.options[el.selectedIndex] || {}).text || '' : ''; };
-
-    document.getElementById('rv-institution').textContent = val('institution_name') || '-';
-    document.getElementById('rv-type').textContent = val('institution_type') || '-';
-    document.getElementById('rv-iphone').textContent = val('institution_phone') || '-';
-    document.getElementById('rv-iemail').textContent = val('institution_email') || '-';
-    const district = selText('district_id');
-    const region = selText('region_id');
-    document.getElementById('rv-location').textContent = (district || region) ? (district || region) : '-';
-    document.getElementById('rv-address').textContent = val('institution_address') || '-';
-    document.getElementById('rv-tin').textContent = val('tin_no') || '-';
-    document.getElementById('rv-bot').textContent = val('bot_license_no') || '-';
-
-    const branches = [];
-    const hqName = val('branch_name') || 'Head Office';
-    const hqAddr = val('branch_address'), hqPhone = val('branch_phone'), hqEmail = val('branch_email');
-    branches.push(hqName + (hqAddr || hqPhone || hqEmail ? ' — ' + [hqAddr, hqPhone, hqEmail].filter(Boolean).join(', ') : ''));
-    document.querySelectorAll('.branch-row').forEach((row) => {
-        const n = (row.querySelector('input[name$="[name]"]') || {}).value;
-        if (n) {
-            const others = Array.from(row.querySelectorAll('input[name$="[address]"], input[name$="[phone]"], input[name$="[email]"]'))
-                .map(i => i.value.trim()).filter(Boolean).join(', ');
-            branches.push(n + (others ? ' — ' + others : ''));
-        }
-    });
-    document.getElementById('rv-branches').innerHTML = branches.map(b => '<div><i class="ph ph-git-branch mr-1" style="color:#2F5D5B;"></i>' + b.replace(/</g, '&lt;') + '</div>').join('');
-
-    document.getElementById('rv-name').textContent = val('name') || '-';
-    document.getElementById('rv-email').textContent = val('email') || '-';
-    document.getElementById('rv-phone').textContent = val('phone') || '-';
-    document.getElementById('rv-password').textContent = val('password') ? '••••••••' : '-';
-}
-
-// District filter by region
-const regionSel = document.getElementById('region_id');
-const districtSel = document.getElementById('district_id');
-function filterDistricts() {
-    const rid = regionSel.value;
-    districtSel.value = '';
-    Array.from(districtSel.options).forEach(o => {
-        o.hidden = o.value !== '' && o.dataset.region !== rid;
-    });
-}
-regionSel.addEventListener('change', filterDistricts);
-
-// Dynamic branch rows
-const template = document.getElementById('branchRowTemplate');
-const rows = document.getElementById('branchRows');
-let rowIndex = {{ (old('branches') ? count(old('branches')) : 0) }};
-document.getElementById('addBranch').addEventListener('click', () => {
-    const frag = template.content.cloneNode(true);
-    frag.querySelectorAll('[name]').forEach((el) => { el.name = el.name.replace('__IDX__', rowIndex); });
-    rows.appendChild(frag);
-    rowIndex++;
-});
-rows.addEventListener('click', (e) => {
-    const btn = e.target.closest('.remove-branch');
-    if (btn) btn.closest('.branch-row').remove();
-});
-
-paint();
 </script>
 @endsection

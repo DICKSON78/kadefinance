@@ -33,7 +33,7 @@ class SharedLedgerTest extends TestCase
 
     private function salary(float $basic): PayrollSalary
     {
-        $this->post(route('payroll.employees.store'), ['emp_no' => 'E-1', 'first_name' => 'Neema', 'last_name' => 'Kileo', 'basic_salary' => $basic])
+        $this->post(route('hr.staff.store'), ['emp_no' => 'E-1', 'first_name' => 'Neema', 'last_name' => 'Kileo', 'basic_salary' => $basic])
             ->assertSessionHasNoErrors();
         $this->post(route('payroll.process'), ['payroll_month' => now()->format('Y-m')])->assertSessionHasNoErrors();
 

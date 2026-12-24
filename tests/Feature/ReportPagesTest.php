@@ -59,7 +59,7 @@ class ReportPagesTest extends TestCase
         $this->pay(130000, '2026-06-20');
 
         $this->get(route('reports.portfolio_trend'))
-            ->assertViewHas('months', fn (array $months) => $months['2026-06']['collections'] == 130000 && $months['2026-05']['collections'] == 0);
+            ->assertViewHas('months', fn ($months) => $months['2026-06']['collections'] == 130000 && $months['2026-05']['collections'] == 0);
     }
 
     public function test_trial_balance_adds_up_only_the_chosen_dates(): void

@@ -93,6 +93,7 @@
                         <th class="text-right">Amount</th>
                         <th>Reason</th>
                         <th>Status</th>
+                        <th></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -114,10 +115,11 @@
                                 </x-form.select>
                             </form>
                         </td>
+                        <td class="text-right"><x-record-actions kind="str" :record="$s" /></td>
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="7" class="text-center py-8 text-gray-400">No suspicious transactions logged yet.</td>
+                        <td colspan="8" class="text-center py-8 text-gray-400">No suspicious transactions logged yet.</td>
                     </tr>
                     @endforelse
                 </tbody>

@@ -8,6 +8,8 @@ use App\Models\Charge;
 use App\Models\ClickpesaTransaction;
 use App\Models\Client;
 use App\Models\CollateralType;
+use App\Models\CreditScore;
+use App\Models\Document;
 use App\Models\Group;
 use App\Models\Guarantor;
 use App\Models\Loan;
@@ -15,21 +17,28 @@ use App\Models\LoanProduct;
 use App\Models\LoanRepayment;
 use App\Models\LoanRestructure;
 use App\Models\RepaymentSchedule;
+use App\Models\Sector;
 use App\Models\User;
 use App\Services\Alerts;
 use App\Services\ClickpesaService;
+use App\Services\GatewayPayments;
 use App\Services\JournalPoster;
 use App\Services\LoanScheduleCalculator;
+use App\Services\RecordKeeper;
 use App\Services\RepaymentService;
 use App\Support\Tenant;
 use Dompdf\Dompdf;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 class LoanController extends Controller
 {
@@ -209,7 +218,7 @@ class LoanController extends Controller
 
         foreach ($this->payoutCharges($loan->product) as $charge) {
             $loan->charges()->create([
-                'reference_type' => 'loan', 'charge_id' => $charge->id, 'amount' => $charge->amountOn((float) $loan->applied_amount),
+                'reference_type' => 'loan', 'charge_id' => $charge->id, 'amount' => $charge->amountOn((float) $loan->approved_amount),
                 'status' => 'Pending', 'institution_id' => $loan->institution_id, 'created_by' => Auth::id(),
             ]);
         }
@@ -242,30 +251,156 @@ class LoanController extends Controller
         }
     }
 
-    /** @param  array<string, mixed>  $data */
-    private function ensureGuaranteed(?LoanProduct $product, array $data): void
+    /** A top-up clears a running loan of the same client that is up to date; a late loan is restructured instead. */
+    private function ensureCanTopUp(Client $client, array $data, ?Loan $loan = null): void
     {
-        $given = count(array_unique(array_filter([$data['guarantor1_id'] ?? null, $data['guarantor2_id'] ?? null])));
+        if (! ($data['refinances_loan_id'] ?? null)) {
+            return;
+        }
 
-        if ($given < (int) $product?->requires_guarantors) {
+        $old = Loan::where('client_id', $client->id)->whereIn('status', ['Disbursed', 'Active'])->find($data['refinances_loan_id']);
+        $problem = match (true) {
+            ! $old => 'Choose a running loan of this client.',
+            $old->daysOverdue() > 0 => 'This loan has late installments. Collect them or restructure it: a top-up would hide the arrears.',
+            Loan::where('refinances_loan_id', $old->id)->whereIn('status', ['Pending', 'Approved'])->when($loan, fn ($query) => $query->whereKeyNot($loan->id))->exists() => 'Another application already clears this loan.',
+            app(RepaymentService::class)->payoffAmount($old, today()) >= $data['applied_amount'] => 'The new loan must be larger than the TZS '.number_format(app(RepaymentService::class)->payoffAmount($old, today())).' still owed.',
+            default => null,
+        };
+
+        if ($problem) {
+            throw ValidationException::withMessages(['refinances_loan_id' => $problem]);
+        }
+    }
+
+    /** @param  array<string, mixed>  $person */
+    private function guarantorOnFile(array $person): ?Guarantor
+    {
+        return filled($person['id_number'] ?? null) ? Guarantor::where('id_number', $person['id_number'])->first() : null;
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function ensureGuaranteed(?LoanProduct $product, array $data, Client $client): void
+    {
+        $digits = fn (?string $phone) => substr(preg_replace('/\D/', '', (string) $phone), -9);
+        $given = [];
+
+        foreach (['guarantor1', 'guarantor2'] as $slot) {
+            if (isset($data[$slot])) {
+                // Typed twice, or typed again though already on file, it is still one person.
+                $given[] = $this->guarantorOnFile($data[$slot])?->id ?? 'new '.(($data[$slot]['id_number'] ?? null) ?: $digits($data[$slot]['phone']));
+            } elseif (isset($data["{$slot}_id"])) {
+                $given[] = (int) $data["{$slot}_id"];
+            }
+
+            if (isset($data[$slot]) && $digits($data[$slot]['phone']) === $digits($client->phone)) {
+                throw ValidationException::withMessages(["{$slot}.phone" => 'The borrower cannot guarantee their own loan.']);
+            }
+        }
+
+        if (count(array_unique($given)) < (int) $product?->requires_guarantors) {
             throw ValidationException::withMessages(['guarantor1_id' => "This product requires {$product->requires_guarantors} different guarantor(s)."]);
         }
     }
 
     public function create(Request $request)
     {
-        $clients = Client::where('is_active', true)->orderBy('first_name')->get();
-        $groups = Group::where('is_active', true)->with('members')->get();
-        $products = LoanProduct::where('is_active', true)->get();
-        $guarantors = Guarantor::where('is_active', true)->orderBy('first_name')->get();
-        $officers = User::where('is_active', true)
-            ->when(auth()->user()?->institution_id, fn ($q) => $q->where('institution_id', auth()->user()->institution_id))
-            ->get();
-        $branches = Branch::where('is_active', true)->get();
+        return $this->applicationForm(new Loan([
+            'client_id' => $request->integer('client_id') ?: null,
+            'client_type' => 'individual',
+            'application_date' => today(),
+            'loan_officer_id' => $request->user()->id,
+            'branch_id' => $request->user()->branch_id,
+        ]));
+    }
 
-        return view('loans.create', compact(
-            'clients', 'groups', 'products', 'guarantors', 'officers', 'branches'
-        ))->with('loan', new Loan);
+    private function applicationForm(Loan $loan): View
+    {
+        $institution = auth()->user()?->institution_id;
+
+        return view('loans.form', [
+            'loan' => $loan,
+            // A client who was closed since still belongs to a pending application.
+            'clients' => Client::where('is_active', true)->when($loan->exists, fn ($query) => $query->orWhere('id', $loan->client_id))->orderBy('first_name')->get(),
+            'groups' => Group::where('is_active', true)->with('members:id')->orderBy('name')->get(),
+            'products' => LoanProduct::where('is_active', true)->when($loan->exists, fn ($query) => $query->orWhere('id', $loan->product_id))->get(),
+            'guarantors' => Guarantor::where('is_active', true)->orderBy('first_name')->get(),
+            'officers' => User::where('is_active', true)->when($institution, fn ($query) => $query->where('institution_id', $institution))->orderBy('name')->get(),
+            'branches' => Branch::where('is_active', true)->get(),
+            'sectors' => Sector::orderBy('name')->get(['id', 'name']),
+            'running' => Loan::whereIn('status', ['Disbursed', 'Active'])->withSum('schedules as owed', 'balance')->get(['id', 'client_id', 'loan_no'])->groupBy('client_id'),
+            'collateralTypes' => CollateralType::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    /** @return array<string, list<mixed>> What an application states, on the first form and on every correction. */
+    private function applicationRules(): array
+    {
+        $rules = [
+            'client_type' => ['nullable', 'in:individual,group'],
+            'group_id' => ['nullable', 'required_if:client_type,group', Tenant::exists('groups')],
+            'applied_amount' => ['required', 'numeric', 'min:1000'],
+            'tenor' => ['required', 'integer', 'min:1'],
+            'application_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'purpose' => ['nullable', 'string', 'max:255'],
+            'sector_id' => ['nullable', 'exists:sectors,id'],
+            'repayment_source' => ['nullable', 'string', 'max:255'],
+            'monthly_income' => ['nullable', 'numeric', 'min:0'],
+            'monthly_expenses' => ['nullable', 'numeric', 'min:0'],
+            'other_installments' => ['nullable', 'numeric', 'min:0'],
+            'payout_method' => ['nullable', 'in:Cash,Bank,Mobile_Money'],
+            'payout_account' => ['nullable', 'string', 'max:255'],
+            'loan_officer_id' => ['nullable', Tenant::exists('users')],
+            'branch_id' => ['nullable', Tenant::exists('branches')],
+            'notes' => ['nullable', 'string'],
+            'refinances_loan_id' => ['nullable', Tenant::exists('loans')],
+        ];
+
+        foreach (['guarantor1', 'guarantor2'] as $slot) {
+            $rules += [
+                "{$slot}_id" => ['nullable', Tenant::exists('guarantors')],
+                $slot => ['nullable', 'array'],
+                "{$slot}.first_name" => ["required_with:{$slot}", 'string', 'max:255'],
+                "{$slot}.last_name" => ["required_with:{$slot}", 'string', 'max:255'],
+                "{$slot}.phone" => ["required_with:{$slot}", 'string', 'max:20'],
+                ...collect(Guarantor::optionalRules())->mapWithKeys(fn (array $rule, string $field) => ["{$slot}.{$field}" => $rule])->all(),
+            ];
+        }
+
+        return $rules;
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function ensureGroupMember(Client $client, array $data): void
+    {
+        if (($data['client_type'] ?? null) === 'group' && ! $client->groups()->whereKey($data['group_id'])->exists()) {
+            throw ValidationException::withMessages(['group_id' => "{$client->full_name} is not a member of this group."]);
+        }
+    }
+
+    /**
+     * Register the guarantors typed on the form and return the application's own columns.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function applicationColumns(array $data, Client $client): array
+    {
+        foreach (['guarantor1', 'guarantor2'] as $slot) {
+            $person = $data[$slot] ?? null;
+            unset($data[$slot]);
+
+            if (! $person) {
+                continue;
+            }
+            $data["{$slot}_id"] = ($this->guarantorOnFile($person) ?? Guarantor::create([...$person, 'institution_id' => $client->institution_id, 'is_active' => true]))->id;
+        }
+
+        $data['group_id'] = ($data['client_type'] ?? null) === 'group' ? $data['group_id'] : null;
+
+        // The newest answers are also the client's current situation.
+        $client->update(array_filter(Arr::only($data, ['monthly_income', 'monthly_expenses', 'sector_id']), fn ($value) => $value !== null));
+
+        return $data;
     }
 
     public function store(Request $request)
@@ -273,62 +408,51 @@ class LoanController extends Controller
         $data = $request->validate([
             'product_id' => ['required', Tenant::exists('loan_products')],
             'client_id' => ['required', Tenant::exists('clients')],
-            'client_type' => ['nullable', 'in:individual,group'],
-            'group_id' => ['nullable', Tenant::exists('groups')],
-            'applied_amount' => ['required', 'numeric', 'min:1000'],
-            'tenor' => ['required', 'integer', 'min:1'],
-            'purpose' => ['nullable', 'string', 'max:255'],
-            'guarantor1_id' => ['nullable', Tenant::exists('guarantors')],
-            'guarantor2_id' => ['nullable', Tenant::exists('guarantors')],
-            'loan_officer_id' => ['nullable', Tenant::exists('users')],
-            'branch_id' => ['nullable', Tenant::exists('branches')],
-            'disbursement_date' => ['nullable', 'date'],
-            'notes' => ['nullable', 'string'],
+            ...$this->applicationRules(),
+            'collaterals' => ['nullable', 'array', 'max:10'],
+            'collaterals.*.collateral_type_id' => ['required', Rule::exists('collateral_types', 'id')->where('is_active', true)],
+            'collaterals.*.description' => ['required', 'string', 'max:500'],
+            'collaterals.*.value' => ['required', 'numeric', 'min:1'],
+            'documents' => ['nullable', 'array', 'max:10'],
+            'documents.*.type' => ['required', 'string', 'max:80'],
+            'documents.*.file' => ['required', ...Document::fileRules()],
         ]);
 
         $product = LoanProduct::findOrFail($data['product_id']);
         $client = Client::findOrFail($data['client_id']);
         $institution = Tenant::institution();
         $this->ensureWithinProduct($product, (float) $data['applied_amount'], (int) $data['tenor']);
-        $this->ensureGuaranteed($product, $data);
+        $this->ensureGroupMember($client, $data);
+        $this->ensureGuaranteed($product, $data, $client);
+        $this->ensureCanTopUp($client, $data);
 
         DB::beginTransaction();
         try {
             $loan = Loan::create([
                 ...$product->loanTerms(),
                 ...$this->fees($product, (float) $data['applied_amount']),
+                ...$this->applicationColumns(Arr::except($data, ['collaterals', 'documents']), $client),
                 'loan_no' => 'LN-'.$institution?->code.'-'.str_pad((Loan::withoutGlobalScopes()->max('id') ?? 0) + 1, 6, '0', STR_PAD_LEFT),
-                'product_id' => $product->id,
-                'client_id' => $client->id,
                 'client_type' => $data['client_type'] ?? 'individual',
-                'applied_amount' => $data['applied_amount'],
                 'approved_amount' => $data['applied_amount'],
-                'tenor' => $data['tenor'],
-                'purpose' => $data['purpose'] ?? null,
                 'status' => 'Pending',
-                'application_date' => now()->toDateString(),
-                'guarantor1_id' => $data['guarantor1_id'] ?? null,
-                'guarantor2_id' => $data['guarantor2_id'] ?? null,
-                'loan_officer_id' => $data['loan_officer_id'] ?? null,
+                'application_date' => $data['application_date'] ?? now()->toDateString(),
                 'branch_id' => $data['branch_id'] ?? Auth::user()->branch_id,
                 'institution_id' => $institution?->id,
-                'notes' => $data['notes'] ?? null,
                 'created_by' => Auth::id(),
             ]);
 
+            foreach ($data['collaterals'] ?? [] as $item) {
+                $loan->collaterals()->create([...$item, 'status' => 'Active', 'institution_id' => $loan->institution_id, 'branch_id' => $loan->branch_id, 'created_by' => Auth::id()]);
+            }
+
             $this->noteCharges($loan);
             $this->generateSchedule($loan, (float) $loan->applied_amount);
+            AuditLog::record('CREATE', $loan, $loan->loan_no, 'Loan application submitted');
 
-            AuditLog::create([
-                'user_id' => Auth::id(),
-                'username' => auth()->user()->username,
-                'action' => 'CREATE',
-                'entity_type' => 'Loan',
-                'entity_id' => $loan->id,
-                'entity_code' => $loan->loan_no,
-                'summary' => 'Loan application submitted',
-                'institution_id' => $institution?->id,
-            ]);
+            foreach ($data['documents'] ?? [] as $item) {
+                Document::attach($loan, $item['file'], $item['type']);
+            }
 
             DB::commit();
         } catch (\Throwable $e) {
@@ -347,7 +471,7 @@ class LoanController extends Controller
     {
         $loan->load(['client', 'product', 'schedules' => fn ($q) => $q->orderBy('installment_no'),
             'repayments' => fn ($q) => $q->withoutGlobalScope('not_reversed')->orderByDesc('id'),
-            'collaterals.type', 'loanOfficer', 'guarantor1', 'guarantor2', 'insurer', 'charges.charge', 'claims', 'followUps.officer']);
+            'collaterals.type', 'loanOfficer', 'guarantor1', 'guarantor2', 'insurer', 'charges.charge', 'claims', 'followUps.officer', 'group', 'sector', 'branch', 'documents', 'refinances']);
 
         $payoff = app(RepaymentService::class)->payoffAmount($loan, now());
 
@@ -355,7 +479,9 @@ class LoanController extends Controller
 
         $extraCharges = Charge::usableOn('loan', Charge::ON_REQUEST, $loan->product_id)->orderBy('name')->get();
 
-        return view('loans.show', compact('loan', 'payoff', 'collateralTypes', 'extraCharges'));
+        $score = $loan->status === 'Pending' ? CreditScore::where('client_id', $loan->client_id)->latest('id')->first() : null;
+
+        return view('loans.show', compact('loan', 'payoff', 'collateralTypes', 'extraCharges', 'score'));
     }
 
     public function agreement(Loan $loan)
@@ -388,34 +514,64 @@ class LoanController extends Controller
         return response('');
     }
 
-    public function approve(Loan $loan)
+    public function approve(Request $request, Loan $loan): RedirectResponse
     {
         abort_unless(in_array($loan->status, ['Pending', 'Approved_Level1']), 403, 'Loan is not in an approvable state.');
+
+        $data = $request->validate([
+            'approved_amount' => ['nullable', 'numeric', 'min:1000', 'max:'.(float) $loan->applied_amount],
+            'approval_note' => ['nullable', 'string', 'max:255'],
+        ]);
 
         if ($loan->product?->requires_collateral && ! $loan->collaterals()->where('status', 'Active')->exists()) {
             return back()->withErrors(['general' => 'This product requires collateral. Register it on the loan before approving.']);
         }
 
-        $loan->update([
-            'status' => 'Approved',
-            'approval_date' => now()->toDateString(),
-            'approved_by' => Auth::id(),
-        ]);
+        $amount = (float) ($data['approved_amount'] ?? $loan->approved_amount ?? $loan->applied_amount);
+        $limit = $request->user()->approval_limit;
+        if ($limit !== null && $amount > $limit) {
+            return back()->withErrors(['general' => 'You may approve up to TZS '.number_format($limit).'. Ask someone with a higher limit.']);
+        }
 
-        AuditLog::create([
-            'user_id' => Auth::id(),
-            'username' => auth()->user()->username,
-            'action' => 'APPROVE',
-            'entity_type' => 'Loan',
-            'entity_id' => $loan->id,
-            'entity_code' => $loan->loan_no,
-            'summary' => 'Loan approved',
-            'institution_id' => $loan->institution_id,
-        ]);
+        DB::transaction(function () use ($loan, $amount, $data, $request): void {
+            if ($amount !== (float) $loan->approved_amount) {
+                $this->ensureWithinProduct($loan->product, $amount, (int) $loan->tenor);
+                $loan->update(['approved_amount' => $amount, ...$this->fees($loan->product, $amount)]);
+                $this->noteCharges($loan);
+                $this->generateSchedule($loan, $amount);
+                $loan->load('schedules');
+            }
+            $this->ensureAffordable($loan, $request->user(), $data['approval_note'] ?? null);
+
+            $loan->update([
+                'status' => 'Approved',
+                'approval_date' => now()->toDateString(),
+                'approved_by' => Auth::id(),
+                'approval_note' => $data['approval_note'] ?? null,
+            ]);
+            AuditLog::record('APPROVE', $loan, $loan->loan_no, 'Loan approved, TZS '.number_format($amount).(filled($data['approval_note'] ?? null) ? ': '.$data['approval_note'] : ''));
+        });
 
         app(Alerts::class)->loanApproved($loan);
 
-        return back()->with('success', 'Loan '.$loan->loan_no.' approved.');
+        return back()->with('success', 'Loan '.$loan->loan_no.' approved for TZS '.number_format($amount).'.');
+    }
+
+    /** The product may cap the share of the client's spare money an installment takes. A director may go above it, in writing. */
+    private function ensureAffordable(Loan $loan, User $user, ?string $note): void
+    {
+        $limit = (float) $loan->product?->max_installment_share;
+        $share = $limit > 0 ? $loan->installmentShare() : 0.0;
+
+        if ($limit <= 0 || ($share !== null && $share <= $limit) || ($user->isAdministrator() && filled($note))) {
+            return;
+        }
+
+        $problem = $share === null
+            ? "The client's monthly income is not recorded, so the installment cannot be checked."
+            : 'The installment of TZS '.number_format($loan->monthlyInstallment()).' a month '.($loan->monthlyCapacity() > 0 ? 'takes '.round($share).'% of what the client keeps; the product allows '.$limit.'%.' : 'is more than the client keeps after living costs.');
+
+        throw ValidationException::withMessages(['general' => $problem.($user->isAdministrator() ? ' Write a reason to approve it anyway.' : ' A director can approve it with a reason.')]);
     }
 
     public function reject(Request $request, Loan $loan)
@@ -456,12 +612,22 @@ class LoanController extends Controller
 
         $disbursementDate = Carbon::parse($request->disbursement_date);
         $insurer = $loan->insurance_fee > 0 ? $loan->product?->insurer : null;
-        $netAmount = $loan->approved_amount - $loan->deductions();
 
         DB::beginTransaction();
         try {
+            $old = $loan->refinances;
+            $payoff = 0.0;
+            if ($old && in_array($old->status, ['Disbursed', 'Active'], true)) {
+                $payoff = app(RepaymentService::class)->payoffAmount($old, $disbursementDate);
+            }
+            $netAmount = $loan->approved_amount - $loan->deductions() - $payoff;
+            if ($netAmount < 0) {
+                throw new \DomainException('After fees, the new loan does not cover the TZS '.number_format($payoff).' owed on '.$old->loan_no.'.');
+            }
+
             $loan->update([
                 'status' => 'Disbursed',
+                'refinanced_amount' => $payoff,
                 'disbursed_amount' => $loan->approved_amount,
                 'disbursement_date' => $disbursementDate->toDateString(),
                 'disbursed_by' => Auth::id(),
@@ -476,6 +642,9 @@ class LoanController extends Controller
 
             $journals = app(JournalPoster::class);
             $journals->post($journals->disbursement($loan, $request->input('payment_method') ?? 'Cash'));
+            if ($payoff > 0) {
+                app(RepaymentService::class)->record($old, $payoff, $disbursementDate, JournalPoster::TOP_UP, 'Cleared by '.$loan->loan_no, Auth::id());
+            }
 
             AuditLog::create([
                 'user_id' => Auth::id(),
@@ -596,36 +765,13 @@ class LoanController extends Controller
                 'phoneNumber' => $phone,
             ]);
 
-            $resultStatus = strtoupper((string) ($result['status'] ?? 'PROCESSING'));
-            $normalized = in_array($resultStatus, ['SUCCESS', 'SETTLED'], true)
-                ? 'Success'
-                : (in_array($resultStatus, ['FAILED', 'EXPIRED'], true) ? 'Failed' : 'Processing');
+            $recorded = app(GatewayPayments::class)->apply($transaction, $result);
 
-            $transaction->update([
-                'clickpesa_id' => $result['id'] ?? null,
-                'channel' => $result['channel'] ?? null,
-                // Marked Success only once the repayment is recorded below.
-                'status' => $normalized === 'Success' ? 'Processing' : $normalized,
-                'payload' => $result,
-            ]);
-
-            if ($normalized === 'Failed') {
+            if ($transaction->refresh()->status === 'Failed') {
                 return back()->withErrors(['general' => 'Mobile payment request failed: '.($result['message'] ?? 'Unknown error')]);
             }
 
-            if ($normalized === 'Success') {
-                // Collected immediately.
-                app(RepaymentService::class)->record(
-                    $loan,
-                    $amount,
-                    now(),
-                    'Clickpesa',
-                    'Clickpesa '.$orderReference,
-                    Auth::id(),
-                    allowExcess: true,
-                );
-                $transaction->update(['status' => 'Success', 'paid_at' => now()]);
-
+            if ($recorded['processed']) {
                 return back()->with('success', 'Payment of TZS '.number_format($amount).' received via mobile money.');
             }
 
@@ -668,9 +814,9 @@ class LoanController extends Controller
 
     public function edit(Loan $loan)
     {
-        $guarantors = Guarantor::where('is_active', true)->orderBy('first_name')->get();
+        abort_unless($loan->status === 'Pending', 403, 'This loan can no longer be modified.');
 
-        return view('loans.edit', compact('loan', 'guarantors'));
+        return $this->applicationForm($loan);
     }
 
     public function update(Request $request, Loan $loan)
@@ -678,40 +824,38 @@ class LoanController extends Controller
         // Scope: allow admin edits on application details while still pending
         abort_unless($loan->status === 'Pending', 403, 'This loan can no longer be modified.');
 
-        $data = $request->validate([
-            'applied_amount' => ['required', 'numeric', 'min:1000'],
-            'tenor' => ['required', 'integer', 'min:1'],
-            'purpose' => ['nullable', 'string', 'max:255'],
-            'guarantor1_id' => ['nullable', Tenant::exists('guarantors')],
-            'guarantor2_id' => ['nullable', Tenant::exists('guarantors')],
-        ]);
+        $data = $request->validate($this->applicationRules());
+        $data['client_type'] ??= $loan->client_type ?? 'individual';
+        $data['group_id'] ??= $loan->group_id;
+        $data['application_date'] ??= $loan->application_date?->toDateString() ?? today()->toDateString();
 
         $product = $loan->product;
         $this->ensureWithinProduct($product, (float) $data['applied_amount'], (int) $data['tenor']);
-        $this->ensureGuaranteed($product, $data);
+        $this->ensureGroupMember($loan->client, $data);
+        $this->ensureGuaranteed($product, $data, $loan->client);
+        $this->ensureCanTopUp($loan->client, $data, $loan);
 
         DB::transaction(function () use ($loan, $data, $product) {
-            $loan->update(array_merge($data, [
+            $loan->update([
+                ...$this->applicationColumns($data, $loan->client),
                 // Disbursement pays out these figures, so they must follow the edited amount.
                 'approved_amount' => $data['applied_amount'],
                 ...$this->fees($product, (float) $data['applied_amount']),
-            ]));
+            ]);
             $this->noteCharges($loan);
             $this->generateSchedule($loan, (float) $loan->applied_amount);
+            AuditLog::record('UPDATE', $loan, $loan->loan_no, 'Loan application corrected');
         });
 
         return redirect()->route('loans.show', $loan)
             ->with('success', 'Loan details updated.');
     }
 
-    public function destroy(Loan $loan)
+    public function destroy(Loan $loan, RecordKeeper $keeper): RedirectResponse
     {
-        abort_unless($loan->status === 'Pending', 403, 'This loan cannot be deleted.');
-        $loan->schedules()->delete();
-        $loan->charges()->delete();
-        $loan->delete();
+        $keeper->delete('loan', $loan);
 
-        return redirect()->route('loans.index')->with('success', 'Loan deleted.');
+        return redirect()->route('loans.applications')->with('success', 'Loan application deleted.');
     }
 
     public function restructures(Loan $loan)

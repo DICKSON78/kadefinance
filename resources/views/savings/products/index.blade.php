@@ -44,6 +44,7 @@
                 @can('savings.products')
                     <x-slot:actions>
                         <a href="{{ route('savings.products.edit', $product) }}" class="product-action"><i class="ph ph-pencil-simple"></i> Edit</a>
+                        <x-record-actions kind="savings-product" :record="$product" />
                     </x-slot:actions>
                 @endcan
             </x-product-card>

@@ -112,7 +112,7 @@
                             <div class="flex justify-end gap-2 text-xs">
                                 <a href="{{ route('vicoba.passbook', $mb->id) }}" class="text-[#4E5186] hover:underline">Passbook</a>
                                 <a href="{{ route('vicoba.certificate', $mb->id) }}" class="text-gray-600 hover:underline" target="_blank">Certificate</a>
-                                @if ($mb->share_capital == 0 && $loanOut == 0)
+                                @if (! $mb->hasHistory())
                                 <form method="POST" action="{{ route('vicoba.member.destroy', [$group->id, $mb->id]) }}" data-confirm="Remove this member?">
                                     @csrf @method('DELETE')
                                     <button type="submit" class="text-red-600 hover:underline" aria-label="Remove member"><i class="ph ph-user-minus"></i></button>
@@ -151,6 +151,9 @@
                             @else
                                 <span class="block text-xs font-normal text-gray-500">Closed</span>
                             @endif
+                            @if ($loop->first && $open)
+                                <button type="button" onclick="openModal('reverseMeeting')" class="block ml-auto text-xs font-normal text-red-700 hover:underline no-print">Reverse</button>
+                            @endif
                         </span>
                     </div>
                 @empty
@@ -162,4 +165,14 @@
         <x-rail-counts title="Loans from us" :rows="$group->loans->map(fn ($loan) => [$loan->loan_no.($loan->isOverdue() ? ', late' : ''), Money::short($loan->outstandingBalance), route('loans.show', $loan)])">This group has not borrowed from the institution.</x-rail-counts>
     </x-slot:rail>
 </x-dashboard>
+
+@if ($last && $open)
+    <x-modal id="reverseMeeting" icon="ph-arrow-counter-clockwise" title="Reverse meeting {{ $last->meeting_no }}" subtitle="Shares, loans, repayments and funds go back to what they were before it">
+        <form method="POST" action="{{ route('vicoba.meeting.reverse', $last) }}" class="space-y-4">
+            @csrf
+            <div><label class="form-label" for="reversal_reason">Reason <span class="req">*</span></label><x-form.input id="reversal_reason" name="reversal_reason" required minlength="5" placeholder="e.g. Amounts typed for the wrong member" /></div>
+            <div class="flex justify-end gap-3"><button type="button" onclick="closeModal('reverseMeeting')" class="kade-btn kade-btn-outline">Cancel</button><button type="submit" class="kade-btn kade-btn-danger">Reverse meeting</button></div>
+        </form>
+    </x-modal>
+@endif
 @endsection

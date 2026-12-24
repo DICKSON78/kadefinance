@@ -41,7 +41,7 @@
 @if($subscription && ! $tenant->onboarding_complete && Route::is('dashboard'))
     @can('compliance.manage')
         <div class="notice notice-info no-print">
-            <span class="flex-1 min-w-[220px]"><strong>Finish setting up your institution.</strong> Add the BOT licence, tier and TIN so returns carry the right details.</span>
+            <span class="flex-1 min-w-[220px]"><strong>Finish setting up your institution.</strong> Add the licence number, institution type and TIN so your reports carry the right details.</span>
             <a href="{{ route('compliance.index') }}" class="kade-btn kade-btn-outline kade-btn-sm">Add details</a>
         </div>
     @endcan

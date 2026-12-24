@@ -27,8 +27,36 @@
         <span class="flex-1 min-w-[220px]">
             <strong>Invoice {{ $openInvoice->invoice_no }}: TZS {{ number_format($openInvoice->amount) }}</strong>, due {{ $openInvoice->due_date?->format('d M Y') }}.
             {{ $openInvoice->subscription_id === $subscription?->id ? 'Paying it renews your plan.' : 'The new plan starts when it is paid.' }}
+            @if($waiting->has($openInvoice->id))
+                A payment request is waiting on {{ $waiting[$openInvoice->id]->phone }}.
+            @endif
         </span>
+        @if($waiting->has($openInvoice->id))
+            <form method="POST" action="{{ route('billing.invoice.check', $openInvoice) }}">
+                @csrf
+                <button type="submit" class="kade-btn kade-btn-outline kade-btn-sm">I have paid, check</button>
+            </form>
+        @endif
+        @if($canPayByPhone)
+            <button type="button" class="kade-btn kade-btn-primary kade-btn-sm" onclick="openModal('pay-invoice')"><i class="ph ph-device-mobile"></i> Pay by phone</button>
+        @endif
     </div>
+@endif
+
+@if($openInvoice && $canPayByPhone)
+    <x-modal id="pay-invoice" title="Pay invoice {{ $openInvoice->invoice_no }}">
+        <form method="POST" action="{{ route('billing.invoice.pay', $openInvoice) }}" class="space-y-4">
+            @csrf
+            <p class="text-sm text-gray-600">We send a request for <strong>TZS {{ number_format($openInvoice->amount) }}</strong> to this phone. Enter your PIN there to finish.</p>
+            <x-field label="Phone that will pay" name="phone" :error="$errors->first('phone')">
+                <x-form.input type="tel" name="phone" id="phone" value="{{ old('phone', auth()->user()->phone ?: $institution->phone) }}" placeholder="0712 345 678" required />
+            </x-field>
+            <div class="flex justify-end gap-2">
+                <button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('pay-invoice')">Cancel</button>
+                <button type="submit" class="kade-btn kade-btn-primary">Send request</button>
+            </div>
+        </form>
+    </x-modal>
 @endif
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">

@@ -2,16 +2,18 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasLocation;
+use App\Support\AppRegistry;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class Institution extends Model
 {
-    use HasFactory;
+    use HasFactory, HasLocation;
 
     protected $fillable = [
         'name', 'code', 'phone', 'email', 'address', 'logo',
-        'region_id', 'district_id', 'is_active', 'settings',
+        'region_id', 'district_id', 'ward_id', 'street_id', 'is_active', 'settings',
         'mfi_tier', 'bot_license_no', 'bot_registration_date', 'tin_no', 'bot_supervision',
         'onboarding_complete',
     ];
@@ -48,12 +50,21 @@ class Institution extends Model
         return $this->hasMany(InstitutionApps::class);
     }
 
+    /** An insurance company does no lending: it works in its own app and sees none of the lending ones. */
+    public function isInsurer(): bool
+    {
+        return $this->mfi_tier === InstitutionType::INSURER;
+    }
+
     // Odoo-style Mini-Apps: an app is available when the plan allows it,
     // and installed unless the tenant explicitly uninstalled it (App Store).
     public function appInstalled(string $key): bool
     {
         $def = config('apps.'.$key);
         if (! $def) {
+            return false;
+        }
+        if (! AppRegistry::suits($def, $this)) {
             return false;
         }
         if (($def['install'] ?? 'side') === 'core') {
@@ -92,16 +103,6 @@ class Institution extends Model
     public function branches()
     {
         return $this->hasMany(Branch::class);
-    }
-
-    public function region()
-    {
-        return $this->belongsTo(Region::class);
-    }
-
-    public function district()
-    {
-        return $this->belongsTo(District::class);
     }
 
     public function clients()

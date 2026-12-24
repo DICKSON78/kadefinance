@@ -105,6 +105,7 @@
                                 </button>
                             </form>
                             @endcan
+                            <x-record-actions kind="center" :record="$center" />
                         </div>
                     </td>
                 </tr>

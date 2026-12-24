@@ -6,10 +6,12 @@ use App\Models\Client;
 use App\Models\Coa;
 use App\Models\Group;
 use App\Models\Institution;
+use App\Models\JournalEntryLine;
 use App\Models\User;
 use App\Models\VicobaFundLedger;
 use App\Models\VicobaLoan;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Tests\TestCase;
 
@@ -257,5 +259,61 @@ class VicobaLoanManagementTest extends TestCase
 
         $csv = $this->get(route('vicoba.fund', [$group->id, 'view' => 'csv']))->assertOk();
         $this->assertSame(30, substr_count($csv->baseResponse instanceof StreamedResponse ? $csv->streamedContent() : $csv->getContent(), 'Social Fund'));
+    }
+
+    public function test_a_member_cannot_borrow_past_the_ceiling_by_taking_two_loans(): void
+    {
+        $group = $this->makeGroup([1000]);
+        $id = $this->pivotId($group, 0);
+
+        $this->meetingPost($group, [$id => ['loan_disbursed' => 2000]])->assertSessionHasNoErrors();
+        // 2,200 is owed; the ceiling is 3,000.
+        $this->meetingPost($group, [$id => ['loan_disbursed' => 1000]])->assertSessionHasErrors('items');
+        $this->meetingPost($group, [$id => ['loan_disbursed' => 1000, 'loan_repayment' => 500]])->assertSessionHasNoErrors();
+        $this->assertSame(2, VicobaLoan::count());
+    }
+
+    public function test_a_repayment_above_what_is_owed_is_refused(): void
+    {
+        $group = $this->makeGroup([1000]);
+
+        $this->meetingPost($group, [$this->pivotId($group, 0) => ['loan_repayment' => 500]])->assertSessionHasErrors('items');
+        $this->assertEquals(6000, $group->fresh()->loan_fund);
+    }
+
+    public function test_shares_bought_today_can_be_lent_today_but_not_in_a_closed_cycle_or_the_future(): void
+    {
+        $group = $this->makeGroup([1000, 4000]);
+        $group->update(['loan_fund' => 0]);
+        $items = [$this->pivotId($group, 0) => ['shares' => 5], $this->pivotId($group, 1) => ['loan_disbursed' => 5000]];
+
+        $this->meetingPost($group, $items, ['meeting_date' => today()->addDay()->toDateString()])->assertSessionHasErrors('meeting_date');
+        $this->meetingPost($group, $items)->assertSessionHasNoErrors();
+        $this->assertEquals(0, $group->fresh()->loan_fund);
+
+        $group->update(['cycle_status' => 'ShareOut']);
+        $this->meetingPost($group, [$this->pivotId($group, 0) => ['shares' => 1]])->assertSessionHasErrors('items');
+    }
+
+    public function test_the_latest_meeting_can_be_taken_back(): void
+    {
+        $group = $this->makeGroup([1000, 2000]);
+        [$first, $second] = [$this->pivotId($group, 0), $this->pivotId($group, 1)];
+        $this->meetingPost($group, [$first => ['loan_disbursed' => 2000]])->assertSessionHasNoErrors();
+        $before = [$group->fresh()->only('loan_fund', 'social_fund'), $group->vicobaMembers()->orderBy('id')->get()->map->only('share_capital', 'social_fund')->all()];
+
+        $this->meetingPost($group, [$first => ['loan_repayment' => 2200, 'shares' => 2, 'social_fund' => 100], $second => ['loan_disbursed' => 3000, 'fine' => 500]])->assertSessionHasNoErrors();
+        [$old, $latest] = $group->meetings()->orderBy('id')->get()->all();
+
+        $this->post(route('vicoba.meeting.reverse', $old), ['reversal_reason' => 'Wrong member'])->assertSessionHasErrors('general');
+        $this->post(route('vicoba.meeting.reverse', $latest), ['reversal_reason' => 'Wrong member'])->assertSessionHasNoErrors();
+
+        $this->assertEquals($before, [$group->fresh()->only('loan_fund', 'social_fund'), $group->vicobaMembers()->orderBy('id')->get()->map->only('share_capital', 'social_fund')->all()]);
+        $loan = VicobaLoan::sole();
+        $this->assertEquals([2200, 'Open'], [$loan->balance, $loan->status]);
+        $this->assertEquals(0, JournalEntryLine::whereHas('journal', fn ($journal) => $journal->whereIn('reference_type', ['vicoba_meeting', 'vicoba_meeting_reversal'])->where('reference_id', $latest->id))
+            ->whereHas('coa', fn ($account) => $account->where('code', '1000'))->sum(DB::raw('debit - credit')));
+        $this->get(route('vicoba.show', $group))->assertOk();
+        $this->meetingPost($group, [$first => ['shares' => 1]])->assertSessionHasNoErrors();
     }
 }

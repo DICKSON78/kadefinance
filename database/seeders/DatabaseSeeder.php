@@ -18,6 +18,7 @@ use App\Models\SavingsProduct;
 use App\Models\SavingsTransaction;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Services\LocationImporter;
 use App\Support\ChartOfAccounts;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
@@ -26,11 +27,16 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        if (app()->isProduction()) {
+            throw new \RuntimeException('This makes sample customers and logins with a known password. Use "php artisan fedhadesk:install" on a live server.');
+        }
+
         $this->call([
             RegionsDistrictsSectorsSeeder::class,
             RegistrationOptionSeeder::class,
             BotMsp2Seeder::class,
         ]);
+        app(LocationImporter::class)->places();
 
         // ============ INSTITUTION ============
         $inst = Institution::create([

@@ -13,9 +13,9 @@ use Illuminate\Notifications\Notifiable;
 
 #[Fillable([
     'name', 'username', 'email', 'phone', 'password',
-    'account_type', 'institution_id', 'branch_id', 'is_active', 'last_login_at',
+    'account_type', 'institution_id', 'branch_id', 'is_active', 'last_login_at', 'approval_limit', 'branch_only',
 ])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -27,7 +27,18 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'last_login_at' => 'datetime',
+            'branch_only' => 'boolean',
+            'approval_limit' => 'float',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
         ];
+    }
+
+    /** Whether signing in also asks for a code from the user's phone. */
+    public function usesTwoFactor(): bool
+    {
+        return $this->two_factor_confirmed_at !== null;
     }
 
     public function institution()
@@ -69,6 +80,8 @@ class User extends Authenticatable
             'Loan Officer' => ['loan_officer'],
             'Cashier' => ['cashier'],
             'Accountant' => ['accountant'],
+            'Underwriter' => ['underwriter'],
+            'Claims Officer' => ['claims_officer'],
             default => [],
         };
     }

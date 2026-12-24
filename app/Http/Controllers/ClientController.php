@@ -4,8 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\Client;
+use App\Services\RecordKeeper;
 use App\Services\SubscriptionService;
+use App\Support\Locations;
 use App\Support\Tenant;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -88,6 +91,7 @@ class ClientController extends Controller
             'centers',
             'fixedDeposits',
             'recurringDeposits',
+            'documents',
         ]);
 
         $totalLoans = $client->loans->sum('applied_amount');
@@ -124,21 +128,11 @@ class ClientController extends Controller
             ->with('success', 'Client information updated successfully.');
     }
 
-    public function destroy(Client $client)
+    public function destroy(Client $client, RecordKeeper $keeper): RedirectResponse
     {
-        $client->delete();
+        $keeper->delete('client', $client);
 
-        AuditLog::create([
-            'user_id' => Auth::id(),
-            'username' => auth()->user()->username,
-            'action' => 'DELETE',
-            'entity_type' => 'Client',
-            'entity_id' => $client->id,
-            'summary' => 'Deleted client',
-        ]);
-
-        return redirect()->route('clients.index')
-            ->with('success', 'Client deleted.');
+        return redirect()->route('clients.index')->with('success', 'Client deleted.');
     }
 
     private function validated(Request $request)
@@ -155,8 +149,7 @@ class ClientController extends Controller
             'id_type' => ['nullable', 'string', 'max:255'],
             'id_number' => ['nullable', 'string', 'max:255'],
             'address' => ['nullable', 'string', 'max:255'],
-            'region_id' => ['nullable', 'exists:regions,id'],
-            'district_id' => ['nullable', 'exists:districts,id'],
+            ...Locations::rules($request),
             'occupation' => ['nullable', 'string', 'max:255'],
             'employer' => ['nullable', 'string', 'max:255'],
             'sector_id' => ['nullable', 'exists:sectors,id'],
@@ -168,6 +161,15 @@ class ClientController extends Controller
             'monthly_expenses' => ['nullable', 'numeric', 'min:0'],
             'estimated_assets' => ['nullable', 'numeric', 'min:0'],
             'other_loan_details' => ['nullable', 'string', 'max:500'],
+            'next_of_kin_name' => ['nullable', 'string', 'max:255'],
+            'next_of_kin_relationship' => ['nullable', 'string', 'max:255'],
+            'next_of_kin_phone' => ['nullable', 'string', 'max:20'],
+            'bank_name' => ['nullable', 'string', 'max:255'],
+            'bank_account_no' => ['nullable', 'string', 'max:60'],
+            'check_no' => ['nullable', 'string', 'max:60'],
+            'vote_code' => ['nullable', 'string', 'max:60'],
+            'department_code' => ['nullable', 'string', 'max:60'],
+            'work_station' => ['nullable', 'string', 'max:255'],
             'is_pep' => ['nullable', 'boolean'],
             'consent_shared' => ['nullable', 'boolean'],
             'consent_date' => ['nullable', 'date'],

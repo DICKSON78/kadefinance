@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Accounting;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Coa;
+use App\Services\RecordKeeper;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -62,12 +63,9 @@ class CoaController extends Controller
         return back()->with('success', 'Account '.$coa->code.' saved.');
     }
 
-    public function destroy(Coa $coa)
+    public function destroy(Coa $coa, RecordKeeper $keeper): RedirectResponse
     {
-        if ($coa->journalLines()->exists()) {
-            return back()->withErrors(['general' => 'This account has journal entries; it cannot be deleted.']);
-        }
-        $coa->delete();
+        $keeper->delete('account', $coa);
 
         return redirect()->route('accounting.coa')->with('success', 'Account deleted.');
     }

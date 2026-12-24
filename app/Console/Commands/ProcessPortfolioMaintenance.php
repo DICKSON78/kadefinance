@@ -7,7 +7,6 @@ use App\Models\FixedDeposit;
 use App\Models\Loan;
 use App\Models\LoanRepayment;
 use App\Models\SavingsAccount;
-use App\Models\SavingsTransaction;
 use App\Models\SystemSetting;
 use App\Services\Alerts;
 use App\Services\JournalPoster;
@@ -106,7 +105,7 @@ class ProcessPortfolioMaintenance extends Command
             }
             [$classification] = Provisioning::classify($days, $loan->institution?->mfi_tier);
 
-            if ($loan->is_restructured && ! $this->restructuredWatchPeriodComplete($loan)) {
+            if ($loan->inRestructureWatch()) {
                 $classification = $this->maxClassification($classification, 'Substandard');
             }
 
@@ -140,9 +139,8 @@ class ProcessPortfolioMaintenance extends Command
         $dormantWindow = (int) (SystemSetting::getValue('loan_dormant_days') ?? 90);
         $threshold = $asOf->copy()->subDays($dormantWindow);
 
-        $loanIds = LoanRepayment::withoutGlobalScopes()->whereNull('reversed_at')->get()
-            ->groupBy('loan_id')
-            ->map(fn ($rows) => $rows->max('payment_date'))
+        $loanIds = LoanRepayment::withoutGlobalScopes()->whereNull('reversed_at')->toBase()
+            ->groupBy('loan_id')->selectRaw('loan_id, MAX(payment_date) as last')->pluck('last', 'loan_id')
             ->filter(fn ($lastPayment) => $lastPayment < $threshold->toDateString())
             ->keys();
 
@@ -160,58 +158,13 @@ class ProcessPortfolioMaintenance extends Command
         $dormantWindow = (int) (SystemSetting::getValue('dormant_days') ?? 90);
         $threshold = $asOf->copy()->subDays($dormantWindow);
 
-        $recentAccountIds = SavingsTransaction::withoutGlobalScopes()
-            ->where('created_at', '>=', $threshold->toDateTimeString())
-            ->pluck('savings_account_id');
+        SavingsAccount::withoutGlobalScopes()->untouchedSince($threshold)->where('is_dormant', false)
+            ->update(['is_dormant' => true, 'dormant_date' => $asOf->toDateString()]);
 
-        $dormant = SavingsAccount::withoutGlobalScopes()
-            ->whereDoesntHave('transactions', function ($q) use ($threshold) {
-                $q->withOutGlobalScopes()->where('created_at', '>=', $threshold->toDateTimeString());
-            })
-            ->get();
-
-        foreach ($dormant as $account) {
-            $account->update([
-                'is_dormant' => true,
-                'dormant_date' => $account->dormant_date ?? $asOf->toDateString(),
-            ]);
-        }
-
-        foreach ($recentAccountIds as $id) {
-            SavingsAccount::withoutGlobalScopes()->whereKey($id)->update([
-                'is_dormant' => false,
-                'dormant_date' => null,
-            ]);
-        }
-    }
-
-    /**
-     * A restructured loan should stay at least Substandard until 4 consecutive
-     * full installments are paid (BOT NDTMP Regulation 44 / SACCOS Reg 40).
-     */
-    protected function restructuredWatchPeriodComplete(Loan $loan): bool
-    {
-        $consecutive = 0;
-
-        $schedule = $loan->schedules()
-            ->orderBy('due_date')
-            ->get()
-            // Installments created by the restructure start on the day it was approved.
-            ->filter(fn ($row) => ! $loan->restructured_at || ($row->start_date ?? $row->due_date)?->greaterThanOrEqualTo($loan->restructured_at))
-            ->values();
-
-        foreach ($schedule as $row) {
-            if ($row->isFullyPaid()) {
-                $consecutive++;
-                if ($consecutive >= 4) {
-                    return true;
-                }
-            } else {
-                break;
-            }
-        }
-
-        return false;
+        // The client came back (a movement wakes the account at once; this also covers older records).
+        SavingsAccount::withoutGlobalScopes()->where('is_dormant', true)
+            ->whereNotIn('id', SavingsAccount::withoutGlobalScopes()->untouchedSince($threshold)->pluck('id'))
+            ->update(['is_dormant' => false, 'dormant_date' => null]);
     }
 
     protected function maxClassification(string $current, string $minimum): string

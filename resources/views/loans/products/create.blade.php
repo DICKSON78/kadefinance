@@ -108,6 +108,9 @@
                     <x-field label="Number of Guarantors" name="requires_guarantors">
                         <x-form.input type="number" name="requires_guarantors" value="{{ old('requires_guarantors', $product->requires_guarantors ?? 0) }}" min="0" max="2"/>
                     </x-field>
+                    <x-field label="Largest installment (% of what the client keeps each month)" name="max_installment_share" hint="Leave empty for no limit. Above it, only a director can approve, with a reason." :error="$errors->first('max_installment_share')">
+                        <x-form.input type="number" id="max_installment_share" name="max_installment_share" value="{{ old('max_installment_share', $product->max_installment_share ?? null) }}" min="1" max="100" step="any"/>
+                    </x-field>
                     <div class="md:col-span-2 mt-1">
                         <label class="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
                             <input type="hidden" name="is_active" value="0">

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -20,6 +21,12 @@ class VicobaMeeting extends Model
         'meeting_date' => 'date',
         'closed_at' => 'datetime',
     ];
+
+    /** A reversed meeting never happened as far as balances and reports go. */
+    protected static function booted(): void
+    {
+        static::addGlobalScope('not_reversed', fn (Builder $query) => $query->where($query->qualifyColumn('status'), '!=', 'Reversed'));
+    }
 
     public function group()
     {

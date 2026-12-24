@@ -159,6 +159,7 @@
                                         <button type="submit" class="kade-btn kade-btn-outline">{{ $plan->is_active ? 'Deactivate' : 'Activate' }}</button>
                                     </form>
                                     <a href="{{ route('saas.plans', ['edit' => $plan->id]) }}" class="kade-btn kade-btn-outline"><i class="ph ph-pencil-simple"></i> Edit</a>
+                                    <x-record-actions kind="plan" :record="$plan" />
                                 </div>
                             </td>
                         </tr>

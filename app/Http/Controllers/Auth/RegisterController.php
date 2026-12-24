@@ -8,16 +8,18 @@ use App\Models\BotSupervision;
 use App\Models\Branch;
 use App\Models\Institution;
 use App\Models\InstitutionType;
-use App\Models\Region;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Alerts;
 use App\Services\SubscriptionService;
+use App\Support\AppRegistry;
 use App\Support\AppSetup;
+use App\Support\Locations;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\Rule;
 
 class RegisterController extends Controller
 {
@@ -28,21 +30,26 @@ class RegisterController extends Controller
         }
 
         return view('auth.register', [
-            'regions' => Region::with('districts')->orderBy('name')->get(),
             'institutionTypes' => InstitutionType::active()->orderBy('sort_order')->get(),
             'botSupervisions' => BotSupervision::active()->orderBy('sort_order')->get(),
+            'optionalApps' => $this->optionalApps(),
         ]);
+    }
+
+    /** @return array<string, array<string, mixed>> Apps an institution may do without; the core ones are always on. */
+    private function optionalApps(): array
+    {
+        return array_filter(AppRegistry::forInstitutions(), fn (string $key) => ! AppRegistry::isCore($key), ARRAY_FILTER_USE_KEY);
     }
 
     public function register(Request $request)
     {
         $data = $request->validate([
             'institution_name' => ['required', 'string', 'max:255'],
-            'institution_type' => ['required', 'string', 'exists:institution_types,name'],
+            'institution_type' => ['required', 'string', Rule::exists('institution_types', 'name')->where('is_active', true)],
             'institution_phone' => ['nullable', 'string', 'max:40'],
             'institution_email' => ['nullable', 'email', 'max:255'],
-            'region_id' => ['nullable', 'exists:regions,id'],
-            'district_id' => ['nullable', 'exists:districts,id'],
+            ...Locations::rules($request, required: ['region', 'district']),
             'institution_address' => ['nullable', 'string', 'max:255'],
             'tin_no' => ['nullable', 'string', 'max:30'],
             'bot_license_no' => ['nullable', 'string', 'max:40'],
@@ -52,11 +59,8 @@ class RegisterController extends Controller
             'branch_address' => ['nullable', 'string', 'max:255'],
             'branch_phone' => ['nullable', 'string', 'max:40'],
             'branch_email' => ['nullable', 'email', 'max:255'],
-            'branches' => ['nullable', 'array'],
-            'branches.*.name' => ['nullable', 'string', 'max:255'],
-            'branches.*.address' => ['nullable', 'string', 'max:255'],
-            'branches.*.phone' => ['nullable', 'string', 'max:40'],
-            'branches.*.email' => ['nullable', 'email', 'max:255'],
+            'apps' => ['nullable', 'array'],
+            'apps.*' => ['nullable', Rule::in(array_keys($this->optionalApps()))],
             'name' => ['required', 'string', 'max:255'],
             'username' => ['nullable', 'string', 'max:30', 'unique:users,username'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
@@ -70,14 +74,15 @@ class RegisterController extends Controller
                 && ! empty($data['bot_license_no'])
                 && ! empty($data['tin_no']);
 
+            $location = collect(array_keys(Locations::LEVELS))->mapWithKeys(fn (string $level) => [$level.'_id' => $data[$level.'_id'] ?? null])->all();
+
             $institution = Institution::create([
                 'name' => $data['institution_name'],
                 'code' => $this->uniqueCode($data['institution_name']),
                 'phone' => $data['institution_phone'] ?? null,
                 'email' => $data['institution_email'] ?? null,
                 'address' => $data['institution_address'] ?? null,
-                'region_id' => $data['region_id'] ?? null,
-                'district_id' => $data['district_id'] ?? null,
+                ...$location,
                 'mfi_tier' => $data['institution_type'],
                 'tin_no' => $data['tin_no'] ?? null,
                 'bot_license_no' => $data['bot_license_no'] ?? null,
@@ -89,31 +94,17 @@ class RegisterController extends Controller
 
             AppSetup::run($institution);
 
+            // Only the main office. Other branches are added after signing in, where the plan's limit applies.
             $branch = Branch::create([
-                'name' => $data['branch_name'] ?: 'Head Office',
-                'code' => $this->branchCode($data['branch_name'] ?: 'Head Office', $institution->id),
-                'address' => $data['branch_address'] ?? null,
-                'phone' => $data['branch_phone'] ?? null,
-                'email' => $data['branch_email'] ?? null,
+                'name' => ($data['branch_name'] ?? null) ?: 'Head Office',
+                'code' => $this->branchCode(($data['branch_name'] ?? null) ?: 'Head Office', $institution->id),
+                'address' => $data['branch_address'] ?? $data['institution_address'] ?? null,
+                'phone' => $data['branch_phone'] ?? $data['institution_phone'] ?? null,
+                'email' => $data['branch_email'] ?? $data['institution_email'] ?? null,
                 'institution_id' => $institution->id,
-                'region_id' => $data['region_id'] ?? null,
+                ...$location,
                 'is_active' => true,
             ]);
-
-            foreach (($data['branches'] ?? []) as $branchDef) {
-                if (empty($branchDef['name'])) {
-                    continue;
-                }
-                Branch::create([
-                    'name' => $branchDef['name'],
-                    'code' => $this->branchCode($branchDef['name'], $institution->id),
-                    'address' => $branchDef['address'] ?? null,
-                    'phone' => $branchDef['phone'] ?? null,
-                    'email' => $branchDef['email'] ?? null,
-                    'institution_id' => $institution->id,
-                    'is_active' => true,
-                ]);
-            }
 
             $directorRole = Role::firstOrCreate(
                 ['code' => 'director', 'is_system' => true],
@@ -134,6 +125,13 @@ class RegisterController extends Controller
             $user->roles()->attach($directorRole->id);
 
             app(SubscriptionService::class)->startTrial($institution);
+
+            // An app stays on unless it was left out, so only those need a note.
+            // An app that is not for this kind of institution never shows, so nothing is switched off for it.
+            $offered = array_keys(array_filter($this->optionalApps(), fn (array $app) => AppRegistry::suits($app, $institution)));
+            foreach (isset($data['apps']) ? array_diff($offered, $data['apps']) : [] as $app) {
+                $institution->toggleApp($app, false);
+            }
 
             return compact('user', 'institution');
         });

@@ -1,5 +1,4 @@
 @php
-    $regions = \App\Models\Region::orderBy('name')->get();
     $branches = \App\Models\Branch::where('is_active', true)->get();
     $sectors = \App\Models\Sector::orderBy('name')->get();
 @endphp
@@ -51,19 +50,7 @@
         <x-field label="Address (Street/Road)" name="address">
             <x-form.input icon="ph-map-pin" type="text" name="address" value="{{ old('address', $client->address) }}" placeholder="e.g. Mtaa, Area, Plot No." />
         </x-field>
-        <x-field label="Region" name="region_id">
-            <x-form.select icon="ph-globe" name="region_id" id="region_id">
-                <option value="">—</option>
-                @foreach($regions as $region)
-                    <option value="{{ $region->id }}" {{ old('region_id', $client->region_id) == $region->id ? 'selected' : '' }}>{{ $region->name }}</option>
-                @endforeach
-            </x-form.select>
-        </x-field>
-        <x-field label="District" name="district_id">
-            <x-form.select icon="ph-map-pin" name="district_id" id="district_id">
-                <option value="">—</option>
-            </x-form.select>
-        </x-field>
+        <x-location-fields :record="$client" />
     </div>
 </div>
 
@@ -173,6 +160,29 @@
     </div>
 </div>
 
+<!-- Employment, bank and next of kin -->
+@foreach([
+    ['ph-briefcase', 'Employment and bank', 'For salaried clients, as written on the salary slip', [
+        ['check_no', 'Check number', 'text'], ['vote_code', 'Vote code', 'text'], ['department_code', 'Department code', 'text'], ['work_station', 'Work station', 'text'],
+        ['bank_name', 'Bank', 'text'], ['bank_account_no', 'Account number', 'text'],
+    ]],
+    ['ph-users', 'Next of kin', 'Whom to call when the client cannot be reached', [
+        ['next_of_kin_name', 'Name', 'text'], ['next_of_kin_relationship', 'Relationship', 'text'], ['next_of_kin_phone', 'Phone', 'tel'],
+    ]],
+] as [$icon, $title, $subtitle, $fields])
+<div class="p-6">
+    <div class="flex items-center mb-6">
+        <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: #F4F5FB;"><i class="ph {{ $icon }}" style="color:#4E5186;"></i></div>
+        <div><h3 class="text-lg font-bold text-gray-900">{{ $title }}</h3><p class="text-sm text-gray-600">{{ $subtitle }}</p></div>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        @foreach($fields as [$field, $label, $type])
+            <x-field :label="$label" :name="$field" :error="$errors->first($field)"><x-form.input :type="$type" :id="$field" :name="$field" :value="old($field, $client->$field)" /></x-field>
+        @endforeach
+    </div>
+</div>
+@endforeach
+
 <!-- Section 4: Consent Declaration -->
 <div class="p-6 bg-gray-50 border-t">
     <div class="flex items-center mb-6">
@@ -199,26 +209,3 @@
         <x-form.input icon="ph-calendar-dots" type="date" name="consent_date" id="consent_date" value="{{ old('consent_date', $client->consent_date?->format('Y-m-d')) }}" />
     </div>
 </div>
-
-@push('scripts')
-<script>
-    const districtsByRegion = @json(\App\Models\District::select('id', 'name', 'region_id')->get()->groupBy('region_id'));
-    const selectedDistrict = {{ $client->district_id ?? 0 }};
-
-    function populateDistricts() {
-        const regionId = document.getElementById('region_id').value;
-        const select = document.getElementById('district_id');
-        select.innerHTML = '<option value="">—</option>';
-        const districts = (districtsByRegion[regionId] || []);
-        for (const d of districts) {
-            const opt = document.createElement('option');
-            opt.value = d.id;
-            opt.textContent = d.name;
-            if (d.id == selectedDistrict) opt.selected = true;
-            select.appendChild(opt);
-        }
-    }
-    document.getElementById('region_id').addEventListener('change', populateDistricts);
-    populateDistricts();
-</script>
-@endpush

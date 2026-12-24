@@ -23,10 +23,10 @@ class AppNavigationTest extends TestCase
     public static function roles(): array
     {
         return [
-            'director' => ['Director', ['mfi', 'savings', 'insurance', 'accounting', 'vicoba', 'payroll', 'compliance', 'reports', 'credit', 'admin']],
+            'director' => ['Director', ['mfi', 'savings', 'insurance', 'accounting', 'vicoba', 'payroll', 'hr', 'compliance', 'reports', 'credit', 'admin']],
             'loan officer' => ['Loan Officer', ['mfi', 'savings', 'insurance', 'reports', 'credit']],
-            'cashier' => ['Cashier', ['mfi', 'savings', 'reports']],
-            'accountant' => ['Accountant', ['mfi', 'savings', 'insurance', 'accounting', 'payroll', 'compliance', 'reports']],
+            'cashier' => ['Cashier', ['mfi', 'savings', 'reports', 'accounting']],
+            'accountant' => ['Accountant', ['mfi', 'savings', 'insurance', 'accounting', 'payroll', 'hr', 'compliance', 'reports']],
         ];
     }
 
@@ -113,8 +113,8 @@ class AppNavigationTest extends TestCase
             ->assertOk()
             ->assertViewHas('collectionsThisMonth', 50000.0)
             ->assertViewHas('totalActiveLoans', 1)
-            ->assertViewHas('portfolioOutstanding', 390000.0)
-            ->assertViewHas('arrears', fn (array $arrears) => $arrears['31-60'] === 390000.0 && array_sum($arrears) === 390000.0)
+            ->assertViewHas('portfolioOutstanding', 300000.0)
+            ->assertViewHas('arrears', fn (array $arrears) => $arrears['31-60'] === 300000.0 && array_sum($arrears) === 300000.0)
             ->assertViewHas('monthlyCollections', fn ($months) => $months->count() === 6);
     }
 }

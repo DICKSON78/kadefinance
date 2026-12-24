@@ -10,7 +10,7 @@ class VicobaLoan extends Model
     use HasFactory;
 
     protected $fillable = [
-        'institution_id', 'group_id', 'member_id', 'client_id', 'loan_no',
+        'institution_id', 'group_id', 'meeting_id', 'member_id', 'client_id', 'loan_no',
         'principal', 'interest_rate', 'interest_amount', 'total_payable', 'balance',
         'term_weeks', 'weekly_installment', 'status', 'disbursed_at', 'due_at',
         'closed_at', 'created_by',

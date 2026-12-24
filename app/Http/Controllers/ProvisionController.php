@@ -9,9 +9,10 @@ use App\Models\JournalEntryLine;
 use App\Models\Loan;
 use App\Models\LoanProvision;
 use App\Models\ProvisioningRule;
+use App\Services\LoanBook;
+use App\Support\Provisioning;
 use App\Support\Tenant;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -197,37 +198,24 @@ class ProvisionController extends Controller
 
         // A loan is past due in its entirety once one installment is late (GN 679 of 2019,
         // reg. 44), and loans that are current carry a provision too (reg. 45).
-        $loans = Loan::whereIn('status', ['Disbursed', 'Active'])->with('schedules')->get();
-
+        $bands = Provisioning::rulesFor($rules, null);
         $provisions = [];
         $totalProvision = 0;
 
-        foreach ($loans as $loan) {
-            $unpaid = $loan->schedules->where('status', '!=', 'Written_Off')->reject(fn ($schedule) => $schedule->isFullyPaid());
-            $outstanding = round($unpaid->sum(fn ($schedule) => $schedule->principal - $schedule->paid_principal), 2);
-            $earliestDue = $unpaid->whereNotNull('due_date')->min('due_date');
-            $dpd = $earliestDue ? max(0, (int) $earliestDue->diffInDays(Carbon::parse($asOfDate), false)) : 0;
-
-            $appliedRule = $rules->first(fn ($rule) => $dpd >= (int) $rule->min_par_days
-                && ($rule->max_par_days === null || $dpd <= (int) $rule->max_par_days)
-            );
-
-            if (! $appliedRule) {
-                continue;
-            }
-
-            $provisionAmount = round($outstanding * $appliedRule->provision_percentage / 100, 2);
+        foreach (app(LoanBook::class)->at($asOfDate) as $position) {
+            $band = Provisioning::bandFor($bands, $position['days'], $position['loan']->inRestructureWatch());
+            $provisionAmount = round($position['principal'] * ($band['rate'] ?? 0), 2);
             if ($provisionAmount <= 0) {
                 continue;
             }
 
             $provisions[] = [
-                'loan_id' => $loan->id,
-                'provisioning_rule_id' => $appliedRule->id,
-                'outstanding_principal' => $outstanding,
+                'loan_id' => $position['loan']->id,
+                'provisioning_rule_id' => $band['id'],
+                'outstanding_principal' => $position['principal'],
                 'provision_amount' => $provisionAmount,
                 'provision_date' => $asOfDate,
-                'branch_id' => $loan->branch_id,
+                'branch_id' => $position['loan']->branch_id,
             ];
             $totalProvision += $provisionAmount;
         }

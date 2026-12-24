@@ -1,0 +1,98 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\PayrollEmployee;
+use App\Models\PayrollLeave;
+use App\Models\StaffAdvance;
+use App\Models\User;
+use App\Support\LeaveRules;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/** Leave and salary advances, asked for by the employee or written down by the office. The same rules apply to both. */
+class StaffRequests
+{
+    public function __construct(private readonly Alerts $alerts) {}
+
+    /** @return array<string, list<mixed>> */
+    public static function leaveRules(): array
+    {
+        return [
+            'leave_type' => ['required', Rule::in(array_keys(LeaveRules::TYPES))],
+            'leave_from' => ['required', 'date'],
+            'leave_to' => ['required', 'date', 'after_or_equal:leave_from'],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ];
+    }
+
+    /** @return array<string, list<mixed>> */
+    public static function advanceRules(): array
+    {
+        return [
+            'amount' => ['required', 'numeric', 'min:1000'],
+            'months' => ['required', 'integer', 'min:1', 'max:24'],
+            'first_month' => ['required', 'date_format:Y-m'],
+            'reason' => ['nullable', 'string', 'max:255'],
+            // Section 28 of the Act: nothing is taken from pay without written agreement.
+            'agreed' => ['accepted'],
+        ];
+    }
+
+    /** @param  array<string, mixed>  $data */
+    public function leave(PayrollEmployee $employee, array $data): PayrollLeave
+    {
+        $leave = new PayrollLeave([
+            'employee_id' => $employee->id, 'leave_type' => $data['leave_type'], 'leave_from' => $data['leave_from'], 'leave_to' => $data['leave_to'],
+            'total_days' => (int) CarbonImmutable::parse($data['leave_from'])->diffInDays(CarbonImmutable::parse($data['leave_to'])) + 1,
+            'reason' => $data['reason'] ?? null, 'status' => 'Pending', 'created_by' => Auth::id(),
+        ]);
+        $this->ensureLeaveAllowed($employee, $leave);
+        $leave->save();
+        $this->alerts->staffRequest($employee, "{$leave->total_days} days of ".strtolower($leave->leave_type).' leave', 'hr.leaves');
+
+        return $leave;
+    }
+
+    public function ensureLeaveAllowed(PayrollEmployee $employee, PayrollLeave $leave): void
+    {
+        $type = $leave->leave_type;
+        $limit = LeaveRules::TYPES[$type]['days'] ?? null;
+        // Requests still waiting count too, or two of them could pass the limit together.
+        $left = $limit === null ? null : $limit - LeaveRules::used($employee, $type, $leave->leave_from, ['Approved', 'Pending'], $leave->id);
+        $clash = $employee->leaves->whereIn('status', ['Pending', 'Approved'])->first(fn (PayrollLeave $other) => $other->id !== $leave->id
+            && $other->leave_from <= $leave->leave_to && $other->leave_to >= $leave->leave_from);
+
+        $problem = match (true) {
+            ! LeaveRules::allows($employee, $type) => "{$type} leave does not apply to {$employee->full_name}.",
+            $clash !== null => "{$employee->full_name} already has leave from {$clash->leave_from->format('d M')} to {$clash->leave_to->format('d M Y')}.",
+            $left !== null && $leave->total_days > $left => "Only {$left} of {$limit} days of ".strtolower($type).' leave are left in this cycle. Ask for the rest as unpaid leave.',
+            $type === 'Unpaid' && $leave->total_days > LeaveRules::UNPAID_LIMIT => 'Unpaid leave can be at most '.LeaveRules::UNPAID_LIMIT.' days at a time.',
+            default => null,
+        };
+
+        if ($problem !== null) {
+            throw ValidationException::withMessages(['leave_type' => $problem]);
+        }
+    }
+
+    /** @param  array<string, mixed>  $data */
+    public function advance(PayrollEmployee $employee, array $data): StaffAdvance
+    {
+        $advance = $employee->advances()->create([
+            'institution_id' => $employee->institution_id, 'amount' => $data['amount'], 'months' => $data['months'],
+            'first_month' => $data['first_month'], 'reason' => $data['reason'] ?? null, 'status' => 'Pending', 'created_by' => Auth::id(),
+        ]);
+        $this->alerts->staffRequest($employee, 'a salary advance of TZS '.number_format((float) $advance->amount), 'hr.advances');
+
+        return $advance;
+    }
+
+    /** Nobody signs off their own request, except the director, who has nobody above. */
+    public function ensureMayDecide(User $user, PayrollEmployee $employee): void
+    {
+        abort_if($employee->user_id === $user->id && ! $user->isSuperAdmin() && ! in_array('director', $user->roleCodes(), true), 403, 'Someone else has to decide your own request.');
+    }
+}

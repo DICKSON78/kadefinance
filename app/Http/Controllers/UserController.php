@@ -2,13 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\Institution;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\RecordKeeper;
 use App\Services\SubscriptionService;
+use App\Services\TwoFactor;
 use App\Support\Tenant;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -52,9 +56,11 @@ class UserController extends Controller
             'email' => ['required', 'email', 'unique:users'],
             'password' => ['required', 'string', 'min:8', 'confirmed', 'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/'],
             'phone' => ['nullable', 'string', 'max:20'],
-            'branch_id' => ['nullable', Tenant::exists('branches')],
+            'branch_id' => ['nullable', 'required_if_accepted:branch_only', Tenant::exists('branches')],
             'is_active' => ['nullable', 'boolean'],
             'role_id' => ['required', Rule::in($this->assignableRoles()->pluck('id'))],
+            'approval_limit' => ['nullable', 'numeric', 'min:0'],
+            'branch_only' => ['nullable', 'boolean'],
         ]);
 
         $role = Role::findOrFail($data['role_id']);
@@ -75,6 +81,8 @@ class UserController extends Controller
             'branch_id' => $data['branch_id'] ?? null,
             'institution_id' => $role->code === 'super_admin' ? null : Tenant::currentId(),
             'is_active' => $request->boolean('is_active', true),
+            'approval_limit' => $data['approval_limit'] ?? null,
+            'branch_only' => $request->boolean('branch_only'),
         ]);
 
         $user->roles()->attach($role->id);
@@ -103,9 +111,11 @@ class UserController extends Controller
             'email' => ['required', 'email', "unique:users,email,{$user->id}"],
             'password' => ['nullable', 'string', 'min:8', 'confirmed', 'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/'],
             'phone' => ['nullable', 'string', 'max:20'],
-            'branch_id' => ['nullable', Tenant::exists('branches')],
+            'branch_id' => ['nullable', 'required_if_accepted:branch_only', Tenant::exists('branches')],
             'is_active' => ['nullable', 'boolean'],
             'role_id' => ['required', Rule::in($this->assignableRoles()->pluck('id'))],
+            'approval_limit' => ['nullable', 'numeric', 'min:0'],
+            'branch_only' => ['nullable', 'boolean'],
         ]);
 
         $role = Role::findOrFail($data['role_id']);
@@ -121,6 +131,8 @@ class UserController extends Controller
             'account_type' => $this->accountType($role),
             'branch_id' => $data['branch_id'] ?? null,
             'is_active' => $request->boolean('is_active', true),
+            'approval_limit' => $data['approval_limit'] ?? null,
+            'branch_only' => $request->boolean('branch_only'),
         ];
 
         if (! empty($data['password'])) {
@@ -133,17 +145,23 @@ class UserController extends Controller
         return redirect()->route('users.index')->with('success', 'User '.$user->name.' updated successfully.');
     }
 
-    public function destroy(User $user)
+    public function destroy(User $user, RecordKeeper $keeper): RedirectResponse
     {
         $this->ensureSameTenant($user);
-
-        if ($user->id === Auth::id()) {
-            return back()->withErrors(['general' => 'You cannot delete yourself.']);
-        }
-        $user->roles()->detach();
-        $user->delete();
+        $keeper->delete('user', $user);
 
         return redirect()->route('users.index')->with('success', 'User deleted.');
+    }
+
+    /** For staff who lost the phone that made their codes. They can turn it on again. */
+    public function resetTwoFactor(User $user, TwoFactor $twoFactor)
+    {
+        $this->ensureSameTenant($user);
+        abort_if($user->isSuperAdmin() && ! Auth::user()->isSuperAdmin(), 404);
+        $twoFactor->turnOff($user);
+        AuditLog::record('UPDATE', $user, $user->username, 'Two-step sign-in reset for '.$user->name);
+
+        return back()->with('success', $user->name.' can now sign in with the password only.');
     }
 
     /** Staff sign in with their email, so a username is only a label and can be made from it. */
@@ -171,6 +189,7 @@ class UserController extends Controller
     {
         return Role::query()
             ->where('is_active', true)
+            ->when(Tenant::institution(), fn (Builder $query, Institution $institution) => $query->whereNotIn('code', $institution->isInsurer() ? ['loan_officer'] : ['underwriter', 'claims_officer']))
             ->when(! Auth::user()->isSuperAdmin(), fn (Builder $query) => $query->where('code', '!=', 'super_admin'));
     }
 

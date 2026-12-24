@@ -6,8 +6,10 @@ use App\Models\AuditLog;
 use App\Models\Insurer;
 use App\Models\Loan;
 use App\Models\LoanProduct;
+use App\Services\RecordKeeper;
 use App\Support\Tenant;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -78,12 +80,9 @@ class LoanProductController extends Controller
             ->with('success', 'Product updated.');
     }
 
-    public function destroy(LoanProduct $product)
+    public function destroy(LoanProduct $product, RecordKeeper $keeper): RedirectResponse
     {
-        if ($product->loans()->exists()) {
-            return back()->withErrors(['general' => 'This product has loans; it cannot be deleted.']);
-        }
-        $product->delete();
+        $keeper->delete('loan-product', $product);
 
         return redirect()->route('loans.products')->with('success', 'Product deleted.');
     }
@@ -121,6 +120,7 @@ class LoanProductController extends Controller
             'grace_period_interest' => ['nullable', 'integer', 'min:0', 'lt:min_duration'],
             'requires_collateral' => ['nullable', 'boolean'],
             'requires_guarantors' => ['nullable', 'integer', 'min:0', 'max:2'],
+            'max_installment_share' => ['nullable', 'numeric', 'min:1', 'max:100'],
             'coa_loan_receivable' => ['nullable', Tenant::exists('coas')],
             'coa_interest_income' => ['nullable', Tenant::exists('coas')],
             'coa_fee_income' => ['nullable', Tenant::exists('coas')],

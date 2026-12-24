@@ -5,8 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\Institution;
-use App\Models\Region;
 use App\Services\SubscriptionService;
+use App\Support\Locations;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -15,8 +15,7 @@ class BranchController extends Controller
     public function index()
     {
         return view('admin.branches', [
-            'branches' => Branch::with(['institution', 'region'])->latest('id')->get(),
-            'regions' => Region::orderBy('name')->get(['id', 'name']),
+            'branches' => Branch::with(['institution', 'region', 'district'])->latest('id')->get(),
             'institutions' => Institution::orderBy('name')
                 ->when(! Auth::user()->isSuperAdmin(), fn ($q) => $q->whereKey(Auth::user()->institution_id))
                 ->get(),
@@ -35,7 +34,7 @@ class BranchController extends Controller
             'code' => ['required', 'string', 'max:60'],
             'short_name' => ['nullable', 'string', 'max:60'],
             'address' => ['nullable', 'string', 'max:255'],
-            'region_id' => ['nullable', 'exists:regions,id'],
+            ...Locations::rules($request),
             'phone' => ['nullable', 'string', 'max:60'],
             'email' => ['nullable', 'email', 'max:120'],
             'institution_id' => ['required', 'exists:institutions,id'],

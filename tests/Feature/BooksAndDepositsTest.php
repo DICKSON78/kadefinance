@@ -126,7 +126,8 @@ class BooksAndDepositsTest extends TestCase
         $metrics = $this->actingAs($this->createStaff($this->institution, 'Accountant'))
             ->get(route('compliance.statistical', ['year' => 2026, 'quarter' => 'Q2']))->assertOk()->viewData('data')['metrics'];
 
-        $this->assertEquals([1, 300000, 600000, 120], [
+        // The loan paid out on 1 July was not yet in the portfolio at the end of June.
+        $this->assertEquals([1, 300000, 300000, 120], [
             $metrics['Loans Disbursed in Period'], $metrics['Amount Disbursed in Period (TZS)'],
             $metrics['Gross Loan Portfolio (TZS)'], $metrics['Avg Lending Rate (% per year)'],
         ]);

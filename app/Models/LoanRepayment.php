@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\JournalPoster;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -14,6 +15,7 @@ class LoanRepayment extends Model
         'loan_id', 'payment_no', 'payment_date',
         'amount', 'principal', 'interest', 'fees', 'penalty',
         'payment_method', 'notes', 'journal_id', 'created_by',
+        'center_meeting_id', 'savings_transaction_id',
         'state_before', 'reversed_at', 'reversed_by', 'reversal_reason',
     ];
 
@@ -37,6 +39,17 @@ class LoanRepayment extends Model
     public function loan()
     {
         return $this->belongsTo(Loan::class);
+    }
+
+    /** The journal posted for this payment. */
+    public function journal(): ?JournalEntry
+    {
+        return app(JournalPoster::class)->existing('loan_repayment', $this->id);
+    }
+
+    public function savingsTransaction()
+    {
+        return $this->belongsTo(SavingsTransaction::class);
     }
 
     public function createdBy()

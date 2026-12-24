@@ -1,18 +1,22 @@
 <?php
 
 use App\Http\Controllers\Accounting\CoaController;
+use App\Http\Controllers\Accounting\FixedAssetController;
 use App\Http\Controllers\Accounting\JournalController;
 use App\Http\Controllers\AccountingPeriodController;
 use App\Http\Controllers\AlertController;
 use App\Http\Controllers\AppStoreController;
+use App\Http\Controllers\AreaAnalysisController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\BillingController;
 use App\Http\Controllers\BotReturnController;
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\BranchPerformanceController;
+use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\CenterController;
 use App\Http\Controllers\ChargeController;
 use App\Http\Controllers\ClickpesaWebhookController;
@@ -22,27 +26,47 @@ use App\Http\Controllers\ComplianceController;
 use App\Http\Controllers\CouncilLoanController;
 use App\Http\Controllers\CreditController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\FixedDepositController;
 use App\Http\Controllers\GenderEngagementController;
 use App\Http\Controllers\GroupController;
 use App\Http\Controllers\GuarantorController;
+use App\Http\Controllers\Hr\AdvanceController;
+use App\Http\Controllers\Hr\AttendanceController;
+use App\Http\Controllers\Hr\LeaveController;
+use App\Http\Controllers\Hr\MyWorkController;
+use App\Http\Controllers\Hr\StaffController;
+use App\Http\Controllers\ImportController;
 use App\Http\Controllers\InstitutionController;
+use App\Http\Controllers\Insurance\ClaimController;
+use App\Http\Controllers\Insurance\CustomerController as InsuredController;
+use App\Http\Controllers\Insurance\IntermediaryController;
+use App\Http\Controllers\Insurance\OverviewController;
+use App\Http\Controllers\Insurance\PolicyController;
+use App\Http\Controllers\Insurance\PremiumController;
+use App\Http\Controllers\Insurance\ProductController as InsuranceProductController;
+use App\Http\Controllers\Insurance\ReinsuranceController;
+use App\Http\Controllers\Insurance\ReportController as InsuranceReportController;
 use App\Http\Controllers\InsuranceController;
 use App\Http\Controllers\LateLoanController;
 use App\Http\Controllers\LoanController;
 use App\Http\Controllers\LoanFundController;
 use App\Http\Controllers\LoanProductController;
+use App\Http\Controllers\LocationController;
 use App\Http\Controllers\NotificationLogController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\ProvisionController;
+use App\Http\Controllers\RecordController;
 use App\Http\Controllers\RecurringDepositController;
 use App\Http\Controllers\ReportsController;
 use App\Http\Controllers\SaasController;
 use App\Http\Controllers\SavingsAccountController;
 use App\Http\Controllers\SavingsProductController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\SupplierBillController;
 use App\Http\Controllers\SystemLogController;
+use App\Http\Controllers\TillController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VicobaController;
 use App\Models\Plan;
@@ -63,8 +87,11 @@ Route::get('/', function () {
 })->name('landing');
 Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:login')->name('login.post');
+Route::get('/login/code', [LoginController::class, 'showCodeForm'])->name('login.code');
+Route::post('/login/code', [LoginController::class, 'code'])->middleware('throttle:login-code')->name('login.code.post');
 Route::get('/register', [RegisterController::class, 'showRegisterForm'])->name('register');
 Route::post('/register', [RegisterController::class, 'register'])->name('register.post');
+Route::get('/locations/{level}/{parent}', LocationController::class)->whereIn('level', ['district', 'ward', 'street'])->whereNumber('parent')->middleware('throttle:120,1')->name('locations');
 
 // ============ Password reset ============
 Route::get('/forgot-password', [ForgotPasswordController::class, 'showLinkRequestForm'])->name('password.request');
@@ -91,7 +118,7 @@ Route::view('/privacy', 'legal.privacy')->name('privacy');
 // ============ Clickpesa webhook (public; CSRF exempt) ============
 Route::post('/clickpesa/webhook', [ClickpesaWebhookController::class, 'handle']);
 
-Route::middleware(['auth', 'trial', 'log.activity'])->group(function () {
+Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
     // ============ Dashboard ============
@@ -142,6 +169,7 @@ Route::middleware(['auth', 'trial', 'log.activity'])->group(function () {
     Route::post('/centers/{center}/meetings', [CenterController::class, 'storeMeeting'])->name('centers.meetings.store')->middleware('can:clients.manage');
     Route::get('/centers/meetings/{meeting}/attendance', [CenterController::class, 'attendance'])->name('centers.attendance');
     Route::post('/centers/meetings/{meeting}/attendance', [CenterController::class, 'saveAttendance'])->name('centers.attendance.save')->middleware('can:clients.manage');
+    Route::post('/centers/meetings/{meeting}/collect', [CenterController::class, 'collect'])->name('centers.collect')->middleware(['can:loans.repay', 'till']);
     Route::get('/centers/{center}', [CenterController::class, 'show'])->name('centers.show');
 
     // ============ Mikopo (Loans) ============
@@ -178,8 +206,8 @@ Route::middleware(['auth', 'trial', 'log.activity'])->group(function () {
     Route::put('/loans/{loan}', [LoanController::class, 'update'])->name('loans.update')->middleware('can:loans.apply');
     Route::post('/loans/{loan}/approve', [LoanController::class, 'approve'])->name('loans.approve')->middleware('can:loans.approve,loan');
     Route::post('/loans/{loan}/reject', [LoanController::class, 'reject'])->name('loans.reject')->middleware('can:loans.approve,loan');
-    Route::post('/loans/{loan}/disburse', [LoanController::class, 'disburse'])->name('loans.disburse')->middleware('can:loans.disburse');
-    Route::post('/loans/{loan}/repay', [LoanController::class, 'repay'])->name('loans.repay')->middleware('can:loans.repay');
+    Route::post('/loans/{loan}/disburse', [LoanController::class, 'disburse'])->name('loans.disburse')->middleware(['can:loans.disburse', 'till']);
+    Route::post('/loans/{loan}/repay', [LoanController::class, 'repay'])->name('loans.repay')->middleware(['can:loans.repay', 'till']);
     Route::get('/loans/{loan}/restructures', [LoanController::class, 'restructures'])->name('loans.restructures')->middleware('can:loans.restructure');
     Route::post('/loans/{loan}/restructures', [LoanController::class, 'storeRestructure'])->name('loans.restructure.store')->middleware('can:loans.restructure');
     Route::post('/loans/{loan}/write-off', [LoanController::class, 'writeOff'])->name('loans.writeoff')->middleware('can:loans.writeoff');
@@ -191,8 +219,11 @@ Route::middleware(['auth', 'trial', 'log.activity'])->group(function () {
         Route::get('/savings/accounts/create', [SavingsAccountController::class, 'create'])->name('savings.create')->middleware('can:savings.transact');
         Route::post('/savings/accounts', [SavingsAccountController::class, 'store'])->name('savings.store')->middleware('can:savings.transact');
         Route::get('/savings/accounts/{account}', [SavingsAccountController::class, 'show'])->name('savings.show')->middleware('can:savings.view');
-        Route::post('/savings/accounts/{account}/deposit', [SavingsAccountController::class, 'deposit'])->name('savings.deposit')->middleware('can:savings.transact');
-        Route::post('/savings/accounts/{account}/withdraw', [SavingsAccountController::class, 'withdraw'])->name('savings.withdraw')->middleware('can:savings.transact');
+        Route::post('/savings/accounts/{account}/deposit', [SavingsAccountController::class, 'deposit'])->name('savings.deposit')->middleware(['can:savings.transact', 'till']);
+        Route::post('/savings/accounts/{account}/withdraw', [SavingsAccountController::class, 'withdraw'])->name('savings.withdraw')->middleware(['can:savings.transact', 'till']);
+        Route::post('/savings/accounts/{account}/pay-loan', [SavingsAccountController::class, 'payLoan'])->name('savings.pay_loan')->middleware('can:savings.transact');
+        Route::post('/savings/accounts/{account}/hold', [SavingsAccountController::class, 'hold'])->name('savings.hold')->middleware('can:savings.hold');
+        Route::post('/savings/transactions/{transaction}/reverse', [SavingsAccountController::class, 'reverse'])->name('savings.reverse')->middleware('can:savings.reverse');
         Route::post('/savings/accounts/{account}/close', [SavingsAccountController::class, 'close'])->name('savings.close')->middleware('can:savings.transact');
         Route::get('/savings/accounts/{account}/transactions', [SavingsAccountController::class, 'transactions'])->name('savings.transactions')->middleware('can:savings.view');
         Route::get('/savings/accounts/{account}/transfer', [SavingsAccountController::class, 'transferForm'])->name('savings.transfer')->middleware('can:savings.transact');
@@ -215,17 +246,27 @@ Route::middleware(['auth', 'trial', 'log.activity'])->group(function () {
         // Amana za Muda (Fixed Deposits)
         Route::get('/savings/fixed-deposits', [FixedDepositController::class, 'index'])->name('savings.fixed_deposits')->middleware('can:savings.view');
         Route::get('/savings/fixed-deposits/create', [FixedDepositController::class, 'create'])->name('savings.fixed_deposits.create')->middleware('can:savings.transact');
-        Route::post('/savings/fixed-deposits', [FixedDepositController::class, 'store'])->name('savings.fixed_deposits.store')->middleware('can:savings.transact');
+        Route::post('/savings/fixed-deposits', [FixedDepositController::class, 'store'])->name('savings.fixed_deposits.store')->middleware(['can:savings.transact', 'till']);
         Route::get('/savings/fixed-deposits/{deposit}', [FixedDepositController::class, 'show'])->name('savings.fixed_deposits.show')->middleware('can:savings.view');
-        Route::post('/savings/fixed-deposits/{deposit}/close', [FixedDepositController::class, 'close'])->name('savings.fixed_deposits.close')->middleware('can:savings.transact');
+        Route::post('/savings/fixed-deposits/{deposit}/close', [FixedDepositController::class, 'close'])->name('savings.fixed_deposits.close')->middleware(['can:savings.transact', 'till']);
 
         // Amana za Mara kwa Mara (Recurring Deposits)
         Route::get('/savings/recurring-deposits', [RecurringDepositController::class, 'index'])->name('savings.recurring_deposits')->middleware('can:savings.view');
         Route::get('/savings/recurring-deposits/create', [RecurringDepositController::class, 'create'])->name('savings.recurring_deposits.create')->middleware('can:savings.transact');
         Route::post('/savings/recurring-deposits', [RecurringDepositController::class, 'store'])->name('savings.recurring_deposits.store')->middleware('can:savings.transact');
         Route::get('/savings/recurring-deposits/{deposit}', [RecurringDepositController::class, 'show'])->name('savings.recurring_deposits.show')->middleware('can:savings.view');
-        Route::post('/savings/recurring-deposits/{deposit}/pay', [RecurringDepositController::class, 'pay'])->name('savings.recurring_deposits.pay')->middleware('can:savings.transact');
-        Route::post('/savings/recurring-deposits/{deposit}/close', [RecurringDepositController::class, 'close'])->name('savings.recurring_deposits.close')->middleware('can:savings.transact');
+        Route::post('/savings/recurring-deposits/{deposit}/pay', [RecurringDepositController::class, 'pay'])->name('savings.recurring_deposits.pay')->middleware(['can:savings.transact', 'till']);
+        Route::post('/savings/recurring-deposits/{deposit}/close', [RecurringDepositController::class, 'close'])->name('savings.recurring_deposits.close')->middleware(['can:savings.transact', 'till']);
+    });
+
+    // ============ Cashier till ============
+    Route::middleware('app:accounting')->group(function () {
+        Route::get('/accounting/till', [TillController::class, 'index'])->name('accounting.till')->middleware('can:till.open');
+        Route::post('/accounting/till', [TillController::class, 'open'])->name('accounting.till.open')->middleware('can:till.use');
+        Route::post('/accounting/till/rule', [TillController::class, 'rule'])->name('accounting.till.rule')->middleware('can:settings.manage');
+        Route::get('/accounting/till/{session}', [TillController::class, 'show'])->name('accounting.till.show')->middleware('can:till.open');
+        Route::post('/accounting/till/{session}/close', [TillController::class, 'close'])->name('accounting.till.close')->middleware('can:till.use');
+        Route::post('/accounting/till/{session}/review', [TillController::class, 'review'])->name('accounting.till.review')->middleware('can:till.review');
     });
 
     // ============ Uhasibu (Accounting) — App: Accounting ============
@@ -239,10 +280,19 @@ Route::middleware(['auth', 'trial', 'log.activity'])->group(function () {
         Route::post('/accounting/expenses', [ExpenseController::class, 'store'])->name('accounting.expenses.store');
         Route::post('/accounting/expenses/{expense}/reverse', [ExpenseController::class, 'reverse'])->name('accounting.expenses.reverse');
 
+        Route::get('/accounting/bills', [SupplierBillController::class, 'index'])->name('accounting.bills');
+        Route::post('/accounting/bills', [SupplierBillController::class, 'store'])->name('accounting.bills.store');
+        Route::post('/accounting/bills/{bill}/pay', [SupplierBillController::class, 'pay'])->name('accounting.bills.pay');
+        Route::post('/accounting/bills/{bill}/reverse', [SupplierBillController::class, 'reverse'])->name('accounting.bills.reverse');
+        Route::get('/accounting/budget', [BudgetController::class, 'index'])->name('accounting.budget');
+        Route::post('/accounting/budget', [BudgetController::class, 'store'])->name('accounting.budget.store');
+
         Route::get('/accounting/journals', [JournalController::class, 'index'])->name('accounting.journals');
         Route::get('/accounting/journals/create', [JournalController::class, 'create'])->name('accounting.journals.create');
         Route::post('/accounting/journals', [JournalController::class, 'store'])->name('accounting.journals.store');
         Route::get('/accounting/journals/{journal}', [JournalController::class, 'show'])->name('accounting.journals.show');
+        Route::get('/accounting/journals/{journal}/edit', [JournalController::class, 'edit'])->name('accounting.journals.edit');
+        Route::put('/accounting/journals/{journal}', [JournalController::class, 'update'])->name('accounting.journals.update');
         Route::post('/accounting/journals/{journal}/post', [JournalController::class, 'post'])->name('accounting.journals.post');
         Route::post('/accounting/journals/{journal}/void', [JournalController::class, 'void'])->name('accounting.journals.void');
 
@@ -278,6 +328,11 @@ Route::middleware(['auth', 'trial', 'log.activity'])->group(function () {
         Route::post('/accounting/provisions/rules', [ProvisionController::class, 'rules_save'])->name('accounting.provisions.rules_store');
 
         // Accounting Periods
+        Route::get('/accounting/assets', [FixedAssetController::class, 'index'])->name('accounting.assets');
+        Route::post('/accounting/assets', [FixedAssetController::class, 'store'])->name('accounting.assets.store');
+        Route::post('/accounting/assets/depreciation', [FixedAssetController::class, 'depreciate'])->name('accounting.assets.depreciate');
+        Route::put('/accounting/assets/{asset}', [FixedAssetController::class, 'update'])->name('accounting.assets.update');
+        Route::post('/accounting/assets/{asset}/dispose', [FixedAssetController::class, 'dispose'])->name('accounting.assets.dispose');
         Route::get('/accounting/periods', [AccountingPeriodController::class, 'index'])->name('accounting.periods');
         Route::post('/accounting/periods', [AccountingPeriodController::class, 'create'])->name('accounting.periods.store');
         Route::post('/accounting/periods/current', [AccountingPeriodController::class, 'current'])->name('accounting.periods.current');
@@ -302,6 +357,82 @@ Route::middleware(['auth', 'trial', 'log.activity'])->group(function () {
         });
     });
 
+    // ============ Kampuni ya bima (Insurance company) ============
+    Route::middleware(['can:ins.view', 'app:insurer'])->prefix('insurer')->name('ins.')->group(function () {
+        Route::get('/', [OverviewController::class, 'index'])->name('index');
+        Route::put('/company', [OverviewController::class, 'company'])->name('company')->middleware('can:ins.setup');
+
+        Route::get('/customers', [InsuredController::class, 'index'])->name('customers.index');
+        Route::get('/customers/create', [InsuredController::class, 'create'])->name('customers.create')->middleware('can:ins.underwrite');
+        Route::post('/customers', [InsuredController::class, 'store'])->name('customers.store')->middleware('can:ins.underwrite');
+        Route::get('/customers/{customer}', [InsuredController::class, 'show'])->name('customers.show');
+        Route::get('/customers/{customer}/edit', [InsuredController::class, 'edit'])->name('customers.edit')->middleware('can:ins.underwrite');
+        Route::put('/customers/{customer}', [InsuredController::class, 'update'])->name('customers.update')->middleware('can:ins.underwrite');
+
+        Route::get('/quotations', [PolicyController::class, 'quotes'])->name('quotes');
+        Route::get('/renewals', [PolicyController::class, 'renewals'])->name('renewals');
+        Route::get('/policies', [PolicyController::class, 'index'])->name('policies.index');
+        Route::get('/policies/{policy}', [PolicyController::class, 'show'])->whereNumber('policy')->name('policies.show');
+        Route::get('/policies/{policy}/document', [PolicyController::class, 'document'])->name('policies.document');
+        Route::middleware('can:ins.underwrite')->group(function () {
+            Route::get('/policies/create', [PolicyController::class, 'create'])->name('policies.create');
+            Route::post('/policies', [PolicyController::class, 'store'])->name('policies.store');
+            Route::get('/policies/{policy}/edit', [PolicyController::class, 'edit'])->name('policies.edit');
+            Route::put('/policies/{policy}', [PolicyController::class, 'update'])->name('policies.update');
+            Route::post('/policies/{policy}/decide', [PolicyController::class, 'decide'])->name('policies.decide');
+            Route::post('/policies/{policy}/issue', [PolicyController::class, 'issue'])->name('policies.issue');
+            Route::post('/policies/{policy}/endorse', [PolicyController::class, 'endorse'])->name('policies.endorse');
+            Route::post('/policies/{policy}/cancel', [PolicyController::class, 'cancel'])->name('policies.cancel');
+            Route::post('/policies/{policy}/renew', [PolicyController::class, 'renew'])->name('policies.renew');
+        });
+
+        Route::get('/premium', [PremiumController::class, 'index'])->name('premium');
+        Route::get('/receipts/{receipt}', [PremiumController::class, 'show'])->name('receipts.show');
+        Route::post('/policies/{policy}/receipts', [PremiumController::class, 'store'])->name('receipts.store')->middleware('can:ins.cash');
+        Route::post('/receipts/{receipt}/reverse', [PremiumController::class, 'reverse'])->name('receipts.reverse')->middleware('can:ins.books');
+        Route::post('/premium/taxes', [PremiumController::class, 'payTax'])->name('taxes.pay')->middleware('can:ins.books');
+
+        Route::get('/commission', [IntermediaryController::class, 'commission'])->name('commission')->middleware('can:ins.books');
+        Route::post('/commission', [IntermediaryController::class, 'pay'])->name('commission.pay')->middleware('can:ins.books');
+        Route::get('/intermediaries', [IntermediaryController::class, 'index'])->name('intermediaries');
+        Route::post('/intermediaries', [IntermediaryController::class, 'store'])->name('intermediaries.store')->middleware('can:ins.setup');
+        Route::put('/intermediaries/{intermediary}', [IntermediaryController::class, 'update'])->name('intermediaries.update')->middleware('can:ins.setup');
+
+        Route::get('/claims', [ClaimController::class, 'index'])->name('claims.index');
+        Route::get('/claims/create', [ClaimController::class, 'create'])->name('claims.create')->middleware('can:ins.claims');
+        Route::get('/claims/{claim}', [ClaimController::class, 'show'])->name('claims.show');
+        Route::get('/claims/{claim}/voucher', [ClaimController::class, 'voucher'])->name('claims.voucher');
+        Route::post('/claims/{claim}/pay', [ClaimController::class, 'pay'])->name('claims.pay')->middleware('can:ins.cash');
+        Route::post('/claims/{claim}/record', [ClaimController::class, 'record'])->name('claims.record')->middleware('can:ins.cash');
+        Route::post('/claims/{claim}/decide', [ClaimController::class, 'decide'])->name('claims.decide')->middleware('can:ins.claims_approve');
+        Route::post('/claims/{claim}/reopen', [ClaimController::class, 'reopen'])->name('claims.reopen')->middleware('can:ins.claims_approve');
+        Route::middleware('can:ins.claims')->group(function () {
+            Route::post('/policies/{policy}/claims', [ClaimController::class, 'store'])->name('claims.store');
+            Route::post('/claims/{claim}/step', [ClaimController::class, 'step'])->name('claims.step');
+            Route::post('/claims/{claim}/reserve', [ClaimController::class, 'reserve'])->name('claims.reserve');
+        });
+
+        Route::get('/reinsurance', [ReinsuranceController::class, 'index'])->name('reinsurance')->middleware('can:ins.books');
+        Route::get('/reinsurers/{reinsurer}/bordereau', [ReinsuranceController::class, 'bordereau'])->name('reinsurers.bordereau')->middleware('can:ins.books');
+        Route::post('/reinsurance/settle', [ReinsuranceController::class, 'settle'])->name('reinsurance.settle')->middleware('can:ins.books');
+        Route::post('/reinsurers', [ReinsuranceController::class, 'storeReinsurer'])->name('reinsurers.store')->middleware('can:ins.setup');
+        Route::put('/reinsurers/{reinsurer}', [ReinsuranceController::class, 'updateReinsurer'])->name('reinsurers.update')->middleware('can:ins.setup');
+        Route::post('/treaties', [ReinsuranceController::class, 'storeTreaty'])->name('treaties.store')->middleware('can:ins.setup');
+        Route::delete('/treaties/{treaty}', [ReinsuranceController::class, 'destroyTreaty'])->name('treaties.destroy')->middleware('can:ins.setup');
+
+        Route::get('/products', [InsuranceProductController::class, 'index'])->name('products.index');
+        Route::get('/products/create', [InsuranceProductController::class, 'create'])->name('products.create')->middleware('can:ins.setup');
+        Route::post('/products', [InsuranceProductController::class, 'store'])->name('products.store')->middleware('can:ins.setup');
+        Route::get('/products/{product}', [InsuranceProductController::class, 'show'])->name('products.show');
+        Route::get('/products/{product}/edit', [InsuranceProductController::class, 'edit'])->name('products.edit')->middleware('can:ins.setup');
+        Route::put('/products/{product}', [InsuranceProductController::class, 'update'])->name('products.update')->middleware('can:ins.setup');
+
+        Route::get('/reports/performance', [InsuranceReportController::class, 'performance'])->name('reports')->middleware('can:ins.books');
+        Route::get('/reports/premium', [InsuranceReportController::class, 'premium'])->name('reports.premium')->middleware('can:ins.books');
+        Route::get('/reports/reserves', [InsuranceReportController::class, 'closings'])->name('closings')->middleware('can:ins.books');
+        Route::post('/reports/reserves', [InsuranceReportController::class, 'close'])->name('closings.store')->middleware('can:ins.books');
+    });
+
     // ============ In-app alerts (the bell in the header) ============
     Route::get('/alerts', [AlertController::class, 'index'])->name('alerts.index');
     Route::get('/alerts/feed', [AlertController::class, 'feed'])->name('alerts.feed');
@@ -318,6 +449,7 @@ Route::middleware(['auth', 'trial', 'log.activity'])->group(function () {
         Route::get('/reports/loan-product-performance', [ReportsController::class, 'loanProductPerformance'])->name('reports.loan_product_performance');
         Route::get('/reports/client-survival', [ReportsController::class, 'clientSurvival'])->name('reports.client_survival');
         Route::get('/reports/branches', BranchPerformanceController::class)->middleware('can:reports.branches')->name('reports.branches');
+        Route::get('/reports/areas', AreaAnalysisController::class)->name('reports.areas');
         Route::get('/reports/gender', GenderEngagementController::class)->name('reports.gender');
     });
 
@@ -367,6 +499,7 @@ Route::middleware(['auth', 'trial', 'log.activity'])->group(function () {
         Route::delete('/vicoba/{group}/members/{member}', [VicobaController::class, 'memberDestroy'])->name('vicoba.member.destroy');
         Route::get('/vicoba/{group}/meetings/create', [VicobaController::class, 'meetingCreate'])->name('vicoba.meeting.create');
         Route::post('/vicoba/{group}/meetings', [VicobaController::class, 'meetingStore'])->name('vicoba.meeting.store');
+        Route::post('/vicoba/meetings/{meeting}/reverse', [VicobaController::class, 'meetingReverse'])->name('vicoba.meeting.reverse');
         Route::post('/vicoba/meetings/{meeting}/close', [VicobaController::class, 'meetingClose'])->name('vicoba.meeting.close');
         Route::get('/vicoba/members/{member}/passbook', [VicobaController::class, 'passbook'])->name('vicoba.passbook');
         Route::get('/vicoba/members/{member}/certificate', [VicobaController::class, 'certificate'])->name('vicoba.certificate');
@@ -383,6 +516,8 @@ Route::middleware(['auth', 'trial', 'log.activity'])->group(function () {
     Route::get('/billing', [BillingController::class, 'index'])->name('billing.index')->middleware('can:billing.manage');
     Route::post('/billing/plan', [BillingController::class, 'changePlan'])->name('billing.plan')->middleware('can:billing.manage');
     Route::post('/billing/invoices', [BillingController::class, 'generateInvoice'])->name('billing.invoice')->middleware('can:billing.manage');
+    Route::post('/billing/invoices/{invoice}/pay', [BillingController::class, 'payByPhone'])->name('billing.invoice.pay')->middleware(['can:billing.manage', 'throttle:10,1']);
+    Route::post('/billing/invoices/{invoice}/check', [BillingController::class, 'checkPayment'])->name('billing.invoice.check')->middleware(['can:billing.manage', 'throttle:20,1']);
     Route::post('/billing/invoices/{invoice}/paid', [BillingController::class, 'markPaid'])->name('billing.invoice.paid')->middleware('can:platform.manage');
 
     // ============ AI Credit Assessment — App: Credit Profile ============
@@ -394,11 +529,16 @@ Route::middleware(['auth', 'trial', 'log.activity'])->group(function () {
     });
 
     // ============ Watumiaji (Users) ============
+    Route::get('/admin/import', [ImportController::class, 'index'])->name('admin.import')->middleware('can:settings.manage');
+    Route::get('/admin/import/{type}/template', [ImportController::class, 'template'])->name('admin.import.template')->middleware('can:settings.manage');
+    Route::post('/admin/import', [ImportController::class, 'store'])->name('admin.import.store')->middleware('can:settings.manage');
+
     Route::get('/users', [UserController::class, 'index'])->name('users.index')->middleware('can:users.manage');
     Route::get('/users/create', [UserController::class, 'create'])->name('users.create')->middleware('can:users.manage');
     Route::post('/users', [UserController::class, 'store'])->name('users.store')->middleware('can:users.manage');
     Route::get('/users/{user}/edit', [UserController::class, 'edit'])->name('users.edit')->middleware('can:users.manage');
     Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update')->middleware('can:users.manage');
+    Route::delete('/users/{user}/two-factor', [UserController::class, 'resetTwoFactor'])->name('users.two_factor.reset')->middleware('can:users.manage');
     Route::delete('/users/{user}', [UserController::class, 'destroy'])->name('users.destroy')->middleware('can:users.manage');
 
     // ============ Mipangilio (Settings) ============
@@ -407,6 +547,9 @@ Route::middleware(['auth', 'trial', 'log.activity'])->group(function () {
     Route::get('/notifications', [NotificationLogController::class, 'index'])->name('notifications.index')->middleware('can:audit.view');
     Route::get('/profile', [LoginController::class, 'profile'])->name('users.profile');
     Route::post('/profile/password', [LoginController::class, 'changePassword'])->name('users.password');
+    Route::post('/profile/two-factor', [TwoFactorController::class, 'start'])->name('users.two_factor.start');
+    Route::post('/profile/two-factor/confirm', [TwoFactorController::class, 'confirm'])->name('users.two_factor.confirm')->middleware('throttle:10,1');
+    Route::delete('/profile/two-factor', [TwoFactorController::class, 'destroy'])->name('users.two_factor.destroy')->middleware('throttle:10,1');
 
     // ============ Admin: Branches ============
     Route::get('/admin/branches', [BranchController::class, 'index'])->name('admin.branches')->middleware('can:branches.manage');
@@ -438,6 +581,8 @@ Route::middleware(['auth', 'trial', 'log.activity'])->group(function () {
         Route::post('/plans', [SaasController::class, 'planStore'])->name('plans.store');
         Route::post('/plans/{plan}', [SaasController::class, 'planUpdate'])->name('plans.update');
         Route::post('/plans/{plan}/toggle', [SaasController::class, 'planToggle'])->name('plans.toggle');
+        Route::get('/lists', [RecordController::class, 'lists'])->name('lists');
+        Route::post('/lists/{kind}', [RecordController::class, 'store'])->name('lists.store');
         Route::get('/apps', [SaasController::class, 'apps'])->name('apps');
         Route::post('/apps/toggle', [SaasController::class, 'appToggle'])->name('apps.toggle');
         Route::post('/context', [SaasController::class, 'contextSet'])->name('context.set');
@@ -445,17 +590,64 @@ Route::middleware(['auth', 'trial', 'log.activity'])->group(function () {
     });
 
     // ============ Payroll ============
+    // ============ HR ============
+    Route::prefix('hr')->name('hr.')->group(function () {
+        Route::middleware('can:hr.self')->group(function () {
+            Route::get('/me', [MyWorkController::class, 'show'])->name('me');
+            Route::post('/me/clock', [MyWorkController::class, 'clock'])->name('me.clock');
+            Route::post('/me/leaves', [MyWorkController::class, 'leave'])->name('me.leave');
+            Route::post('/me/advances', [MyWorkController::class, 'advance'])->name('me.advance');
+            Route::get('/me/payslips/{salary}', [MyWorkController::class, 'payslip'])->name('me.payslip');
+        });
+
+        Route::middleware('can:hr.manage')->group(function () {
+            Route::get('/', [StaffController::class, 'overview'])->name('index');
+            Route::get('/staff', [StaffController::class, 'index'])->name('staff.index');
+            Route::get('/staff/create', [StaffController::class, 'create'])->name('staff.create');
+            Route::post('/staff', [StaffController::class, 'store'])->name('staff.store');
+            Route::get('/staff/{employee}', [StaffController::class, 'show'])->name('staff.show');
+            Route::get('/staff/{employee}/edit', [StaffController::class, 'edit'])->name('staff.edit');
+            Route::put('/staff/{employee}', [StaffController::class, 'update'])->name('staff.update');
+            Route::post('/staff/{employee}/toggle', [StaffController::class, 'toggle'])->name('staff.toggle');
+            Route::get('/staff/{employee}/particulars', [StaffController::class, 'particulars'])->name('staff.particulars');
+            Route::post('/staff/{employee}/records', [StaffController::class, 'record'])->name('staff.records.store');
+
+            Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance');
+            Route::post('/attendance', [AttendanceController::class, 'store'])->name('attendance.store');
+
+            Route::get('/leaves', [LeaveController::class, 'index'])->name('leaves');
+            Route::post('/leaves', [LeaveController::class, 'store'])->name('leaves.store');
+            Route::post('/leaves/{leave}/approve', [LeaveController::class, 'approve'])->name('leaves.approve');
+            Route::post('/leaves/{leave}/reject', [LeaveController::class, 'reject'])->name('leaves.reject');
+
+            Route::get('/advances', [AdvanceController::class, 'index'])->name('advances');
+            Route::post('/advances', [AdvanceController::class, 'store'])->name('advances.store');
+            Route::post('/advances/{advance}/approve', [AdvanceController::class, 'approve'])->name('advances.approve');
+            Route::post('/advances/{advance}/reject', [AdvanceController::class, 'reject'])->name('advances.reject');
+            Route::post('/advances/{advance}/pay', [AdvanceController::class, 'pay'])->name('advances.pay');
+        });
+    });
+
+    // ============ Documents ============
+    // Who may see or change a file depends on whose file it is, so the controller asks.
+    Route::post('/documents/{kind}/{id}', [DocumentController::class, 'store'])->whereIn('kind', ['loan', 'client', 'staff', 'insured', 'policy', 'claim'])->name('documents.store');
+    Route::get('/documents/{document}', [DocumentController::class, 'show'])->name('documents.show');
+    // Who may do what to which record is in App\Support\Records.
+    Route::controller(RecordController::class)->prefix('records/{kind}/{id}')->name('records.')->whereNumber('id')->group(function () {
+        Route::get('/edit', 'edit')->name('edit');
+        Route::put('/', 'update')->name('update');
+        Route::delete('/', 'destroy')->name('destroy');
+    });
+    Route::delete('/documents/{document}', [DocumentController::class, 'destroy'])->name('documents.destroy');
+
     Route::middleware(['can:payroll.manage', 'app:payroll'])->prefix('payroll')->group(function () {
         Route::get('/', [PayrollController::class, 'index'])->name('payroll.index');
         Route::post('/process', [PayrollController::class, 'process'])->name('payroll.process');
         Route::get('/statutory', [PayrollController::class, 'statutory'])->name('payroll.statutory');
+        Route::post('/statutory/pay', [PayrollController::class, 'statutoryPay'])->name('payroll.statutory.pay');
+        Route::post('/salaries/approve', [PayrollController::class, 'approveAll'])->name('payroll.approve_all');
+        Route::post('/salaries/pay', [PayrollController::class, 'payAll'])->name('payroll.pay_all');
         Route::get('/bank-file', [PayrollController::class, 'bankFile'])->name('payroll.bank_file');
-
-        Route::get('/employees', [PayrollController::class, 'employees'])->name('payroll.employees');
-        Route::get('/employees/create', [PayrollController::class, 'employeeCreate'])->name('payroll.employees.create');
-        Route::post('/employees', [PayrollController::class, 'employeeStore'])->name('payroll.employees.store');
-        Route::get('/employees/{employee}', [PayrollController::class, 'employeeShow'])->name('payroll.employees.show');
-        Route::post('/employees/{employee}/toggle', [PayrollController::class, 'employeeToggle'])->name('payroll.employees.toggle');
 
         Route::get('/payheads', [PayrollController::class, 'payheads'])->name('payroll.payheads');
         Route::post('/payheads', [PayrollController::class, 'payheadsStore'])->name('payroll.payheads.store');
@@ -469,9 +661,5 @@ Route::middleware(['auth', 'trial', 'log.activity'])->group(function () {
         Route::post('/salaries/{salary}/paid', [PayrollController::class, 'salaryPaid'])->name('payroll.salary.paid');
         Route::post('/salaries/{salary}/cancel', [PayrollController::class, 'salaryCancel'])->name('payroll.salary.cancel');
 
-        Route::get('/leaves', [PayrollController::class, 'leaves'])->name('payroll.leaves');
-        Route::post('/leaves', [PayrollController::class, 'leaveStore'])->name('payroll.leaves.store');
-        Route::post('/leaves/{leave}/approve', [PayrollController::class, 'leaveApprove'])->name('payroll.leaves.approve');
-        Route::post('/leaves/{leave}/reject', [PayrollController::class, 'leaveReject'])->name('payroll.leaves.reject');
     });
 });

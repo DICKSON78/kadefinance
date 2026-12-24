@@ -13,7 +13,7 @@
 <div id="login-alert" class="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
     <div class="flex items-center">
         <i class="ph ph-warning-circle mr-2 text-red-600"></i>
-        <span class="text-red-600 text-sm font-medium">Invalid email or password</span>
+        <span class="text-red-600 text-sm font-medium">{{ $errors->first() }}</span>
         <button type="button" class="ml-auto text-red-400 hover:text-red-600" onclick="document.getElementById('login-alert').remove();" style="border:none;background:none;cursor:pointer;">
             <span>&times;</span>
         </button>
@@ -39,7 +39,6 @@
                    class="w-full pl-11 pr-4 py-2.5 border border-[#D0D5E3] rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none transition-all duration-200 focus:ring-3 focus:ring-[#6E72A8]/15 focus:border-[#6E72A8]"
                    placeholder="you@institution.co.tz">
         </div>
-        @error('email')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
     </div>
 
     <div>
@@ -68,7 +67,7 @@
     </div>
 
     <button type="submit" class="w-full py-2.5 text-white rounded-lg font-bold text-sm transition-colors"
-            style="background:#5F6299;" onmouseover="this.style.background='#4E5186'" onmouseout="this.style.background='#5F6299'">
+            style="background:#2F5D5B;" onmouseover="this.style.background='#244A48'" onmouseout="this.style.background='#2F5D5B'">
         Sign in
     </button>
 </form>

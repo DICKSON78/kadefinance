@@ -85,5 +85,7 @@
             </form>
         </div>
     </div>
+
+    @include('settings._two_factor')
 </div>
 @endsection

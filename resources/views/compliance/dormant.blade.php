@@ -68,7 +68,7 @@
                     <td>{{ $a->product?->name ?? '—' }}</td>
                     <td><span class="text-xs px-2 py-1 rounded-full" style="background:#f3f4f6;color:#6b7280;">{{ $a->status }}</span></td>
                     <td class="text-right font-semibold">TZS {{ number_format($a->balance, 2) }}</td>
-                    <td>{{ $a->updated_at->format('d/m/Y') }}</td>
+                    <td>{{ \Carbon\Carbon::parse($a->last_activity ?? $a->opened_at)->format('d/m/Y') }}</td>
                 </tr>
                 @empty
                 <tr>

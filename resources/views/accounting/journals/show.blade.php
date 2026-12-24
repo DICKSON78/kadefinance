@@ -10,6 +10,8 @@
 <x-page-head title="{{ $journal->journal_no }}" subtitle="Journal entry" back="1" backUrl="{{ route('accounting.journals') }}">
     <x-slot:actions>
         @if($journal->status === 'Draft')
+            @if($journal->reference_type === null)<a href="{{ route('accounting.journals.edit', $journal) }}" class="kade-btn kade-btn-outline"><i class="ph ph-pencil-simple"></i> Edit</a>@endif
+            <x-record-actions kind="journal" :record="$journal" labels />
             <form method="POST" action="{{ route('accounting.journals.post', $journal) }}">
                 @csrf
                 <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-check"></i> Post to the books</button>

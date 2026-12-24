@@ -1,15 +1,16 @@
 @extends('layouts.app')
 
-@section('title', 'New Journal Entry - FedhaDesk')
+@section('title', ($journal->exists ? 'Edit' : 'New').' Journal Entry - FedhaDesk')
 
 @section('content')
 @php
+    $back = $journal->exists ? route('accounting.journals.show', $journal) : route('accounting.journals');
     $blank = ['coa_id' => '', 'debit' => '', 'credit' => '', 'memo' => ''];
-    $lines = array_values(array_map(fn ($line) => array_merge($blank, array_map('strval', $line)), old('lines', [$blank, $blank])));
+    $lines = array_values(array_map(fn ($line) => array_merge($blank, array_map('strval', $line)), old('lines', $journal->exists ? $journal->lines->map(fn ($line) => ['coa_id' => $line->coa_id, 'debit' => $line->debit > 0 ? (float) $line->debit : '', 'credit' => $line->credit > 0 ? (float) $line->credit : '', 'memo' => $line->memo])->all() : [$blank, $blank])));
 @endphp
-<x-page-head title="New journal entry" subtitle="It is saved as a draft and counts once it is posted" back="1" backUrl="{{ route('accounting.journals') }}" />
+<x-page-head title="{{ $journal->exists ? 'Edit '.$journal->journal_no : 'New journal entry' }}" subtitle="It is saved as a draft and counts once it is posted" back="1" backUrl="{{ $back }}" />
 
-<form method="POST" action="{{ route('accounting.journals.store') }}" class="card"
+<form method="POST" action="{{ $journal->exists ? route('accounting.journals.update', $journal) : route('accounting.journals.store') }}" class="card"
       x-data="{
           lines: @js($lines),
           total(side) { return this.lines.reduce((sum, line) => sum + (parseFloat(line[side]) || 0), 0) },
@@ -17,9 +18,10 @@
           money(amount) { return amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
       }">
     @csrf
+    @if($journal->exists) @method('PUT') @endif
     <div class="grid sm:grid-cols-[12rem_minmax(0,1fr)] gap-4 p-5">
-        <div><label class="form-label" for="entry_date">Date <span class="req">*</span></label><x-form.input type="date" id="entry_date" name="entry_date" value="{{ old('entry_date', today()->toDateString()) }}" required /></div>
-        <div><label class="form-label" for="description">What for <span class="req">*</span></label><x-form.input id="description" name="description" value="{{ old('description') }}" required placeholder="Office rent for December" /></div>
+        <div><label class="form-label" for="entry_date">Date <span class="req">*</span></label><x-form.input type="date" id="entry_date" name="entry_date" value="{{ old('entry_date', ($journal->entry_date ?? today())->toDateString()) }}" required /></div>
+        <div><label class="form-label" for="description">What for <span class="req">*</span></label><x-form.input id="description" name="description" value="{{ old('description', $journal->description) }}" required placeholder="Office rent for December" /></div>
     </div>
     <div class="overflow-x-auto border-t border-[#EDF0F9]">
         <table class="kade-table min-w-[46rem]">
@@ -47,7 +49,7 @@
         </table>
     </div>
     <div class="flex justify-end gap-3 p-5">
-        <a href="{{ route('accounting.journals') }}" class="kade-btn kade-btn-outline">Cancel</a>
+        <a href="{{ $back }}" class="kade-btn kade-btn-outline">Cancel</a>
         <button type="submit" class="kade-btn kade-btn-primary" :disabled="gap !== 0 || total('debit') === 0">Save draft</button>
     </div>
 </form>

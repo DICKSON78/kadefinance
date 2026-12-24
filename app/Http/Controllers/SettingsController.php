@@ -14,15 +14,18 @@ class SettingsController extends Controller
         'currency_code', 'default_country', 'timezone',
         'fiscal_year_start', 'fiscal_year_end',
         'smtp_host', 'smtp_port', 'smtp_username', 'smtp_password', 'smtp_from_address', 'smtp_from_name',
-        'sms_gateway', 'sms_api_key', 'sms_sender_id', 'sms_phone_whitelist',
+        'sms_gateway', 'sms_username', 'sms_api_key', 'sms_sender_id', 'sms_phone_whitelist',
     ];
 
-    private const SECRETS = ['smtp_password', 'sms_api_key'];
+    /** Only an institution has these; the platform's gateway account is in its environment file. */
+    private const OWN_KEYS = ['clickpesa_enabled', 'clickpesa_client_id', 'clickpesa_api_key', 'clickpesa_webhook_secret', 'require_two_factor'];
+
+    private const SECRETS = ['smtp_password', 'sms_api_key', 'clickpesa_api_key', 'clickpesa_webhook_secret'];
 
     public function index()
     {
         $institution = Tenant::institution();
-        $settings = collect(self::KEYS)
+        $settings = collect($institution ? [...self::KEYS, ...self::OWN_KEYS] : self::KEYS)
             ->mapWithKeys(fn (string $key) => [$key => $institution
                 ? InstitutionSetting::getValue($institution->id, $key)
                 : SystemSetting::getValue($key)]);
@@ -62,12 +65,18 @@ class SettingsController extends Controller
             'smtp_from_address' => ['nullable', 'email'],
             'smtp_from_name' => ['nullable', 'string', 'max:100'],
             'sms_gateway' => ['nullable', 'string', 'max:100'],
+            'sms_username' => ['nullable', 'string', 'max:100'],
             'sms_api_key' => ['nullable', 'string', 'max:255'],
             'sms_sender_id' => ['nullable', 'string', 'max:50'],
             'sms_phone_whitelist' => ['nullable', 'string', 'max:500'],
-        ]);
+            'clickpesa_enabled' => ['nullable', 'boolean'],
+            'clickpesa_client_id' => ['nullable', 'string', 'max:255', 'required_if_accepted:clickpesa_enabled'],
+            'clickpesa_api_key' => ['nullable', 'string', 'max:255'],
+            'clickpesa_webhook_secret' => ['nullable', 'string', 'max:255'],
+            'require_two_factor' => ['nullable', 'boolean'],
+        ], ['clickpesa_client_id.required_if_accepted' => 'Enter the client ID from your Clickpesa account.']);
 
-        foreach ($request->only(self::KEYS) as $key => $value) {
+        foreach ($request->only($institution ? [...self::KEYS, ...self::OWN_KEYS] : self::KEYS) as $key => $value) {
             if (in_array($key, self::SECRETS, true) && blank($value)) {
                 continue; // left blank: keep the stored secret
             }

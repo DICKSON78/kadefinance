@@ -2,4 +2,89 @@ import Alpine from 'alpinejs';
 
 window.Alpine = Alpine;
 
+// Region, district, ward and street: a choice fetches the list of the next one.
+Alpine.data('locationFields', (options, values, url) => ({
+    options, values, waiting: null, levels: ['region', 'district', 'ward', 'street'],
+
+    placeholder(level) {
+        if (this.waiting === level) { return 'Loading…'; }
+        const before = this.levels[this.levels.indexOf(level) - 1];
+
+        if (before && ! this.values[before]) { return `Choose the ${before} first`; }
+
+        return this.options[level].length ? 'Choose' : 'None on the list';
+    },
+
+    async choose(level, value) {
+        const below = this.levels.slice(this.levels.indexOf(level) + 1);
+        this.values[level] = String(value ?? '');
+        below.forEach(name => { this.values[name] = ''; this.options[name] = []; });
+        this.waiting = null;
+        if (! value || ! below.length) { return; }
+
+        this.waiting = below[0];
+        try {
+            const response = await fetch(`${url}/${below[0]}/${value}`, { headers: { Accept: 'application/json' } });
+            const list = response.ok ? await response.json() : [];
+            if (this.values[level] === String(value)) { this.options[below[0]] = list; }
+        } finally {
+            if (this.waiting === below[0]) { this.waiting = null; }
+        }
+    },
+
+    // Puts a saved record into the form, as the edit buttons of the admin lists do.
+    async fill(record) {
+        for (const level of this.levels) {
+            if (level === 'region' || this.options[level].length) { await this.choose(level, record[`${level}_id`]); }
+        }
+    },
+}));
+
+// A quotation being written: the same sums the server makes when it is saved (App\Services\Insurance\Rating).
+Alpine.data('quoteForm', (catalogue, productId, items, people, months, instalments, reinsurer) => ({
+    productId, items, people, months, instalments, reinsurer,
+    init() {
+        this.lifePeople();
+    },
+    get product() {
+        return catalogue[this.productId];
+    },
+    get sum() {
+        return this.items.reduce((sum, item) => sum + Number(item.sum_insured || 0), 0);
+    },
+    get premium() {
+        if (! this.product || ! this.sum) {
+            return 0;
+        }
+        const full = this.items.reduce((sum, item) => sum + Math.round(Number(item.sum_insured || 0) * Number(item.rate || 0)) / 100, 0);
+
+        return Math.max(full * this.months / this.product.months, this.product.min);
+    },
+    get vat() {
+        return this.premium * (this.product?.vat ?? 0) / 100;
+    },
+    get levy() {
+        return this.premium * (this.product?.levy ?? 0) / 100;
+    },
+    get total() {
+        return this.premium ? this.premium + this.vat + this.levy + this.product.stamp : 0;
+    },
+    get needsDirector() {
+        return this.product && ((this.product.limit !== null && this.sum > this.product.limit) || this.items.some((item) => item.rate !== '' && Number(item.rate) < this.product.rate));
+    },
+    money: (amount) => Math.round(amount).toLocaleString('en-US'),
+    addItem() {
+        this.items.push({ description: '', identifier: '', sum_insured: '', rate: this.product?.rate ?? '' });
+    },
+    useRate() {
+        this.items.forEach((item) => (item.rate = this.product?.rate ?? ''));
+        this.lifePeople();
+    },
+    lifePeople() {
+        if (this.product?.life && this.people.length === 0) {
+            this.people.push({ name: '', relationship: '', phone: '', share: 100 });
+        }
+    },
+}));
+
 Alpine.start();

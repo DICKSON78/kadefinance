@@ -7,6 +7,7 @@ use App\Models\Client;
 use App\Models\Complaint;
 use App\Models\FixedDeposit;
 use App\Models\Institution;
+use App\Models\InstitutionType;
 use App\Models\Loan;
 use App\Models\LoanProduct;
 use App\Models\LoanRepayment;
@@ -15,6 +16,8 @@ use App\Models\SavingsAccount;
 use App\Models\SavingsTransaction;
 use App\Models\StrLog;
 use App\Models\SystemSetting;
+use App\Services\JournalPoster;
+use App\Services\LoanBook;
 use App\Services\LoanScheduleCalculator;
 use App\Support\Provisioning;
 use App\Support\Tenant;
@@ -38,7 +41,7 @@ class ComplianceController extends Controller
             'institution' => $institution,
             'openComplaints' => Complaint::where('status', '!=', 'Closed')->count(),
             'strLogged' => StrLog::count(),
-            'nplLoans' => Loan::whereIn('status', ['Disbursed', 'Active'])->get()->filter(fn ($l) => $l->daysOverdue() > 90)->count(),
+            'nplLoans' => app(LoanBook::class)->at(today())->where('days', '>', 90)->count(),
             'dormantCount' => $this->dormantQuery(now()->subDays((int) (SystemSetting::getValue('dormant_days') ?? 90)))->count(),
         ]);
     }
@@ -60,7 +63,7 @@ class ComplianceController extends Controller
         $institution->update($data);
 
         if (! $institution->onboarding_complete
-            && in_array($institution->mfi_tier, ['Tier 2', 'Tier 3', 'Tier 4', 'VICOBA'])
+            && array_key_exists((string) $institution->mfi_tier, InstitutionType::ABOUT)
             && ! empty($institution->bot_license_no)
             && ! empty($institution->tin_no)) {
             $institution->update(['onboarding_complete' => true]);
@@ -81,13 +84,14 @@ class ComplianceController extends Controller
 
     public function classification(Request $request)
     {
-        $asOf = $request->input('as_of', today()->toDateString());
+        $request->validate(['as_of' => ['nullable', 'date', 'before_or_equal:today']]);
+        $asOf = $request->input('as_of') ?: today()->toDateString();
         $return = $this->classificationData(Carbon::parse($asOf));
 
         $view = $request->query('view');
         if ($view === 'csv') {
             return $this->csvExport(
-                ['Classification', 'Number of Loans', 'Outstanding (TZS)', 'Provision %', 'Provision (TZS)', 'Total Amount (TZS)'],
+                ['Classification', 'Number of Loans', 'Outstanding (TZS)', 'Provision %', 'Provision (TZS)', 'Net of Provision (TZS)'],
                 $return['rows'],
                 'BOT_LoanClassification_'.$asOf.'.csv'
             );
@@ -101,71 +105,43 @@ class ComplianceController extends Controller
         return view('compliance.classification', ['institution' => $this->institution(), 'return' => $return, 'asOf' => $asOf]);
     }
 
+    /** @return array{rows: list<array<int, mixed>>, grand: array{count: int, amount: float, provision: float}, npl: float, nplRatio: float, nplFrom: string} */
     protected function classificationData(Carbon $asOf): array
     {
-        $loans = Loan::whereIn('status', ['Disbursed', 'Active'])->with('schedules')->get();
-        $institution = $this->institution();
-        $tier = $institution?->mfi_tier;
-        $dbRules = ProvisioningRule::where('is_active', true)->orderBy('min_par_days')->get();
-        $bands = Provisioning::rulesFor($dbRules, $tier);
+        $bands = Provisioning::rulesFor(ProvisioningRule::where('is_active', true)->get(), $this->institution()?->mfi_tier);
+        $sums = array_map(fn (array $band): array => ['count' => 0, 'amount' => 0.0], $bands);
 
-        $labels = array_values(array_unique(array_column($bands, 'classification')));
-        $classes = array_fill_keys($labels ?: ['Current', 'Especially Mentioned', 'Substandard', 'Doubtful', 'Loss'], []);
-
-        foreach ($loans as $loan) {
-            $days = $loan->daysOverdue();
-            [$class, $rate] = Provisioning::classify($days, $tier);
-
-            $matched = null;
-            foreach ($bands as $band) {
-                if ($days >= $band['min'] && ($band['max'] === null || $days <= $band['max'])) {
-                    $matched = $band;
-                    break;
-                }
-            }
-            $rate = $matched ? $matched['rate'] : $rate;
-
-            if (! isset($classes[$class])) {
-                $classes[$class] = [];
-            }
-            $classes[$class][] = ['principal' => (float) $loan->outstandingBalance, 'rate' => $rate];
+        foreach (app(LoanBook::class)->at($asOf) as $position) {
+            $band = Provisioning::bandFor($bands, $position['days'], $position['loan']->inRestructureWatch());
+            // Days that no rule covers are reported in the highest band rather than left out.
+            $index = $band ? array_search($band, $bands, true) : array_key_last($bands);
+            $sums[$index]['count']++;
+            $sums[$index]['amount'] += $position['principal'];
         }
 
         $rows = [];
-        $grand = ['count' => 0, 'amount' => 0.0, 'provision' => 0.0, 'rate' => 0.0];
+        $grand = ['count' => 0, 'amount' => 0.0, 'provision' => 0.0];
+        $npl = 0.0;
+        $nplFrom = Provisioning::nonPerformingFrom($bands);
 
-        foreach ($classes as $class => $items) {
-            $count = count($items);
-            $amount = array_sum(array_column($items, 'principal'));
-            $rate = $count ? (round(array_sum(array_column($items, 'rate')) / $count, 4)) : (array_column($bands, 'rate')[0] ?? 0);
-            $provision = $amount * $rate;
-            $rows[] = [
-                $class,
-                $count,
-                number_format($amount, 2),
-                number_format($rate * 100, 2).'%',
-                number_format($provision, 2),
-                number_format($amount + $provision, 2),
-            ];
+        foreach ($bands as $index => $band) {
+            ['count' => $count, 'amount' => $amount] = $sums[$index];
+            $provision = round($amount * $band['rate'], 2);
+            $rows[] = [$band['classification'], $count, number_format($amount, 2), number_format($band['rate'] * 100, 2).'%', number_format($provision, 2), number_format($amount - $provision, 2)];
             $grand['count'] += $count;
             $grand['amount'] += $amount;
             $grand['provision'] += $provision;
+            $npl += $index >= $nplFrom ? $amount : 0;
         }
 
-        $totalPortfolio = $grand['amount'];
+        $total = $grand['amount'];
         $rows[] = [
-            'TOTAL',
-            $grand['count'],
-            number_format($grand['amount'], 2),
-            $totalPortfolio > 0 ? number_format($grand['provision'] / $totalPortfolio * 100, 2).'%' : '0.00%',
-            number_format($grand['provision'], 2),
-            number_format($grand['amount'] + $grand['provision'], 2),
+            'TOTAL', $grand['count'], number_format($total, 2),
+            number_format($total > 0 ? $grand['provision'] / $total * 100 : 0, 2).'%',
+            number_format($grand['provision'], 2), number_format($total - $grand['provision'], 2),
         ];
 
-        $npl = array_sum(array_map(fn ($r) => (float) str_replace(',', '', $r[2]), array_slice($rows, 1, 3))) + (float) str_replace(',', '', $rows[4][2] ?? (str_replace(',', '', $rows[count($rows) - 2][2]) ?? 0));
-        $nplRatio = $totalPortfolio > 0 ? $npl / $totalPortfolio : 0;
-
-        return ['rows' => $rows, 'grand' => $grand, 'npl' => $npl, 'nplRatio' => $nplRatio];
+        return ['rows' => $rows, 'grand' => $grand, 'npl' => $npl, 'nplRatio' => $total > 0 ? $npl / $total : 0, 'nplFrom' => $bands[$nplFrom]['classification']];
     }
 
     public function statistical(Request $request)
@@ -203,11 +179,10 @@ class ComplianceController extends Controller
             ->whereDate('disbursement_date', '<=', $periodEnd->toDateString())
             ->get();
 
-        $activeLoans = Loan::whereIn('status', ['Disbursed', 'Active'])->get();
-
-        // The portfolio is principal: interest not yet earned is not an asset.
-        $portfolio = $activeLoans->sum(fn ($l) => $l->outstandingPrincipal);
-        $atRisk = $activeLoans->sum(fn ($l) => $l->daysOverdue() > 30 ? $l->outstandingPrincipal : 0);
+        // The portfolio at the end of the quarter, or today while the quarter is still running.
+        $activeLoans = app(LoanBook::class)->at($periodEnd->copy()->min(today()));
+        $portfolio = $activeLoans->sum('principal');
+        $atRisk = $activeLoans->where('days', '>', 30)->sum('principal');
 
         $metrics = [
             'Reporting Period' => $periodStart->format('M Y').' – '.$periodEnd->format('M Y'),
@@ -253,30 +228,40 @@ class ComplianceController extends Controller
         ]);
     }
 
+    /**
+     * Cash and other money a client moved on one day, added up: a client who splits a large
+     * amount into small ones on the same day is reported too. One row per client and day.
+     *
+     * @return list<array<int, string>>
+     */
     protected function ctrRows(float $threshold, string $from, string $to): array
     {
-        $rows = [];
+        $moves = collect();
+        $add = fn (?Client $client, $date, string $type, ?string $method, float $amount, ?string $reference) => $moves->push([
+            'client' => $client, 'date' => Carbon::parse($date)->toDateString(), 'type' => $type,
+            'method' => str_replace('_', ' ', $method ?: 'Cash'), 'amount' => $amount, 'reference' => (string) $reference,
+        ]);
 
-        $repayments = LoanRepayment::with('loan.client')
-            ->whereBetween('payment_date', [$from, $to])
-            ->where('amount', '>=', $threshold)
-            ->get();
-        foreach ($repayments as $r) {
-            $rows[] = [$r->payment_date->format('d/m/Y'), $r->loan?->client?->full_name ?? '—', 'Loan Repayment', $r->payment_method ?? 'Cash', number_format($r->amount, 2), $r->payment_no ?? ''];
-        }
+        LoanRepayment::with('loan.client')->whereDate('payment_date', '>=', $from)->whereDate('payment_date', '<=', $to)
+            ->whereNotIn('payment_method', [JournalPoster::FROM_SAVINGS, JournalPoster::OWN_COVER, JournalPoster::TOP_UP])->get()
+            ->each(fn ($row) => $add($row->loan?->client, $row->payment_date, 'Loan repayment', $row->payment_method, (float) $row->amount, $row->payment_no));
 
-        $savings = SavingsTransaction::with('account.client')
-            ->whereBetween('created_at', [$from.' 00:00:00', $to.' 23:59:59'])
-            ->whereIn('type', ['Deposit', 'Withdrawal'])
-            ->where('amount', '>=', $threshold)
-            ->get();
-        foreach ($savings as $s) {
-            $rows[] = [$s->created_at->format('d/m/Y'), $s->account?->client?->full_name ?? '—', 'Savings '.$s->type, $s->description ?? '—', number_format($s->amount, 2), $s->reference ?? ''];
-        }
+        SavingsTransaction::with('account.client')->whereDate('created_at', '>=', $from)->whereDate('created_at', '<=', $to)
+            ->whereIn('type', ['Deposit', 'Withdrawal'])->whereNull('reversed_at')->get()
+            ->each(fn ($row) => $add($row->account?->client, $row->created_at, 'Savings '.strtolower($row->type), $row->payment_method, (float) $row->amount, $row->reference));
 
-        usort($rows, fn ($a, $b) => strcmp($a[0], $b[0]));
+        FixedDeposit::with('client')->whereDate('start_date', '>=', $from)->whereDate('start_date', '<=', $to)->whereNull('renewed_from_id')->get()
+            ->each(fn ($row) => $add($row->client, $row->start_date, 'Fixed deposit', 'Cash', (float) $row->principal_amount, $row->deposit_no));
 
-        return $rows;
+        return $moves->groupBy(fn (array $move) => $move['date'].'|'.($move['client']?->id ?? 'none-'.$move['reference']))
+            ->filter(fn ($day) => $day->sum('amount') >= $threshold)
+            ->sortKeys()
+            ->map(function ($day) use ($threshold): array {
+                $list = fn (string $key): string => $day->pluck($key)->filter()->unique()->implode(' + ');
+                $split = $day->max('amount') < $threshold ? ' ('.$day->count().' transactions, each below the limit)' : '';
+
+                return [Carbon::parse($day->first()['date'])->format('d/m/Y'), $day->first()['client']?->full_name ?? '—', $list('type').$split, $list('method'), number_format($day->sum('amount'), 2), $list('reference')];
+            })->values()->all();
     }
 
     public function strIndex(Request $request)
@@ -376,7 +361,7 @@ class ComplianceController extends Controller
         $lines[] = 'SECTION,CTR';
         $lines[] = 'Date,Client,Type,Method,Amount_TZS,Reference';
         foreach ($ctrs as $row) {
-            $lines[] = implode(',', $row);
+            $lines[] = implode(',', array_map(fn ($cell) => $this->csvCell((string) $cell), $row));
         }
 
         $lines[] = '';
@@ -474,8 +459,8 @@ class ComplianceController extends Controller
 
     protected function dormantQuery(Carbon $threshold)
     {
-        return SavingsAccount::with('client')->where('status', 'Active')
-            ->where('updated_at', '<', $threshold->toDateTimeString());
+        return SavingsAccount::with('client', 'product')->untouchedSince($threshold)
+            ->withMax(['transactions as last_activity' => fn ($query) => $query->whereIn('type', SavingsTransaction::BY_CLIENT)], 'created_at');
     }
 
     public function dormant(Request $request)
@@ -485,7 +470,7 @@ class ComplianceController extends Controller
 
         $rows = $this->dormantQuery($threshold)->get()->map(fn ($a) => [
             $a->account_no, $a->client?->full_name ?? '—', $a->product?->name ?? '—',
-            $a->status, number_format($a->balance, 2), $a->updated_at->format('d/m/Y'),
+            $a->status, number_format($a->balance, 2), Carbon::parse($a->last_activity ?? $a->opened_at)->format('d/m/Y'),
         ])->toArray();
 
         if ($request->query('view') === 'csv') {
@@ -528,17 +513,20 @@ class ComplianceController extends Controller
 
         if ($request->query('view') === 'csv') {
             return $this->csvExport(
-                ['Received', 'Complainant', 'Client', 'Category', 'Channel', 'Priority', 'Status', 'Description'],
+                ['Received', 'Answer by', 'Complainant', 'Contact', 'Client', 'Category', 'Channel', 'Priority', 'Status', 'Description', 'Answer', 'Resolved'],
                 $complaints->map(fn ($c) => [
-                    $c->received_at->format('d/m/Y'), $c->complainant_name,
+                    $c->received_at->format('d/m/Y'), $c->answerBy()->format('d/m/Y'), $c->complainant_name, $c->contact ?? '—',
                     $c->client?->full_name ?? '—', $c->category ?? '—', $c->channel ?? '—',
-                    $c->priority, $c->status, $c->description,
+                    $c->priority, $c->status, $c->description, $c->response ?? '—', $c->resolved_at?->format('d/m/Y') ?? '—',
                 ])->toArray(), 'Consumer_Complaints.csv');
         }
 
         return view('compliance.complaints', [
-            'institution' => $this->institution(), 'complaints' => $complaints,
-            'clients' => Client::orderBy('first_name')->get(),
+            'complaints' => $complaints,
+            'open' => $complaints->filter(fn (Complaint $complaint) => $complaint->isOpen()),
+            'daysToAnswer' => $complaints->whereNotNull('resolved_at')->avg(fn (Complaint $complaint) => $complaint->received_at->diffInDays($complaint->resolved_at)),
+            'insurer' => (bool) Tenant::institution()?->isInsurer(),
+            'clients' => Client::orderBy('first_name')->get(['id', 'first_name', 'middle_name', 'last_name', 'client_no']),
         ]);
     }
 
@@ -552,7 +540,7 @@ class ComplianceController extends Controller
             'category' => ['nullable', 'string', 'max:60'],
             'description' => ['required', 'string'],
             'priority' => ['nullable', 'string', 'max:20'],
-            'received_at' => ['required', 'date'],
+            'received_at' => ['required', 'date', 'before_or_equal:today'],
         ]);
 
         $data['institution_id'] = Tenant::idForCreate();
@@ -561,14 +549,15 @@ class ComplianceController extends Controller
 
         Complaint::create($data);
 
-        return back()->with('success', 'Complaint registered. BOT consumer-protection SLA tracking started.');
+        return back()->with('success', 'Complaint registered. Answer it by '.Carbon::parse($data['received_at'])->addDays(Complaint::DAYS_TO_ANSWER)->format('d M Y').'.');
     }
 
     public function complaintResolve(Request $request, Complaint $complaint)
     {
         $data = $request->validate([
             'status' => ['required', 'in:In_Progress,Resolved,Closed'],
-            'response' => ['nullable', 'string'],
+            // The complainant is owed an answer, not only a changed status.
+            'response' => ['nullable', 'required_unless:status,In_Progress', 'string', 'max:2000'],
         ]);
 
         $complaint->update(array_merge($data, [
@@ -598,6 +587,10 @@ class ComplianceController extends Controller
     protected function csvCell(string $value): string
     {
         $value = str_replace(["\r", "\n"], ' ', $value);
+        // A name typed as a formula must open in a spreadsheet as text.
+        if (preg_match('/^[=+@\t]|^-(?![\d.])/', $value)) {
+            $value = "'".$value;
+        }
         if (str_contains($value, ',') || str_contains($value, '"')) {
             $value = '"'.str_replace('"', '""', $value).'"';
         }

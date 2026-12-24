@@ -12,7 +12,7 @@
         </div>
     </div>
     <div class="page-header-right">
-        <a href="{{ route('payroll.index', ['month' => $salary->payroll_month]) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-left"></i> Back</a>
+        <a href="{{ $backUrl ?? route('payroll.index', ['month' => $salary->payroll_month]) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-left"></i> Back</a>
         <button onclick="window.print()" class="kade-btn kade-btn-primary"><i class="ph ph-printer"></i> Print</button>
     </div>
 </div>
@@ -24,7 +24,7 @@
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-full bg-white/20 grid place-items-center"><i class="ph ph-bank"></i></div>
                     <div>
-                        <p class="font-bold text-lg leading-tight">FedhaDesk</p>
+                        <p class="font-bold text-lg leading-tight">{{ \App\Support\Tenant::institution()?->name ?? 'FedhaDesk' }}</p>
                         <p class="text-xs text-white/70">Employee Salary Slip</p>
                     </div>
                 </div>
@@ -58,7 +58,7 @@
                     <p class="text-gray-700">{{ $salary->employee->bank_name ?? '—' }} {{ $salary->employee->bank_account_no }}</p>
                 </div>
                 <div>
-                    <p class="text-gray-400 text-xs uppercase">Days (P / LOP)</p>
+                    <p class="text-gray-400 text-xs uppercase">Days worked / not paid</p>
                     <p class="text-gray-700">{{ $salary->present_days }} / {{ $salary->lop_days }}</p>
                 </div>
             </div>

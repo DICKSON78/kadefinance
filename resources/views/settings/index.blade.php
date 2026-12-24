@@ -162,7 +162,11 @@
                             <option value="twilio" {{ old('sms_gateway', $settings['sms_gateway'] ?? '') === 'twilio' ? 'selected' : '' }}>Twilio</option>
                         </x-form.select>
                     </div>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div>
+                            <label for="sms_username" class="form-label">Username / Account SID</label>
+                            <x-form.input type="text" name="sms_username" id="sms_username" value="{{ old('sms_username', $settings['sms_username'] ?? '') }}" />
+                        </div>
                         <div>
                             <label for="sms_api_key" class="form-label">API Key / Auth Token</label>
                             <x-form.input type="password" name="sms_api_key" id="sms_api_key" autocomplete="new-password" placeholder="{{ ($storedSecrets['sms_api_key'] ?? false) ? 'Saved — leave blank to keep' : '' }}" />
@@ -187,5 +191,56 @@
             </form>
         </div>
     </div>
+
+    @if($institution)
+    @unless($institution->isInsurer())
+    <div class="card">
+        <div class="card-header">
+            <h2 class="text-lg font-semibold text-gray-900">Mobile Money (Clickpesa)</h2>
+        </div>
+        <div class="card-body">
+            <form method="POST" action="{{ route('settings.save') }}" class="space-y-4">
+                @csrf
+                <p class="text-sm text-gray-600">Loan repayments made by phone go straight to your own Clickpesa account.</p>
+                <label class="flex items-center gap-2">
+                    <input type="hidden" name="clickpesa_enabled" value="0">
+                    <input type="checkbox" name="clickpesa_enabled" value="1" @checked(old('clickpesa_enabled', $settings['clickpesa_enabled'] ?? '0') === '1') class="rounded border-gray-300 text-[#4E5186] focus:ring-[#6E72A8]">
+                    <span class="text-sm text-gray-700">Accept repayments by phone</span>
+                </label>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <x-field label="Client ID" name="clickpesa_client_id" :error="$errors->first('clickpesa_client_id')">
+                        <x-form.input type="text" name="clickpesa_client_id" id="clickpesa_client_id" value="{{ old('clickpesa_client_id', $settings['clickpesa_client_id'] ?? '') }}" />
+                    </x-field>
+                    <x-field label="API key" name="clickpesa_api_key">
+                        <x-form.input type="password" name="clickpesa_api_key" id="clickpesa_api_key" autocomplete="new-password" placeholder="{{ ($storedSecrets['clickpesa_api_key'] ?? false) ? 'Saved, leave blank to keep' : '' }}" />
+                    </x-field>
+                </div>
+                <div class="flex justify-end">
+                    <button type="submit" class="kade-btn kade-btn-primary">Save Mobile Money Settings</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    @endunless
+
+    <div class="card">
+        <div class="card-header">
+            <h2 class="text-lg font-semibold text-gray-900">Security</h2>
+        </div>
+        <div class="card-body">
+            <form method="POST" action="{{ route('settings.save') }}" class="space-y-4">
+                @csrf
+                <label class="flex items-start gap-2">
+                    <input type="hidden" name="require_two_factor" value="0">
+                    <input type="checkbox" name="require_two_factor" value="1" @checked(($settings['require_two_factor'] ?? '0') === '1') class="mt-0.5 rounded border-gray-300 text-[#4E5186] focus:ring-[#6E72A8]">
+                    <span class="text-sm text-gray-700">Everyone must sign in with a code from their phone<span class="block text-xs text-gray-600">Staff without it are taken to their profile to turn it on before they can work.</span></span>
+                </label>
+                <div class="flex justify-end">
+                    <button type="submit" class="kade-btn kade-btn-primary">Save Security Settings</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    @endif
 </div>
 @endsection

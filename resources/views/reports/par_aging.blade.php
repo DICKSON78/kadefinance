@@ -10,10 +10,11 @@
         </div>
         <div>
             <h1>PAR Aging</h1>
-            <p class="subtitle">Portfolio at Risk by age of overdue — {{ now()->format('d M Y') }}</p>
+            <p class="subtitle">Portfolio at Risk by age of overdue — {{ $asOf->format('d M Y') }}</p>
         </div>
     </div>
-    <button onclick="window.print()" class="kade-btn kade-btn-outline no-print"><i class="ph ph-printer"></i> Print</button>
+    <form method="GET" class="flex items-end gap-2 no-print"><div><label class="form-label" for="as_of">As at</label><x-form.input type="date" id="as_of" name="as_of" value="{{ $asOf->toDateString() }}" max="{{ today()->toDateString() }}" onchange="this.form.submit()" /></div>
+        <button type="button" onclick="window.print()" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</button></form>
 </div>
 
 <!-- Cards -->

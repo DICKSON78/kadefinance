@@ -37,6 +37,14 @@
                 @endforeach
             </x-form.select>
         </x-field>
+        @if($group->exists)
+            <x-field label="Status" name="is_active">
+                <x-form.select id="is_active" name="is_active">
+                    <option value="1" @selected(old('is_active', (int) $group->is_active) == 1)>Active</option>
+                    <option value="0" @selected(old('is_active', (int) $group->is_active) == 0)>Inactive</option>
+                </x-form.select>
+            </x-field>
+        @endif
         <div class="md:col-span-2">
             <x-field label="Description" name="description">
                 <x-form.textarea icon="ph-text-align-left" name="description" rows="2">{{ old('description', $group->description) }}</x-form.textarea>

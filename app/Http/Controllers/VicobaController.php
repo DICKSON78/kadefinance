@@ -2,19 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\ClosedPeriodException;
 use App\Models\AuditLog;
 use App\Models\Client;
 use App\Models\Group;
 use App\Models\VicobaFundLedger;
 use App\Models\VicobaLoan;
-use App\Models\VicobaLoanRepayment;
 use App\Models\VicobaMeeting;
-use App\Models\VicobaMeetingItem;
 use App\Models\VicobaMember;
 use App\Services\GroupReadiness;
 use App\Services\JournalPoster;
+use App\Services\VicobaMeetings;
 use App\Support\Tenant;
+use Carbon\CarbonImmutable;
 use Dompdf\Dompdf;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -280,8 +282,8 @@ class VicobaController extends Controller
             abort(404);
         }
 
-        if ($member->share_capital > 0 || $member->loanBalance > 0) {
-            throw ValidationException::withMessages(['member' => 'Cannot remove a member with share capital or an outstanding loan.']);
+        if ($member->hasHistory()) {
+            throw ValidationException::withMessages(['member' => 'This member already has meetings, savings or loans in the group, so they are kept. Make them inactive instead.']);
         }
 
         $member->delete();
@@ -297,284 +299,50 @@ class VicobaController extends Controller
 
         return view('vicoba.meeting', [
             'institution' => $this->institution(),
-            'group' => $group->load('members'),
+            'group' => $group->load(['members' => fn ($query) => $query->wherePivot('is_active', true)]),
+            'openLoans' => VicobaLoan::where('group_id', $group->id)->where('status', 'Open')->with('repayments')->orderBy('id')->get()->groupBy('member_id'),
         ]);
     }
 
-    public function meetingStore(Request $request, Group $group)
+    public function meetingStore(Request $request, Group $group, VicobaMeetings $meetings): RedirectResponse
     {
-        if (! $group->is_vicoba) {
-            abort(404);
-        }
+        abort_unless($group->is_vicoba, 404);
 
-        $request->validate([
-            'meeting_date' => ['required', 'date'],
+        $data = $request->validate([
+            'meeting_date' => ['required', 'date', 'before_or_equal:today'],
             'notes' => ['nullable', 'string'],
             'items' => ['nullable', 'array'],
-            'auto_fine_absent' => ['sometimes', 'boolean'],
+            'items.*' => ['array'],
+            'items.*.shares' => ['nullable', 'integer'],
+            'items.*.social_fund' => ['nullable', 'numeric'],
+            'items.*.fine' => ['nullable', 'numeric'],
+            'items.*.loan_repayment' => ['nullable', 'numeric'],
+            'items.*.loan_disbursed' => ['nullable', 'numeric'],
+            'items.*.notes' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $items = collect($request->input('items', []));
-        $memberRows = [];
-
-        foreach ($group->members()->withPivot('id', 'member_no', 'share_capital', 'social_fund')->get() as $member) {
-            $row = $items[$member->pivot->id] ?? [];
-            $shares = (int) ($row['shares'] ?? 0);
-            $social = (float) ($row['social_fund'] ?? 0);
-            $fine = (float) ($row['fine'] ?? 0);
-            $repay = (float) ($row['loan_repayment'] ?? 0);
-            $disb = (float) ($row['loan_disbursed'] ?? 0);
-            $notes = (string) ($row['notes'] ?? '');
-
-            if ($shares < 0 || $social < 0 || $fine < 0 || $repay < 0 || $disb < 0) {
-                throw ValidationException::withMessages(['items' => 'Amounts cannot be negative.']);
-            }
-
-            $shareValue = $group->config['share_value'];
-            $shareAmount = round($shares * $shareValue, 2);
-
-            if ($shares === 0 && $social == 0 && $fine == 0 && $repay == 0 && $disb == 0) {
-                continue;
-            }
-
-            $memberRows[$member->pivot->id] = [
-                'member' => $member,
-                'pivotId' => $member->pivot->id,
-                'shares' => $shares,
-                'shareAmount' => $shareAmount,
-                'social' => $social,
-                'fine' => $fine,
-                'repay' => $repay,
-                'disb' => $disb,
-                'notes' => $notes,
-            ];
+        try {
+            $meeting = $meetings->record($group, CarbonImmutable::parse($data['meeting_date']), $data['items'] ?? [], $data['notes'] ?? null, $request->boolean('auto_fine_absent'), Auth::id());
+        } catch (ClosedPeriodException $e) {
+            throw $e;
+        } catch (\DomainException $e) {
+            throw ValidationException::withMessages(['items' => $e->getMessage()]);
         }
 
-        $config = $group->config;
-        $maxMultiple = (float) ($config['max_loan_multiple'] ?? 0);
-        foreach ($memberRows as $key => $row) {
-            if ($row['disb'] <= 0) {
-                continue;
-            }
+        return redirect()->route('vicoba.show', $group->id)->with('success', 'Meeting '.$meeting->meeting_no.' recorded (cash in TZS '.number_format($meeting->cash_in).', out TZS '.number_format($meeting->cash_out).').');
+    }
 
-            $memberWealth = (float) $row['member']->pivot->share_capital + $row['shareAmount'];
-            $maxLoan = $memberWealth * $maxMultiple;
-            if ($maxMultiple > 0 && $row['disb'] > $maxLoan) {
-                throw ValidationException::withMessages(['items' => sprintf(
-                    '%s: disbursement TZS %s exceeds the loan ceiling of %s × shares (TZS %s).',
-                    $row['member']->full_name, number_format($row['disb']), number_format($maxMultiple, 1), number_format($maxLoan)
-                )]);
-            }
+    public function meetingReverse(Request $request, VicobaMeeting $meeting, VicobaMeetings $meetings): RedirectResponse
+    {
+        $data = $request->validate(['reversal_reason' => ['required', 'string', 'min:5', 'max:255']]);
+
+        try {
+            $meetings->reverse($meeting, $data['reversal_reason'], Auth::id());
+        } catch (\DomainException $e) {
+            throw ValidationException::withMessages(['general' => $e->getMessage()]);
         }
 
-        if ($request->boolean('auto_fine_absent') && (float) $config['fine_amount'] > 0) {
-            foreach ($group->members()->withPivot('id', 'member_no', 'share_capital', 'social_fund')->get() as $member) {
-                if (isset($memberRows[$member->pivot->id])) {
-                    continue;
-                }
-
-                $memberRows[$member->pivot->id] = [
-                    'member' => $member,
-                    'pivotId' => $member->pivot->id,
-                    'shares' => 0,
-                    'shareAmount' => 0,
-                    'social' => 0,
-                    'fine' => (float) $config['fine_amount'],
-                    'repay' => 0,
-                    'disb' => 0,
-                    'notes' => 'Auto-fine (absent)',
-                ];
-            }
-        }
-
-        $totals = [
-            'shares' => round($totalShares = collect($memberRows)->sum('shareAmount'), 2),
-            'social' => round(collect($memberRows)->sum('social'), 2),
-            'fine' => round(collect($memberRows)->sum('fine'), 2),
-            'repay' => round(collect($memberRows)->sum('repay'), 2),
-            'disb' => round(collect($memberRows)->sum('disb'), 2),
-        ];
-        $cashIn = $totals['shares'] + $totals['social'] + $totals['fine'] + $totals['repay'];
-        $cashOut = $totals['disb'];
-
-        $available = (float) $group->loan_fund + $totals['repay'];
-        if ($cashOut > $available) {
-            throw ValidationException::withMessages(['items' => sprintf('Insufficient loan fund. Available: TZS %s; requested disbursements: TZS %s.', number_format($available), number_format($cashOut))]);
-        }
-
-        $meetingNo = 'M-'.str_pad($group->meetings()->count() + 1, 3, '0', STR_PAD_LEFT);
-        $institutionId = $group->institution_id;
-
-        $saved = DB::transaction(function () use ($group, $request, $meetingNo, $memberRows, $totals, $cashIn, $cashOut, $institutionId, $config) {
-            $meeting = VicobaMeeting::create([
-                'institution_id' => $institutionId,
-                'group_id' => $group->id,
-                'meeting_no' => $meetingNo,
-                'meeting_date' => $request->input('meeting_date'),
-                'status' => 'Open',
-                'shares_collected' => $totals['shares'],
-                'social_fund_collected' => $totals['social'],
-                'fines_collected' => $totals['fine'],
-                'loan_repayments_collected' => $totals['repay'],
-                'loans_disbursed' => $totals['disb'],
-                'cash_in' => $cashIn,
-                'cash_out' => $cashOut,
-                'notes' => $request->input('notes'),
-                'opened_by' => Auth::id(),
-            ]);
-
-            $principalRepaid = 0.0;
-
-            foreach ($memberRows as $row) {
-                $hasFields = $row['shares'] || $row['social'] || $row['fine'] || $row['repay'] || $row['disb'];
-                if (! $hasFields) {
-                    continue;
-                }
-
-                VicobaMeetingItem::create([
-                    'institution_id' => $institutionId,
-                    'meeting_id' => $meeting->id,
-                    'member_id' => $row['pivotId'],
-                    'client_id' => $row['member']->id,
-                    'shares' => $row['shares'],
-                    'share_amount' => $row['shareAmount'],
-                    'social_fund' => $row['social'],
-                    'fine' => $row['fine'],
-                    'loan_repayment' => $row['repay'],
-                    'loan_disbursed' => $row['disb'],
-                    'notes' => $row['notes'],
-                ]);
-
-                if ($row['shareAmount'] > 0) {
-                    VicobaFundLedger::create([
-                        'institution_id' => $institutionId, 'group_id' => $group->id,
-                        'meeting_id' => $meeting->id, 'member_id' => $row['pivotId'],
-                        'client_id' => $row['member']->id, 'type' => 'Share',
-                        'direction' => 'in', 'amount' => $row['shareAmount'],
-                        'note' => $row['member']->full_name.' bought '.$row['shares'].' shares',
-                    ]);
-                }
-                if ($row['social'] > 0) {
-                    VicobaFundLedger::create([
-                        'institution_id' => $institutionId, 'group_id' => $group->id,
-                        'meeting_id' => $meeting->id, 'member_id' => $row['pivotId'],
-                        'client_id' => $row['member']->id, 'type' => 'Social_Fund',
-                        'direction' => 'in', 'amount' => $row['social'],
-                        'note' => 'Weekly social fund contribution',
-                    ]);
-                }
-                if ($row['fine'] > 0) {
-                    VicobaFundLedger::create([
-                        'institution_id' => $institutionId, 'group_id' => $group->id,
-                        'meeting_id' => $meeting->id, 'member_id' => $row['pivotId'],
-                        'client_id' => $row['member']->id, 'type' => 'Fine',
-                        'direction' => 'in', 'amount' => $row['fine'],
-                        'note' => 'Meeting fine',
-                    ]);
-                }
-                if ($row['repay'] > 0) {
-                    VicobaFundLedger::create([
-                        'institution_id' => $institutionId, 'group_id' => $group->id,
-                        'meeting_id' => $meeting->id, 'member_id' => $row['pivotId'],
-                        'client_id' => $row['member']->id, 'type' => 'Loan_Returned',
-                        'direction' => 'in', 'amount' => $row['repay'],
-                        'note' => 'Loan repayment installment',
-                    ]);
-                }
-                if ($row['disb'] > 0) {
-                    VicobaFundLedger::create([
-                        'institution_id' => $institutionId, 'group_id' => $group->id,
-                        'meeting_id' => $meeting->id, 'member_id' => $row['pivotId'],
-                        'client_id' => $row['member']->id, 'type' => 'Loan_Given',
-                        'direction' => 'out', 'amount' => $row['disb'],
-                        'note' => 'Internal loan disbursed',
-                    ]);
-
-                    $principal = round((float) $row['disb'], 2);
-                    $rate = (float) ($config['interest_rate'] ?? 0);
-                    $interest = round($principal * $rate / 100, 2);
-                    $termWeeks = max(1, (int) ($config['cycle_weeks'] ?? 52));
-                    $totalPayable = round($principal + $interest, 2);
-
-                    VicobaLoan::create([
-                        'institution_id' => $institutionId,
-                        'group_id' => $group->id,
-                        'member_id' => $row['pivotId'],
-                        'client_id' => $row['member']->id,
-                        'loan_no' => 'VL-'.$group->code.'-'.str_pad(VicobaLoan::where('group_id', $group->id)->count() + 1, 3, '0', STR_PAD_LEFT),
-                        'principal' => $principal,
-                        'interest_rate' => $rate,
-                        'interest_amount' => $interest,
-                        'total_payable' => $totalPayable,
-                        'balance' => $totalPayable,
-                        'term_weeks' => $termWeeks,
-                        'weekly_installment' => round($totalPayable / $termWeeks, 2),
-                        'status' => 'Open',
-                        'disbursed_at' => $meeting->meeting_date,
-                        'due_at' => $meeting->meeting_date->copy()->addWeeks($termWeeks),
-                        'created_by' => Auth::id(),
-                    ]);
-                }
-
-                if ($row['repay'] > 0) {
-                    $remaining = round((float) $row['repay'], 2);
-                    $openLoans = VicobaLoan::where('member_id', $row['pivotId'])
-                        ->where('status', 'Open')->orderBy('id')->get();
-                    foreach ($openLoans as $loan) {
-                        if ($remaining <= 0) {
-                            break;
-                        }
-
-                        $apply = min($remaining, (float) $loan->balance);
-                        if ($apply <= 0) {
-                            continue;
-                        }
-
-                        VicobaLoanRepayment::create([
-                            'institution_id' => $institutionId,
-                            'group_id' => $group->id,
-                            'meeting_id' => $meeting->id,
-                            'loan_id' => $loan->id,
-                            'member_id' => $row['pivotId'],
-                            'client_id' => $row['member']->id,
-                            'amount' => $apply,
-                            'paid_at' => $meeting->meeting_date,
-                            'note' => 'Meeting '.$meetingNo,
-                        ]);
-
-                        // The part of what is paid so far that is interest, now and before.
-                        $interestIn = fn (float $balance) => round(($loan->total_payable - $balance) * $loan->interest_amount / $loan->total_payable, 2);
-                        $after = max(0, (float) $loan->balance - $apply);
-                        $principalRepaid += $apply - ($interestIn($after) - $interestIn((float) $loan->balance));
-
-                        $loan->balance = $after;
-                        if ((float) $loan->balance <= 0) {
-                            $loan->status = 'Closed';
-                            $loan->closed_at = now();
-                        }
-                        $loan->save();
-
-                        $remaining = round($remaining - $apply, 2);
-                    }
-                }
-
-                $member = DB::table('group_members')->where('id', $row['pivotId'])->where('institution_id', $institutionId)->first();
-                DB::table('group_members')->where('id', $row['pivotId'])->where('institution_id', $institutionId)->update([
-                    'share_capital' => $member->share_capital + $row['shareAmount'],
-                    'social_fund' => $member->social_fund + $row['social'],
-                ]);
-            }
-
-            $group->increment('loan_fund', $totals['shares'] + $totals['repay'] - $totals['disb']);
-            $group->increment('social_fund', $totals['social'] + $totals['fine']);
-
-            $journals = app(JournalPoster::class);
-            $journals->post($journals->vicobaMeeting($meeting, $group, $totals, $principalRepaid, Auth::id()));
-
-            return $meeting;
-        });
-
-        return redirect()->route('vicoba.show', $group->id)->with('success', 'Meeting '.$saved->meeting_no.' recorded (cash in TZS '.number_format($cashIn).', out TZS '.number_format($cashOut).').');
+        return back()->with('success', 'Meeting '.$meeting->meeting_no.' was reversed. Record it again with the right figures.');
     }
 
     public function meetingClose(Request $request, VicobaMeeting $meeting)

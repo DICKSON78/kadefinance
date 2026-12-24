@@ -52,7 +52,8 @@
             @include('partials.sidebar')
         @endunless
 
-        <div class="main-content">
+        <div class="main-content @if(View::hasSection('launcher')) main-content-launcher @endif">
+            @includeWhen(View::hasSection('launcher'), 'partials.launcher-backdrop')
             <!-- Flash toasts -->
             <div class="toast-container" id="toast-container"></div>
 
@@ -194,13 +195,16 @@
             }, 4500);
         }
         @if(session('success'))
-            showToast('{{ addslashes(session('success')) }}', 'success');
+            showToast({{ Js::from(session('success')) }}, 'success');
+        @endif
+        @if(session('info'))
+            showToast({{ Js::from(session('info')) }}, 'info');
         @endif
         @if(session('error'))
-            showToast('{{ addslashes(session('error')) }}', 'error');
+            showToast({{ Js::from(session('error')) }}, 'error');
         @endif
         @if(session('status'))
-            showToast('{{ addslashes(session('status')) }}', 'success');
+            showToast({{ Js::from(session('status')) }}, 'success');
         @endif
     </script>
 

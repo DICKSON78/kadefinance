@@ -15,7 +15,7 @@
     </div>
     <div class="flex gap-3">
         <a href="{{ route('credit.index') }}" class="kade-btn kade-btn-outline">
-            <i class="ph ph-brain"></i> AI Assessment
+            <i class="ph ph-gauge"></i> Assessment
         </a>
         <a href="{{ route('credit.monitor', ['export' => 'csv']) }}" class="kade-btn kade-btn-outline">
             <i class="ph ph-file-csv"></i> CSV
@@ -46,7 +46,7 @@
                     <th class="text-right">Outstanding</th>
                     <th class="text-right">Overdue</th>
                     <th class="text-center">DPD</th>
-                    <th class="text-center">AI Score</th>
+                    <th class="text-center">Score</th>
                     <th class="text-center">Status</th>
                 </tr>
             </thead>
@@ -63,7 +63,7 @@
                         <td>{{ $w->loan->client->full_name ?? '—' }}<br><span class="text-xs text-gray-400">{{ $w->loan->client->client_no ?? '' }}</span></td>
                         <td>{{ $w->loan->product->name ?? '—' }}</td>
                         <td class="text-right">{{ number_format($w->loan->disbursed_amount ?: $w->loan->applied_amount, 0) }}</td>
-                        <td class="text-right">{{ number_format($w->loan->outstandingBalance, 0) }}</td>
+                        <td class="text-right">{{ number_format($w->loan->schedules->sum(fn ($schedule) => $schedule->unpaid()), 0) }}</td>
                         <td class="text-right font-semibold" style="color:{{ $color }};">{{ number_format($w->overdue, 0) }}</td>
                         <td class="text-center">
                             <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold" style="background:{{ $color }}22; color:{{ $color }};">{{ $w->dpd }}d</span>

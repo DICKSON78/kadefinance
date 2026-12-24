@@ -110,6 +110,10 @@ class BackfillJournals extends Command
         $loans = fn () => Loan::withoutGlobalScopes()->where('institution_id', $institution->id);
 
         foreach ($loans()->whereIn('status', ['Disbursed', 'Active', 'Paid', 'Written_Off'])->whereNotNull('disbursement_date')->with('product')->lazyById() as $loan) {
+            // A loan brought over from another system was paid out before these books began.
+            if ($journals->existing('opening_loan', $loan->id)) {
+                continue;
+            }
             yield $journals->disbursement($loan);
         }
 

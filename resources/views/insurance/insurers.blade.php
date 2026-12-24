@@ -44,6 +44,7 @@
                                     @endif
                                     <button type="button" class="kade-icon-btn kade-icon-btn-brand" aria-label="Edit {{ $insurer->name }}"
                                             @click="edit(@js(['url' => route('insurance.insurers.update', $insurer), 'is_active' => $insurer->is_active ? '1' : '0'] + array_map('strval', $insurer->only(['id', 'name', 'policy_no', 'covers', 'commission_pct', 'contact_person', 'phone', 'email']))))"><i class="ph ph-pencil-simple"></i></button>
+                                    <x-record-actions kind="insurer" :record="$insurer" />
                                 </div>
                             </td>
                         </tr>

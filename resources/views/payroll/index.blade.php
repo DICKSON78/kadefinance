@@ -41,7 +41,7 @@
             <button type="submit" class="kade-btn kade-btn-primary" data-confirm="Run payroll for this month? Salary drafts will be created for each active employee.">
                 <i class="ph ph-gear-six"></i> Run Payroll
             </button>
-            <span class="text-xs text-gray-400">Draft salaries are created; approve individually to post to accounting.</span>
+            <span class="text-xs text-gray-400">Drafts are created first. Check them, then approve and pay them below.</span>
         </form>
     </div>
 </div>
@@ -64,6 +64,24 @@
             </a>
         </form>
     </div>
+    @php $drafts = $salaries->where('status', 'Draft'); $toPay = $salaries->where('status', 'Approved'); @endphp
+    @if($drafts->isNotEmpty() || $toPay->isNotEmpty())
+    <div class="px-5 py-3 flex flex-wrap items-center gap-3 border-b border-gray-100">
+        @if($drafts->isNotEmpty())
+        <form method="POST" action="{{ route('payroll.approve_all') }}" data-confirm="Approve {{ $drafts->count() }} salaries, TZS {{ number_format($drafts->sum('net_pay')) }} net, and post them to accounting?">
+            @csrf <input type="hidden" name="month" value="{{ $month }}">
+            <button class="kade-btn kade-btn-primary kade-btn-sm"><i class="ph ph-checks"></i> Approve all {{ $drafts->count() }} drafts</button>
+        </form>
+        @endif
+        @if($toPay->isNotEmpty())
+        <form method="POST" action="{{ route('payroll.pay_all') }}" class="flex items-center gap-2" data-confirm="Mark {{ $toPay->count() }} salaries, TZS {{ number_format($toPay->sum('net_pay')) }}, as paid?">
+            @csrf <input type="hidden" name="month" value="{{ $month }}">
+            <x-form.select name="payment_mode" class="!py-1.5 !text-xs" aria-label="Pay all from">@foreach(['Bank', 'Cash', 'Mobile Money'] as $mode)<option>{{ $mode }}</option>@endforeach</x-form.select>
+            <button class="kade-btn kade-btn-primary kade-btn-sm"><i class="ph ph-check-circle"></i> Pay all {{ $toPay->count() }} approved</button>
+        </form>
+        @endif
+    </div>
+    @endif
     <div class="overflow-x-auto">
         <table class="kade-table">
             <thead>
@@ -173,4 +191,20 @@
         </table>
     </div>
 </div>
+
+@if($departments->isNotEmpty())
+<section class="card mt-6">
+    <div class="card-header"><h2 class="font-semibold">{{ $month }} by department</h2></div>
+    <div class="overflow-x-auto [&_td]:whitespace-nowrap">
+        <table class="kade-table">
+            <thead><tr><th>Department</th><th class="text-right">Employees</th><th class="text-right">Gross</th><th class="text-right">Deductions</th><th class="text-right">Net</th></tr></thead>
+            <tbody>
+                @foreach($departments as $department => $rows)
+                    <tr><td class="font-medium">{{ $department }}</td><td class="text-right tabular-nums">{{ $rows->count() }}</td><td class="text-right tabular-nums">{{ number_format($rows->sum('gross_pay')) }}</td><td class="text-right tabular-nums">{{ number_format($rows->sum('total_deductions')) }}</td><td class="text-right tabular-nums font-semibold">{{ number_format($rows->sum('net_pay')) }}</td></tr>
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+</section>
+@endif
 @endsection

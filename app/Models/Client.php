@@ -2,24 +2,28 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasLocation;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Client extends Model
 {
-    use HasFactory, SoftDeletes;
+    use HasFactory, HasLocation, SoftDeletes;
 
     protected $fillable = [
         'client_no', 'first_name', 'middle_name', 'last_name', 'gender',
         'phone', 'phone2', 'email', 'date_of_birth',
         'id_type', 'id_number', 'address',
-        'region_id', 'district_id', 'occupation', 'employer',
+        'region_id', 'district_id', 'ward_id', 'street_id', 'occupation', 'employer',
         'profile_photo', 'institution_id', 'branch_id', 'sector_id', 'is_active',
         'marital_status', 'dependents', 'monthly_income', 'monthly_expenses',
         'estimated_assets', 'other_loan_details', 'is_pep',
         'consent_shared', 'consent_date',
         'has_disability', 'is_formally_employed',
+        'next_of_kin_name', 'next_of_kin_relationship', 'next_of_kin_phone', 'bank_name', 'bank_account_no',
+        'check_no', 'vote_code', 'department_code', 'work_station',
     ];
 
     protected $casts = [
@@ -40,6 +44,11 @@ class Client extends Model
         ])));
     }
 
+    public function documents(): MorphMany
+    {
+        return $this->morphMany(Document::class, 'documentable')->latest('id');
+    }
+
     public function institution()
     {
         return $this->belongsTo(Institution::class);
@@ -48,16 +57,6 @@ class Client extends Model
     public function branch()
     {
         return $this->belongsTo(Branch::class);
-    }
-
-    public function region()
-    {
-        return $this->belongsTo(Region::class);
-    }
-
-    public function district()
-    {
-        return $this->belongsTo(District::class);
     }
 
     public function sector()

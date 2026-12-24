@@ -10,9 +10,9 @@ use Illuminate\Support\Str;
 /**
  * Clickpesa payment gateway client (USSD-PUSH mobile money collection).
  *
- * Credentials are resolved per institution from the institution_settings table
- * (clickpesa_enabled, clickpesa_client_id, clickpesa_api_key, clickpesa_webhook_secret)
- * with fallback to the CLICKPESA_* environment variables for the platform itself.
+ * Each institution has its own credentials in the institution_settings table
+ * (clickpesa_enabled, clickpesa_client_id, clickpesa_api_key, clickpesa_webhook_secret).
+ * The CLICKPESA_* environment variables are the platform's own account, for its invoices.
  *
  * API reference: https://docs.clickpesa.com
  * Base URL: https://api.clickpesa.com/third-parties
@@ -31,24 +31,23 @@ class ClickpesaService
     }
 
     /**
-     * Resolve per-institution (or platform fallback) gateway credentials.
+     * Gateway credentials of an institution, or of the platform itself for id 0.
+     * An institution never borrows the platform's: its clients' repayments would
+     * then land in the platform's account.
      *
      * @return array{enabled: bool, client_id: ?string, api_key: ?string, webhook_secret: ?string}
      */
     public function config(int $institutionId): array
     {
-        $enabledSetting = InstitutionSetting::getValue($institutionId, 'clickpesa_enabled');
+        $value = fn (string $key) => $institutionId === GatewayPayments::PLATFORM
+            ? config('clickpesa.'.$key)
+            : InstitutionSetting::getValue($institutionId, 'clickpesa_'.$key);
 
         return [
-            'enabled' => $enabledSetting !== null
-                ? (bool) $enabledSetting
-                : (bool) config('clickpesa.enabled', false),
-            'client_id' => InstitutionSetting::getValue($institutionId, 'clickpesa_client_id')
-                ?: config('clickpesa.client_id'),
-            'api_key' => InstitutionSetting::getValue($institutionId, 'clickpesa_api_key')
-                ?: config('clickpesa.api_key'),
-            'webhook_secret' => InstitutionSetting::getValue($institutionId, 'clickpesa_webhook_secret')
-                ?: config('clickpesa.webhook_secret'),
+            'enabled' => (bool) $value('enabled'),
+            'client_id' => $value('client_id') ?: null,
+            'api_key' => $value('api_key') ?: null,
+            'webhook_secret' => $value('webhook_secret') ?: null,
         ];
     }
 
@@ -63,23 +62,24 @@ class ClickpesaService
             throw new \RuntimeException('Clickpesa gateway is not configured (missing client id or api key).');
         }
 
-        $cacheKey = 'clickpesa.token.' . $institutionId;
+        // Changed credentials must not keep using the old account's token.
+        $cacheKey = 'clickpesa.token.'.$institutionId.'.'.hash('sha256', $clientId.'|'.$apiKey);
 
         return Cache::remember($cacheKey, now()->addMinutes(55), function () use ($clientId, $apiKey) {
             $response = Http::timeout(15)
                 ->withHeaders(['client-id' => $clientId, 'api-key' => $apiKey])
-                ->post(self::API_BASE . '/generate-token')
+                ->post(self::API_BASE.'/generate-token')
                 ->throw();
 
             $data = $response->json();
 
             if (! ($data['success'] ?? false) || empty($data['token'])) {
-                throw new \RuntimeException('Clickpesa token generation failed: ' . ($data['message'] ?? 'unknown error'));
+                throw new \RuntimeException('Clickpesa token generation failed: '.($data['message'] ?? 'unknown error'));
             }
 
             $token = $data['token'];
 
-            return Str::startsWith($token, 'Bearer ') ? $token : 'Bearer ' . $token;
+            return Str::startsWith($token, 'Bearer ') ? $token : 'Bearer '.$token;
         });
     }
 
@@ -92,7 +92,7 @@ class ClickpesaService
     {
         $response = Http::timeout(20)
             ->withHeaders(['Authorization' => $this->token($institutionId)])
-            ->post(self::API_BASE . '/payments/initiate-ussd-push-request', $payload)
+            ->post(self::API_BASE.'/payments/initiate-ussd-push-request', $payload)
             ->throw();
 
         return $response->json();
@@ -103,7 +103,7 @@ class ClickpesaService
     {
         $response = Http::timeout(15)
             ->withHeaders(['Authorization' => $this->token($institutionId)])
-            ->get(self::API_BASE . '/payments/' . rawurlencode($orderReference))
+            ->get(self::API_BASE.'/payments/'.rawurlencode($orderReference))
             ->throw();
 
         $body = $response->json();
@@ -121,7 +121,7 @@ class ClickpesaService
         }
 
         if (strlen($digits) === 9) {
-            $digits = '255' . $digits;
+            $digits = '255'.$digits;
         }
 
         return $digits;

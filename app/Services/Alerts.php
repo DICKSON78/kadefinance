@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\Insurance\Claim;
+use App\Models\Insurance\Policy;
 use App\Models\Loan;
+use App\Models\PayrollEmployee;
 use App\Models\User;
 use App\Notifications\Alert;
 use App\Support\Tenant;
@@ -60,6 +63,60 @@ class Alerts
         ));
     }
 
+    /** An employee asked for something, or the office wrote it down for them. */
+    public function staffRequest(PayrollEmployee $employee, string $what, string $route): void
+    {
+        $this->send($this->staff($employee->institution_id, 'hr.manage'), new Alert(
+            'Staff request', "{$employee->full_name} asks for {$what}.", $this->path($route), 'ph-user-list',
+        ));
+    }
+
+    public function staffRequestDecided(PayrollEmployee $employee, string $what, bool $approved): void
+    {
+        $this->send(User::whereKey($employee->user_id)->where('is_active', true)->get(), new Alert(
+            $approved ? 'Request approved' : 'Request rejected', "Your request for {$what} was ".($approved ? 'approved.' : 'rejected.'), $this->path('hr.me'), $approved ? 'ph-check-circle' : 'ph-x-circle',
+        ));
+    }
+
+    /** An underwriter may not accept this risk alone. */
+    public function quoteReferred(Policy $policy): void
+    {
+        $this->send($this->staff($policy->institution_id, 'ins.approve'), new Alert(
+            'Quotation to approve', "{$policy->quote_no}, {$policy->customer->name}, sum insured TZS ".number_format((float) $policy->sum_insured).'.', $this->path('ins.policies.show', $policy), 'ph-shield-warning',
+        ));
+    }
+
+    public function quoteDecided(Policy $policy, bool $approved): void
+    {
+        $this->send(User::whereKey($policy->created_by)->where('is_active', true)->get()->toBase(), new Alert(
+            $approved ? 'Quotation approved' : 'Quotation declined', "{$policy->quote_no}, {$policy->customer->name}".($approved ? ' can be issued.' : ' was declined.'), $this->path('ins.policies.show', $policy), $approved ? 'ph-check-circle' : 'ph-x-circle',
+        ));
+    }
+
+    public function claimRegistered(Claim $claim): void
+    {
+        $this->send($this->staff($claim->institution_id, 'ins.claims'), new Alert(
+            'New claim', $this->describeClaim($claim, (float) $claim->estimate).'. Acknowledge it within 48 hours.', $this->path('ins.claims.show', $claim), 'ph-first-aid-kit',
+        ));
+    }
+
+    /** The assessor has reported; somebody has to decide. */
+    public function claimWaits(Claim $claim): void
+    {
+        $claim->refresh();
+        $this->send($this->staff($claim->institution_id, 'ins.claims_approve'), new Alert(
+            'Claim to decide', $this->describeClaim($claim, (float) $claim->assessed_amount).' was assessed.', $this->path('ins.claims.show', $claim), 'ph-gavel',
+        ));
+    }
+
+    public function claimDecided(Claim $claim): void
+    {
+        $approved = $claim->status !== 'Rejected';
+        $this->send($this->staff($claim->institution_id, 'ins.claims'), new Alert(
+            $approved ? 'Claim approved' : 'Claim rejected', $this->describeClaim($claim, (float) ($claim->approved_amount ?? $claim->estimate)).($approved ? '. Send the discharge voucher.' : '. Tell the claimant in writing.'), $this->path('ins.claims.show', $claim), $approved ? 'ph-check-circle' : 'ph-x-circle',
+        ));
+    }
+
     public function invoiceIssued(int $institutionId, string $invoiceNo, float $amount): void
     {
         $this->send($this->staff($institutionId, 'billing.manage'), new Alert(
@@ -85,12 +142,31 @@ class Alerts
             return [];
         }
 
+        if (Tenant::institution()?->isInsurer()) {
+            return $this->insuranceWaiting($user);
+        }
+
         $decisions = $user->can('loans.approve') ? Loan::where('status', 'Pending')->get(['id', 'created_by'])->filter(fn (Loan $loan) => $user->can('loans.approve', $loan)) : collect();
         $payouts = $user->can('loans.disburse') ? Loan::where('status', 'Approved')->get(['id']) : collect();
 
         return array_values(array_filter([
             $this->waiting($decisions, 'application', 'Waiting for a decision', 'ph-tray', $this->path('loans.applications')),
             $this->waiting($payouts, 'approved loan', 'Ready to be paid out', 'ph-hand-deposit', $this->path('loans.index', ['status' => 'Approved'])),
+        ]));
+    }
+
+    /** @return list<array{title: string, body: string, icon: string, url: string, loans: list<string>}> */
+    private function insuranceWaiting(User $user): array
+    {
+        $referred = $user->can('ins.approve') ? Policy::where('status', 'Referred')->get(['id']) : collect();
+        $open = $user->can('ins.claims') ? Claim::open()->with('movements')->get() : collect();
+        $decide = $user->can('ins.claims_approve') ? $open->filter(fn (Claim $claim) => $claim->nextStep()['key'] === 'decided_on') : collect();
+        $late = $open->diff($decide)->filter(fn (Claim $claim) => $claim->isLate());
+
+        return array_values(array_filter([
+            $this->waiting($referred, 'quotation', 'Waiting for approval', 'ph-shield-warning', $this->path('ins.quotes', ['status' => 'Referred']), 'ins.policies.show'),
+            $this->waiting($decide, 'claim', 'Waiting for a decision', 'ph-gavel', $this->path('ins.claims.index'), 'ins.claims.show'),
+            $this->waiting($late, 'claim', 'Past the time allowed', 'ph-clock-countdown', $this->path('ins.claims.index', ['status' => 'late']), 'ins.claims.show'),
         ]));
     }
 
@@ -107,10 +183,10 @@ class Alerts
     }
 
     /**
-     * @param  Collection<int, Loan>  $loans
+     * @param  Collection<int, Loan|Policy|Claim>  $loans
      * @return array{title: string, body: string, icon: string, url: string, loans: list<string>}|null
      */
-    private function waiting(Collection $loans, string $noun, string $body, string $icon, string $url): ?array
+    private function waiting(Collection $loans, string $noun, string $body, string $icon, string $url, string $route = 'loans.show'): ?array
     {
         if ($loans->isEmpty()) {
             return null;
@@ -121,7 +197,7 @@ class Alerts
             'body' => $body,
             'icon' => $icon,
             'url' => $url,
-            'loans' => $loans->map(fn (Loan $loan) => $this->path('loans.show', $loan))->values()->all(),
+            'loans' => $loans->map(fn (Loan|Policy|Claim $row) => $this->path($route, $row))->values()->all(),
         ];
     }
 
@@ -148,6 +224,11 @@ class Alerts
     private function describe(Loan $loan, float $amount): string
     {
         return "{$loan->loan_no}, {$loan->client?->full_name}, TZS ".number_format($amount);
+    }
+
+    private function describeClaim(Claim $claim, float $amount): string
+    {
+        return "{$claim->claim_no}, {$claim->claimant_name}, TZS ".number_format($amount);
     }
 
     private function path(string $route, mixed $parameters = []): string

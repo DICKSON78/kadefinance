@@ -7,7 +7,7 @@
         @endunless
         <a href="{{ route('home') }}" class="header-brand">
             <img src="/images/mark.svg" alt="" width="34" height="34">
-            <span class="hidden sm:block">FedhaDesk<small>Microfinance ERP</small></span>
+            <span class="hidden sm:block">FedhaDesk<small>{{ $tenant?->isInsurer() ? 'Insurance' : 'Microfinance' }} ERP</small></span>
         </a>
     </div>
 
@@ -21,8 +21,13 @@
         <span><i class="ph ph-clock"></i><b x-text="part({ hour: '2-digit', minute: '2-digit' })">{{ now()->format('H:i') }}</b></span>
     </time>
 
-    <form method="GET" action="{{ route('clients.index') }}" class="header-search max-sm:hidden" role="search">
-        <input type="search" name="search" placeholder="Search borrowers by name, phone or number" aria-label="Search borrowers">
+    <form method="GET" action="{{ $tenant?->isInsurer() ? route('ins.policies.index') : route('clients.index') }}" class="header-search max-sm:hidden" role="search">
+        @if($tenant?->isInsurer())
+            <input type="hidden" name="status" value="all">
+            <input type="search" name="search" placeholder="Search policies by number, customer or vehicle" aria-label="Search policies">
+        @else
+            <input type="search" name="search" placeholder="Search borrowers by name, phone or number" aria-label="Search borrowers">
+        @endif
         <button type="submit" aria-label="Search"><i class="ph ph-caret-right text-xs"></i></button>
     </form>
 

@@ -60,7 +60,7 @@
                     <td>
                         <div class="flex items-center justify-end gap-2">
                             <button type="button" class="kade-btn kade-btn-outline kade-btn-sm"
-                                onclick='editInst({{ json_encode($inst->only(['id','name','code','address','phone','email','region_id','district_id','logo','is_active'])) }})'>
+                                onclick='editInst({{ json_encode($inst->only(['id','name','code','address','phone','email','region_id','district_id','ward_id','street_id','logo','is_active'])) }})'>
                                 <i class="ph ph-pencil-simple-line"></i>
                             </button>
                             <form method="POST" action="{{ route('admin.institutions.toggle', $inst) }}" data-confirm="Toggle status for {{ $inst->name }}?">
@@ -69,6 +69,7 @@
                                     <i class="ph {{ $inst->is_active ? 'ph-prohibit' : 'ph-check' }}"></i>
                                 </button>
                             </form>
+                            <x-record-actions kind="institution" :record="$inst" />
                         </div>
                     </td>
                 </tr>
@@ -95,7 +96,7 @@
                 <i class="ph ph-x"></i>
             </button>
         </div>
-        <form id="instForm" method="POST" action="{{ route('admin.institutions.store') }}" class="p-6 space-y-4">
+        <form id="instForm" method="POST" action="{{ route('admin.institutions.store') }}" class="p-6 space-y-4 max-h-[78vh] overflow-y-auto">
             @csrf
             <input type="hidden" name="id" value="">
             <div class="grid grid-cols-2 gap-4">
@@ -123,24 +124,7 @@
                 <x-form.textarea name="address" rows="2" placeholder="Physical address"></x-form.textarea>
             </div>
             <div class="grid grid-cols-2 gap-4">
-                <div>
-                    <label class="form-label">Region</label>
-                    <x-form.select name="region_id" id="instRegion">
-                        <option value="">Select region</option>
-                        @foreach($regions as $region)
-                            <option value="{{ $region->id }}">{{ $region->name }}</option>
-                        @endforeach
-                    </x-form.select>
-                </div>
-                <div>
-                    <label class="form-label">District</label>
-                    <x-form.select name="district_id" id="instDistrict">
-                        <option value="">Select district</option>
-                        @foreach($districts as $d)
-                            <option value="{{ $d->id }}" data-region="{{ $d->region_id }}">{{ $d->name }}</option>
-                        @endforeach
-                    </x-form.select>
-                </div>
+                <x-location-fields />
             </div>
             <div class="grid grid-cols-2 gap-4">
                 <div>
@@ -164,29 +148,10 @@
 </div>
 
 <script>
-    const districtOptions = @json($districts->map(fn($d) => ['id' => $d->id, 'name' => $d->name, 'region_id' => $d->region_id]));
-
-    function filterDistricts(regionId, keepValue = '') {
-        const sel = document.getElementById('instDistrict');
-        const current = keepValue || (sel.value);
-        sel.innerHTML = '<option value="">Select district</option>';
-        districtOptions.filter(d => String(d.region_id) === String(regionId)).forEach(d => {
-            const opt = document.createElement('option');
-            opt.value = d.id;
-            opt.textContent = d.name;
-            sel.appendChild(opt);
-        });
-        if (keepValue) sel.value = keepValue;
-    }
-
-    document.getElementById('instRegion').addEventListener('change', function () {
-        filterDistricts(this.value);
-    });
-
     function openInstModal() {
         document.getElementById('instForm').reset();
         document.getElementById('instForm').querySelector('input[name="id"]').value = '';
-        filterDistricts('', '');
+        window.dispatchEvent(new CustomEvent('location-set', { detail: {} }));
         document.getElementById('instModal').classList.remove('hidden');
         document.getElementById('instModal').classList.add('flex');
     }
@@ -201,12 +166,9 @@
         const form = document.getElementById('instForm');
         const fields = ['id', 'name', 'code', 'address', 'phone', 'email', 'logo', 'is_active'];
         fields.forEach(f => {
-            form.querySelector(`[name="${f}"]`).value = data[f] ?? '';
+            form.querySelector(`[name="${f}"]`).value = typeof data[f] === 'boolean' ? Number(data[f]) : (data[f] ?? '');
         });
-        if (data.region_id) {
-            form.querySelector('[name="region_id"]').value = data.region_id;
-            filterDistricts(data.region_id, data.district_id ?? '');
-        }
+        window.dispatchEvent(new CustomEvent('location-set', { detail: data }));
     }
 </script>
 @endsection

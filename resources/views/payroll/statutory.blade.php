@@ -6,7 +6,6 @@
 @php
     use App\Support\Money;
     $sums = collect($columns)->map(fn ($label, $category) => $rows->sum(fn ($row) => $row['amounts']->get($category, 0)));
-    $bodies = ['PAYE and SDL to TRA' => ['stat-paye', 'stat-emp-sdl'], 'NSSF, both shares' => ['stat-nssf-emp', 'stat-emp-nssf'], 'WCF' => ['stat-emp-wcf']];
     $label = \Carbon\Carbon::createFromFormat('!Y-m', $month)->format('F Y');
 @endphp
 @include('partials.module-tabs', ['module' => 'payroll'])
@@ -20,10 +19,48 @@
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4 no-print">
     <x-stat-card icon="ph-users-three" label="Employees" :value="number_format($rows->count())" :hint2="$label" />
-    @foreach($bodies as $body => $parts)
-        <x-stat-card icon="{{ ['ph-bank', 'ph-shield-check', 'ph-first-aid-kit'][$loop->index] }}" :label="$body" :value="Money::short($sums->only($parts)->sum())" />
+    @foreach($bodies as [$body, $parts])
+        @php $left = array_sum(array_intersect_key($due, array_flip($parts))); $total = $sums->only($parts)->sum(); @endphp
+        <x-stat-card icon="{{ ['ph-bank', 'ph-shield-check', 'ph-first-aid-kit'][$loop->index] }}" :label="$body" :value="Money::short($total)" :hint2="$total == 0 ? 'Nothing due' : ($left > 0 ? 'TZS '.number_format($left).' not paid yet' : 'Paid')" />
     @endforeach
 </div>
+
+@if(array_sum($due) > 0 || $payments->isNotEmpty())
+<section class="card mb-4 no-print">
+    <div class="card-header"><h2 class="font-semibold">Payments for {{ $label }}</h2>
+        @if(array_sum($due) > 0)<button type="button" class="kade-btn kade-btn-primary kade-btn-sm" onclick="openModal('payStatutory')"><i class="ph ph-hand-coins"></i> Record payment</button>@endif
+    </div>
+    <div class="overflow-x-auto [&_td]:whitespace-nowrap">
+        <table class="kade-table">
+            <thead><tr><th>Date</th><th>Paid to</th><th>Reference</th><th>From</th><th class="text-right">Amount (TZS)</th></tr></thead>
+            <tbody>
+                @forelse($payments as $payment)
+                    <tr><td>{{ $payment->paid_on->format('d M Y') }}</td><td>{{ $bodies[$payment->body][0] }}</td><td>{{ $payment->reference_no ?? '—' }}</td><td>{{ str_replace('_', ' ', $payment->payment_method) }}</td><td class="text-right tabular-nums font-semibold">{{ number_format($payment->amount) }}</td></tr>
+                @empty
+                    <tr><td colspan="5" class="text-center py-6 text-gray-600">Nothing paid yet for this month.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+</section>
+<x-modal id="payStatutory" icon="ph-hand-coins" title="Record payment" subtitle="The whole amount due for {{ $label }}">
+    <form method="POST" action="{{ route('payroll.statutory.pay') }}" class="space-y-4">
+        @csrf <input type="hidden" name="month" value="{{ $month }}">
+        <x-field label="Paid to" name="body" required><x-form.select id="body" name="body" required>
+            @foreach($bodies as $key => [$body, $parts])
+                @php $left = array_sum(array_intersect_key($due, array_flip($parts))); @endphp
+                @if($left > 0)<option value="{{ $key }}">{{ $body }}, TZS {{ number_format($left) }}</option>@endif
+            @endforeach
+        </x-form.select></x-field>
+        <div class="grid sm:grid-cols-2 gap-4">
+            <x-field label="Date" name="paid_on" required><x-form.input type="date" id="paid_on" name="paid_on" max="{{ today()->toDateString() }}" value="{{ today()->toDateString() }}" required /></x-field>
+            <x-field label="Paid from" name="payment_method" required><x-form.select id="payment_method" name="payment_method"><option value="Bank">Bank</option><option value="Mobile_Money">Mobile Money</option><option value="Cash">Cash</option></x-form.select></x-field>
+        </div>
+        <x-field label="Control number or receipt" name="reference_no"><x-form.input id="reference_no" name="reference_no" maxlength="100" /></x-field>
+        <div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('payStatutory')">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">Record payment</button></div>
+    </form>
+</x-modal>
+@endif
 
 <x-statement title="Statutory returns" :period="$label">
     <table class="invoice-lines">
@@ -44,6 +81,6 @@
             <tfoot><tr class="is-grand"><td>Total</td><td class="num">{{ number_format($rows->sum('gross')) }}</td>@foreach($sums as $sum)<td class="num">{{ number_format($sum) }}</td>@endforeach<td class="num">{{ number_format($sums->sum()) }}</td></tr></tfoot>
         @endif
     </table>
-    <x-slot:footer>The employee shares were kept back from salaries; the employer shares are a cost on top. Record the payment under Expenses against the matching debt account.</x-slot:footer>
+    <x-slot:footer>The employee shares were kept back from salaries; the employer shares are a cost on top. Record the payment above once it is made.</x-slot:footer>
 </x-statement>
 @endsection

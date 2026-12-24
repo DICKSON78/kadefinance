@@ -36,10 +36,13 @@
         <h2 class="font-semibold mb-3">Accounts</h2>
         <div class="space-y-2">
             @forelse($accounts as $account)
-                <a href="{{ route('accounting.loan_fund.history', ['account_id' => $account->id]) }}" class="soft-row">
+                <div class="flex items-center gap-1.5">
+                <a href="{{ route('accounting.loan_fund.history', ['account_id' => $account->id]) }}" class="soft-row flex-1 min-w-0">
                     <span class="min-w-0"><span class="block break-words">{{ $account->name }}</span><span class="block text-xs font-normal text-gray-600">{{ $sources[$account->source] ?? $account->source }}@if($account->status !== 'Active'), closed @endif</span></span>
                     <span class="tabular-nums whitespace-nowrap font-semibold">{{ number_format($account->balance) }}</span>
                 </a>
+                <x-record-actions kind="loan-fund-account" :record="$account" />
+                </div>
             @empty
                 <p class="text-sm text-gray-600">No account yet. Create one to put in money.</p>
             @endforelse

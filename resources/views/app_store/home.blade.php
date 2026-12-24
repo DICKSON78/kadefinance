@@ -7,7 +7,11 @@
 @php
     $user = auth()->user();
     $greeting = now()->hour < 12 ? 'Good morning' : (now()->hour < 17 ? 'Good afternoon' : 'Good evening');
-    $starts = array_filter([
+    $starts = array_filter($institution?->isInsurer() ? [
+        ['ins.policies.create', 'New quotation', 'ph-file-plus', 'ins.underwrite'],
+        ['ins.claims.create', 'Report a claim', 'ph-first-aid-kit', 'ins.claims'],
+        ['ins.premium', 'Receive premium', 'ph-money', 'ins.cash'],
+    ] : [
         ['loans.create', 'New loan', 'ph-money-wavy', 'loans.apply'],
         ['clients.create', 'New borrower', 'ph-user-plus', 'clients.manage'],
         ['loans.active', 'Receive payment', 'ph-money', 'loans.repay'],

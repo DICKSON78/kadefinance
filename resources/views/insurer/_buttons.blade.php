@@ -1,0 +1,1 @@
+<div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('{{ $modal }}')">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">{{ $label }}</button></div>

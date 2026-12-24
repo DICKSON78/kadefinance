@@ -1,5 +1,13 @@
 <?php
 
+use App\Http\Middleware\CheckTrialStatus;
+use App\Http\Middleware\EnsureAppInstalled;
+use App\Http\Middleware\EnsureSuperAdmin;
+use App\Http\Middleware\LogActivity;
+use App\Http\Middleware\RequireOpenTill;
+use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\TenantMiddleware;
+use App\Support\ErrorAlert;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -13,14 +21,17 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
-            'log.activity' => App\Http\Middleware\LogActivity::class,
-            'app' => App\Http\Middleware\EnsureAppInstalled::class,
-            'super.admin' => App\Http\Middleware\EnsureSuperAdmin::class,
-            'trial' => App\Http\Middleware\CheckTrialStatus::class,
+            'log.activity' => LogActivity::class,
+            'app' => EnsureAppInstalled::class,
+            'super.admin' => EnsureSuperAdmin::class,
+            'till' => RequireOpenTill::class,
+            'trial' => CheckTrialStatus::class,
         ]);
 
+        $middleware->append(SecurityHeaders::class);
+
         $middleware->appendToGroup('web', [
-            App\Http\Middleware\TenantMiddleware::class,
+            TenantMiddleware::class,
         ]);
 
         // Clickpesa sends unsigned webhook POSTs from its servers.
@@ -29,6 +40,10 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // The same reference is in the log, in the alert and on the page the user sees.
+        $exceptions->context(fn () => ['reference' => ErrorAlert::reference()]);
+        $exceptions->report(fn (Throwable $e) => ErrorAlert::send($e));
+
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

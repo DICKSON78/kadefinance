@@ -27,6 +27,7 @@
         </form>
         @endif
         @endcan
+        <x-record-actions kind="recurring-deposit" :record="$deposit" labels />
         <a href="{{ route('savings.recurring_deposits') }}" class="kade-btn kade-btn-outline">
             <i class="ph ph-arrow-left"></i>
             <span>Back to List</span>

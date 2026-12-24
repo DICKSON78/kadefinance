@@ -14,6 +14,7 @@
 
 <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
     <form action="{{ route('clients.store') }}" method="POST" class="divide-y divide-gray-200">
+        @csrf
         @include('clients._form', ['client' => new \App\Models\Client])
 
         <div class="sticky bottom-0 bg-white px-6 py-5 border-t border-gray-200 flex items-center justify-end gap-3">

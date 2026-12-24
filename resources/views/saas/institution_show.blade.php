@@ -120,7 +120,7 @@
                             @foreach($payments as $payment)
                                 <tr>
                                     <td class="font-mono text-xs">{{ $payment->order_reference }}</td>
-                                    <td>{{ $payment->loan_no ?? '-' }}</td>
+                                    <td>{{ $payment->loan_no ?? $payment->invoice_no ?? '-' }}</td>
                                     <td>TZS {{ number_format($payment->amount) }}</td>
                                     <td><span class="badge {{ match($payment->status) { 'Success' => 'bg-green-100 text-green-800', 'Failed' => 'bg-red-100 text-red-800', default => 'bg-blue-100 text-blue-800' } }}">{{ $payment->status }}</span></td>
                                     <td>{{ optional($payment->paid_at)->format('d M Y H:i') }}</td>
@@ -133,7 +133,7 @@
                 @endif
             </x-data-card>
 
-            <x-data-card title="Gateway settings" subtitle="Clickpesa credentials used by this institution (API key is masked)" bodyClass="p-0">
+            <x-data-card title="Gateway settings" subtitle="The institution's own Clickpesa account, where its clients' repayments go" bodyClass="p-0">
                 <form action="{{ route('saas.institution.gateway', $institution) }}" method="POST" class="p-4 space-y-4">
                     @csrf
                     <div class="flex items-center justify-between">
@@ -146,20 +146,14 @@
                     <div>
                         <label class="form-label">Client ID</label>
                         <x-form.input type="text" name="clickpesa_client_id" value="{{ $gateway['clickpesa_client_id'] ?? '' }}" />
-                        @if(empty($gateway['clickpesa_client_id']) && config('clickpesa.client_id'))
-                            <p class="text-xs text-gray-500 mt-1">Falling back to platform env value.</p>
-                        @endif
                     </div>
                     <div>
                         <label class="form-label">API Key</label>
-                        <x-form.input type="password" name="clickpesa_api_key" value="{{ $gateway['clickpesa_api_key'] ?? '' }}" placeholder="Leave blank to keep current" />
-                        @if(empty($gateway['clickpesa_api_key']) && config('clickpesa.api_key'))
-                            <p class="text-xs text-gray-500 mt-1">Falling back to platform env value.</p>
-                        @endif
+                        <x-form.input type="password" name="clickpesa_api_key" autocomplete="new-password" placeholder="{{ filled($gateway['clickpesa_api_key'] ?? null) ? 'Saved, leave blank to keep' : '' }}" />
                     </div>
                     <div>
                         <label class="form-label">Webhook Secret</label>
-                        <x-form.input type="password" name="clickpesa_webhook_secret" value="{{ $gateway['clickpesa_webhook_secret'] ?? '' }}" placeholder="Optional shared secret for webhook calls" />
+                        <x-form.input type="password" name="clickpesa_webhook_secret" autocomplete="new-password" placeholder="{{ filled($gateway['clickpesa_webhook_secret'] ?? null) ? 'Saved, leave blank to keep' : 'Optional shared secret for webhook calls' }}" />
                     </div>
                     <div class="flex justify-end">
                         <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Save Gateway Settings</button>

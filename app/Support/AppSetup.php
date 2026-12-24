@@ -36,6 +36,12 @@ class AppSetup
         ['WCF', 'WCF Employer (0.5%)', 'Deduction', 'stat-emp-wcf', 0.5, '2300'],
     ];
 
+    /** @return list<string> Payheads the payroll itself works with. */
+    public static function payheadCodes(): array
+    {
+        return array_column(self::PAYHEADS, 0);
+    }
+
     public static function run(Institution $institution): void
     {
         ChartOfAccounts::ensureFor($institution->id);

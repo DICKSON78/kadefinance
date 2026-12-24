@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 class Complaint extends Model
 {
@@ -33,5 +34,23 @@ class Complaint extends Model
     public function resolver()
     {
         return $this->belongsTo(User::class, 'resolved_by');
+    }
+
+    /** Bank of Tanzania: an institution resolves a complaint within 14 days of receiving it. Insurers use it as their target. */
+    public const DAYS_TO_ANSWER = 14;
+
+    public function isOpen(): bool
+    {
+        return ! in_array($this->status, ['Resolved', 'Closed'], true);
+    }
+
+    public function answerBy(): Carbon
+    {
+        return $this->received_at->copy()->addDays(self::DAYS_TO_ANSWER);
+    }
+
+    public function isLate(): bool
+    {
+        return $this->isOpen() && $this->answerBy()->lt(today());
     }
 }

@@ -24,6 +24,10 @@ class PayrollSalary extends Model
         'total_deductions' => 'decimal:2',
         'gross_pay' => 'decimal:2',
         'net_pay' => 'decimal:2',
+        'working_days' => 'float',
+        'present_days' => 'float',
+        'lop_days' => 'float',
+        'paid_leaves' => 'float',
     ];
 
     public function employee()

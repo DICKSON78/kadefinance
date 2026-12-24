@@ -17,7 +17,7 @@ class LoanProduct extends Model
         'processing_fee_pct', 'insurance_pct', 'insurer_id',
         'penalty_rate', 'penalty_type',
         'grace_period_principal', 'grace_period_interest',
-        'requires_collateral', 'requires_guarantors',
+        'requires_collateral', 'requires_guarantors', 'max_installment_share',
         'coa_loan_receivable', 'coa_interest_income', 'coa_fee_income',
         'coa_penalty_income', 'coa_cash_account',
         'is_active', 'institution_id', 'branch_id', 'created_by',

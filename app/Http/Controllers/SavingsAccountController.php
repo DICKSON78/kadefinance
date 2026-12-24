@@ -7,23 +7,28 @@ use App\Models\Charge;
 use App\Models\Client;
 use App\Models\FixedDeposit;
 use App\Models\InterestPosting;
+use App\Models\Loan;
 use App\Models\RecurringDeposit;
 use App\Models\SavingsAccount;
 use App\Models\SavingsProduct;
 use App\Models\SavingsTransaction;
 use App\Services\JournalPoster;
+use App\Services\SavingsService;
 use App\Support\ReportPeriod;
 use App\Support\Tenant;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class SavingsAccountController extends Controller
 {
+    public function __construct(private SavingsService $savings) {}
+
     public function index(Request $request)
     {
         $query = SavingsAccount::with(['client', 'product']);
@@ -104,119 +109,92 @@ class SavingsAccountController extends Controller
 
         $charges = Charge::usableOn('savings', Charge::ON_REQUEST)->orderBy('name')->get();
 
-        return view('savings.show', compact('account', 'charges'));
+        $loans = Loan::where('client_id', $account->client_id)->whereIn('status', ['Disbursed', 'Active'])->get();
+
+        return view('savings.show', compact('account', 'charges', 'loans'));
     }
 
-    public function deposit(Request $request, SavingsAccount $account)
+    public function deposit(Request $request, SavingsAccount $account): RedirectResponse
     {
         abort_unless($account->status === 'Active', 403, 'Account is not active.');
 
-        $request->validate([
+        $data = $request->validate([
             'amount' => ['required', 'numeric', 'min:'.max(500, (float) $account->product?->min_deposit)],
             'description' => ['nullable', 'string'],
             'payment_method' => ['nullable', 'in:Cash,Bank,Mobile_Money'],
         ]);
 
-        $amount = round($request->amount, 0);
-        DB::transaction(function () use ($account, $amount, $request) {
-            $account = SavingsAccount::whereKey($account->id)->lockForUpdate()->firstOrFail();
-            $balanceBefore = $account->balance;
-            $account->increment('balance', $amount);
+        $transaction = $this->orFail(fn () => $this->savings->deposit($account, round((float) $data['amount']), $data['payment_method'] ?? 'Cash', $data['description'] ?? null, Auth::id()));
 
-            $transaction = SavingsTransaction::create([
-                'savings_account_id' => $account->id,
-                'type' => 'Deposit',
-                'amount' => $amount,
-                'balance_before' => $balanceBefore,
-                'balance_after' => $account->balance,
-                'reference' => 'DEP-'.str_pad((SavingsTransaction::withoutGlobalScopes()->max('id') ?? 0) + 1, 6, '0', STR_PAD_LEFT),
-                'description' => $request->description ?? 'Savings account deposit',
-                'payment_method' => $request->input('payment_method') ?? 'Cash',
-                'created_by' => Auth::id(),
-            ]);
-            $this->postJournal($transaction);
-
-            AuditLog::create([
-                'user_id' => Auth::id(),
-                'username' => auth()->user()->username,
-                'action' => 'DEPOSIT',
-                'entity_type' => 'SavingsAccount',
-                'entity_id' => $account->id,
-                'entity_code' => $account->account_no,
-                'summary' => 'Deposit TZS '.number_format($amount, 2),
-                'institution_id' => $account->institution_id,
-            ]);
-        });
-
-        return back()->with('success', 'Deposit of TZS '.number_format($amount).' recorded successfully. Balance: TZS '.number_format($account->refresh()->balance));
+        return back()->with('success', 'Deposit of TZS '.number_format($transaction->amount).' recorded successfully. Balance: TZS '.number_format($transaction->balance_after));
     }
 
-    public function withdraw(Request $request, SavingsAccount $account)
+    public function withdraw(Request $request, SavingsAccount $account): RedirectResponse
     {
         abort_unless($account->status === 'Active', 403, 'Account is not active.');
 
-        $request->validate([
+        $data = $request->validate([
             'amount' => ['required', 'numeric', 'min:'.max(500, (float) $account->product?->min_withdrawal)],
             'description' => ['nullable', 'string'],
             'payment_method' => ['nullable', 'in:Cash,Bank,Mobile_Money'],
         ]);
 
-        $amount = round($request->amount, 0);
+        $transaction = $this->orFail(fn () => $this->savings->withdraw($account, round((float) $data['amount']), $data['payment_method'] ?? 'Cash', $data['description'] ?? null, Auth::id()));
 
-        DB::transaction(function () use ($account, $amount, $request) {
-            // Checked under a lock so two withdrawals cannot both spend the same balance.
-            $account = SavingsAccount::whereKey($account->id)->lockForUpdate()->firstOrFail();
-            $this->ensureMayTakeOut($account, $amount);
-
-            $balanceBefore = $account->balance;
-            $account->decrement('balance', $amount);
-
-            $transaction = SavingsTransaction::create([
-                'savings_account_id' => $account->id,
-                'type' => 'Withdrawal',
-                'amount' => $amount,
-                'balance_before' => $balanceBefore,
-                'balance_after' => $account->balance,
-                'reference' => 'WDR-'.str_pad((SavingsTransaction::withoutGlobalScopes()->max('id') ?? 0) + 1, 6, '0', STR_PAD_LEFT),
-                'description' => $request->description ?? 'Savings withdrawal',
-                'payment_method' => $request->input('payment_method') ?? 'Cash',
-                'created_by' => Auth::id(),
-            ]);
-            $this->postJournal($transaction);
-
-            AuditLog::create([
-                'user_id' => Auth::id(),
-                'username' => auth()->user()->username,
-                'action' => 'WITHDRAW',
-                'entity_type' => 'SavingsAccount',
-                'entity_id' => $account->id,
-                'entity_code' => $account->account_no,
-                'summary' => 'Withdrawal TZS '.number_format($amount, 2),
-                'institution_id' => $account->institution_id,
-            ]);
-        });
-
-        return back()->with('success', 'Withdrawal of TZS '.number_format($amount).' recorded successfully. Balance: TZS '.number_format($account->refresh()->balance));
+        return back()->with('success', 'Withdrawal of TZS '.number_format($transaction->amount).' recorded successfully. Balance: TZS '.number_format($transaction->balance_after));
     }
 
-    /** What the product allows to leave the account, by withdrawal or transfer. Zero means no limit was set. */
-    private function ensureMayTakeOut(SavingsAccount $account, float $amount): void
+    /** Pay a running loan of the same client out of the savings. */
+    public function payLoan(Request $request, SavingsAccount $account): RedirectResponse
     {
-        $product = $account->product;
-        $today = $account->transactions()->whereIn('type', ['Withdrawal', 'Transfer_Out'])->whereDate('created_at', today())->get(['amount']);
-        $left = (float) $account->balance - $amount;
+        Gate::authorize('loans.repay');
 
-        $problem = match (true) {
-            $left < 0 => 'Insufficient balance. Balance: TZS '.number_format($account->balance),
-            $account->lockedUntil() !== null => 'The savings are locked in until '.$account->lockedUntil()->format('d M Y').'.',
-            $left < (float) $product?->min_balance => 'TZS '.number_format($product->min_balance).' must stay in the account. Close the account to take everything out.',
-            $product?->max_withdrawal_per_day > 0 && $today->sum('amount') + $amount > $product->max_withdrawal_per_day => 'Daily withdrawals are limited to TZS '.number_format($product->max_withdrawal_per_day).'.',
-            $product?->withdrawal_limit_count > 0 && $today->count() >= $product->withdrawal_limit_count => 'Only '.$product->withdrawal_limit_count.' withdrawals a day are allowed.',
-            default => null,
-        };
+        $data = $request->validate([
+            'loan_id' => ['required', Tenant::exists('loans')],
+            'amount' => ['required', 'numeric', 'min:1'],
+        ]);
+        $loan = Loan::findOrFail($data['loan_id']);
+        $repayment = $this->orFail(fn () => $this->savings->payLoan($account, $loan, round((float) $data['amount']), Auth::id()));
 
-        if ($problem) {
-            throw ValidationException::withMessages(['amount' => $problem]);
+        return back()->with('success', 'TZS '.number_format($repayment->amount).' from savings paid loan '.$loan->loan_no.' (receipt '.$repayment->payment_no.').');
+    }
+
+    public function reverse(Request $request, SavingsTransaction $transaction): RedirectResponse
+    {
+        $data = $request->validate(['reversal_reason' => ['required', 'string', 'min:5', 'max:255']]);
+        $this->orFail(fn () => $this->savings->reverse($transaction, $data['reversal_reason'], Auth::id()));
+
+        return back()->with('success', $transaction->reference.' was reversed.');
+    }
+
+    /** Keep part of the savings from being taken out, for example as security for a loan. Zero frees it. */
+    public function hold(Request $request, SavingsAccount $account): RedirectResponse
+    {
+        $data = $request->validate([
+            'held_amount' => ['required', 'numeric', 'min:0', 'max:'.(float) $account->balance],
+            'held_reason' => ['nullable', 'required_unless:held_amount,0', 'string', 'max:255'],
+        ]);
+        $held = round((float) $data['held_amount'], 2);
+        $account->update(['held_amount' => $held, 'held_reason' => $held > 0 ? $data['held_reason'] : null]);
+        AuditLog::record('HOLD', $account, $account->account_no, $held > 0 ? 'Held TZS '.number_format($held).': '.$data['held_reason'] : 'Freed the held savings');
+
+        return back()->with('success', $held > 0 ? 'TZS '.number_format($held).' is now held.' : 'Nothing is held on this account any more.');
+    }
+
+    /**
+     * Show a broken savings rule next to the amount.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $movement
+     * @return T
+     */
+    private function orFail(callable $movement): mixed
+    {
+        try {
+            return $movement();
+        } catch (\DomainException $e) {
+            throw ValidationException::withMessages(['amount' => $e->getMessage()]);
         }
     }
 
@@ -230,6 +208,10 @@ class SavingsAccountController extends Controller
             abort_unless($account->status === 'Active', 409, 'Only an active account can be closed.');
             if ($account->lockedUntil() && $account->balance > 0) {
                 throw ValidationException::withMessages(['amount' => 'The savings are locked in until '.$account->lockedUntil()->format('d M Y').'.']);
+            }
+
+            if ($account->held_amount > 0) {
+                throw ValidationException::withMessages(['amount' => 'TZS '.number_format($account->held_amount).' is held on this account. Free it first.']);
             }
 
             $balance = (float) $account->balance;
@@ -273,8 +255,8 @@ class SavingsAccountController extends Controller
             'total_accounts' => SavingsAccount::where('status', 'Active')->count(),
             'total_balance' => (float) SavingsAccount::where('status', 'Active')->sum('balance'),
             'avg_balance' => (float) SavingsAccount::where('status', 'Active')->avg('balance') ?: 0,
-            'total_deposits' => (float) SavingsTransaction::where('type', 'Deposit')->sum('amount'),
-            'total_withdrawals' => (float) SavingsTransaction::where('type', 'Withdrawal')->sum('amount'),
+            'total_deposits' => (float) SavingsTransaction::where('type', 'Deposit')->whereNull('reversed_at')->sum('amount'),
+            'total_withdrawals' => (float) SavingsTransaction::where('type', 'Withdrawal')->whereNull('reversed_at')->sum('amount'),
             'interest_posted' => (float) SavingsTransaction::where('type', 'Interest')->sum('amount'),
         ];
 
@@ -286,8 +268,8 @@ class SavingsAccountController extends Controller
         $monthExpr = DB::connection()->getDriverName() === 'sqlite' ? "strftime('%Y-%m', created_at)" : "DATE_FORMAT(created_at, '%Y-%m')";
         $rawTrends = SavingsTransaction::select(
             DB::raw("{$monthExpr} as month"),
-            DB::raw("COALESCE(SUM(CASE WHEN type = 'Deposit' THEN amount ELSE 0 END), 0) as deposits"),
-            DB::raw("COALESCE(SUM(CASE WHEN type = 'Withdrawal' THEN amount ELSE 0 END), 0) as withdrawals")
+            DB::raw("COALESCE(SUM(CASE WHEN type = 'Deposit' AND reversed_at IS NULL THEN amount ELSE 0 END), 0) as deposits"),
+            DB::raw("COALESCE(SUM(CASE WHEN type = 'Withdrawal' AND reversed_at IS NULL THEN amount ELSE 0 END), 0) as withdrawals")
         )
             ->where('created_at', '>=', now()->subMonths(5)->startOfMonth())
             ->groupBy('month')
@@ -325,143 +307,26 @@ class SavingsAccountController extends Controller
         return view('savings.post_interest', compact('products'));
     }
 
-    public function postInterest(Request $request)
+    public function postInterest(Request $request): View
     {
         $data = $request->validate([
             'product_id' => ['nullable', Tenant::exists('savings_products')],
-            'as_of_date' => ['required', 'date'],
+            'as_of_date' => ['required', 'date', 'before_or_equal:today'],
+            'first_day' => ['nullable', 'date', 'before_or_equal:as_of_date'],
         ]);
+        $until = CarbonImmutable::parse($data['as_of_date']);
+        $firstDay = isset($data['first_day']) ? CarbonImmutable::parse($data['first_day']) : null;
 
-        $results = $this->postBulkInterest(
-            $request->filled('product_id') ? $request->product_id : null,
-            Carbon::parse($data['as_of_date'])->toDateString()
-        );
+        $results = SavingsProduct::when($data['product_id'] ?? null, fn ($query, $id) => $query->whereKey($id), fn ($query) => $query->where('is_active', true))
+            ->orderBy('name')->get()
+            ->map(fn (SavingsProduct $product) => $this->savings->postInterest($product, $until, $firstDay, Auth::id()))->all();
 
-        $products = SavingsProduct::where('is_active', true)->orderBy('name')->get();
-        $selectedProduct = $request->product_id;
-        $asOfDate = $data['as_of_date'];
-
-        return view('savings.post_interest', compact('products', 'results', 'selectedProduct', 'asOfDate'));
-    }
-
-    private function postBulkInterest($productId = null, $asOfDate = null)
-    {
-        $asOfDate = $asOfDate ?: today()->toDateString();
-
-        $products = SavingsProduct::query()
-            ->when($productId, fn ($q) => $q->where('id', $productId))
-            ->get();
-
-        $results = [];
-        foreach ($products as $product) {
-            if ($product->interest_posting_frequency === 'maturity') {
-                $results[] = ['product' => $product->name, 'accounts' => 0, 'interest' => 0, 'message' => 'Skipped - interest posted at maturity', 'errors' => []];
-
-                continue;
-            }
-            if ((float) $product->interest_rate <= 0) {
-                $results[] = ['product' => $product->name, 'accounts' => 0, 'interest' => 0, 'message' => 'Skipped - product has no interest rate', 'errors' => []];
-
-                continue;
-            }
-            $results[] = $this->postInterestForProduct($product, $asOfDate);
-        }
-
-        return $results;
-    }
-
-    private function postInterestForProduct(SavingsProduct $product, string $asOfDate)
-    {
-        $daysInYear = ($product->days_in_year ?? '365') === '360' ? 360 : 365;
-        $minBalance = (float) ($product->min_balance_for_interest ?? 0);
-
-        $lastPosting = InterestPosting::where('product_id', $product->id)
-            ->where('status', 'Posted')
-            ->max('period_end');
-
-        $periodStart = $lastPosting
-            ? Carbon::parse($lastPosting)->addDay()->toDateString()
-            : Carbon::parse($asOfDate)->subDays(30)->toDateString();
-
-        if ($periodStart >= $asOfDate) {
-            return ['product' => $product->name, 'accounts' => 0, 'interest' => 0, 'message' => 'Already posted for this period', 'errors' => []];
-        }
-
-        $days = Carbon::parse($periodStart)->diffInDays(Carbon::parse($asOfDate));
-        if ($days <= 0) {
-            return ['product' => $product->name, 'accounts' => 0, 'interest' => 0, 'message' => 'Invalid period', 'errors' => []];
-        }
-
-        $accounts = SavingsAccount::where('product_id', $product->id)
-            ->where('status', 'Active')
-            ->where('balance', '>=', $minBalance)
-            ->get();
-
-        $totalInterest = 0;
-        $postedCount = 0;
-        $errors = [];
-
-        foreach ($accounts as $account) {
-            $interest = $this->calculateSimpleInterest($account->balance, $product->interest_rate, $days, $daysInYear);
-            if ($interest <= 0) {
-                continue;
-            }
-
-            try {
-                DB::transaction(function () use ($account, $product, $interest, $asOfDate, $days) {
-                    $balanceBefore = $account->balance;
-                    $balanceAfter = $balanceBefore + $interest;
-
-                    $transaction = SavingsTransaction::create([
-                        'savings_account_id' => $account->id,
-                        'type' => 'Interest',
-                        'amount' => $interest,
-                        'balance_before' => $balanceBefore,
-                        'balance_after' => $balanceAfter,
-                        'reference' => 'INT-'.str_pad((SavingsTransaction::withoutGlobalScopes()->max('id') ?? 0) + 1, 6, '0', STR_PAD_LEFT),
-                        'description' => 'Interest posting at '.$product->interest_rate.'% for '.$days.' days',
-                        'created_by' => Auth::id(),
-                    ]);
-
-                    $account->increment('balance', $interest);
-                    $account->increment('interest_accrued', $interest);
-
-                    $this->postJournal($transaction, $asOfDate);
-                });
-                $totalInterest += $interest;
-                $postedCount++;
-            } catch (\Throwable $e) {
-                $errors[] = 'Account '.$account->account_no.': '.$e->getMessage();
-            }
-        }
-
-        InterestPosting::create([
-            'product_id' => $product->id,
-            'posting_date' => $asOfDate,
-            'period_start' => $periodStart,
-            'period_end' => $asOfDate,
-            'total_accounts' => $postedCount,
-            'total_interest' => $totalInterest,
-            'status' => $postedCount > 0 ? 'Posted' : 'No Accounts',
-            'created_by' => Auth::id(),
+        return view('savings.post_interest', [
+            'products' => SavingsProduct::where('is_active', true)->orderBy('name')->get(),
+            'results' => $results,
+            'selectedProduct' => $request->product_id,
+            'asOfDate' => $data['as_of_date'],
         ]);
-
-        return [
-            'product' => $product->name,
-            'accounts' => $postedCount,
-            'interest' => $totalInterest,
-            'errors' => $errors,
-            'message' => $postedCount.' account(s) posted, TZS '.number_format($totalInterest).' total interest',
-        ];
-    }
-
-    private function calculateSimpleInterest($balance, $annualRate, $days, $daysInYear = 365)
-    {
-        if ($balance <= 0 || $annualRate <= 0 || $days <= 0) {
-            return 0;
-        }
-
-        return round(($balance * ($annualRate / 100) * $days) / $daysInYear, 2);
     }
 
     private function postJournal(SavingsTransaction $transaction, ?string $date = null): void
@@ -530,7 +395,7 @@ class SavingsAccountController extends Controller
             $account = $locked[$account->id];
             $toAccount = $locked[$toAccount->id];
 
-            $this->ensureMayTakeOut($account, $amount);
+            $this->orFail(fn () => $this->savings->ensureMayTakeOut($account, $amount));
 
             $fromBefore = $account->balance;
             $toBefore = $toAccount->balance;
@@ -557,8 +422,8 @@ class SavingsAccountController extends Controller
                 'created_by' => Auth::id(),
             ]);
 
-            $account->decrement('balance', $amount);
-            $toAccount->increment('balance', $amount);
+            $account->update(['balance' => $fromBefore - $amount, 'is_dormant' => false, 'dormant_date' => null]);
+            $toAccount->update(['balance' => $toBefore + $amount, 'is_dormant' => false, 'dormant_date' => null]);
 
             AuditLog::create([
                 'user_id' => Auth::id(),

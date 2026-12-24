@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\InstitutionSetting;
 use App\Support\AppRegistry;
 use App\Support\Tenant;
 use Closure;
@@ -24,6 +25,11 @@ class CheckTrialStatus
             return $next($request);
         }
 
+        if ($user->is_active !== null && ! $user->is_active) {
+            // Disabled while signed in: stop them now, not when the session ends.
+            return $this->signOut($request, 'Your account has been disabled. Contact the administrator.');
+        }
+
         if ($user->isSuperAdmin()) {
             return $this->changesUnknownTenant($request)
                 ? back()->with('error', 'Choose a tenant at the top of the page before making changes.')
@@ -31,15 +37,16 @@ class CheckTrialStatus
         }
 
         if ($user->institution && ! $user->institution->is_active) {
-            Auth::logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
-
-            return redirect()->route('login')->withErrors(['email' => 'Your institution\'s account is not active. Contact FedhaDesk support.']);
+            return $this->signOut($request, 'Your institution\'s account is not active. Contact FedhaDesk support.');
         }
 
-        if ($request->routeIs('billing.*', 'logout', 'users.profile', 'users.password')) {
+        if ($request->routeIs('billing.*', 'logout', 'users.profile', 'users.password', 'users.two_factor.*')) {
             return $next($request);
+        }
+
+        if (! $user->usesTwoFactor() && $user->institution_id
+            && InstitutionSetting::getValue($user->institution_id, 'require_two_factor') === '1') {
+            return redirect()->route('users.profile')->with('error', 'Your institution asks everyone to sign in with a code from their phone. Turn it on below to continue.');
         }
 
         $subscription = $user->institution?->currentSubscription()->first();
@@ -53,6 +60,15 @@ class CheckTrialStatus
         }
 
         return $next($request);
+    }
+
+    private function signOut(Request $request, string $why): Response
+    {
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('login')->withErrors(['email' => $why]);
     }
 
     private function changesUnknownTenant(Request $request): bool

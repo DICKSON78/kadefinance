@@ -25,6 +25,8 @@ return [
 
     'savings.view' => ['director', 'loan_officer', 'cashier'],
     'savings.transact' => ['director', 'cashier'],
+    'savings.reverse' => ['director', 'accountant'],
+    'savings.hold' => ['director'],
     'savings.products' => ['director'],
     'savings.interest' => ['director', 'accountant'],
 
@@ -35,11 +37,24 @@ return [
 
     'reports.branches' => ['director', 'accountant'],
 
+    'till.use' => ['director', 'cashier'],
+    'till.review' => ['director', 'accountant'],
     'accounting.manage' => ['director', 'accountant'],
+    'hr.manage' => ['director', 'accountant'],
     'payroll.manage' => ['director', 'accountant'],
     'compliance.manage' => ['director', 'accountant'],
     'credit.manage' => ['director', 'loan_officer'],
     'vicoba.manage' => ['director'],
+
+    // An insurance company's own work.
+    'ins.view' => ['director', 'underwriter', 'claims_officer', 'accountant', 'cashier'],
+    'ins.underwrite' => ['director', 'underwriter'],
+    'ins.approve' => ['director'],
+    'ins.claims' => ['director', 'claims_officer'],
+    'ins.claims_approve' => ['director'],
+    'ins.cash' => ['director', 'cashier', 'accountant'],
+    'ins.setup' => ['director'],
+    'ins.books' => ['director', 'accountant'],
 
     'users.manage' => ['director'],
     'branches.manage' => ['director'],

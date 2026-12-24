@@ -8,8 +8,11 @@ use App\Models\LoanProduct;
 use App\Models\LoanRepayment;
 use App\Models\RepaymentSchedule;
 use App\Models\SavingsAccount;
+use App\Services\LoanBook;
 use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class ReportsController extends Controller
@@ -21,30 +24,31 @@ class ReportsController extends Controller
         $from = Carbon::parse($from)->startOfDay();
         $to = Carbon::parse($to)->endOfDay();
 
-        $activeLoans = Loan::whereIn('status', ['Disbursed', 'Active'])
-            ->with('product', 'client')
-            ->get();
+        $book = app(LoanBook::class)->at(today(), ['product:id,name', 'loanOfficer:id,name']);
+        $owed = $book->pluck('principal', 'loan.id');
+        $activeLoans = $book->pluck('loan');
+        $paid = LoanRepayment::whereIn('loan_id', $activeLoans->pluck('id'))->toBase()->groupBy('loan_id')->selectRaw('loan_id, SUM(amount) as paid')->pluck('paid', 'loan_id');
 
         $totalLoanCount = $activeLoans->count();
-        $totalPrincipal = $activeLoans->sum(fn ($l) => $l->approved_amount);
-        $totalOutstanding = $activeLoans->sum(fn ($l) => $l->outstandingBalance);
-        $totalPaid = $activeLoans->sum(fn ($l) => $l->totalPaid);
+        $totalPrincipal = $activeLoans->sum(fn ($l) => $l->disbursed_amount ?? $l->approved_amount);
+        $totalOutstanding = $activeLoans->sum(fn ($l) => $owed[$l->id]);
+        $totalPaid = $activeLoans->sum(fn ($l) => $paid[$l->id] ?? 0);
 
         $byProduct = $activeLoans->groupBy(fn ($l) => $l->product?->name ?? 'N/A')
             ->map(fn ($items, $name) => [
                 'name' => $name,
                 'count' => $items->count(),
-                'principal' => $items->sum(fn ($l) => $l->approved_amount),
-                'outstanding' => $items->sum(fn ($l) => $l->outstandingBalance),
-                'paid' => $items->sum(fn ($l) => $l->totalPaid),
+                'principal' => $items->sum(fn ($l) => $l->disbursed_amount ?? $l->approved_amount),
+                'outstanding' => $items->sum(fn ($l) => $owed[$l->id]),
+                'paid' => $items->sum(fn ($l) => $paid[$l->id] ?? 0),
             ])->sortByDesc('outstanding')->values();
 
         $byOfficer = $activeLoans->groupBy(fn ($l) => $l->loanOfficer?->name ?? 'N/A')
             ->map(fn ($items, $name) => [
                 'name' => $name,
                 'count' => $items->count(),
-                'principal' => $items->sum(fn ($l) => $l->approved_amount),
-                'outstanding' => $items->sum(fn ($l) => $l->outstandingBalance),
+                'principal' => $items->sum(fn ($l) => $l->disbursed_amount ?? $l->approved_amount),
+                'outstanding' => $items->sum(fn ($l) => $owed[$l->id]),
             ])->sortByDesc('outstanding')->values();
 
         $recentLoans = Loan::with(['client', 'product'])
@@ -61,44 +65,46 @@ class ReportsController extends Controller
         ));
     }
 
-    public function par(Request $request)
+    public function par(Request $request): View
     {
-        $allActiveLoans = Loan::whereIn('status', ['Disbursed', 'Active'])->get();
+        $asOf = $this->asOf($request);
+        $book = app(LoanBook::class)->at($asOf);
+        $buckets = $this->ageing($book, ['Current' => 0, '1-30' => 30, '31-60' => 60, '61-90' => 90, '90+' => PHP_INT_MAX]);
+        $totalOutstanding = $book->sum('principal');
+        $overdueAmount = $book->where('days', '>', 0)->sum('principal');
 
-        $bucketConfig = [
-            'Current' => ['from' => 0, 'to' => 0],
-            '1-30' => ['from' => 1, 'to' => 30],
-            '31-60' => ['from' => 31, 'to' => 60],
-            '61-90' => ['from' => 61, 'to' => 90],
-            '90+' => ['from' => 91, 'to' => PHP_INT_MAX],
-        ];
+        return view('reports.par', [
+            'asOf' => $asOf, 'buckets' => $buckets, 'totalOutstanding' => $totalOutstanding, 'overdueAmount' => $overdueAmount,
+            'atRiskCount' => $book->where('days', '>', 0)->count(),
+            'parRatio' => $totalOutstanding > 0 ? round($overdueAmount / $totalOutstanding * 100, 2) : 0,
+        ]);
+    }
 
-        $buckets = collect();
-        $totalOutstanding = $allActiveLoans->sum(fn ($l) => $l->outstandingBalance);
+    /** The date a report looks back to; today when it is left out. */
+    private function asOf(Request $request): Carbon
+    {
+        $request->validate(['as_of' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today']]);
 
-        foreach ($bucketConfig as $label => $range) {
-            $loans = $allActiveLoans->filter(function ($l) use ($label, $range) {
-                $days = $l->daysOverdue();
+        return $request->filled('as_of') ? Carbon::parse($request->as_of) : today();
+    }
 
-                return in_array($label, ['Current'])
-                    ? $days === 0
-                    : $days >= $range['from'] && $days <= $range['to'];
-            });
+    /**
+     * Loans by how late they are. The whole principal of a loan is at risk once one installment is late.
+     *
+     * @param  Collection<int, array{loan: Loan, principal: float, days: int}>  $book
+     * @param  array<string, int>  $limits  Label => the most days late it holds, in order.
+     * @return Collection<string, array{label: string, count: int, amount: float, pct: float}>
+     */
+    private function ageing(Collection $book, array $limits): Collection
+    {
+        $total = $book->sum('principal');
+        $groups = $book->groupBy(fn (array $row) => collect($limits)->search(fn (int $most) => $row['days'] <= $most));
 
-            $bucketAmount = $loans->sum(fn ($l) => $l->outstandingBalance);
-            $buckets->push([
-                'label' => $label,
-                'count' => $loans->count(),
-                'amount' => $bucketAmount,
-                'pct' => $totalOutstanding > 0 ? round($bucketAmount / $totalOutstanding * 100, 2) : 0,
-            ]);
-        }
+        return collect($limits)->map(function (int $most, string $label) use ($groups, $total): array {
+            $amount = (float) ($groups[$label] ?? collect())->sum('principal');
 
-        $overdueAmount = $allActiveLoans->filter(fn ($l) => $l->daysOverdue() > 0)->sum(fn ($l) => $l->outstandingBalance);
-        $atRiskCount = $buckets->where('label', '!=', 'Current')->sum('count');
-        $parRatio = $totalOutstanding > 0 ? round($overdueAmount / $totalOutstanding * 100, 2) : 0;
-
-        return view('reports.par', compact('buckets', 'parRatio', 'totalOutstanding', 'overdueAmount', 'atRiskCount'));
+            return ['label' => $label, 'count' => ($groups[$label] ?? collect())->count(), 'amount' => round($amount), 'pct' => $total > 0 ? round($amount / $total * 100, 2) : 0.0];
+        });
     }
 
     public function collections(Request $request)
@@ -182,74 +188,50 @@ class ReportsController extends Controller
         ));
     }
 
-    public function parAging()
+    public function parAging(Request $request): View
     {
-        $activeLoans = Loan::whereIn('status', ['Disbursed', 'Active'])->with('schedules')->get();
+        $asOf = $this->asOf($request);
+        $activeLoans = app(LoanBook::class)->at($asOf);
+        $totalOutstanding = $activeLoans->sum('principal');
+        $parOutstanding = $activeLoans->where('days', '>', 0)->sum('principal');
 
-        $totalOutstanding = round($activeLoans->sum(fn ($l) => $l->outstandingBalance));
-        $labels = ['Current', '1-30 Days', '31-60 Days', '61-90 Days', '91-180 Days', '180+ Days'];
-
-        $buckets = collect($labels)->map(fn ($label) => ['label' => $label, 'count' => 0, 'amount' => 0.0])->keyBy('label');
-
-        foreach ($activeLoans as $loan) {
-            $days = $loan->daysOverdue();
-            $label = match (true) {
-                $days <= 0 => 'Current',
-                $days <= 30 => '1-30 Days',
-                $days <= 60 => '31-60 Days',
-                $days <= 90 => '61-90 Days',
-                $days <= 180 => '91-180 Days',
-                default => '180+ Days',
-            };
-            $b = $buckets->get($label);
-            $b['count']++;
-            $b['amount'] += $loan->outstandingBalance;
-            $buckets->put($label, $b);
-        }
-
-        $parOutstanding = $totalOutstanding - $buckets->get('Current')['amount'];
-        $parRatio = $totalOutstanding > 0 ? ($parOutstanding / $totalOutstanding) * 100 : 0;
-
-        $buckets = $buckets->map(fn ($b) => [
-            'label' => $b['label'],
-            'count' => $b['count'],
-            'amount' => round($b['amount']),
-            'pct' => $totalOutstanding > 0 ? round($b['amount'] / $totalOutstanding * 100, 2) : 0,
+        return view('reports.par_aging', [
+            'asOf' => $asOf, 'activeLoans' => $activeLoans, 'totalOutstanding' => $totalOutstanding, 'parOutstanding' => $parOutstanding,
+            'parRatio' => $totalOutstanding > 0 ? $parOutstanding / $totalOutstanding * 100 : 0,
+            'buckets' => $this->ageing($activeLoans, ['Current' => 0, '1-30 Days' => 30, '31-60 Days' => 60, '61-90 Days' => 90, '91-180 Days' => 180, '180+ Days' => PHP_INT_MAX]),
         ]);
-
-        return view('reports.par_aging', compact('buckets', 'parOutstanding', 'parRatio', 'totalOutstanding', 'activeLoans'));
     }
 
-    public function portfolioTrend()
+    /** The portfolio and its risk as they stood at the end of each of the last twelve months. */
+    public function portfolioTrend(): View
     {
-        $start = now()->subMonths(11)->startOfMonth();
-        $months = [];
+        $start = CarbonImmutable::today()->startOfMonth()->subMonths(11);
+        $ends = collect(range(0, 11))->mapWithKeys(fn (int $i): array => [
+            $start->addMonths($i)->format('Y-m') => $start->addMonths($i)->endOfMonth()->startOfDay()->min(CarbonImmutable::today()),
+        ]);
+        $standing = app(LoanBook::class)->totals($ends->all());
 
-        for ($i = 0; $i < 12; $i++) {
-            $month = $start->copy()->addMonths($i);
-            $key = $month->format('Y-m');
+        $lent = Loan::whereIn('status', ['Disbursed', 'Active', 'Paid', 'Written_Off'])->whereDate('disbursement_date', '>=', $start)
+            ->get(['id', 'disbursement_date', 'disbursed_amount'])->groupBy(fn (Loan $loan) => $loan->disbursement_date->format('Y-m'));
+        $collected = LoanRepayment::whereDate('payment_date', '>=', $start)->whereDate('payment_date', '<=', today())
+            ->get(['id', 'payment_date', 'amount'])->groupBy(fn (LoanRepayment $payment) => $payment->payment_date->format('Y-m'));
 
-            $loans = Loan::whereYear('disbursement_date', $month->year)
-                ->whereMonth('disbursement_date', $month->month)
-                ->get();
+        $months = $ends->map(function (CarbonImmutable $end, string $key) use ($standing, $lent, $collected): array {
+            ['portfolio' => $portfolio, 'par1' => $par1, 'par30' => $par30, 'loans' => $loans] = $standing[$key];
 
-            $months[$key] = [
-                'label' => $month->format('M Y'),
-                'new_loans' => $loans->count(),
-                'disbursed' => round($loans->sum('disbursed_amount')),
-                'collections' => round((float) LoanRepayment::whereYear('payment_date', $month->year)
-                    ->whereMonth('payment_date', $month->month)
-                    ->whereDate('payment_date', '<=', today())
-                    ->sum('amount')),
-                'active_portfolio' => round($loans->whereIn('status', ['Disbursed', 'Active'])->sum('disbursed_amount')),
-                'par_amount' => round($loans->sum(fn ($l) => (float) $l->schedules()
-                    ->whereIn('status', ['Pending', 'Partially_Paid'])
-                    ->where('due_date', '<', now()->toDateString())
-                    ->sum('balance'))),
+            return [
+                'label' => $end->format('M Y'),
+                'new_loans' => ($lent[$key] ?? collect())->count(),
+                'disbursed' => round(($lent[$key] ?? collect())->sum('disbursed_amount')),
+                'collections' => round(($collected[$key] ?? collect())->sum('amount')),
+                'loans' => $loans,
+                'portfolio' => round($portfolio),
+                'par1' => $portfolio > 0 ? round($par1 / $portfolio * 100, 1) : 0.0,
+                'par30' => $portfolio > 0 ? round($par30 / $portfolio * 100, 1) : 0.0,
             ];
-        }
+        });
 
-        return view('reports.portfolio_trend', compact('months'));
+        return view('reports.portfolio_trend', ['months' => $months]);
     }
 
     public function loanProductPerformance()

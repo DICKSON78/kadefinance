@@ -1,0 +1,6 @@
+<div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
+    <thead><tr><th>Reason</th><th class="text-right">Amount</th><th class="text-right">Each month</th><th>From</th><th class="text-right">Still owed</th><th>Status</th><th></th></tr></thead>
+    <tbody>@forelse($advances as $advance)
+        <tr><td class="!whitespace-normal min-w-40">{{ $advance->reason ?? 'Salary advance' }}@if($advance->decision_note)<span class="block text-xs text-gray-600">{{ $advance->decision_note }}</span>@endif</td><td class="text-right tabular-nums">{{ number_format($advance->amount) }}</td><td class="text-right tabular-nums">{{ number_format($advance->installment()) }}</td><td>{{ $advance->first_month }}</td><td class="text-right tabular-nums font-semibold">{{ $advance->status === 'Active' ? number_format($advance->balance()) : '' }}</td><td><span class="badge badge-{{ ['Pending' => 'amber', 'Active' => 'blue', 'Repaid' => 'green', 'Rejected' => 'red'][$advance->status] ?? 'gray' }}">{{ $advance->status }}</span></td><td><div class="flex justify-end gap-1.5"><x-record-actions kind="advance" :record="$advance" /></div></td></tr>
+    @empty<tr><td colspan="7" class="text-center py-8 text-gray-600">No advances yet.</td></tr>@endforelse</tbody>
+</table></div>

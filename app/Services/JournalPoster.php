@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Models\AssetDepreciation;
 use App\Models\ChargeApplication;
 use App\Models\Coa;
 use App\Models\Expense;
+use App\Models\FixedAsset;
 use App\Models\FixedDeposit;
 use App\Models\Group;
 use App\Models\InsurerPayment;
@@ -14,14 +16,23 @@ use App\Models\Loan;
 use App\Models\LoanFundTransaction;
 use App\Models\LoanRepayment;
 use App\Models\LoanRestructure;
+use App\Models\PayrollPayhead;
 use App\Models\PayrollSalary;
 use App\Models\RecurringDeposit;
 use App\Models\RecurringDepositInstallment;
 use App\Models\SavingsAccount;
 use App\Models\SavingsTransaction;
+use App\Models\StaffAdvance;
+use App\Models\StaffAdvancePayment;
+use App\Models\StatutoryPayment;
+use App\Models\SupplierBill;
+use App\Models\SupplierPayment;
+use App\Models\TillSession;
 use App\Models\VicobaFundLedger;
 use App\Models\VicobaMeeting;
 use App\Support\ChartOfAccounts;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -57,6 +68,8 @@ class JournalPoster
 
     public const ACCOUNTS_PAYABLE = '2300';
 
+    public const SUPPLIERS_PAYABLE = '2310';
+
     public const SALARIES_PAYABLE = '2350';
 
     public const TAX_PAYABLE = '2500';
@@ -75,6 +88,8 @@ class JournalPoster
 
     public const CAPITAL_RESERVE = '3300';
 
+    public const OPENING_BALANCES = '3900';
+
     public const INTEREST_INCOME = '4000';
 
     public const PENALTY_INCOME = '4100';
@@ -89,18 +104,41 @@ class JournalPoster
 
     public const INSURANCE_CLAIMS = '6150';
 
+    public const FIXED_ASSETS = '1700';
+
+    public const ACCUMULATED_DEPRECIATION = '1800';
+
+    public const STAFF_ADVANCES = '1950';
+
+    public const DISPOSAL_GAIN = '4700';
+
+    public const DEPRECIATION = '5600';
+
+    public const DISPOSAL_LOSS = '6800';
+
+    public const CASH_DIFFERENCES = '6850';
+
     /** Payment method of a loan settled by the institution's own insurance cover. */
     public const OWN_COVER = 'Insurance';
+
+    /** Payment method of a loan paid out of the client's own savings. */
+    public const FROM_SAVINGS = 'Savings';
+
+    /** Payment method of a loan cleared by a new loan of the same client. */
+    public const TOP_UP = 'Top_Up';
 
     /** Journals that mirror a movement. They are corrected through that movement, never by hand. */
     public const AUTOMATIC_TYPES = [
         'loan_disbursement', 'loan_repayment', 'loan_repayment_reversal', 'loan_write_off', 'loan_restructure',
-        'savings_deposit', 'savings_withdrawal', 'savings_interest',
+        'savings_deposit', 'savings_withdrawal', 'savings_interest', 'savings_reversal',
         'fixed_deposit_open', 'fixed_deposit_close', 'fixed_deposit_renewal',
         'recurring_deposit_payment', 'recurring_deposit_close',
         'payroll_salary', 'payroll_payment', 'loan_fund',
         'expense', 'expense_reversal', 'charge', 'insurer_payment',
-        'vicoba_meeting', 'vicoba_social_payout', 'vicoba_adjustment', 'vicoba_shareout',
+        'staff_advance', 'staff_advance_payment', 'asset_purchase', 'asset_depreciation', 'asset_disposal', 'till_difference', 'statutory_payment',
+        'supplier_bill', 'supplier_bill_reversal', 'supplier_payment', 'opening_loan', 'opening_savings',
+        'vicoba_meeting', 'vicoba_meeting_reversal', 'vicoba_social_payout', 'vicoba_adjustment', 'vicoba_shareout',
+        'ins_premium', 'ins_treaty', 'ins_receipt', 'ins_receipt_reversal', 'ins_claim', 'ins_settlement', 'ins_closing',
     ];
 
     /**
@@ -192,7 +230,8 @@ class JournalPoster
 
         return $this->loanDraft($loan, 'loan_disbursement', $loan->id, $loan->disbursement_date->toDateString(), 'Loan disbursement '.$loan->loan_no, $loan->disbursed_by, [
             $this->debit(self::LOANS_PORTFOLIO, $gross, 'Loan principal disbursed', $product?->coa_loan_receivable),
-            $this->credit($this->cashAccount($method), $gross - $loan->deductions(), 'Net amount paid to client', $product?->coa_cash_account),
+            $this->credit($this->cashAccount($method), $gross - $loan->deductions(), 'Net amount paid to client', $this->ownCash($method, $product?->coa_cash_account)),
+            $this->credit(self::ACCOUNTS_PAYABLE, (float) $loan->refinanced_amount, 'Kept to clear '.$loan->refinances?->loan_no),
             $this->credit(self::PROCESSING_FEE_INCOME, $processing, 'Processing fee', $product?->coa_fee_income),
             $this->credit(self::PREMIUMS_PAYABLE, (float) $loan->insurance_premium, 'Premium owed to the insurer'),
             $this->credit(self::INSURANCE_FEE_INCOME, $insurance - (float) $loan->insurance_premium, 'Insurance fee'),
@@ -210,9 +249,12 @@ class JournalPoster
 
         return $this->loanDraft($loan, 'loan_repayment', $repayment->id, $repayment->payment_date->toDateString(), 'Loan repayment '.$repayment->payment_no.' - '.$loan->loan_no, $repayment->created_by, [
             // Under the institution's own cover no money comes in: the claim is its expense.
-            $repayment->payment_method === self::OWN_COVER
-                ? $this->debit(self::INSURANCE_CLAIMS, (float) $repayment->amount, 'Claim under own cover')
-                : $this->debit($this->cashAccount($repayment->payment_method), (float) $repayment->amount, 'Repayment received', $product?->coa_cash_account),
+            match ($repayment->payment_method) {
+                self::OWN_COVER => $this->debit(self::INSURANCE_CLAIMS, (float) $repayment->amount, 'Claim under own cover'),
+                self::FROM_SAVINGS => $this->debit(self::CLIENT_SAVINGS, (float) $repayment->amount, 'Paid from savings', $repayment->savingsTransaction?->account?->product?->coa_liability),
+                self::TOP_UP => $this->debit(self::ACCOUNTS_PAYABLE, (float) $repayment->amount, 'Cleared by a new loan'),
+                default => $this->debit($this->cashAccount($repayment->payment_method), (float) $repayment->amount, 'Repayment received', $this->ownCash($repayment->payment_method, $product?->coa_cash_account)),
+            },
             $this->credit(self::LOANS_PORTFOLIO, (float) $repayment->principal, 'Principal repaid', $product?->coa_loan_receivable),
             // Closing a loan early can hand back interest that was paid in advance.
             $repayment->interest < 0
@@ -282,7 +324,7 @@ class JournalPoster
         $amount = (float) $transaction->amount;
 
         $cashCode = $this->cashAccount($transaction->payment_method);
-        $ownCash = $cashCode === self::CASH ? $product?->coa_cash_account : null;
+        $ownCash = $this->ownCash($transaction->payment_method, $product?->coa_cash_account);
         $cash = fn (bool $in): array => $in
             ? $this->debit($cashCode, $amount, 'Money received', $ownCash)
             : $this->credit($cashCode, $amount, 'Money paid out', $ownCash);
@@ -387,7 +429,7 @@ class JournalPoster
     {
         $items = $salary->breakdowns()->with('payhead')->get();
         $owed = $items->whereIn('type', ['Deduction', 'Statutory'])->map(fn ($item) => $this->credit(
-            $item->payhead?->category === 'stat-paye' ? self::TAX_PAYABLE : self::ACCOUNTS_PAYABLE,
+            $item->advance_id !== null ? self::STAFF_ADVANCES : $this->withheldFor($item->payhead?->category),
             (float) $item->amount, $item->payhead_name, $item->payhead?->coa_id,
         ));
 
@@ -397,6 +439,40 @@ class JournalPoster
             ...$owed->values()->all(),
             $this->credit(self::SALARIES_PAYABLE, (float) $salary->net_pay, 'Net salary owed'),
         ]);
+    }
+
+    /** Where money kept back from salaries waits until it is handed over. */
+    private function withheldFor(?string $category): string
+    {
+        return $category === 'stat-paye' ? self::TAX_PAYABLE : self::ACCOUNTS_PAYABLE;
+    }
+
+    /**
+     * PAYE, NSSF and the other contributions of a month handed over.
+     *
+     * @param  Collection<int, PayrollPayhead>  $payheads  Keyed by category: some have an account of their own.
+     * @return Draft
+     */
+    public function statutoryPayment(StatutoryPayment $payment, Collection $payheads): array
+    {
+        return $this->draft('statutory_payment', $payment->id, $payment->institution_id, null, $payment->paid_on->toDateString(), 'Statutory payment '.strtoupper($payment->body).' for '.$payment->payroll_month, $payment->created_by, [
+            ...collect($payment->amounts)->map(fn ($amount, string $category) => $this->debit($this->withheldFor($category), (float) $amount, $payheads->get($category)?->name ?? $category, $payheads->get($category)?->coa_id))->values()->all(),
+            $this->credit($this->cashAccount($payment->payment_method), (float) $payment->amount, 'Paid out'),
+        ]);
+    }
+
+    /**
+     * What a cashier's count was short or over, so the books show the money that is really there.
+     *
+     * @return Draft
+     */
+    public function tillDifference(TillSession $session): array
+    {
+        $over = (float) $session->difference;
+
+        return $this->draft('till_difference', $session->id, $session->institution_id, $session->branch_id, $session->closed_at->toDateString(), ($over < 0 ? 'Cash short' : 'Cash over').' in the till of '.$session->user->name, $session->user_id, $over < 0
+            ? [$this->debit(self::CASH_DIFFERENCES, -$over, 'Cash short'), $this->credit(self::CASH, -$over, 'Cash short')]
+            : [$this->debit(self::CASH, $over, 'Cash over'), $this->credit(self::CASH_DIFFERENCES, $over, 'Cash over')]);
     }
 
     /** @return Draft */
@@ -497,6 +573,58 @@ class JournalPoster
     }
 
     /**
+     * A supplier's bill is a cost when it arrives and a debt until it is paid.
+     *
+     * @return Draft
+     */
+    public function supplierBill(SupplierBill $bill): array
+    {
+        return $this->draft('supplier_bill', $bill->id, $bill->institution_id, $bill->branch_id, $bill->bill_date->toDateString(), "Bill {$bill->bill_no}, {$bill->supplier}: {$bill->description}", $bill->created_by, [
+            $this->debit('', (float) $bill->amount, $bill->description, $bill->coa_id),
+            $this->credit(self::SUPPLIERS_PAYABLE, (float) $bill->amount, 'Owed to '.$bill->supplier),
+        ]);
+    }
+
+    /** @return Draft */
+    public function supplierPayment(SupplierPayment $payment): array
+    {
+        $bill = $payment->bill;
+
+        return $this->draft('supplier_payment', $payment->id, $payment->institution_id, $bill->branch_id, $payment->paid_on->toDateString(), "Bill {$bill->bill_no} paid, {$bill->supplier}", $payment->created_by, [
+            $this->debit(self::SUPPLIERS_PAYABLE, (float) $payment->amount, 'Paid to '.$bill->supplier),
+            $this->credit($this->cashAccount($payment->payment_method), (float) $payment->amount, 'Paid to '.$bill->supplier),
+        ]);
+    }
+
+    /**
+     * A loan brought over from another system: no money moves, only what is still owed comes into the books.
+     *
+     * @return Draft
+     */
+    public function openingLoan(Loan $loan, float $amount, string $date, ?int $createdBy): array
+    {
+        return $this->loanDraft($loan, 'opening_loan', $loan->id, $date, 'Opening balance of loan '.$loan->loan_no, $createdBy, [
+            $this->debit(self::LOANS_PORTFOLIO, $amount, 'Principal still owed', $loan->product?->coa_loan_receivable),
+            $this->credit(self::OPENING_BALANCES, $amount, 'Brought over'),
+        ]);
+    }
+
+    /** @return Draft */
+    public function openingSavings(SavingsTransaction $transaction, string $date): array
+    {
+        $account = $transaction->account;
+        $amount = (float) $transaction->amount;
+
+        return [
+            ...$this->draft('opening_savings', $transaction->id, $account->institution_id, $account->branch_id, $date, 'Opening balance of savings '.$account->account_no, $transaction->created_by, [
+                $this->debit(self::OPENING_BALANCES, $amount, 'Brought over'),
+                $this->credit(self::CLIENT_SAVINGS, $amount, 'Client savings', $account->product?->coa_liability),
+            ]),
+            'client_id' => $account->client_id,
+        ];
+    }
+
+    /**
      * A charge added by staff: paid in money on a loan, taken from the balance of a savings account.
      *
      * @return Draft
@@ -525,12 +653,85 @@ class JournalPoster
         ]);
     }
 
+    /** @return Draft */
+    public function staffAdvance(StaffAdvance $advance): array
+    {
+        return $this->draft('staff_advance', $advance->id, $advance->institution_id, $advance->employee->branch_id, $advance->paid_on->toDateString(), 'Salary advance to '.$advance->employee->full_name, $advance->decided_by, [
+            $this->debit(self::STAFF_ADVANCES, (float) $advance->amount, 'Owed by the employee'),
+            $this->credit($this->cashAccount($advance->payment_method), (float) $advance->amount, 'Advance paid out'),
+        ]);
+    }
+
+    /** @return Draft */
+    public function staffAdvancePayment(StaffAdvancePayment $payment): array
+    {
+        $employee = $payment->advance->employee;
+
+        return $this->draft('staff_advance_payment', $payment->id, $payment->institution_id, $employee->branch_id, $payment->paid_on->toDateString(), 'Advance paid back by '.$employee->full_name, $payment->created_by, [
+            $this->debit($this->cashAccount($payment->payment_method), (float) $payment->amount, 'Received from the employee'),
+            $this->credit(self::STAFF_ADVANCES, (float) $payment->amount, 'Advance paid back'),
+        ]);
+    }
+
+    /**
+     * An asset bought now. One that was already in the books when it was registered moves no money.
+     *
+     * @return Draft
+     */
+    public function assetPurchase(FixedAsset $asset): array
+    {
+        $cost = $asset->payment_method === null ? 0.0 : (float) $asset->cost;
+
+        return $this->assetDraft($asset, 'asset_purchase', $asset->id, $asset->purchased_on->toDateString(), 'Bought ', $asset->created_by, [
+            $this->debit(self::FIXED_ASSETS, $cost, $asset->name),
+            $this->credit($this->cashAccount($asset->payment_method), $cost, 'Paid for '.$asset->name),
+        ]);
+    }
+
+    /** @return Draft */
+    public function assetDepreciation(AssetDepreciation $depreciation, string $date): array
+    {
+        return $this->assetDraft($depreciation->asset, 'asset_depreciation', $depreciation->id, $date, "Depreciation {$depreciation->month}: ", $depreciation->created_by, [
+            $this->debit(self::DEPRECIATION, (float) $depreciation->amount, 'Depreciation'),
+            $this->credit(self::ACCUMULATED_DEPRECIATION, (float) $depreciation->amount, 'Depreciation'),
+        ]);
+    }
+
+    /** @return Draft */
+    public function assetDisposal(FixedAsset $asset, ?int $createdBy): array
+    {
+        $proceeds = (float) $asset->disposal_proceeds;
+        $result = round($proceeds - $asset->bookValue(), 2);
+
+        return $this->assetDraft($asset, 'asset_disposal', $asset->id, $asset->disposed_on->toDateString(), 'Disposal of ', $createdBy, [
+            $this->debit(self::ACCUMULATED_DEPRECIATION, $asset->accumulated(), 'Depreciation taken off the books'),
+            $this->debit($this->cashAccount($asset->disposal_method), $proceeds, 'Received for '.$asset->name),
+            $result < 0 ? $this->debit(self::DISPOSAL_LOSS, -$result, 'Loss on disposal') : $this->credit(self::DISPOSAL_GAIN, $result, 'Gain on disposal'),
+            $this->credit(self::FIXED_ASSETS, (float) $asset->cost, $asset->name),
+        ]);
+    }
+
+    /**
+     * @param  list<Line>  $lines
+     * @return Draft
+     */
+    private function assetDraft(FixedAsset $asset, string $type, int $id, string $date, string $description, ?int $createdBy, array $lines): array
+    {
+        return $this->draft($type, $id, $asset->institution_id, $asset->branch_id, $date, $description.$asset->name." ({$asset->asset_no})", $createdBy, $lines);
+    }
+
     /** @return Line */
     private function chargeIncome(ChargeApplication $application): array
     {
         $charge = $application->charge;
 
         return $this->credit($charge->is_penalty ? self::PENALTY_INCOME : self::PROCESSING_FEE_INCOME, (float) $application->amount, $charge->name, $charge->income_account_id);
+    }
+
+    /** A product's own cash account holds cash only; bank and mobile money stay in theirs. */
+    private function ownCash(?string $method, ?int $account): ?int
+    {
+        return $this->cashAccount($method) === self::CASH ? $account : null;
     }
 
     private function cashAccount(?string $method): string
@@ -627,7 +828,7 @@ class JournalPoster
      */
     private function fixedDepositDraft(FixedDeposit $deposit, string $type, string $date, string $description, array $lines): array
     {
-        return $this->depositDraft($deposit, $type, $deposit->id, $date, $description.$deposit->deposit_no, $deposit->created_by, $lines);
+        return $this->depositDraft($deposit, $type, $deposit->id, $date, $description.$deposit->deposit_no, $type === 'fixed_deposit_open' ? $deposit->created_by : (Auth::id() ?? $deposit->created_by), $lines);
     }
 
     /**

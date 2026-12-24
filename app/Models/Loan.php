@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Loan extends Model
 {
@@ -26,6 +27,8 @@ class Loan extends Model
         'non_accrual_date', 'suspense_months', 'is_dormant', 'dormant_date',
         'written_off_at', 'written_off_amount', 'write_off_reason', 'written_off_by',
         'is_restructured', 'restructured_at', 'restructure_count',
+        'group_id', 'repayment_source', 'monthly_income', 'monthly_expenses', 'other_installments', 'payout_method', 'payout_account',
+        'approval_note', 'refinances_loan_id', 'refinanced_amount',
     ];
 
     protected $casts = [
@@ -48,6 +51,43 @@ class Loan extends Model
         return $this->belongsTo(LoanProduct::class, 'product_id');
     }
 
+    public function documents(): MorphMany
+    {
+        return $this->morphMany(Document::class, 'documentable')->latest('id');
+    }
+
+    public function group()
+    {
+        return $this->belongsTo(Group::class);
+    }
+
+    public function sector()
+    {
+        return $this->belongsTo(Sector::class);
+    }
+
+    /** What the borrower keeps each month after living costs and other loans; null when it was never asked. */
+    public function monthlyCapacity(): ?float
+    {
+        return $this->monthly_income === null
+            ? null
+            : (float) $this->monthly_income - (float) $this->monthly_expenses - (float) $this->other_installments;
+    }
+
+    /** The largest installment, brought to a month whatever the tenor unit is. */
+    public function monthlyInstallment(): float
+    {
+        return round((float) $this->schedules->max('total') * (['weeks' => 52 / 12, 'days' => 365 / 12][$this->tenor_unit] ?? 1), 2);
+    }
+
+    /** The share of what is left each month that this loan takes; null when income was never asked. */
+    public function installmentShare(): ?float
+    {
+        $left = $this->monthlyCapacity();
+
+        return $left === null ? null : ($left > 0 ? round($this->monthlyInstallment() / $left * 100, 1) : 999.0);
+    }
+
     public function insurer()
     {
         return $this->belongsTo(Insurer::class);
@@ -58,10 +98,16 @@ class Loan extends Model
         return $this->hasMany(InsuranceClaim::class);
     }
 
+    /** The running loan this one clears when it is paid out (a top-up). */
+    public function refinances()
+    {
+        return $this->belongsTo(self::class, 'refinances_loan_id');
+    }
+
     /** Everything kept back when the loan is paid out. */
     public function deductions(): float
     {
-        return (float) $this->processing_fee + (float) $this->insurance_fee + (float) $this->other_fees;
+        return (float) $this->processing_fee + (float) $this->insurance_fee + (float) $this->other_fees + (float) $this->refinanced_amount;
     }
 
     public function charges()
@@ -213,6 +259,23 @@ class Loan extends Model
              COALESCE(SUM(paid_principal + paid_interest + paid_fees), 0) as paid,
              COALESCE(SUM(principal - paid_principal), 0) as principal_due'
         )->first();
+    }
+
+    /**
+     * A restructured loan stays at least Substandard until four installments in a row are paid
+     * in full under the new terms (GN 679 of 2019, reg. 44; SACCOS reg. 40).
+     */
+    public function inRestructureWatch(): bool
+    {
+        if (! $this->is_restructured) {
+            return false;
+        }
+
+        // Installments created by the restructure start on the day it was approved.
+        $since = $this->schedules->sortBy('due_date')
+            ->filter(fn (RepaymentSchedule $row) => ! $this->restructured_at || ($row->start_date ?? $row->due_date)?->gte($this->restructured_at));
+
+        return $since->takeWhile(fn (RepaymentSchedule $row) => $row->isFullyPaid())->count() < 4;
     }
 
     public function isActive()

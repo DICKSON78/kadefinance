@@ -21,7 +21,7 @@
                                Click the button below within the next <strong>60 minutes</strong> to choose a new password.</p>
 
                             <p style="text-align:center;margin:28px 0;">
-                                <a href="{{ $resetUrl }}" style="display:inline-block;background:#5F6299;color:#ffffff;text-decoration:none;padding:13px 34px;border-radius:6px;font-weight:bold;">Reset Password</a>
+                                <a href="{{ $resetUrl }}" style="display:inline-block;background:#2F5D5B;color:#ffffff;text-decoration:none;padding:13px 34px;border-radius:6px;font-weight:bold;">Reset Password</a>
                             </p>
 
                             <p style="font-size:13px;">If the button does not work, copy and paste this link into your browser:</p>

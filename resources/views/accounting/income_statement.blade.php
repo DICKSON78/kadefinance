@@ -44,6 +44,6 @@
         </tbody>
         <tfoot><tr class="is-grand"><td>{{ $net < 0 ? 'Net loss' : 'Net profit' }}</td><td class="num">{{ $figure($net) }}</td><td class="num">{{ $figure($earlierTotals['Income'] - $earlierTotals['Expense']) }}</td></tr></tfoot>
     </table>
-    <x-slot:footer>The period before is {{ $before->label() }}. Interest counts as income when it is paid.</x-slot:footer>
+    <x-slot:footer>The period before is {{ $before->label() }}. {{ auth()->user()->institution?->isInsurer() ? 'Premium counts as income over the days of cover once the month is closed.' : 'Interest counts as income when it is paid.' }}</x-slot:footer>
 </x-statement>
 @endsection

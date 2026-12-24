@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Institution;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
@@ -30,6 +31,26 @@ class AppRegistry
         return config("apps.{$key}.install") === 'core';
     }
 
+    /**
+     * Whether an app, or one of its screens, is for this kind of institution: `for` is
+     * 'insurers' or 'lenders'; without it, everyone gets it. The platform sees what lenders see.
+     *
+     * @param  array<string, mixed>  $item
+     */
+    public static function suits(array $item, ?Institution $institution): bool
+    {
+        return ($item['for'] ?? null) === null || $item['for'] === ($institution?->isInsurer() ? 'insurers' : 'lenders');
+    }
+
+    /** Whether the screen behind a route is for this kind of institution. A form counts as part of its screen. */
+    public static function screenSuits(?string $route, Institution $institution): bool
+    {
+        $app = self::forRoute($route);
+
+        return ! collect($app ? config("apps.{$app}.menu", []) : [])
+            ->contains(fn (array $item) => isset($item['for']) && ($route === $item['route'] || str_starts_with((string) $route, $item['route'].'.') || str_starts_with((string) $route, $item['route'].'_')) && ! self::suits($item, $institution));
+    }
+
     /** The app a route belongs to, or null for pages outside every app. */
     public static function forRoute(?string $route): ?string
     {
@@ -54,7 +75,7 @@ class AppRegistry
         $apps = [];
 
         foreach (self::all() as $key => $app) {
-            if ($app['platform'] ?? false ? ! $user->isSuperAdmin() : $institution && ! $institution->appInstalled($key)) {
+            if ($app['platform'] ?? false ? ! $user->isSuperAdmin() : ($institution ? ! $institution->appInstalled($key) : ! self::suits($app, null))) {
                 continue;
             }
 
@@ -70,9 +91,11 @@ class AppRegistry
     /** @return list<array<string, mixed>> Menu entries of an app that open without choosing a record first. */
     public static function entries(string $key, User $user): array
     {
+        $institution = Tenant::institution();
+
         return array_values(array_filter(
             config("apps.{$key}.menu", []),
-            fn (array $item) => ! isset($item['scope']) && ! isset($item['action']) && self::mayOpen($item, $user),
+            fn (array $item) => self::suits($item, $institution) && ! isset($item['scope']) && ! isset($item['action']) && self::mayOpen($item, $user),
         ));
     }
 

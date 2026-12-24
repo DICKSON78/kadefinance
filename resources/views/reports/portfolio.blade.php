@@ -19,7 +19,7 @@
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
     <x-stat-card icon="ph-invoice" tone="brand" label="Total Loans" value="{{ number_format($totalLoanCount) }}" />
     <x-stat-card icon="ph-money-wavy" tone="blue" label="Total Principal" value="TZS {{ number_format($totalPrincipal, 0) }}" />
-    <x-stat-card icon="ph-scales" tone="red" label="Outstanding Balance" value="TZS {{ number_format($totalOutstanding, 0) }}" hint2="{{ $totalPrincipal > 0 ? number_format($totalOutstanding / $totalPrincipal * 100, 1) . '% of principal' : '' }}" />
+    <x-stat-card icon="ph-scales" tone="red" label="Principal still owed" value="TZS {{ number_format($totalOutstanding, 0) }}" hint2="{{ $totalPrincipal > 0 ? number_format($totalOutstanding / $totalPrincipal * 100, 1) . '% of principal' : '' }}" />
     <x-stat-card icon="ph-check-circle" tone="green" label="Paid" value="TZS {{ number_format($totalPaid, 0) }}" />
 </div>
 
@@ -27,7 +27,7 @@
     <div class="card">
         <div class="card-header">
             <h2 class="text-lg font-semibold text-gray-900">Portfolio Mix</h2>
-            <span class="text-xs text-gray-400">Outstanding balance by product</span>
+            <span class="text-xs text-gray-400">Principal owed by product</span>
         </div>
         <div class="card-body">
             <div class="relative" style="height:250px;">
@@ -39,7 +39,7 @@
     <div class="card">
         <div class="card-header">
             <h2 class="text-lg font-semibold text-gray-900">Officer Portfolio</h2>
-            <span class="text-xs text-gray-400">Outstanding balance by loan officer</span>
+            <span class="text-xs text-gray-400">Principal owed by loan officer</span>
         </div>
         <div class="card-body">
             <div class="relative" style="height:250px;">
