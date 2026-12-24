@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Compliance Centre - KADEFinance')
+@section('title', 'Compliance Centre - FedhaDesk')
 
 @section('content')
 
@@ -74,7 +74,7 @@
     <div class="section-icon"><i class="ph ph-globe"></i></div>
     <div>
         <p class="font-semibold text-gray-900">Super Admin view</p>
-        <p class="text-sm text-gray-500 mt-0.5">The BOT compliance profile belongs to each tenant institution. Open an institution from the <a href="{{ route('saas.institutions') }}" class="font-semibold" style="color:#2F5D5B;">SaaS Console</a> to view its licensing details. Compliance returns below are platform-wide across all institutions.</p>
+        <p class="text-sm text-gray-500 mt-0.5">The BOT compliance profile belongs to each tenant institution. Open an institution from the <a href="{{ route('saas.institutions') }}" class="font-semibold" style="color:#4E5186;">SaaS Console</a> to view its licensing details. Compliance returns below are platform-wide across all institutions.</p>
     </div>
 </div>
 @endif
@@ -103,7 +103,7 @@
              'desc' => 'Consented borrower credit data export for Credit Reference Bureau reporting (Reg 38).', 'meta' => 'Only consented clients reported'],
             ['blade' => 'bot.index', 'color' => '#166534', 'icon' => 'ph-invoice', 'label' => 'BOT MSP2 Returns',
              'desc' => 'Statutory quarterly returns MSP2_01–MSP2_10: Balance Sheet, Income, Sectoral Loans, Rates, Liquid Assets, Complaints, Deposits & Borrowings, Agent Balances, Disbursements and Geography.', 'meta' => 'Draft & submit workflow per calendar quarter'],
-            ['blade' => 'index', 'color' => '#2F5D5B', 'icon' => 'ph-printer', 'label' => 'Print All Reports',
+            ['blade' => 'index', 'color' => '#4E5186', 'icon' => 'ph-printer', 'label' => 'Print All Reports',
              'desc' => 'Every report prints to A4/BOT format via your browser or PDF export.', 'meta' => 'Use the Print button on each report'],
         ];
     @endphp

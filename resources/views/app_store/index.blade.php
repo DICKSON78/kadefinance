@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'App Store - KADEFinance')
+@section('title', 'App Store - FedhaDesk')
 
 @section('content')
 <x-page-head title="App Store" :subtitle="$platformMode ? 'Apps are installed separately for each institution' : $installedCount.' apps installed · '.$planName.' plan'">
@@ -21,7 +21,7 @@
                 <h2 class="font-semibold">{{ $app['name'] }}</h2>
                 <p class="text-sm text-gray-500 mt-0.5 flex-1">{{ $app['tagline'] }}</p>
                 <details class="text-sm my-3">
-                    <summary class="cursor-pointer text-[#2F5D5B]">{{ count($app['menu']) }} screens</summary>
+                    <summary class="cursor-pointer text-[#4E5186]">{{ count($app['menu']) }} screens</summary>
                     <ul class="grid grid-cols-2 gap-x-3 gap-y-1 mt-2 text-gray-600">
                         @foreach($app['menu'] as $item)
                             <li>{{ $item['label'] }}</li>

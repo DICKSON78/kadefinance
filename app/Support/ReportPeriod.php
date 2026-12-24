@@ -18,8 +18,8 @@ class ReportPeriod
         $this->previousStart = $this->previousEnd->subDays((int) $start->diffInDays($end));
     }
 
-    /** From the `from` and `to` of the request; this month so far when they are left out. */
-    public static function fromRequest(Request $request): self
+    /** From the `from` and `to` of the request; when they are left out, the month (or year) so far. */
+    public static function fromRequest(Request $request, string $default = 'month'): self
     {
         $request->validate([
             'from' => ['nullable', 'date_format:Y-m-d'],
@@ -27,7 +27,7 @@ class ReportPeriod
         ]);
 
         $end = $request->filled('to') ? CarbonImmutable::parse($request->to) : CarbonImmutable::today();
-        $start = $request->filled('from') ? CarbonImmutable::parse($request->from) : $end->startOfMonth();
+        $start = $request->filled('from') ? CarbonImmutable::parse($request->from) : ($default === 'year' ? $end->startOfYear() : $end->startOfMonth());
 
         // Only `from` was given and it lies ahead of today.
         return new self($start, $end->max($start));

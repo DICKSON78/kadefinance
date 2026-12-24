@@ -16,7 +16,7 @@
 
 <div class="space-y-6">
     <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
-        <x-stat-card icon="ph-hand-coins" label="Collected" value="{{ number_format($total, 0) }}" />
+        <x-stat-card icon="ph-money-wavy" label="Collected" value="{{ number_format($total, 0) }}" />
         <x-stat-card icon="ph-coins" label="Principal" value="{{ number_format($principal, 0) }}" />
         <x-stat-card icon="ph-percent" label="Interest" value="{{ number_format($interest, 0) }}" />
         <x-stat-card icon="ph-receipt" label="Fees" value="{{ number_format($fees, 0) }}" />
@@ -111,7 +111,7 @@
                 <tbody>
                     @forelse($repayments as $repayment)
                         <tr>
-                            <td class="font-medium text-[#2F5D5B]">
+                            <td class="font-medium text-[#4E5186]">
                                 @if($repayment->loan)<a href="{{ route('loans.show', $repayment->loan) }}" class="hover:underline">{{ $repayment->loan->loan_no }}</a>@else—@endif
                             </td>
                             <td>{{ $repayment->loan->client->full_name ?? '—' }}</td>

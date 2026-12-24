@@ -6,8 +6,8 @@
 <!-- Section 1: Group Information -->
 <div class="p-6">
     <div class="flex items-center mb-6">
-        <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: rgba(47,93,91,0.08);">
-            <i class="ph ph-selection-all" style="color:#2F5D5B;"></i>
+        <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: #F4F5FB;">
+            <i class="ph ph-selection-all" style="color:#4E5186;"></i>
         </div>
         <div>
             <h3 class="text-lg font-bold text-gray-900">Group Information</h3>
@@ -48,8 +48,8 @@
 <!-- Section 2: Members -->
 <div class="p-6 bg-gray-50">
     <div class="flex items-center mb-6">
-        <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: rgba(47,93,91,0.08);">
-            <i class="ph ph-user-plus" style="color:#2F5D5B;"></i>
+        <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: #F4F5FB;">
+            <i class="ph ph-user-plus" style="color:#4E5186;"></i>
         </div>
         <div>
             <h3 class="text-lg font-bold text-gray-900">Members</h3>
@@ -60,7 +60,7 @@
         @foreach($clients as $client)
         <label class="flex items-center gap-3 p-3 rounded-xl border border-gray-200 cursor-pointer hover:border-[#6E72A8] hover:bg-[#F5F5FB] transition-colors">
             <input type="checkbox" name="member_ids[]" value="{{ $client->id }}"
-                   class="rounded border-gray-300" style="accent-color:#2F5D5B"
+                   class="rounded border-gray-300" style="accent-color:#4E5186"
                    @if(is_array(old('member_ids', $selectedMemberIds ?? [])) && in_array($client->id, old('member_ids', $selectedMemberIds ?? []))) checked @elseif(isset($groupMembers) && in_array($client->id, $groupMembers)) checked @endif>
             <div>
                 <p class="text-sm font-semibold text-gray-900">{{ $client->full_name }}</p>

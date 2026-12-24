@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Guarantors - KADEFinance')
+@section('title', 'Guarantors - FedhaDesk')
 
 @section('content')
 <x-page-head icon="ph-handshake" title="Guarantors" subtitle="Loan guarantors and their information">
@@ -11,20 +11,6 @@
         </button>
     </x-slot:actions>
 </x-page-head>
-
-@if($errors->any())
-    <div class="filter-bar mb-6" style="background:#fef2f2; border-color:#fecaca;">
-        <div class="flex items-start gap-3">
-            <i class="ph ph-warning mt-0.5" style="color:#dc2626;"></i>
-            <div>
-                <p class="text-sm font-semibold" style="color:#b91c1c;">Please fix the following errors:</p>
-                <ul class="list-disc ml-6 text-sm" style="color:#b91c1c;">
-                    @foreach($errors->all() as $error) <li>{{ $error }}</li> @endforeach
-                </ul>
-            </div>
-        </div>
-    </div>
-@endif
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <!-- Add guarantor -->
@@ -183,7 +169,7 @@
         </x-field>
         <x-field label="Status" name="is_active">
             <label class="inline-flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
-                <input type="checkbox" name="is_active" value="1" class="rounded" style="accent-color:#2F5D5B" {{ $guarantor->is_active ? 'checked' : '' }}>
+                <input type="checkbox" name="is_active" value="1" class="rounded" style="accent-color:#4E5186" {{ $guarantor->is_active ? 'checked' : '' }}>
                 Active guarantor
             </label>
         </x-field>

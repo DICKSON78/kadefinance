@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Post Interest - KADEFinance')
+@section('title', 'Post Interest - FedhaDesk')
 
 @section('content')
 <x-page-head icon="ph-calculator" title="Post Interest" subtitle="Post savings interest for selected products">
@@ -59,7 +59,7 @@
         <tbody>
             @foreach($results as $r)
             <tr>
-                <td class="font-semibold" style="color:#2F5D5B;">{{ $r['product'] }}</td>
+                <td class="font-semibold" style="color:#4E5186;">{{ $r['product'] }}</td>
                 <td class="text-right tabular-nums">{{ number_format($r['accounts']) }}</td>
                 <td class="text-right tabular-nums font-semibold text-gray-900">TZS {{ number_format($r['interest']) }}</td>
                 <td>

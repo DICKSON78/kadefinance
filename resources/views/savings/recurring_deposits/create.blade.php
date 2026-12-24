@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Open Recurring Deposit - KADEFinance')
+@section('title', 'Open Recurring Deposit - FedhaDesk')
 
 @section('content')
 <x-page-head icon="ph-calendar-blank" title="Open Recurring Deposit" subtitle="Build wealth with regular monthly contributions">
@@ -11,20 +11,6 @@
         </a>
     </x-slot:actions>
 </x-page-head>
-
-@if($errors->any())
-    <div class="filter-bar" style="background:#fef2f2; border-color:#fecaca;">
-        <div class="flex items-start gap-3">
-            <i class="ph ph-warning mt-0.5" style="color:#dc2626;"></i>
-            <div>
-                <p class="text-sm font-semibold" style="color:#b91c1c;">Please fix the following errors:</p>
-                <ul class="list-disc ml-6 text-sm" style="color:#b91c1c;">
-                    @foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach
-                </ul>
-            </div>
-        </div>
-    </div>
-@endif
 
 <div x-data="rdPreview()" x-init="init()">
     <form method="POST" action="{{ route('savings.recurring_deposits.store') }}">
@@ -61,7 +47,7 @@
                 <div class="card lg:sticky lg:top-24">
                     <div class="card-header">
                         <h3 class="font-semibold text-gray-900 flex items-center gap-2">
-                            <i class="ph ph-calculator text-sm" style="color:#2F5D5B;"></i>
+                            <i class="ph ph-calculator text-sm" style="color:#4E5186;"></i>
                             Deposit Summary
                         </h3>
                     </div>
@@ -86,9 +72,9 @@
                             <span class="text-gray-500">Maturity Date</span>
                             <span class="font-medium text-gray-900" x-text="computed.maturity_date || '—'"></span>
                         </div>
-                        <div class="flex justify-between text-sm border-t pt-3" style="border-color:#2F5D5B !important;">
-                            <span class="font-bold" style="color:#2F5D5B;">Final Contribution Total</span>
-                            <span class="font-bold" style="color:#2F5D5B;" x-text="'TZS ' + computed.total.toLocaleString()"></span>
+                        <div class="flex justify-between text-sm border-t pt-3" style="border-color:#4E5186 !important;">
+                            <span class="font-bold" style="color:#4E5186;">Final Contribution Total</span>
+                            <span class="font-bold" style="color:#4E5186;" x-text="'TZS ' + computed.total.toLocaleString()"></span>
                         </div>
                         <div class="pt-2">
                             <button type="submit" class="kade-btn kade-btn-primary w-full justify-center py-3 text-base">

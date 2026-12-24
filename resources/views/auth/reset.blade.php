@@ -1,6 +1,6 @@
 @extends('layouts.auth')
 
-@section('title', 'KADEFinance - Reset Password')
+@section('title', 'FedhaDesk - Reset Password')
 
 @section('content')
 <div class="mb-8">

@@ -10,14 +10,14 @@
                 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:8px;overflow:hidden;">
                     <tr>
                         <td style="background:#800020;padding:20px 28px;color:#ffffff;">
-                            <span style="font-size:20px;font-weight:bold;">KADEFinance</span>
+                            <span style="font-size:20px;font-weight:bold;">FedhaDesk</span>
                             <span style="float:right;font-size:12px;opacity:.85;">Welcome</span>
                         </td>
                     </tr>
                     <tr>
                         <td style="padding:28px;line-height:1.6;color:#27272a;">
                             <p>Dear <strong>{{ $name }}</strong>,</p>
-                            <p>Welcome to <strong>KADEFinance</strong>! Your institution
+                            <p>Welcome to <strong>FedhaDesk</strong>! Your institution
                                <strong>{{ $institutionName }}</strong> is now live and your
                                <strong>5-day free trial</strong> has started.</p>
 

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Loan Product Performance - KADEFinance')
+@section('title', 'Loan Product Performance - FedhaDesk')
 
 @section('content')
 <div class="page-header">
@@ -38,7 +38,7 @@
                     <td class="text-right text-gray-600">{{ number_format($row['total_loans']) }}</td>
                     <td class="text-right text-gray-900">TZS {{ number_format($row['disbursed']) }}</td>
                     <td class="text-right text-green-600">TZS {{ number_format($row['repaid']) }}</td>
-                    <td class="text-right" style="color:#2F5D5B;">TZS {{ number_format($row['outstanding']) }}</td>
+                    <td class="text-right" style="color:#4E5186;">TZS {{ number_format($row['outstanding']) }}</td>
                     <td class="text-right {{ $row['par_loans'] > 0 ? 'text-red-600 font-semibold' : 'text-gray-400' }}">{{ number_format($row['par_loans']) }}</td>
                     <td class="text-right {{ $row['par_amount'] > 0 ? 'text-red-600' : 'text-gray-400' }}">TZS {{ number_format($row['par_amount']) }}</td>
                     <td class="text-right">

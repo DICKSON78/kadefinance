@@ -110,11 +110,14 @@ class Group extends Model
         return $this->vicobaMembers()->sum('share_capital');
     }
 
+    /**
+     * Interest paid by one member must not hide what another still owes, so the open loans decide.
+     */
     public function getOutstandingInternalLoansAttribute()
     {
         $disbursed = $this->fundLedger()->where('type', 'Loan_Given')->sum('amount');
         $repaid = $this->fundLedger()->where('type', 'Loan_Returned')->sum('amount');
 
-        return max(0, $disbursed - $repaid);
+        return max(0, (float) $this->openVicobaLoans()->sum('balance'), $disbursed - $repaid);
     }
 }

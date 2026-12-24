@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'AI Credit Assessment - KADEFinance')
+@section('title', 'AI Credit Assessment - FedhaDesk')
 
 @php
     $pct = $result ? $result['score'] : 0;
@@ -39,8 +39,8 @@
         <div class="card">
             <div class="card-header">
                 <h3 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                    <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background: rgba(47,93,91,0.08);">
-                        <i class="ph ph-user-check text-sm" style="color:#2F5D5B;"></i>
+                    <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background: #F4F5FB;">
+                        <i class="ph ph-user-check text-sm" style="color:#4E5186;"></i>
                     </div>
                     Select Client
                 </h3>
@@ -78,8 +78,8 @@
             <div class="card">
                 <div class="card-header">
                     <h3 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                        <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background: rgba(47,93,91,0.08);">
-                            <i class="ph ph-clock-counter-clockwise text-sm" style="color:#2F5D5B;"></i>
+                        <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background: #F4F5FB;">
+                            <i class="ph ph-clock-counter-clockwise text-sm" style="color:#4E5186;"></i>
                         </div>
                         Assessment History
                     </h3>
@@ -89,7 +89,7 @@
                         @foreach($history as $h)
                             <li class="flex items-center justify-between text-sm py-1 border-b border-gray-100">
                                 <span class="text-gray-600">{{ $h->created_at->format('d M Y H:i') }}</span>
-                                <span class="font-semibold" style="color:#2F5D5B;">{{ $h->score }} · {{ str_replace('_', ' ', $h->rating) }}</span>
+                                <span class="font-semibold" style="color:#4E5186;">{{ $h->score }} · {{ str_replace('_', ' ', $h->rating) }}</span>
                             </li>
                         @endforeach
                     </ul>
@@ -122,7 +122,7 @@
                                     stroke-dasharray="{{ $pct / 100 * 326.7 }} 326.7" />
                             </svg>
                             <div class="absolute inset-0 flex flex-col items-center justify-center">
-                                <span class="text-3xl font-bold" style="color:#2F5D5B;">{{ $pct }}</span>
+                                <span class="text-3xl font-bold" style="color:#4E5186;">{{ $pct }}</span>
                                 <span class="text-xs uppercase tracking-wider" style="color:{{ $result['rating_class'] === 'green' ? '#15803d' : ($result['rating_class'] === 'teal' ? '#0f766e' : ($result['rating_class'] === 'amber' ? '#b45309' : '#b91c1c')) }};">{{ str_replace('_', ' ', $result['rating']) }}</span>
                             </div>
                         </div>
@@ -149,8 +149,8 @@
             <div class="card">
                 <div class="card-header">
                     <h3 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                        <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background: rgba(47,93,91,0.08);">
-                            <i class="ph ph-sliders-horizontal text-sm" style="color:#2F5D5B;"></i>
+                        <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background: #F4F5FB;">
+                            <i class="ph ph-sliders-horizontal text-sm" style="color:#4E5186;"></i>
                         </div>
                         Scoring Factors
                     </h3>
@@ -163,7 +163,7 @@
                                     <span class="text-sm font-semibold text-gray-800">{{ $factor['label'] }}</span>
                                     <span class="text-xs text-gray-400 ml-2">{{ $factor['detail'] }}</span>
                                 </div>
-                                <span class="text-sm font-bold" style="color:#2F5D5B;">{{ $factor['points'] }} / {{ $factor['max'] }}</span>
+                                <span class="text-sm font-bold" style="color:#4E5186;">{{ $factor['points'] }} / {{ $factor['max'] }}</span>
                             </div>
                             <div class="w-full h-2 rounded-full bg-gray-200 overflow-hidden">
                                 <div class="h-full rounded-full" style="width: {{ $factor['max'] ? $factor['points'] / $factor['max'] * 100 : 0 }}%; background:#6E72A8;"></div>

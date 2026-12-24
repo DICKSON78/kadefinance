@@ -32,7 +32,7 @@
         <div class="card">
             <div class="card-header flex items-center justify-between">
                 <h3 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                    <i class="ph ph-arrows-clockwise text-sm" style="color:#2F5D5B;"></i> Restructure Loan
+                    <i class="ph ph-arrows-clockwise text-sm" style="color:#4E5186;"></i> Restructure Loan
                 </h3>
                 <span class="badge badge-{{ $loan->is_restructured ? 'gold' : 'gray' }}">
                     {{ $loan->is_restructured ? 'Previously restructured (' . $loan->restructure_count . 'x)' : 'Not restructured' }}
@@ -43,7 +43,7 @@
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 py-4">
                         <div>
                             <label class="kade-label">Outstanding principal</label>
-                            <p class="text-xl font-bold" style="color:#2F5D5B;">TZS {{ number_format($outstanding) }}</p>
+                            <p class="text-xl font-bold" style="color:#4E5186;">TZS {{ number_format($outstanding) }}</p>
                         </div>
                         <div>
                             <label class="kade-label">Current installment</label>
@@ -58,7 +58,7 @@
                     <form action="{{ route('loans.restructure.store', $loan) }}" method="POST" class="py-4">
                         @csrf
                         <div class="mt-4 p-4 rounded-lg" style="background:#F3F8F7; border:1px solid #B5D0CD;">
-                            <p class="text-sm font-semibold" style="color:#2F5D5B;">
+                            <p class="text-sm font-semibold" style="color:#4E5186;">
                                 <i class="ph ph-shield-check mr-1"></i> BOT rule: a restructured loan stays classified <strong>Substandard</strong> until 4 consecutive installments are paid.
                             </p>
                         </div>
@@ -109,7 +109,7 @@
         <div class="card mt-6">
             <div class="card-header">
                 <h3 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                    <i class="ph ph-clock-counter-clockwise text-sm" style="color:#2F5D5B;"></i> Restructuring History
+                    <i class="ph ph-clock-counter-clockwise text-sm" style="color:#4E5186;"></i> Restructuring History
                 </h3>
             </div>
             <div class="card-body">

@@ -29,7 +29,7 @@
 
 {{-- Print header --}}
 <div class="print-header" style="text-align:center; margin-bottom:16px;">
-    <h1 style="font-size:20px; color:#2F5D5B; margin:0;">{{ $institution->name }}</h1>
+    <h1 style="font-size:20px; color:#4E5186; margin:0;">{{ $institution->name }}</h1>
     <p style="margin:2px 0; font-size:14px;">VICOBA Cycle Report — {{ $group->name }} ({{ $group->code }})</p>
     <p style="margin:0; font-size:12px; color:#4b5563;">Cycle #{{ $group->cycle_number }} · {{ $group->config['meeting_day'] }} meetings · Generated {{ now()->format('d M Y') }}</p>
 </div>
@@ -42,24 +42,23 @@
     <x-stat-card icon="ph-file-text" label="Open Loans" value="{{ $summary['open_loans'] }} · TZS {{ $fmt($summary['open_balance']) }}" hint2="Arrears TZS {{ $fmt($summary['arrears']) }}" />
 </div>
 
-<div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+<div class="space-y-6 mb-6">
     <div class="card">
         <div class="card-header"><h3 class="text-base font-semibold text-gray-900">Cycle Totals</h3></div>
-        <table class="kade-table">
-            <tbody>
-                <tr><td class="py-2">Cash In</td><td class="text-right font-semibold">TZS {{ $fmt($summary['cash_in']) }}</td></tr>
-                <tr><td class="py-2">Cash Out</td><td class="text-right font-semibold">TZS {{ $fmt($summary['cash_out']) }}</td></tr>
-                <tr><td class="py-2">Social Fund Contributions</td><td class="text-right">TZS {{ $fmt($summary['social']) }}</td></tr>
-                <tr><td class="py-2">Fines Collected</td><td class="text-right">TZS {{ $fmt($summary['fines']) }}</td></tr>
-                <tr><td class="py-2 font-semibold">Loan Fund Balance</td><td class="text-right font-bold" style="color:#2F5D5B;">TZS {{ $fmt($summary['loan_fund']) }}</td></tr>
-                <tr><td class="py-2 font-semibold">Social Fund Balance</td><td class="text-right font-bold" style="color:#2F5D5B;">TZS {{ $fmt($summary['social_fund']) }}</td></tr>
-            </tbody>
-        </table>
+        <div class="overflow-x-auto [&_td]:whitespace-nowrap">
+            <table class="kade-table">
+                <tbody>
+                    <tr><td class="">Cash In</td><td class="text-right font-semibold">TZS {{ $fmt($summary['cash_in']) }}</td><td class="">Cash Out</td><td class="text-right font-semibold">TZS {{ $fmt($summary['cash_out']) }}</td></tr>
+                    <tr><td class="">Social Fund Contributions</td><td class="text-right font-semibold">TZS {{ $fmt($summary['social']) }}</td><td class="">Fines Collected</td><td class="text-right font-semibold">TZS {{ $fmt($summary['fines']) }}</td></tr>
+                    <tr><td class="font-semibold">Loan Fund Balance</td><td class="text-right font-semibold" style="color:#4E5186;">TZS {{ $fmt($summary['loan_fund']) }}</td><td class="font-semibold">Social Fund Balance</td><td class="text-right font-semibold" style="color:#4E5186;">TZS {{ $fmt($summary['social_fund']) }}</td></tr>
+                </tbody>
+            </table>
+        </div>
     </div>
 
-    <div class="card md:col-span-2">
+    <div class="card">
         <div class="card-header"><h3 class="text-base font-semibold text-gray-900">Member Positions</h3></div>
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto [&_td]:whitespace-nowrap">
             <table class="kade-table">
                 <thead>
                     <tr>
@@ -76,7 +75,7 @@
                 <tbody>
                     @forelse ($memberRows as $r)
                     <tr>
-                        <td class="font-semibold" style="color:#2F5D5B;">{{ $r['member_no'] }}</td>
+                        <td class="font-semibold" style="color:#4E5186;">{{ $r['member_no'] }}</td>
                         <td class="font-medium">{{ $r['name'] }}</td>
                         <td class="text-right">{{ $fmt($r['shares']) }}</td>
                         <td class="text-right">{{ $fmt($r['social']) }}</td>
@@ -99,7 +98,7 @@
         <h3 class="text-base font-semibold text-gray-900">Open Loans Detail</h3>
         <span class="text-xs text-gray-400">Term {{ $cf['cycle_weeks'] }} weeks · Interest {{ $cf['interest_rate'] }}%</span>
     </div>
-    <div class="overflow-x-auto">
+    <div class="overflow-x-auto [&_td]:whitespace-nowrap">
         <table class="kade-table">
             <thead>
                 <tr>
@@ -116,7 +115,7 @@
             <tbody>
                 @forelse ($group->openVicobaLoans as $loan)
                 <tr>
-                    <td class="font-semibold" style="color:#2F5D5B;">{{ $loan->loan_no }}</td>
+                    <td class="font-semibold" style="color:#4E5186;">{{ $loan->loan_no }}</td>
                     <td class="font-medium">{{ $loan->client?->full_name ?? ($loan->member->client->full_name ?? '—') }}</td>
                     <td>{{ $loan->disbursed_at?->format('d/m/Y') }}</td>
                     <td class="text-right text-red-600 font-semibold">{{ $fmt($loan->balance) }}</td>

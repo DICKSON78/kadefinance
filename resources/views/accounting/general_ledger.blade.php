@@ -1,96 +1,75 @@
 @extends('layouts.app')
 
-@section('title', 'General Ledger - KADEFinance')
+@section('title', 'General Ledger - FedhaDesk')
 
 @section('content')
-
+@php
+    $dates = array_filter(['from' => $from, 'to' => $to]);
+    $day = fn (string $date) => \Carbon\Carbon::parse($date)->format('d M Y');
+    $label = $from ? $day($from).' to '.$day($to) : 'Up to '.$day($to);
+@endphp
 @include('partials.module-tabs', ['module' => 'accounting'])
 
-<x-page-head icon="ph-book-open" title="General Ledger" subtitle="Per-account transactions with running balances · Posted journals only">
-    <x-slot:actions>
-        <a href="{{ route('accounting.ledger', ['coa_id' => $coaId, 'from' => $from, 'to' => $to, 'export' => 'csv']) }}"
-            class="kade-btn kade-btn-outline"><i class="ph ph-file-csv"></i> CSV</a>
-        <button onclick="window.print()" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</button>
-    </x-slot:actions>
+<x-page-head title="General Ledger" subtitle="Choose an account to see its entries">
+    @if($account)
+        <x-slot:actions><a href="{{ route('accounting.ledger', $dates) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-left"></i> All accounts</a></x-slot:actions>
+    @endif
 </x-page-head>
 
-<div class="filter-bar mb-6">
-    <form method="GET" action="{{ route('accounting.ledger') }}" class="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div>
-            <label class="form-label">Account</label>
-            <x-form.select name="coa_id">
-                <option value="">All accounts</option>
-                @foreach($accounts as $account)
-                    <option value="{{ $account->id }}" @selected($coaId == $account->id)>{{ $account->code }} — {{ $account->name }}</option>
-                @endforeach
-            </x-form.select>
-        </div>
-        <div>
-            <label class="form-label">From</label>
-            <x-form.input type="date" name="from" value="{{ $from }}" />
-        </div>
-        <div>
-            <label class="form-label">To</label>
-            <x-form.input type="date" name="to" value="{{ $to }}" />
-        </div>
-        <div class="flex items-end">
-            <button type="submit" class="kade-btn"><i class="ph ph-funnel"></i> Apply</button>
-        </div>
-    </form>
-</div>
+<x-date-filter route="accounting.ledger" :from="$from" :to="$to" :keep="['coa_id']">
+    <div class="col-span-2 lg:w-72">
+        <label class="form-label" for="coa_id">Account</label>
+        <x-form.select id="coa_id" name="coa_id">
+            <option value="">All accounts</option>
+            @foreach($allAccounts as $item)<option value="{{ $item->id }}" @selected($account?->id === $item->id)>{{ $item->code }} {{ $item->name }}</option>@endforeach
+        </x-form.select>
+    </div>
+</x-date-filter>
 
-<div class="space-y-6">
-    @forelse($coas as $block)
-        @php $balanceColor = abs($block->closing) < 0.001 ? 'text-gray-500' : (($block->closing < 0) ? 'text-red-600' : 'text-green-700'); @endphp
-        <x-section icon="ph-book" :title="$block->coa->code.' — '.$block->coa->name" :subtitle="$block->coa->type.' ('.$block->coa->normal_balance.')'">
-            <x-slot:actions>
-                <div class="flex items-center gap-4 text-sm">
-                    <span class="text-gray-500">Opening: <strong class="tabular-nums">{{ number_format($block->opening, 2) }}</strong></span>
-                    <span class="{{ $balanceColor }}">Closing: <strong class="tabular-nums">{{ number_format($block->closing, 2) }}</strong></span>
-                </div>
-            </x-slot:actions>
-            <table class="kade-table">
-                <thead>
+<x-statement :title="$account?->name ?? 'General Ledger'" :period="$account ? 'Account '.$account->code.', '.$label : $label">
+    <x-slot:actions><a href="{{ route('accounting.ledger', array_filter(['coa_id' => $account?->id]) + $dates + ['export' => 'csv']) }}" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-file-csv"></i> CSV</a></x-slot:actions>
+    @if($account)
+        <table class="invoice-lines">
+            <thead><tr><th>Date</th><th>Journal</th><th>What for</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead>
+            <tbody>
+                <tr class="is-total"><td></td><td></td><td>Opening balance</td><td></td><td></td><td class="num">{{ number_format($account->opening, 2) }}</td></tr>
+                @foreach($lines as $line)
                     <tr>
-                        <th>Date</th><th>Journal No</th><th>Memo</th>
-                        <th class="text-right">Debit</th><th class="text-right">Credit</th>
-                        <th class="text-right">Balance</th>
+                        <td>{{ $line->journal->entry_date->format('d M Y') }}</td>
+                        <td><a href="{{ route('accounting.journals.show', $line->journal) }}">{{ $line->journal->journal_no }}</a></td>
+                        <td class="wrap">{{ $line->memo ?: $line->journal->description }}</td>
+                        <td class="num">{{ $line->debit > 0 ? number_format($line->debit, 2) : '' }}</td>
+                        <td class="num">{{ $line->credit > 0 ? number_format($line->credit, 2) : '' }}</td>
+                        <td class="num">{{ number_format($line->running, 2) }}</td>
                     </tr>
-                </thead>
-                <tbody>
-                    @forelse($block->rows as $row)
+                @endforeach
+            </tbody>
+            <tfoot><tr class="is-grand"><td></td><td></td><td>Closing balance</td><td class="num">{{ number_format($account->debits, 2) }}</td><td class="num">{{ number_format($account->credits, 2) }}</td><td class="num">{{ number_format($account->closing, 2) }}</td></tr></tfoot>
+        </table>
+    @else
+        <table class="invoice-lines">
+            <thead><tr><th>Code</th><th>Account</th><th class="num">Opening</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Closing</th></tr></thead>
+            <tbody>
+                @forelse($accounts->groupBy('type') as $type => $rows)
+                    <tr class="is-section"><td colspan="6">{{ ['Asset' => 'Assets', 'Liability' => 'Liabilities', 'Expense' => 'Expenses'][$type] ?? $type }}</td></tr>
+                    @foreach($rows as $row)
                         <tr>
-                            <td class="whitespace-nowrap">{{ $row->date }}</td>
-                            <td class="font-semibold" style="color:#2F5D5B;">{{ $row->journal_no }}</td>
-                            <td>{{ $row->memo }}</td>
-                            <td class="text-right tabular-nums">{{ $row->debit ? number_format($row->debit, 2) : '—' }}</td>
-                            <td class="text-right tabular-nums">{{ $row->credit ? number_format($row->credit, 2) : '—' }}</td>
-                            <td class="text-right tabular-nums font-semibold">{{ number_format($row->running, 2) }}</td>
+                            <td>{{ $row->code }}</td>
+                            <td class="wrap"><a href="{{ route('accounting.ledger', ['coa_id' => $row->id] + $dates) }}">{{ $row->name }}</a></td>
+                            <td class="num">{{ number_format($row->opening, 2) }}</td>
+                            <td class="num">{{ $row->debits > 0 ? number_format($row->debits, 2) : '' }}</td>
+                            <td class="num">{{ $row->credits > 0 ? number_format($row->credits, 2) : '' }}</td>
+                            <td class="num font-medium">{{ number_format($row->closing, 2) }}</td>
                         </tr>
-                    @empty
-                        <tr>
-                            <td colspan="6">
-                                <x-empty icon="ph-book-open" title="No posted transactions" subtitle="No posted transactions in range for this account." />
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-                <tfoot>
-                    <tr style="background: rgba(47,93,91,0.03); font-weight: 700;">
-                        <td colspan="5" class="p-3 text-right text-gray-500">Closing balance</td>
-                        <td class="p-3 text-right tabular-nums" style="color:#2F5D5B;">{{ number_format($block->closing, 2) }}</td>
-                    </tr>
-                </tfoot>
-            </table>
-        </x-section>
-    @empty
-        <div class="card">
-            <div class="card-body">
-                <x-empty icon="ph-book-open" title="No account activity" subtitle="No account activity found for the selected filters." />
-            </div>
-        </div>
-    @endforelse
-</div>
-
-<style media="print">.kade-btn { display: none; }</style>
+                    @endforeach
+                @empty
+                    <tr><td colspan="6"><x-empty icon="ph-book-open" title="Nothing posted" subtitle="No journals were posted up to this date." /></td></tr>
+                @endforelse
+            </tbody>
+            @if($accounts->isNotEmpty())
+                <tfoot><tr class="is-grand"><td></td><td>Posted in the period</td><td></td><td class="num">{{ number_format($accounts->sum('debits'), 2) }}</td><td class="num">{{ number_format($accounts->sum('credits'), 2) }}</td><td></td></tr></tfoot>
+            @endif
+        </table>
+    @endif
+</x-statement>
 @endsection

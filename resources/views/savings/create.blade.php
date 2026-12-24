@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Open Savings Account - KADEFinance')
+@section('title', 'Open Savings Account - FedhaDesk')
 
 @section('content')
 <x-page-head icon="ph-piggy-bank" title="Open Savings Account" subtitle="Select a client and savings product to open an account">
@@ -11,20 +11,6 @@
         </a>
     </x-slot:actions>
 </x-page-head>
-
-@if($errors->any())
-    <div class="filter-bar" style="background:#fef2f2; border-color:#fecaca;">
-        <div class="flex items-start gap-3">
-            <i class="ph ph-warning mt-0.5" style="color:#dc2626;"></i>
-            <div>
-                <p class="text-sm font-semibold" style="color:#b91c1c;">Please fix the following errors:</p>
-                <ul class="list-disc ml-6 text-sm" style="color:#b91c1c;">
-                    @foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach
-                </ul>
-            </div>
-        </div>
-    </div>
-@endif
 
 <form action="{{ route('savings.store') }}" method="POST">
     @csrf
@@ -59,7 +45,7 @@
             <div class="card lg:sticky lg:top-24">
                 <div class="card-header">
                     <h3 class="font-semibold text-gray-900 flex items-center gap-2">
-                        <i class="ph ph-info text-sm" style="color:#2F5D5B;"></i>
+                        <i class="ph ph-info text-sm" style="color:#4E5186;"></i>
                         Notes
                     </h3>
                 </div>

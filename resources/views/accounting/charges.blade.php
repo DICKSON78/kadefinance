@@ -1,277 +1,81 @@
 @extends('layouts.app')
 
-@section('title', 'Charges & Fees - KADEFinance')
+@section('title', 'Charges - FedhaDesk')
 
 @section('content')
-
+@php
+    $blank = ['id' => '', 'name' => '', 'code' => '', 'charge_type' => 'flat', 'amount' => '', 'percentage' => '', 'collection_type' => 'disbursement', 'module' => 'loan', 'product_id' => '', 'income_account_id' => '', 'is_penalty' => '0', 'is_active' => '1', 'description' => ''];
+    $form = old('code') !== null ? array_map('strval', array_merge($blank, array_intersect_key(old(), $blank))) : $blank;
+@endphp
 @include('partials.module-tabs', ['module' => 'accounting'])
 
-<x-page-head icon="ph-receipt" title="Charges & Fees" subtitle="Loan and savings charges configuration">
-    <x-slot:actions>
-        <button type="button" class="kade-btn kade-btn-primary" onclick="openAddModal()">
-            <i class="ph ph-plus"></i>
-            <span>Add Charge</span>
-        </button>
-    </x-slot:actions>
-</x-page-head>
+<div x-data="{ charge: @js($form), blank: @js($blank), open(charge) { this.charge = { ...this.blank, ...charge }; openModal('chargeForm'); } }">
+    <x-page-head title="Charges" subtitle="Extra fees on loans and savings accounts">
+        <x-slot:actions><button type="button" class="kade-btn kade-btn-primary" @click="open({})"><i class="ph ph-plus"></i> Add charge</button></x-slot:actions>
+    </x-page-head>
 
-<!-- Stats -->
-<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="ph-receipt" tone="brand" label="Total Charges" value="{{ number_format($stats['total']) }}" />
-    <x-stat-card icon="ph-check-circle" tone="green" label="Active" value="{{ number_format($stats['active']) }}" />
-    <x-stat-card icon="ph-hand-coins" tone="gold" label="Loan Charges" value="{{ number_format($stats['loan']) }}" />
-    <x-stat-card icon="ph-warning" tone="red" label="Penalties" value="{{ number_format($stats['penalties']) }}" />
-</div>
-
-<!-- Charges table -->
-<x-data-card title="Charges & Fees" :count="$charges->count()">
-    <table class="kade-table">
-        <thead>
-            <tr>
-                <th>Code</th>
-                <th>Name</th>
-                <th>Type</th>
-                <th class="text-right">Amount / %</th>
-                <th>Collection</th>
-                <th>Module</th>
-                <th>Product</th>
-                <th>Penalty</th>
-                <th>Status</th>
-                <th class="text-right">Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            @forelse($charges as $c)
-            <tr>
-                <td class="font-semibold" style="color:#2F5D5B;">{{ $c->code }}</td>
-                <td>{{ $c->name }}</td>
-                <td>{{ $c->charge_type === 'flat' ? 'Flat' : 'Percentage' }}</td>
-                <td class="text-right tabular-nums">
-                    @if($c->charge_type === 'flat')
-                        TZS {{ number_format($c->amount) }}
-                    @else
-                        {{ number_format($c->percentage, 2) }}%
-                    @endif
-                </td>
-                <td>{{ ucfirst(str_replace('_', ' ', $c->collection_type)) }}</td>
-                <td>{{ ucfirst($c->module) }}</td>
-                <td>{{ $products->firstWhere('id', $c->product_id)?->name ?? 'All' }}</td>
-                <td>
-                    @if($c->is_penalty)
-                        <span class="badge badge-red">Penalty</span>
-                    @else
-                        <span class="text-gray-400">—</span>
-                    @endif
-                </td>
-                <td>
-                    <span class="badge badge-{{ $c->is_active ? 'green' : 'gray' }}">{{ $c->is_active ? 'Active' : 'Inactive' }}</span>
-                </td>
-                <td class="text-right">
-                    <div class="flex items-center justify-end gap-1.5">
-                        <button onclick="editCharge({{ $c->id }})" class="kade-icon-btn kade-icon-btn-brand" title="Edit">
-                            <i class="ph ph-pencil-simple"></i>
-                        </button>
-                        <form method="POST" action="{{ route('accounting.charges.toggle', $c) }}">
-                            @csrf
-                            <button type="submit" class="kade-icon-btn {{ $c->is_active ? 'kade-icon-btn-green' : 'kade-icon-btn-gray' }}" title="Toggle status">
-                                <i class="ph ph-toggle-{{ $c->is_active ? 'right' : 'left' }}"></i>
-                            </button>
-                        </form>
-                    </div>
-                </td>
-            </tr>
-            @empty
-            <tr>
-                <td colspan="10">
-                    <x-empty icon="ph-receipt" title="No charges defined" subtitle='Click "Add Charge" to create one.' />
-                </td>
-            </tr>
-            @endforelse
-        </tbody>
-    </table>
-</x-data-card>
-
-<!-- Add/Edit Charge Modal -->
-<div id="chargeModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
-    <div class="modal-content modal-content-xl">
-        <div class="modal-content-header">
-            <div class="flex items-center gap-3 min-w-0">
-                <div class="section-icon"><i class="ph ph-receipt"></i></div>
-                <div class="min-w-0">
-                    <h3 class="truncate" id="modalTitle">Add Charge</h3>
-                    <p class="truncate">Configure a charge or fee rule</p>
-                </div>
-            </div>
-            <button type="button" class="modal-close" onclick="closeModal()" aria-label="Close">
-                <i class="ph ph-x"></i>
-            </button>
-        </div>
-        <div class="modal-body">
-        <form method="POST" action="{{ route('accounting.charges.store') }}" class="space-y-4">
-        @csrf
-        <input type="hidden" name="id" id="chargeId">
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-                <label class="form-label">Charge Name <span class="req">*</span></label>
-                <x-form.input type="text" name="name" id="c_name" required />
-            </div>
-            <div>
-                <label class="form-label">Charge Code <span class="req">*</span></label>
-                <x-form.input type="text" name="code" id="c_code" required />
-            </div>
-            <div>
-                <label class="form-label">Charge Type</label>
-                <x-form.select name="charge_type" id="c_charge_type" onchange="toggleChargeType()">
-                    <option value="flat">Flat Amount</option>
-                    <option value="percentage">Percentage</option>
-                </x-form.select>
-            </div>
-            <div id="flat_amount_group">
-                <label class="form-label">Amount (TZS)</label>
-                <x-form.input type="number" step="0.01" name="amount" id="c_amount" value="0" />
-            </div>
-            <div id="percentage_group" class="hidden">
-                <label class="form-label">Percentage (%)</label>
-                <x-form.input type="number" step="0.0001" name="percentage" id="c_percentage" value="0" />
-            </div>
-            <div>
-                <label class="form-label">Collection Type</label>
-                <x-form.select name="collection_type" id="c_collection_type">
-                    <option value="disbursement">At Disbursement</option>
-                    <option value="weekly">Weekly</option>
-                    <option value="monthly">Monthly</option>
-                    <option value="quarterly">Quarterly</option>
-                    <option value="annually">Annually</option>
-                    <option value="due_date">At Due Date</option>
-                    <option value="overdue">On Overdue</option>
-                    <option value="closure">At Closure</option>
-                </x-form.select>
-            </div>
-            <div>
-                <label class="form-label">Payment Mode</label>
-                <x-form.select name="payment_mode" id="c_payment_mode">
-                    <option value="deduct_from_loan">Deduct from Loan</option>
-                    <option value="paid_separately">Paid Separately</option>
-                </x-form.select>
-            </div>
-            <div>
-                <label class="form-label">Module</label>
-                <x-form.select name="module" id="c_module">
-                    <option value="loan">Loan</option>
-                    <option value="savings">Savings</option>
-                    <option value="both">Both</option>
-                </x-form.select>
-            </div>
-            <div>
-                <label class="form-label">Product (optional)</label>
-                <x-form.select name="product_id" id="c_product_id">
-                    <option value="">-- All Products --</option>
-                    @foreach($products as $p)
-                        <option value="{{ $p->id }}">{{ $p->name }}</option>
-                    @endforeach
-                </x-form.select>
-            </div>
-            <div>
-                <label class="form-label">Income Account</label>
-                <x-form.select name="income_account_id" id="c_income_account_id">
-                    <option value="">-- Select --</option>
-                    @foreach($coaAccounts as $a)
-                        <option value="{{ $a->id }}">{{ $a->code }} - {{ $a->name }}</option>
-                    @endforeach
-                </x-form.select>
-            </div>
-            <div>
-                <label class="form-label">Receivable Account</label>
-                <x-form.select name="receivable_account_id" id="c_receivable_account_id">
-                    <option value="">-- Select --</option>
-                    @foreach($coaAccounts as $a)
-                        <option value="{{ $a->id }}">{{ $a->code }} - {{ $a->name }}</option>
-                    @endforeach
-                </x-form.select>
-            </div>
-            <div>
-                <label class="form-label">Penalty?</label>
-                <x-form.select name="is_penalty" id="c_is_penalty">
-                    <option value="0">No</option>
-                    <option value="1">Yes</option>
-                </x-form.select>
-            </div>
-            <div>
-                <label class="form-label">Active?</label>
-                <x-form.select name="is_active" id="c_is_active">
-                    <option value="1">Active</option>
-                    <option value="0">Inactive</option>
-                </x-form.select>
-            </div>
-        </div>
-        <div>
-            <label class="form-label">Description</label>
-            <x-form.textarea name="description" id="c_description" rows="2"></x-form.textarea>
-        </div>
-        <div class="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
-            <button type="button" class="kade-btn kade-btn-outline" onclick="closeModal()">Cancel</button>
-            <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Save Charge</button>
-        </div>
-        </form>
-        </div>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+        <x-stat-card icon="ph-receipt" label="Charges" :value="number_format($stats['total'])" />
+        <x-stat-card icon="ph-check-circle" label="In use" :value="number_format($stats['active'])" />
+        <x-stat-card icon="ph-hand-deposit" label="Taken at payout" :value="number_format($charges->where('is_active', true)->where('collection_type', 'disbursement')->count())" hint2="From every new loan" />
+        <x-stat-card icon="ph-warning" label="Penalties" :value="number_format($stats['penalties'])" />
     </div>
+
+    <section class="card">
+        <div class="overflow-x-auto [&_td]:whitespace-nowrap">
+            <table class="kade-table">
+                <thead><tr><th>Charge</th><th class="text-right">Amount</th><th>When it is taken</th><th>On</th><th>Income goes to</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                    @forelse($charges as $charge)
+                        <tr>
+                            <td><span class="font-medium">{{ $charge->name }}</span> @if($charge->is_penalty)<span class="badge badge-red ml-1">Penalty</span>@endif<span class="block text-xs text-gray-600">{{ $charge->code }}</span></td>
+                            <td class="text-right tabular-nums font-semibold">{{ $charge->charge_type === 'flat' ? 'TZS '.number_format($charge->amount) : (float) $charge->percentage.'%' }}</td>
+                            <td>{{ $charge->collection_type === 'disbursement' ? 'When a loan is paid out' : 'When staff add it' }}</td>
+                            <td>{{ ['loan' => 'Loans', 'savings' => 'Savings', 'both' => 'Loans and savings'][$charge->module] ?? $charge->module }}<span class="block text-xs text-gray-600">{{ $products->firstWhere('id', $charge->product_id)?->name ?? 'All products' }}</span></td>
+                            <td>{{ $coaAccounts->firstWhere('id', $charge->income_account_id)?->name ?? ($charge->is_penalty ? 'Penalty Income' : 'Processing Fee Income') }}</td>
+                            <td><span class="badge badge-{{ $charge->is_active ? 'green' : 'gray' }}">{{ $charge->is_active ? 'In use' : 'Off' }}</span></td>
+                            <td>
+                                <div class="flex justify-end gap-1.5">
+                                    <button type="button" class="kade-icon-btn kade-icon-btn-brand" title="Edit" aria-label="Edit {{ $charge->name }}"
+                                            @click="open(@js(array_map(fn ($value) => is_bool($value) ? (string) (int) $value : (string) $value, $charge->only(array_keys($blank)))))"><i class="ph ph-pencil-simple"></i></button>
+                                    <form method="POST" action="{{ route('accounting.charges.toggle', $charge) }}">
+                                        @csrf
+                                        <button type="submit" class="kade-icon-btn {{ $charge->is_active ? 'kade-icon-btn-green' : 'kade-icon-btn-gray' }}" title="{{ $charge->is_active ? 'Turn off' : 'Turn on' }}" aria-label="{{ $charge->is_active ? 'Turn off' : 'Turn on' }} {{ $charge->name }}"><i class="ph ph-toggle-{{ $charge->is_active ? 'right' : 'left' }}"></i></button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="7"><x-empty icon="ph-receipt" title="No charges yet" subtitle="Add one for a form, a stamp or a visit." /></td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <x-modal id="chargeForm" icon="ph-receipt" title="Charge" size="lg">
+        <form method="POST" action="{{ route('accounting.charges.store') }}" class="space-y-4">
+            @csrf
+            <input type="hidden" name="id" :value="charge.id">
+            <div class="grid sm:grid-cols-2 gap-4">
+                <div><label class="form-label" for="c_name">Name <span class="req">*</span></label><x-form.input id="c_name" name="name" x-model="charge.name" required placeholder="Application form" /></div>
+                <div><label class="form-label" for="c_code">Code <span class="req">*</span></label><x-form.input id="c_code" name="code" x-model="charge.code" required placeholder="FORM" /></div>
+                <div><label class="form-label" for="c_type">Kind</label><x-form.select id="c_type" name="charge_type" x-model="charge.charge_type"><option value="flat">Fixed amount</option><option value="percentage">Percentage</option></x-form.select></div>
+                <div x-show="charge.charge_type === 'flat'"><label class="form-label" for="c_amount">Amount (TZS)</label><x-form.input type="number" id="c_amount" step="1" min="0" name="amount" x-model="charge.amount" /></div>
+                <div x-show="charge.charge_type === 'percentage'"><label class="form-label" for="c_percentage">Percentage of the loan or balance</label><x-form.input type="number" id="c_percentage" step="0.01" min="0" name="percentage" x-model="charge.percentage" /></div>
+                <div><label class="form-label" for="c_module">On</label><x-form.select id="c_module" name="module" x-model="charge.module"><option value="loan">Loans</option><option value="savings">Savings</option><option value="both">Loans and savings</option></x-form.select></div>
+                <div x-show="charge.module !== 'savings'"><label class="form-label" for="c_when">When it is taken</label><x-form.select id="c_when" name="collection_type" x-model="charge.collection_type"><option value="disbursement">From every new loan at payout</option><option value="on_request">When staff add it</option></x-form.select></div>
+                <div x-show="charge.module !== 'savings'"><label class="form-label" for="c_product">Loan product</label><x-form.select id="c_product" name="product_id" x-model="charge.product_id"><option value="">All products</option>@foreach($products as $product)<option value="{{ $product->id }}">{{ $product->name }}</option>@endforeach</x-form.select></div>
+                <div><label class="form-label" for="c_income">Income goes to</label><x-form.select id="c_income" name="income_account_id" x-model="charge.income_account_id"><option value="">The usual income account</option>@foreach($coaAccounts->where('type', 'Income') as $account)<option value="{{ $account->id }}">{{ $account->name }}</option>@endforeach</x-form.select></div>
+                <div><label class="form-label" for="c_penalty">Is it a penalty?</label><x-form.select id="c_penalty" name="is_penalty" x-model="charge.is_penalty"><option value="0">No</option><option value="1">Yes</option></x-form.select></div>
+                <div><label class="form-label" for="c_active">In use?</label><x-form.select id="c_active" name="is_active" x-model="charge.is_active"><option value="1">Yes</option><option value="0">No</option></x-form.select></div>
+            </div>
+            <div><label class="form-label" for="c_description">Description</label><x-form.textarea id="c_description" name="description" rows="2" x-model="charge.description"></x-form.textarea></div>
+            <div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('chargeForm')">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">Save charge</button></div>
+        </form>
+    </x-modal>
 </div>
+@if($errors->any() && old('code') !== null)
+    @push('scripts')<script>openModal('chargeForm')</script>@endpush
+@endif
 @endsection
-
-@push('scripts')
-<script>
-function toggleChargeType() {
-    var val = document.getElementById('c_charge_type').value;
-    document.getElementById('flat_amount_group').classList.toggle('hidden', val !== 'flat');
-    document.getElementById('percentage_group').classList.toggle('hidden', val !== 'percentage');
-}
-
-function closeModal() {
-    document.getElementById('chargeModal').classList.add('hidden');
-    document.getElementById('chargeModal').classList.remove('flex');
-}
-
-function openAddModal() {
-    document.getElementById('chargeId').value = '';
-    document.getElementById('modalTitle').innerHTML = '<i class="ph ph-receipt mr-2" style="color:#2F5D5B;"></i>Add Charge';
-    ['c_name','c_code','c_amount','c_percentage','c_description'].forEach(id => document.getElementById(id).value = '');
-    document.getElementById('c_charge_type').value = 'flat';
-    document.getElementById('c_collection_type').value = 'disbursement';
-    document.getElementById('c_payment_mode').value = 'deduct_from_loan';
-    document.getElementById('c_module').value = 'loan';
-    ['c_product_id','c_income_account_id','c_receivable_account_id'].forEach(id => document.getElementById(id).value = '');
-    document.getElementById('c_is_penalty').value = '0';
-    document.getElementById('c_is_active').value = '1';
-    toggleChargeType();
-    document.getElementById('chargeModal').classList.remove('hidden');
-    document.getElementById('chargeModal').classList.add('flex');
-}
-
-function editCharge(id) {
-    fetch('{{ route("accounting.charges") }}/' + id)
-        .then(r => r.json())
-        .then(data => {
-            document.getElementById('chargeId').value = data.id;
-            document.getElementById('modalTitle').innerHTML = '<i class="ph ph-pencil-simple-line mr-2" style="color:#2F5D5B;"></i>Edit Charge';
-            document.getElementById('c_name').value = data.name;
-            document.getElementById('c_code').value = data.code;
-            document.getElementById('c_charge_type').value = data.charge_type;
-            document.getElementById('c_amount').value = data.amount;
-            document.getElementById('c_percentage').value = data.percentage;
-            document.getElementById('c_collection_type').value = data.collection_type;
-            document.getElementById('c_payment_mode').value = data.payment_mode;
-            document.getElementById('c_module').value = data.module;
-            document.getElementById('c_product_id').value = data.product_id || '';
-            document.getElementById('c_income_account_id').value = data.income_account_id || '';
-            document.getElementById('c_receivable_account_id').value = data.receivable_account_id || '';
-            document.getElementById('c_is_penalty').value = data.is_penalty ? '1' : '0';
-            document.getElementById('c_is_active').value = data.is_active ? '1' : '0';
-            document.getElementById('c_description').value = data.description;
-            toggleChargeType();
-            document.getElementById('chargeModal').classList.remove('hidden');
-            document.getElementById('chargeModal').classList.add('flex');
-        })
-        .catch(() => kfAlert('Failed to load charge details.'));
-}
-</script>
-@endpush

@@ -124,7 +124,7 @@
                 @forelse($group->loans as $loan)
                 <a href="{{ route('loans.show', $loan) }}" class="flex justify-between items-center p-3 rounded-lg bg-gray-50 hover:bg-[#fff5f6] transition-colors">
                     <div>
-                        <p class="text-sm font-semibold" style="color:#2F5D5B;">{{ $loan->loan_no }}</p>
+                        <p class="text-sm font-semibold" style="color:#4E5186;">{{ $loan->loan_no }}</p>
                         <p class="text-xs text-gray-400">{{ $loan->product?->name }}</p>
                     </div>
                     <span class="text-sm font-bold text-gray-900">TZS {{ number_format($loan->applied_amount) }}</span>

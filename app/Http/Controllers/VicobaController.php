@@ -642,25 +642,32 @@ class VicobaController extends Controller
             abort(404);
         }
 
-        $group->load('fundLedger.member.client');
-
-        $rows = $group->fundLedger->sortByDesc('id')->map(fn ($t) => [
-            $t->created_at->format('d/m/Y'),
-            $t->meeting?->meeting_no ?? '—',
-            $t->member?->client?->full_name ?? '—',
-            $t->type,
-            $t->direction === 'in' ? number_format($t->amount, 2) : '',
-            $t->direction === 'out' ? number_format($t->amount, 2) : '',
-            $t->note ?? '',
-        ])->values()->toArray();
+        $ledger = $group->fundLedger()->with(['member.client', 'meeting'])->reorder()->latest('id');
 
         if (request()->query('view') === 'csv') {
+            $rows = $ledger->get()->map(fn ($t) => [
+                $t->created_at->format('d/m/Y'),
+                $t->meeting?->meeting_no ?? '—',
+                $t->member?->client?->full_name ?? '—',
+                str_replace('_', ' ', $t->type),
+                $t->direction === 'in' ? number_format($t->amount, 2) : '',
+                $t->direction === 'out' ? number_format($t->amount, 2) : '',
+                $t->note ?? '',
+            ])->toArray();
+
             return $this->csvExport(
                 ['Date', 'Meeting', 'Member', 'Type', 'In (TZS)', 'Out (TZS)', 'Note'],
                 $rows, 'VICOBA_'.$group->code.'_FundLedger.csv');
         }
 
-        return view('vicoba.fund', ['institution' => $group->institution ?? $this->institution(), 'group' => $group, 'rows' => $rows]);
+        return view('vicoba.fund', [
+            'institution' => $group->institution ?? $this->institution(),
+            'group' => $group,
+            'entries' => request()->query('view') === 'print' ? $ledger->get() : $ledger->paginate(25)->withQueryString(),
+            'entryCount' => $group->fundLedger()->count(),
+            'moneyIn' => (float) $group->fundLedger()->where('direction', 'in')->sum('amount'),
+            'moneyOut' => (float) $group->fundLedger()->where('direction', 'out')->sum('amount'),
+        ]);
     }
 
     public function socialOut(Request $request, Group $group)

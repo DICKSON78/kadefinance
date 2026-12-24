@@ -1,5 +1,5 @@
-/* KADEFinance Landing Page - Adapted from RISIP patterns */
-/* Using KADEFinance brand colors: Burgundy (#800020) and Gold (#e8b44c) */
+/* FedhaDesk Landing Page - Adapted from RISIP patterns */
+/* Using FedhaDesk brand colors: see the FedhaDesk theme */
 *{
   padding:0;
   margin:0;
@@ -248,7 +248,7 @@
     font-family: 'Outfit', system-ui, sans-serif;
 }
 
-/* KADEFinance logo icon */
+/* FedhaDesk logo icon */
 .kf-header-logo img, .kf-logo-icon {
     display: inline-block;
     vertical-align: middle;

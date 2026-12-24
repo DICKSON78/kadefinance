@@ -14,7 +14,7 @@ class LoanProduct extends Model
         'interest_method', 'amortization_type', 'repayment_strategy',
         'interest_rate', 'rate_frequency', 'repayment_frequency',
         'min_amount', 'max_amount', 'min_duration', 'max_duration', 'duration_unit',
-        'processing_fee_pct', 'insurance_pct',
+        'processing_fee_pct', 'insurance_pct', 'insurer_id',
         'penalty_rate', 'penalty_type',
         'grace_period_principal', 'grace_period_interest',
         'requires_collateral', 'requires_guarantors',
@@ -46,6 +46,11 @@ class LoanProduct extends Model
             'penalty_rate' => $this->penalty_rate ?? 0,
             'penalty_type' => $this->penalty_type ?? 'percentage',
         ];
+    }
+
+    public function insurer()
+    {
+        return $this->belongsTo(Insurer::class);
     }
 
     public function loans()

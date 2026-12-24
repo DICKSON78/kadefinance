@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Audit Detail - KADEFinance')
+@section('title', 'Audit Detail - FedhaDesk')
 
 @section('content')
 <div class="page-header">
@@ -79,7 +79,7 @@
                             <td class="text-gray-500">{{ $fmt($o) }}</td>
                             <td class="text-gray-900">
                                 @if($changed)
-                                    <span class="inline-flex items-center gap-1 font-semibold" style="color:#2F5D5B;">
+                                    <span class="inline-flex items-center gap-1 font-semibold" style="color:#4E5186;">
                                         <i class="ph ph-arrow-right text-xs"></i> {{ $fmt($n) }}
                                     </span>
                                 @else

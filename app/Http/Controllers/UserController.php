@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class UserController extends Controller
@@ -47,7 +48,7 @@ class UserController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'username' => ['required', 'string', 'max:50', 'unique:users'],
+            'username' => ['nullable', 'string', 'max:50', 'unique:users'],
             'email' => ['required', 'email', 'unique:users'],
             'password' => ['required', 'string', 'min:8', 'confirmed', 'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/'],
             'phone' => ['nullable', 'string', 'max:20'],
@@ -66,7 +67,7 @@ class UserController extends Controller
 
         $user = User::create([
             'name' => $data['name'],
-            'username' => $data['username'],
+            'username' => $data['username'] ?? $this->freeUsername($data['email']),
             'email' => $data['email'],
             'phone' => $data['phone'] ?? null,
             'password' => Hash::make($data['password']),
@@ -98,7 +99,7 @@ class UserController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'username' => ['required', 'string', 'max:50', "unique:users,username,{$user->id}"],
+            'username' => ['nullable', 'string', 'max:50', "unique:users,username,{$user->id}"],
             'email' => ['required', 'email', "unique:users,email,{$user->id}"],
             'password' => ['nullable', 'string', 'min:8', 'confirmed', 'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/'],
             'phone' => ['nullable', 'string', 'max:20'],
@@ -114,7 +115,7 @@ class UserController extends Controller
 
         $updateData = [
             'name' => $data['name'],
-            'username' => $data['username'],
+            'username' => $data['username'] ?? $user->username,
             'email' => $data['email'],
             'phone' => $data['phone'] ?? null,
             'account_type' => $this->accountType($role),
@@ -143,6 +144,18 @@ class UserController extends Controller
         $user->delete();
 
         return redirect()->route('users.index')->with('success', 'User deleted.');
+    }
+
+    /** Staff sign in with their email, so a username is only a label and can be made from it. */
+    private function freeUsername(string $email): string
+    {
+        $base = Str::limit(Str::lower(Str::before($email, '@')), 40, '');
+        $username = $base;
+        for ($number = 2; User::where('username', $username)->exists(); $number++) {
+            $username = $base.$number;
+        }
+
+        return $username;
     }
 
     /** Answer 404 so an institution cannot learn which user ids exist elsewhere. */

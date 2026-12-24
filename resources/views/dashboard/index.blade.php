@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Dashboard - KADEFinance')
+@section('title', 'Dashboard - FedhaDesk')
 
 @section('content')
 @php
@@ -14,7 +14,7 @@
 <x-dashboard>
     <x-slot:figures>
         <x-stat-card icon="ph-briefcase" label="Portfolio" :value="Money::short($portfolioOutstanding)" :hint2="'Outstanding on '.number_format($totalActiveLoans).' loans'" :href="route('loans.active')" />
-        <x-stat-card icon="ph-hand-coins" label="Collected" :value="Money::short($collectionsThisMonth)" hint2="This month" :href="route('loans.repayments')" />
+        <x-stat-card icon="ph-money-wavy" label="Collected" :value="Money::short($collectionsThisMonth)" hint2="This month" :href="route('loans.repayments')" />
         <x-stat-card icon="ph-hand-deposit" label="Disbursed" :value="Money::short($loanDisbursedThisMonth)" hint2="This month" :href="route('loans.disbursements')" />
         <x-stat-card icon="ph-piggy-bank" label="Savings" :value="Money::short($totalSavings)" :hint2="number_format($activeSavingsAccounts).' active accounts'" />
     </x-slot:figures>
@@ -36,7 +36,7 @@
     </div>
 
     <section class="card">
-        <div class="card-header"><h2 class="font-semibold">Recent loans</h2><a href="{{ route('loans.index') }}" class="text-sm font-medium text-[#2F5D5B] hover:underline">View all</a></div>
+        <div class="card-header"><h2 class="font-semibold">Recent loans</h2><a href="{{ route('loans.index') }}" class="text-sm font-medium text-[#4E5186] hover:underline">View all</a></div>
         <div class="overflow-x-auto [&_td]:whitespace-nowrap">
         <table class="kade-table">
             <thead>
@@ -52,7 +52,7 @@
             <tbody>
                 @forelse($recentLoans as $loan)
                 <tr>
-                    <td class="font-semibold" style="color:#2F5D5B;">{{ $loan->loan_no }}</td>
+                    <td class="font-semibold" style="color:#4E5186;">{{ $loan->loan_no }}</td>
                     <td>{{ $loan->client?->full_name ?? $loan->client_id }}</td>
                     <td class="text-right tabular-nums">TZS {{ number_format($loan->applied_amount) }}</td>
                     <td>{{ $loan->product?->name }}</td>
@@ -76,7 +76,7 @@
     <x-slot:rail>
         <x-rail-figures title="Clients and deposits" :rows="[
             ['ph-users-three', '#5F6299', number_format($totalClients), 'Borrowers'],
-            ['ph-lock-simple', '#2F5D5B', Money::short($termDeposits), 'Term deposits'],
+            ['ph-lock-simple', '#4E5186', Money::short($termDeposits), 'Term deposits'],
         ]" />
         <x-rail-counts title="Loan status" :rows="[
             ['Pending', number_format($count('Pending', 'Approved_Level1')), route('loans.pending')],

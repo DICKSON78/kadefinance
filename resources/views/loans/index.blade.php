@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Loans - KADEFinance')
+@section('title', 'Loans - FedhaDesk')
 
 @section('content')
 

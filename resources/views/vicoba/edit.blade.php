@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Settings · ' . $group->name . ' - KADEFinance')
+@section('title', 'Settings · ' . $group->name . ' - FedhaDesk')
 
 @section('content')
 @include('partials.module-tabs', ['module' => 'vicoba', 'vicobaGroup' => $group])

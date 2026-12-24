@@ -22,19 +22,22 @@ class ProvisionController extends Controller
         $rules = ProvisioningRule::orderBy('min_par_days')->get();
         $activeRules = $rules->where('is_active', true)->values();
 
-        $historyQuery = LoanProvision::with(['loan', 'rule'])
+        $historyQuery = LoanProvision::with(['loan.client', 'rule'])
             ->where('status', 'Active');
 
         if ($request->filled('date')) {
-            $historyQuery->where('provision_date', $request->date);
+            $historyQuery->whereDate('provision_date', $request->date);
         }
 
         $history = $historyQuery->orderByDesc('provision_date')->orderByDesc('id')->paginate(25)->withQueryString();
         $dates = LoanProvision::where('status', 'Active')->orderByDesc('provision_date')->pluck('provision_date')->unique();
 
         $preview = session('provision_preview');
+        $previewLoans = Loan::with('client')->whereIn('id', array_column($preview['provisions'] ?? [], 'loan_id'))->get()->keyBy('id');
+        $held = (float) JournalEntryLine::whereHas('coa', fn ($account) => $account->where('code', '1510'))
+            ->whereHas('journal', fn ($journal) => $journal->where('status', 'Posted'))->sum(DB::raw('credit - debit'));
 
-        return view('accounting.provisions', compact('rules', 'activeRules', 'history', 'dates', 'preview'));
+        return view('accounting.provisions', compact('rules', 'activeRules', 'history', 'dates', 'preview', 'previewLoans', 'held'));
     }
 
     public function calculate(Request $request)

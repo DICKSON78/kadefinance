@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', $center->name . ' - KADEFinance')
+@section('title', $center->name . ' - FedhaDesk')
 
 @section('content')
 @php $days = [1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday', 7 => 'Sunday']; @endphp
@@ -60,7 +60,7 @@
                     <tr>
                         <td class="text-gray-500">{{ $member->client_no }}</td>
                         <td>
-                            <a href="{{ route('clients.show', $member) }}" class="font-semibold hover:underline" style="color:#2F5D5B;">
+                            <a href="{{ route('clients.show', $member) }}" class="font-semibold hover:underline" style="color:#4E5186;">
                                 {{ $member->full_name }}
                             </a>
                         </td>
@@ -113,7 +113,7 @@
 <div class="card mt-6">
     <div class="card-header">
         <h3 class="text-lg font-semibold text-gray-900">Recent Meetings</h3>
-        <a href="{{ route('centers.meetings', $center) }}" class="text-xs font-semibold hover:underline" style="color:#2F5D5B;">View all →</a>
+        <a href="{{ route('centers.meetings', $center) }}" class="text-xs font-semibold hover:underline" style="color:#4E5186;">View all →</a>
     </div>
     <div class="overflow-x-auto">
         <table class="kade-table">

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Apps - KADEFinance')
+@section('title', 'Apps - FedhaDesk')
 @section('launcher', true)
 
 @section('content')
@@ -8,7 +8,7 @@
     $user = auth()->user();
     $greeting = now()->hour < 12 ? 'Good morning' : (now()->hour < 17 ? 'Good afternoon' : 'Good evening');
     $starts = array_filter([
-        ['loans.create', 'New loan', 'ph-hand-coins', 'loans.apply'],
+        ['loans.create', 'New loan', 'ph-money-wavy', 'loans.apply'],
         ['clients.create', 'New borrower', 'ph-user-plus', 'clients.manage'],
         ['loans.active', 'Receive payment', 'ph-money', 'loans.repay'],
     ], fn (array $start) => $institution && $user->can($start[3]));
@@ -17,7 +17,7 @@
     <section class="hero-card flex flex-wrap items-center justify-between gap-x-8 gap-y-5">
         <div class="min-w-0">
             <h1 class="text-2xl font-semibold">{{ $greeting }}, {{ Str::before($user->name, ' ') }}</h1>
-            <p class="hero-subtitle mt-1">{{ $institution?->name ?? 'KADEFinance platform' }}</p>
+            <p class="hero-subtitle mt-1">{{ $institution?->name ?? 'FedhaDesk platform' }}</p>
         </div>
         <div class="flex flex-wrap gap-2">
             <a href="{{ route('dashboard') }}" class="kade-btn kade-btn-primary"><i class="ph ph-gauge"></i> Dashboard</a>

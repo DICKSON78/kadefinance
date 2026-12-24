@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Branch Performance - KADEFinance')
+@section('title', 'Branch Performance - FedhaDesk')
 
 @section('content')
 @php
@@ -29,7 +29,7 @@
         'Fastest income growth' => $leader('income_growth', fn ($value) => '+'.$value.'%'),
         'Most new clients' => $leader('new_clients', fn ($value) => number_format($value)),
     ]);
-    $tabs = ['summary' => ['Summary', 'ph-squares-four'], 'map' => ['Map', 'ph-map-trifold'], 'ranking' => ['Ranking', 'ph-ranking'], 'trends' => ['Trends', 'ph-chart-line-up'], 'lending' => ['Lending', 'ph-hand-coins']];
+    $tabs = ['summary' => ['Summary', 'ph-squares-four'], 'map' => ['Map', 'ph-map-trifold'], 'ranking' => ['Ranking', 'ph-ranking'], 'trends' => ['Trends', 'ph-chart-line-up'], 'lending' => ['Lending', 'ph-money-wavy']];
 @endphp
 
 <x-page-head title="Branch Performance" subtitle="{{ $performance->start->format('d M Y') }} to {{ $performance->end->format('d M Y') }}, compared with {{ $performance->previousStart->format('d M Y') }} to {{ $performance->previousEnd->format('d M Y') }}">
@@ -56,7 +56,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <x-stat-card icon="ph-briefcase" label="Loans outstanding" :value="Money::short($portfolio)" hint2="Principal, today" />
             <x-stat-card icon="ph-hand-deposit" label="Money lent" :value="Money::short($sum('disbursed'))" :hint2="number_format($sum('loans')).' loans in the period'" />
-            <x-stat-card icon="ph-hand-coins" label="Collected" :value="Money::short($sum('collected'))" hint2="Loan repayments" />
+            <x-stat-card icon="ph-money-wavy" label="Collected" :value="Money::short($sum('collected'))" hint2="Loan repayments" />
             <x-stat-card icon="ph-warning" label="Portfolio at risk" :value="$portfolio > 0 ? round($sum('at_risk') / $portfolio * 100, 1).'%' : '—'" :hint2="Money::short($sum('at_risk')).' on late loans'" />
             <x-stat-card icon="ph-trend-up" label="Income" :value="Money::short($sum('income'))" hint2="From the ledger" />
             <x-stat-card icon="ph-trend-down" label="Expenses" :value="Money::short($sum('expenses'))" hint2="From the ledger" />

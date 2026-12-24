@@ -10,7 +10,7 @@
                 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:8px;overflow:hidden;">
                     <tr>
                         <td style="background:#2F5D5B;padding:20px 28px;color:#ffffff;">
-                            <span style="font-size:20px;font-weight:bold;">KADEFinance</span>
+                            <span style="font-size:20px;font-weight:bold;">FedhaDesk</span>
                             <span style="float:right;font-size:12px;opacity:.85;">Repayment Reminder</span>
                         </td>
                     </tr>

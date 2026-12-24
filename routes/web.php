@@ -22,12 +22,14 @@ use App\Http\Controllers\ComplianceController;
 use App\Http\Controllers\CouncilLoanController;
 use App\Http\Controllers\CreditController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\FixedDepositController;
 use App\Http\Controllers\GenderEngagementController;
 use App\Http\Controllers\GroupController;
 use App\Http\Controllers\GuarantorController;
 use App\Http\Controllers\InstitutionController;
 use App\Http\Controllers\InsuranceController;
+use App\Http\Controllers\LateLoanController;
 use App\Http\Controllers\LoanController;
 use App\Http\Controllers\LoanFundController;
 use App\Http\Controllers\LoanProductController;
@@ -163,6 +165,10 @@ Route::middleware(['auth', 'trial', 'log.activity'])->group(function () {
     Route::get('/loans/pending', [LoanController::class, 'pending'])->name('loans.pending');
     Route::get('/loans/completed', [LoanController::class, 'completed'])->name('loans.completed');
     Route::get('/loans/disbursements', [LoanController::class, 'disbursements'])->name('loans.disbursements');
+    Route::get('/loans/late', [LateLoanController::class, 'index'])->name('loans.late')->middleware('can:loans.follow_up');
+    Route::post('/loans/{loan}/follow-ups', [LateLoanController::class, 'store'])->name('loans.follow_ups.store')->middleware('can:loans.follow_up');
+    // The controller asks for `loans.repay` or `savings.transact`, depending on what is charged.
+    Route::post('/charges/apply', [ChargeController::class, 'apply'])->name('charges.apply');
     Route::get('/loans/calculator', [LoanController::class, 'calculator'])->name('loans.calculator');
 
     Route::post('/loans', [LoanController::class, 'store'])->name('loans.store')->middleware('can:loans.apply');
@@ -187,6 +193,7 @@ Route::middleware(['auth', 'trial', 'log.activity'])->group(function () {
         Route::get('/savings/accounts/{account}', [SavingsAccountController::class, 'show'])->name('savings.show')->middleware('can:savings.view');
         Route::post('/savings/accounts/{account}/deposit', [SavingsAccountController::class, 'deposit'])->name('savings.deposit')->middleware('can:savings.transact');
         Route::post('/savings/accounts/{account}/withdraw', [SavingsAccountController::class, 'withdraw'])->name('savings.withdraw')->middleware('can:savings.transact');
+        Route::post('/savings/accounts/{account}/close', [SavingsAccountController::class, 'close'])->name('savings.close')->middleware('can:savings.transact');
         Route::get('/savings/accounts/{account}/transactions', [SavingsAccountController::class, 'transactions'])->name('savings.transactions')->middleware('can:savings.view');
         Route::get('/savings/accounts/{account}/transfer', [SavingsAccountController::class, 'transferForm'])->name('savings.transfer')->middleware('can:savings.transact');
         Route::post('/savings/accounts/{account}/transfer', [SavingsAccountController::class, 'transfer'])->name('savings.transfer.post')->middleware('can:savings.transact');
@@ -225,7 +232,12 @@ Route::middleware(['auth', 'trial', 'log.activity'])->group(function () {
     Route::middleware(['can:accounting.manage', 'app:accounting'])->group(function () {
         Route::get('/accounting/coa', [CoaController::class, 'index'])->name('accounting.coa');
         Route::post('/accounting/coa', [CoaController::class, 'store'])->name('accounting.coa.store');
+        Route::put('/accounting/coa/{coa}', [CoaController::class, 'update'])->name('accounting.coa.update');
         Route::delete('/accounting/coa/{coa}', [CoaController::class, 'destroy'])->name('accounting.coa.destroy');
+
+        Route::get('/accounting/expenses', [ExpenseController::class, 'index'])->name('accounting.expenses');
+        Route::post('/accounting/expenses', [ExpenseController::class, 'store'])->name('accounting.expenses.store');
+        Route::post('/accounting/expenses/{expense}/reverse', [ExpenseController::class, 'reverse'])->name('accounting.expenses.reverse');
 
         Route::get('/accounting/journals', [JournalController::class, 'index'])->name('accounting.journals');
         Route::get('/accounting/journals/create', [JournalController::class, 'create'])->name('accounting.journals.create');
@@ -278,6 +290,16 @@ Route::middleware(['auth', 'trial', 'log.activity'])->group(function () {
     Route::middleware(['can:insurance.view', 'app:insurance'])->group(function () {
         Route::get('/insurance', [InsuranceController::class, 'index'])->name('insurance.index');
         Route::get('/insurance/loans', [InsuranceController::class, 'loans'])->name('insurance.loans');
+        Route::get('/insurance/claims', [InsuranceController::class, 'claims'])->name('insurance.claims');
+        Route::post('/insurance/claims', [InsuranceController::class, 'storeClaim'])->name('insurance.claims.store');
+        Route::middleware('can:insurance.manage')->group(function () {
+            Route::post('/insurance/claims/{claim}/decide', [InsuranceController::class, 'decideClaim'])->name('insurance.claims.decide');
+            Route::post('/insurance/claims/{claim}/settle', [InsuranceController::class, 'settleClaim'])->name('insurance.claims.settle');
+            Route::get('/insurance/insurers', [InsuranceController::class, 'insurers'])->name('insurance.insurers');
+            Route::post('/insurance/insurers', [InsuranceController::class, 'saveInsurer'])->name('insurance.insurers.store');
+            Route::put('/insurance/insurers/{insurer}', [InsuranceController::class, 'saveInsurer'])->name('insurance.insurers.update');
+            Route::post('/insurance/insurers/{insurer}/payments', [InsuranceController::class, 'payInsurer'])->name('insurance.insurers.pay');
+        });
     });
 
     // ============ In-app alerts (the bell in the header) ============
@@ -426,6 +448,7 @@ Route::middleware(['auth', 'trial', 'log.activity'])->group(function () {
     Route::middleware(['can:payroll.manage', 'app:payroll'])->prefix('payroll')->group(function () {
         Route::get('/', [PayrollController::class, 'index'])->name('payroll.index');
         Route::post('/process', [PayrollController::class, 'process'])->name('payroll.process');
+        Route::get('/statutory', [PayrollController::class, 'statutory'])->name('payroll.statutory');
         Route::get('/bank-file', [PayrollController::class, 'bankFile'])->name('payroll.bank_file');
 
         Route::get('/employees', [PayrollController::class, 'employees'])->name('payroll.employees');

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'BOT MSP2 Returns - KADEFinance')
+@section('title', 'BOT MSP2 Returns - FedhaDesk')
 
 @section('content')
 

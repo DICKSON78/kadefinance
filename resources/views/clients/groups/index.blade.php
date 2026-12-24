@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Groups - KADEFinance')
+@section('title', 'Groups - FedhaDesk')
 
 @section('content')
 <x-page-head icon="ph-users-three" title="Groups" subtitle="Member groups and their members">
@@ -58,7 +58,7 @@
                 </td>
                 <td>{{ $group->center?->name ?? '—' }}</td>
                 <td>{{ $group->branch?->name ?? '—' }}</td>
-                <td class="text-center font-semibold" style="color:#2F5D5B;">{{ $group->members_count ?? 0 }}</td>
+                <td class="text-center font-semibold" style="color:#4E5186;">{{ $group->members_count ?? 0 }}</td>
                 <td>
                     <span class="badge {{ $group->is_active ? 'badge-green' : 'badge-gray' }}">
                         {{ $group->is_active ? 'Active' : 'Inactive' }}

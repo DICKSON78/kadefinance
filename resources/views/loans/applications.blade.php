@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Loan Applications - KADEFinance')
+@section('title', 'Loan Applications - FedhaDesk')
 @section('content')
 
 @include('partials.module-tabs', ['module' => 'loans'])
@@ -30,7 +30,7 @@
         <tbody>
             @forelse($applications as $loan)
             <tr>
-                <td class="font-semibold" style="color:#2F5D5B;">{{ $loan->loan_no }}</td>
+                <td class="font-semibold" style="color:#4E5186;">{{ $loan->loan_no }}</td>
                 <td>
                     <div class="cell-client">
                         <x-avatar :name="$loan->client?->full_name ?? ''" tone="brand" />

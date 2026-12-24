@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Recurring Deposits - KADEFinance')
+@section('title', 'Recurring Deposits - FedhaDesk')
 
 @section('content')
 
@@ -66,7 +66,7 @@
         <tbody>
             @forelse($deposits as $deposit)
             <tr>
-                <td class="font-semibold" style="color:#2F5D5B;">{{ $deposit->deposit_no }}</td>
+                <td class="font-semibold" style="color:#4E5186;">{{ $deposit->deposit_no }}</td>
                 <td>
                     <div class="cell-client">
                         <x-avatar :name="$deposit->client?->full_name ?? '—'" tone="brand" />
@@ -91,7 +91,7 @@
                     </div>
                     <p class="text-xs text-gray-400 mt-1">{{ number_format($deposit->paid_installments) }} / {{ number_format($deposit->total_installments) }}</p>
                 </td>
-                <td class="text-right tabular-nums font-semibold" style="color:#2F5D5B;">TZS {{ number_format($deposit->balance) }}</td>
+                <td class="text-right tabular-nums font-semibold" style="color:#4E5186;">TZS {{ number_format($deposit->balance) }}</td>
                 <td class="text-gray-500">{{ $deposit->start_date?->format('d M Y') }}</td>
                 <td class="text-gray-500">{{ $deposit->maturity_date?->format('d M Y') }}</td>
                 <td>

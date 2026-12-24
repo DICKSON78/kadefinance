@@ -2,7 +2,7 @@
 
 @php
     $toneMap = [
-        'brand' => 'background:rgba(47,93,91,0.1); color:#2F5D5B;',
+        'brand' => 'background:#F4F5FB; color:#4E5186;',
         'gold'  => 'background:#5F6299; color:#ffffff;',
         'blue'  => 'background:rgba(59,130,246,0.12); color:#2563eb;',
         'green' => 'background:rgba(22,163,74,0.12); color:#16a34a;',

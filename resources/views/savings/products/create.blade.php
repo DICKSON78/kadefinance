@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', (isset($editing) ? 'Edit' : 'Add') . ' Savings Product - KADEFinance')
+@section('title', (isset($editing) ? 'Edit' : 'Add') . ' Savings Product - FedhaDesk')
 @section('content')
 <x-page-head icon="ph-package" title="{{ isset($editing) ? 'Edit Product' : 'Add Savings Product' }}" subtitle="{{ $product->name ?? 'New product' }}">
     <x-slot:actions>
@@ -8,20 +8,6 @@
         </a>
     </x-slot:actions>
 </x-page-head>
-
-@if($errors->any())
-    <div class="filter-bar" style="background:#fef2f2; border-color:#fecaca;">
-        <div class="flex items-start gap-3">
-            <i class="ph ph-warning mt-0.5" style="color:#dc2626;"></i>
-            <div>
-                <p class="text-sm font-semibold" style="color:#b91c1c;">Please fix the following errors:</p>
-                <ul class="list-disc ml-6 text-sm" style="color:#b91c1c;">
-                    @foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach
-                </ul>
-            </div>
-        </div>
-    </div>
-@endif
 
 <form method="POST" action="{{ isset($editing) ? route('savings.products.update', $product) : route('savings.products.store') }}">
     @csrf
@@ -94,7 +80,7 @@
                     <div class="md:col-span-2 mt-1">
                         <label class="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
                             <input type="hidden" name="is_active" value="0">
-                            <input type="checkbox" name="is_active" value="1" class="rounded" style="accent-color:#2F5D5B" {{ old('is_active', $product->is_active ?? true) ? 'checked' : '' }}>
+                            <input type="checkbox" name="is_active" value="1" class="rounded" style="accent-color:#4E5186" {{ old('is_active', $product->is_active ?? true) ? 'checked' : '' }}>
                             Active product
                         </label>
                     </div>

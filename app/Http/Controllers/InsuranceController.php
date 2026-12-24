@@ -2,11 +2,22 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
+use App\Models\InsuranceClaim;
+use App\Models\Insurer;
+use App\Models\InsurerPayment;
 use App\Models\Loan;
 use App\Models\LoanProduct;
+use App\Services\JournalPoster;
+use App\Services\RepaymentService;
+use App\Support\Tenant;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /** Insurance taken on loans when they are paid out: the fee, and what it covers. */
@@ -37,6 +48,8 @@ class InsuranceController extends Controller
             'monthlyValue' => $this->monthly($recent, 'disbursed_amount'),
             'recentLoans' => $this->insured()->with('client', 'product')->latest('disbursement_date')->latest('id')->limit(6)->get(),
             'byProduct' => $this->insured()->with('product')->selectRaw('product_id, SUM(insurance_fee) as fees')->groupBy('product_id')->orderByDesc('fees')->limit(5)->get(),
+            'openClaims' => InsuranceClaim::whereIn('status', ['Submitted', 'Approved'])->count(),
+            'premiumsOwed' => round((float) Loan::sum('insurance_premium') - (float) InsurerPayment::sum('amount'), 2),
             'productsWithout' => LoanProduct::where('is_active', true)->where(fn (Builder $query) => $query->whereNull('insurance_pct')->orWhere('insurance_pct', '<=', 0))->count(),
         ]);
     }
@@ -52,6 +65,144 @@ class InsuranceController extends Controller
             'cover' => $cover,
             'loans' => $loans->with('client', 'product')->latest('disbursement_date')->latest('id')->paginate(25)->withQueryString(),
         ]);
+    }
+
+    public function insurers(): View
+    {
+        return view('insurance.insurers', [
+            'insurers' => Insurer::withCount(['loans', 'claims'])->withSum('loans', 'insurance_premium')->withSum('payments', 'amount')->orderBy('name')->get(),
+            'payments' => InsurerPayment::with('insurer')->latest('paid_on')->latest('id')->limit(20)->get(),
+        ]);
+    }
+
+    public function saveInsurer(Request $request, ?Insurer $insurer = null): RedirectResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255', Rule::unique('insurers')->where('institution_id', Tenant::currentId())->ignore($insurer)],
+            'policy_no' => ['nullable', 'string', 'max:100'],
+            'covers' => ['nullable', 'string', 'max:255'],
+            'commission_pct' => ['required', 'numeric', 'between:0,100'],
+            'contact_person' => ['nullable', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+
+        $isNew = $insurer === null;
+        $insurer ??= new Insurer;
+        $insurer->fill([...$data, 'is_active' => $request->boolean('is_active', true)])->save();
+        AuditLog::record($isNew ? 'CREATE' : 'UPDATE', $insurer, $insurer->policy_no, ($isNew ? 'Added' : 'Changed').' insurer '.$insurer->name);
+
+        return back()->with('success', $insurer->name.' saved.');
+    }
+
+    /** Hand over premiums collected on loans. */
+    public function payInsurer(Request $request, Insurer $insurer, JournalPoster $journals): RedirectResponse
+    {
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'min:1'],
+            'paid_on' => ['required', 'date', 'before_or_equal:today'],
+            'payment_method' => ['required', 'in:Cash,Bank,Mobile_Money'],
+            'reference' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        DB::transaction(function () use ($insurer, $data, $request, $journals): void {
+            $insurer = Insurer::whereKey($insurer->id)->lockForUpdate()->firstOrFail();
+            if ($data['amount'] > $insurer->premiumsOwed()) {
+                throw ValidationException::withMessages(['amount' => 'Only TZS '.number_format($insurer->premiumsOwed()).' is owed to '.$insurer->name.'.']);
+            }
+
+            $payment = $insurer->payments()->create([...$data, 'created_by' => $request->user()->id]);
+            $journals->post($journals->insurerPayment($payment));
+            AuditLog::record('PAY', $payment, $data['reference'] ?? null, 'Paid '.$insurer->name.' premiums of TZS '.number_format((float) $data['amount']));
+        });
+
+        return back()->with('success', 'Premiums paid to '.$insurer->name.'.');
+    }
+
+    public function claims(Request $request): View
+    {
+        $status = in_array($request->query('status'), ['Submitted', 'Approved', 'Rejected', 'Paid'], true) ? $request->query('status') : null;
+
+        return view('insurance.claims', [
+            'status' => $status,
+            'counts' => InsuranceClaim::selectRaw('status, COUNT(*) as claims')->groupBy('status')->pluck('claims', 'status'),
+            'claims' => InsuranceClaim::with('loan.client', 'insurer')->when($status, fn ($query) => $query->where('status', $status))->latest('id')->paginate(25)->withQueryString(),
+            'paid' => (float) InsuranceClaim::where('status', 'Paid')->sum('amount_paid'),
+            'loans' => $this->insured()->whereIn('status', self::OPEN)->with('client')->orderBy('loan_no')->get(['id', 'loan_no', 'client_id']),
+        ]);
+    }
+
+    public function storeClaim(Request $request, RepaymentService $repayments): RedirectResponse
+    {
+        $data = $request->validate([
+            'loan_id' => ['required', Tenant::exists('loans')],
+            'event' => ['required', Rule::in(InsuranceClaim::EVENTS)],
+            'event_date' => ['required', 'date', 'before_or_equal:today'],
+            'details' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $loan = Loan::findOrFail($data['loan_id']);
+        $problem = match (true) {
+            ! in_array($loan->status, self::OPEN, true) || $loan->insurance_fee <= 0 => 'Only an open loan with an insurance fee can be claimed for.',
+            $loan->disbursement_date->gt($data['event_date']) => 'The event happened before the loan was paid out.',
+            $loan->claims()->whereIn('status', ['Submitted', 'Approved'])->exists() => 'This loan already has an open claim.',
+            default => null,
+        };
+        if ($problem) {
+            throw ValidationException::withMessages(['loan_id' => $problem]);
+        }
+
+        $claim = InsuranceClaim::create([
+            ...$data,
+            'claim_no' => 'CLM-'.str_pad((string) ((InsuranceClaim::withoutGlobalScopes()->max('id') ?? 0) + 1), 5, '0', STR_PAD_LEFT),
+            'insurer_id' => $loan->insurer_id,
+            'amount_claimed' => $repayments->payoffAmount($loan, now()),
+            'institution_id' => $loan->institution_id,
+            'created_by' => $request->user()->id,
+        ]);
+        AuditLog::record('CREATE', $claim, $claim->claim_no, "Claim on {$loan->loan_no}: {$claim->event}");
+
+        return back()->with('success', $claim->claim_no.' submitted for TZS '.number_format((float) $claim->amount_claimed).'.');
+    }
+
+    public function decideClaim(Request $request, InsuranceClaim $claim): RedirectResponse
+    {
+        abort_unless($claim->status === 'Submitted', 409, 'This claim has already been decided.');
+        $data = $request->validate([
+            'status' => ['required', 'in:Approved,Rejected'],
+            'decision_note' => ['nullable', 'required_if:status,Rejected', 'string', 'max:500'],
+        ]);
+
+        $claim->update([...$data, 'decided_on' => today()]);
+        AuditLog::record(strtoupper($data['status']), $claim, $claim->claim_no, "Claim {$claim->claim_no} ".strtolower($data['status']));
+
+        return back()->with('success', $claim->claim_no.' '.strtolower($data['status']).'.');
+    }
+
+    /** The claim money settles the loan. Anything above what is owed is held for the family. */
+    public function settleClaim(Request $request, InsuranceClaim $claim, RepaymentService $repayments): RedirectResponse
+    {
+        $insurer = $claim->insurer;
+        $data = $request->validate($insurer ? [
+            'amount_paid' => ['required', 'numeric', 'min:1'],
+            'payment_method' => ['required', 'in:Cash,Bank,Mobile_Money'],
+        ] : []);
+
+        DB::transaction(function () use ($claim, $data, $insurer, $repayments, $request): void {
+            $claim = InsuranceClaim::whereKey($claim->id)->lockForUpdate()->firstOrFail();
+            $loan = $claim->loan;
+            abort_unless($claim->status === 'Approved', 409, 'Only an approved claim can be paid.');
+            abort_unless(in_array($loan->status, self::OPEN, true), 409, 'The loan is no longer open.');
+
+            $amount = $insurer ? round((float) $data['amount_paid']) : $repayments->payoffAmount($loan, now());
+            $repayment = $repayments->record($loan, $amount, today(), $insurer ? $data['payment_method'] : JournalPoster::OWN_COVER,
+                'Insurance claim '.$claim->claim_no, $request->user()->id, allowExcess: true);
+            $claim->update(['status' => 'Paid', 'amount_paid' => $amount, 'paid_on' => today(), 'repayment_id' => $repayment->id]);
+            AuditLog::record('PAY', $claim, $claim->claim_no, "Claim {$claim->claim_no} paid TZS ".number_format($amount).' to '.$loan->loan_no);
+        });
+
+        return back()->with('success', $claim->claim_no.' has been paid to the loan.');
     }
 
     /** Loans that were paid out with an insurance fee, whatever became of them. */

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Quarterly Statistical Return - KADEFinance')
+@section('title', 'Quarterly Statistical Return - FedhaDesk')
 
 @section('content')
 
@@ -49,7 +49,7 @@
 <div class="card">
     <div class="print-header no-print">
         <div style="text-align:center; margin:0 0 12px;">
-            <h1 style="font-size:20px; color:#2F5D5B; margin:0;">{{ $institution?->name }}</h1>
+            <h1 style="font-size:20px; color:#4E5186; margin:0;">{{ $institution?->name }}</h1>
             <p style="margin:2px 0; font-size:13px;">Quarterly Statistical Return — {{ $data['periodStart']->format('M Y') }} to {{ $data['periodEnd']->format('M Y') }} ({{ $qtr }} {{ $year }})</p>
             <p style="margin:0; font-size:12px; color:#4b5563;">BOT Licence: {{ $institution?->bot_license_no ?? '—' }} @if($institution?->tin_no) | TIN: {{ $institution?->tin_no }} @endif</p>
         </div>

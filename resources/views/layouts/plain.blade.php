@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>@yield('title', 'KADEFinance')</title>
+    <title>@yield('title', 'FedhaDesk')</title>
     <style>
         body { font-family: 'DejaVu Sans', Arial, sans-serif; color: #111; margin: 0; }
         * { box-sizing: border-box; }

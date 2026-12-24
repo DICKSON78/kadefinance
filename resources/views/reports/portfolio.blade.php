@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Portfolio Report - KADEFinance')
+@section('title', 'Portfolio Report - FedhaDesk')
 
 @section('content')
 @include('partials.module-tabs', ['module' => 'reports'])
@@ -120,7 +120,7 @@
 <div class="card">
     <div class="card-header">
         <h2 class="text-lg font-semibold text-gray-900">Recent Loans</h2>
-        <a href="{{ route('loans.index') }}" class="text-xs text-[#2F5D5B] hover:underline">View all loans</a>
+        <a href="{{ route('loans.index') }}" class="text-xs text-[#4E5186] hover:underline">View all loans</a>
     </div>
     <div class="card-body p-0">
         <table class="kade-table">
@@ -138,7 +138,7 @@
             <tbody>
                 @forelse($recentLoans as $loan)
                     <tr>
-                        <td class="font-medium text-[#2F5D5B]">
+                        <td class="font-medium text-[#4E5186]">
                             <a href="{{ route('loans.show', $loan) }}" class="hover:underline">{{ $loan->loan_no }}</a>
                         </td>
                         <td>{{ $loan->client->full_name ?? '-' }}</td>

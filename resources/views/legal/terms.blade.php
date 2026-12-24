@@ -1,11 +1,11 @@
 @extends('layouts.public')
 
-@section('title', 'Terms of Service - KADEFinance')
+@section('title', 'Terms of Service - FedhaDesk')
 @section('heading', 'Terms of Service')
 @section('meta', 'Last updated: ' . date('F j, Y'))
 
 @section('content')
-<p>Welcome to KADEFinance. By registering an institution and using the KADEFinance platform ("the Service"),
+<p>Welcome to FedhaDesk. By registering an institution and using the FedhaDesk platform ("the Service"),
    you agree to these Terms of Service. Please read them carefully.</p>
 
 <h2>1. Acceptance of Terms</h2>
@@ -13,7 +13,7 @@
    accept these terms and that you have the authority to bind the institution you register.</p>
 
 <h2>2. The Service</h2>
-<p>KADEFinance is a cloud-based microfinance software platform that helps microfinance institutions, SACCOs and
+<p>FedhaDesk is a cloud-based microfinance software platform that helps microfinance institutions, SACCOs and
    VICOBAs manage members, savings, loans, groups, centers, reporting and compliance. We may add, change or remove
    features from time to time.</p>
 
@@ -55,7 +55,7 @@
    period we make available.</p>
 
 <h2>10. Limitation of Liability</h2>
-<p>The Service is provided "as is". To the maximum extent permitted by law, KADEFinance is not liable for indirect,
+<p>The Service is provided "as is". To the maximum extent permitted by law, FedhaDesk is not liable for indirect,
    incidental or consequential damages arising from the use of the Service.</p>
 
 <h2>11. Changes to These Terms</h2>
@@ -63,5 +63,5 @@
    acceptance of the revised terms.</p>
 
 <h2>12. Contact</h2>
-<p>Questions about these terms can be directed to <a href="mailto:support@kadefinance.co.tz">support@kadefinance.co.tz</a>.</p>
+<p>Questions about these terms can be directed to <a href="mailto:{{ config("app.support_email") }}">{{ config("app.support_email") }}</a>.</p>
 @endsection

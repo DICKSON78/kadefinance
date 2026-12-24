@@ -3,7 +3,7 @@
 @section('title', 'Client - ' . $client->full_name)
 
 @section('content')
-<x-page-head icon="ph-user-circle" title="{{ $client->full_name }}" subtitle="{{ $client->client_no }} · <a href='{{ route('clients.index') }}' class='hover:underline' style='color:#2F5D5B;'>Clients</a>">
+<x-page-head icon="ph-user-circle" title="{{ $client->full_name }}" subtitle="{{ $client->client_no }} · <a href='{{ route('clients.index') }}' class='hover:underline' style='color:#4E5186;'>Clients</a>">
     <x-slot:actions>
         @can('loans.apply')
         <a href="{{ route('loans.create', ['client_id' => $client->id]) }}" class="kade-btn kade-btn-primary">
@@ -75,7 +75,7 @@
         <x-section icon="ph-users-three" title="Groups & Centers" subtitle="Memberships held by this client">
             <p class="text-xs font-medium text-gray-400 mb-2">GROUPS</p>
             @forelse($client->groups as $group)
-                <a href="{{ route('clients.groups.show', $group) }}" class="block mb-2 p-3 rounded-lg border border-gray-200 hover:border-[#2F5D5B] transition-colors">
+                <a href="{{ route('clients.groups.show', $group) }}" class="block mb-2 p-3 rounded-lg border border-gray-200 hover:border-[#4E5186] transition-colors">
                     <p class="text-sm font-semibold text-gray-900">{{ $group->name }}</p>
                     <p class="text-xs text-gray-400">{{ $group->code }}</p>
                 </a>
@@ -84,7 +84,7 @@
             @endforelse
             <p class="text-xs font-medium text-gray-400 mb-2 mt-4">CENTERS</p>
             @forelse($client->centers as $center)
-                <a href="#" class="block mb-2 p-3 rounded-lg border border-gray-200 hover:border-[#2F5D5B] transition-colors">
+                <a href="#" class="block mb-2 p-3 rounded-lg border border-gray-200 hover:border-[#4E5186] transition-colors">
                     <p class="text-sm font-semibold text-gray-900">{{ $center->name }}</p>
                 </a>
             @empty
@@ -116,7 +116,7 @@
                 <tbody>
                     @forelse($client->loans as $loan)
                     <tr>
-                        <td class="font-semibold" style="color:#2F5D5B;">{{ $loan->loan_no }}</td>
+                        <td class="font-semibold" style="color:#4E5186;">{{ $loan->loan_no }}</td>
                         <td class="text-right tabular-nums">TZS {{ number_format($loan->applied_amount) }}</td>
                         <td class="text-gray-500">{{ $loan->nextInstallment?->due_date?->format('d M Y') ?? '—' }}</td>
                         <td>
@@ -160,7 +160,7 @@
                 <tbody>
                     @forelse($client->savingsAccounts as $account)
                     <tr>
-                        <td class="font-semibold" style="color:#2F5D5B;">{{ $account->account_no }}</td>
+                        <td class="font-semibold" style="color:#4E5186;">{{ $account->account_no }}</td>
                         <td>{{ $account->product?->name }}</td>
                         <td class="text-right tabular-nums">TZS {{ number_format($account->balance) }}</td>
                         <td><span class="badge badge-green">{{ $account->status }}</span></td>
@@ -194,7 +194,7 @@
                                 <p class="text-sm font-semibold text-gray-900">TZS {{ number_format($dep->principal_amount) }}</p>
                                 <p class="text-xs text-gray-400">{{ $dep->status }}</p>
                             </div>
-                            <a href="{{ route('savings.fixed_deposits.show', $dep) }}" class="text-xs font-semibold" style="color:#2F5D5B;">View</a>
+                            <a href="{{ route('savings.fixed_deposits.show', $dep) }}" class="text-xs font-semibold" style="color:#4E5186;">View</a>
                         </div>
                     @empty
                         <p class="text-sm text-gray-400">None</p>
@@ -210,7 +210,7 @@
                                 <p class="text-sm font-semibold text-gray-900">TZS {{ number_format($dep->balance) }}</p>
                                 <p class="text-xs text-gray-400">{{ $dep->status }}</p>
                             </div>
-                            <a href="{{ route('savings.recurring_deposits.show', $dep) }}" class="text-xs font-semibold" style="color:#2F5D5B;">View</a>
+                            <a href="{{ route('savings.recurring_deposits.show', $dep) }}" class="text-xs font-semibold" style="color:#4E5186;">View</a>
                         </div>
                     @empty
                         <p class="text-sm text-gray-400">None</p>

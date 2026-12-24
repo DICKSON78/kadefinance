@@ -1,205 +1,78 @@
 @extends('layouts.app')
 
-@section('title', 'Loan Fund - KADEFinance')
+@section('title', 'Loan Fund - FedhaDesk')
 
 @section('content')
-
+@php
+    use App\Support\Money;
+    $sources = ['internal' => 'Own money', 'share_capital' => 'Share capital', 'bank' => 'Bank loan', 'donor' => 'Donor', 'other' => 'Other'];
+    $active = $accounts->where('status', 'Active');
+@endphp
 @include('partials.module-tabs', ['module' => 'accounting'])
 
-<x-page-head icon="ph-coins" title="Loan Fund" subtitle="Capital available for lending">
+<x-page-head title="Loan Fund" subtitle="The money set aside for lending">
     <x-slot:actions>
-        <button type="button" class="kade-btn kade-btn-outline" onclick="openModal('accountModal')">
-            <i class="ph ph-plus"></i>
-            <span>New Account</span>
-        </button>
-        <a href="{{ route('accounting.loan_fund.history') }}" class="kade-btn kade-btn-outline">
-            <i class="ph ph-clock-counter-clockwise"></i>
-            <span>History</span>
-        </a>
+        <button type="button" class="kade-btn kade-btn-outline" onclick="openModal('accountModal')"><i class="ph ph-plus"></i> New account</button>
+        @if($active->isNotEmpty())
+            <button type="button" class="kade-btn kade-btn-outline" onclick="openModal('withdrawModal')"><i class="ph ph-arrow-up"></i> Take out</button>
+            <button type="button" class="kade-btn kade-btn-primary" onclick="openModal('depositModal')"><i class="ph ph-arrow-down"></i> Put in money</button>
+        @endif
     </x-slot:actions>
 </x-page-head>
 
-<div class="space-y-6">
-    <!-- Stats -->
-    <div class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-        <x-stat-card icon="ph-arrow-down" tone="green" label="Total Deposited" value="TZS {{ number_format($stats['total_fund']) }}" hint2="Capital injected" />
-        <x-stat-card icon="ph-arrow-up" tone="red" label="Total Withdrawals" value="TZS {{ number_format($stats['total_withdrawals']) }}" hint2="Funds removed" />
-        <x-stat-card icon="ph-hand-coins" tone="brand" label="Total Disbursed" value="TZS {{ number_format($stats['total_disbursed']) }}" hint2="Out in loans" />
-        <x-stat-card icon="ph-wallet" tone="blue" label="Account Balance" value="TZS {{ number_format($stats['account_balance']) }}" hint2="Held in cash accounts" />
-        <x-stat-card icon="ph-hand-coins" tone="gold" label="Available for Lending" value="TZS {{ number_format($stats['available']) }}" hint2="Deposits − disbursed − withdrawals" />
-    </div>
-
-    <!-- Cash Accounts + Operations -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div class="lg:col-span-2">
-            <x-data-card title="Cash Accounts" :count="$accounts->count()">
-                <table class="kade-table">
-                    <thead>
-                        <tr>
-                            <th>No.</th>
-                            <th>Name</th>
-                            <th>Source</th>
-                            <th class="text-right">Balance</th>
-                            <th class="text-right">Transactions</th>
-                            <th>Status</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse($accounts as $account)
-                        <tr>
-                            <td class="font-semibold" style="color:#2F5D5B;">{{ $account->account_no }}</td>
-                            <td class="font-semibold text-gray-900">{{ $account->name }}</td>
-                            <td class="text-gray-500">{{ ucfirst($account->source) }}</td>
-                            <td class="text-right tabular-nums font-semibold">TZS {{ number_format($account->balance) }}</td>
-                            <td class="text-right tabular-nums text-gray-500">{{ number_format($account->transactions_count) }}</td>
-                            <td>
-                                <span class="badge badge-{{ $account->status === 'Active' ? 'green' : 'red' }}">{{ $account->status }}</span>
-                            </td>
-                        </tr>
-                        @empty
-                        <tr>
-                            <td colspan="6">
-                                <x-empty icon="ph-wallet" title="No accounts" subtitle="Create one to start funding loans." />
-                            </td>
-                        </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </x-data-card>
-        </div>
-
-        <x-section icon="ph-arrows-left-right" title="Deposit / Withdraw" subtitle="Move funds in and out of the loan fund">
-            @if($accounts->where('status', 'Active')->isEmpty())
-                <p class="text-sm text-gray-400">No active accounts. Create one first.</p>
-            @else
-                <form method="POST" action="{{ route('accounting.loan_fund.deposit') }}" class="space-y-3">
-                    @csrf
-                    <div>
-                        <label class="form-label">Account</label>
-                        <x-form.select name="account_id" required>
-                            @foreach($accounts->where('status', 'Active') as $account)
-                                <option value="{{ $account->id }}">{{ $account->account_no }} - {{ $account->name }}</option>
-                            @endforeach
-                        </x-form.select>
-                    </div>
-                    <div>
-                        <label class="form-label">Amount (TZS) <span class="req">*</span></label>
-                        <x-form.input type="number" step="0.01" min="0.01" name="amount" required />
-                    </div>
-                    <div class="grid grid-cols-2 gap-3">
-                        <div>
-                            <label class="form-label">Source</label>
-                            <x-form.select name="source">
-                                <option value="internal">Internal</option>
-                                <option value="share_capital">Share Capital</option>
-                                <option value="bank">Bank Loan</option>
-                                <option value="donor">Donor</option>
-                                <option value="other">Other</option>
-                            </x-form.select>
-                        </div>
-                        <div>
-                            <label class="form-label">Reference</label>
-                            <x-form.input type="text" name="reference" placeholder="Optional" />
-                        </div>
-                    </div>
-                    <button type="submit" class="kade-btn kade-btn-primary w-full">
-                        <i class="ph ph-arrow-down"></i> Deposit to Fund
-                    </button>
-                </form>
-                <form method="POST" action="{{ route('accounting.loan_fund.withdraw') }}" class="space-y-3 pt-3 border-t border-gray-100">
-                    @csrf
-                    <div>
-                        <label class="form-label">Account</label>
-                        <x-form.select name="account_id" required>
-                            @foreach($accounts->where('status', 'Active') as $account)
-                                <option value="{{ $account->id }}">{{ $account->account_no }} - {{ $account->name }}</option>
-                            @endforeach
-                        </x-form.select>
-                    </div>
-                    <div>
-                        <label class="form-label">Amount (TZS) <span class="req">*</span></label>
-                        <x-form.input type="number" step="0.01" min="0.01" name="amount" required />
-                    </div>
-                    <div>
-                        <label class="form-label">Description</label>
-                        <x-form.input type="text" name="description" placeholder="e.g., Withdraw capital" />
-                    </div>
-                    <button type="submit" class="kade-btn kade-btn-outline w-full" data-confirm="Confirm withdrawal?">
-                        <i class="ph ph-arrow-up"></i> Withdraw from Fund
-                    </button>
-                </form>
-            @endif
-        </x-section>
-    </div>
-
-    <!-- Recent Transactions -->
-    <x-data-card title="Recent Transactions">
-        <x-slot:actions>
-            <a href="{{ route('accounting.loan_fund.history') }}" class="text-xs font-semibold hover:underline" style="color:#2F5D5B;">View All →</a>
-        </x-slot:actions>
-        <table class="kade-table">
-            <thead>
-                <tr>
-                    <th>Date</th>
-                    <th>Account</th>
-                    <th>Type</th>
-                    <th>Description</th>
-                    <th class="text-right">Amount</th>
-                </tr>
-            </thead>
-            <tbody>
-                @forelse($recent as $t)
-                <tr>
-                    <td class="text-gray-500">{{ $t->transaction_date?->format('d M Y') }}</td>
-                    <td class="font-semibold" style="color:#2F5D5B;">{{ $t->account?->account_no ?? '—' }}</td>
-                    <td>
-                        <span class="badge badge-{{ $t->type === 'Deposit' ? 'green' : 'red' }}">{{ $t->type }}</span>
-                    </td>
-                    <td>{{ $t->description }}</td>
-                    <td class="text-right tabular-nums font-semibold">TZS {{ number_format($t->amount) }}</td>
-                </tr>
-                @empty
-                <tr>
-                    <td colspan="5">
-                        <x-empty icon="ph-clock-counter-clockwise" title="No transactions" subtitle="No transactions yet." />
-                    </td>
-                </tr>
-                @endforelse
-            </tbody>
-        </table>
-    </x-data-card>
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+    <x-stat-card icon="ph-vault" label="Put in" :value="Money::short($stats['total_fund'])" :hint2="'Taken out '.Money::short($stats['total_withdrawals'])" />
+    <x-stat-card icon="ph-hand-deposit" label="Lent out" :value="Money::short($stats['total_disbursed'])" hint2="All time" />
+    <x-stat-card icon="ph-arrow-u-down-left" label="Principal paid back" :value="Money::short($stats['total_repaid'])" hint2="Can be lent again" />
+    <x-stat-card icon="ph-wallet" label="Left to lend" :value="Money::short($stats['available'])" hint2="Put in, less taken out and lent, plus paid back" />
 </div>
 
-<!-- New Account Modal -->
-<x-modal id="accountModal" icon="ph-wallet" title="New Loan Fund Account" subtitle="Create a cash account to hold loan fund capital">
+<div class="grid xl:grid-cols-[minmax(0,1fr)_20rem] gap-4 items-start">
+    <section class="card min-w-0">
+        <div class="card-header"><h2 class="font-semibold">Latest movements</h2><a href="{{ route('accounting.loan_fund.history') }}" class="text-sm font-medium text-[#4E5186] hover:underline">View all</a></div>
+        @include('accounting._fund_table', ['transactions' => $recent])
+    </section>
+    <section class="card p-5">
+        <h2 class="font-semibold mb-3">Accounts</h2>
+        <div class="space-y-2">
+            @forelse($accounts as $account)
+                <a href="{{ route('accounting.loan_fund.history', ['account_id' => $account->id]) }}" class="soft-row">
+                    <span class="min-w-0"><span class="block break-words">{{ $account->name }}</span><span class="block text-xs font-normal text-gray-600">{{ $sources[$account->source] ?? $account->source }}@if($account->status !== 'Active'), closed @endif</span></span>
+                    <span class="tabular-nums whitespace-nowrap font-semibold">{{ number_format($account->balance) }}</span>
+                </a>
+            @empty
+                <p class="text-sm text-gray-600">No account yet. Create one to put in money.</p>
+            @endforelse
+        </div>
+    </section>
+</div>
+
+@foreach(['deposit' => ['Put in money', 'ph-arrow-down', 'Put in'], 'withdraw' => ['Take out money', 'ph-arrow-up', 'Take out']] as $action => [$title, $icon, $button])
+    <x-modal id="{{ $action }}Modal" :icon="$icon" :title="$title">
+        <form method="POST" action="{{ route('accounting.loan_fund.'.$action) }}" class="space-y-4">
+            @csrf
+            <div><label class="form-label" for="{{ $action }}_account">Account <span class="req">*</span></label>
+                <x-form.select id="{{ $action }}_account" name="account_id" required>@foreach($active as $account)<option value="{{ $account->id }}">{{ $account->name }} ({{ number_format($account->balance) }})</option>@endforeach</x-form.select></div>
+            <div><label class="form-label" for="{{ $action }}_amount">Amount (TZS) <span class="req">*</span></label><x-form.input type="number" id="{{ $action }}_amount" step="0.01" min="0.01" name="amount" required /></div>
+            @if($action === 'deposit')
+                <div><label class="form-label" for="deposit_source">Where it comes from <span class="req">*</span></label><x-form.select id="deposit_source" name="source" required>@foreach($sources as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-form.select></div>
+                <div><label class="form-label" for="deposit_reference">Reference</label><x-form.input id="deposit_reference" name="reference" /></div>
+            @else
+                <div><label class="form-label" for="withdraw_description">What for</label><x-form.input id="withdraw_description" name="description" /></div>
+            @endif
+            <div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('{{ $action }}Modal')">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">{{ $button }}</button></div>
+        </form>
+    </x-modal>
+@endforeach
+
+<x-modal id="accountModal" icon="ph-wallet" title="New loan fund account">
     <form method="POST" action="{{ route('accounting.loan_fund.accounts.store') }}" class="space-y-4">
         @csrf
-        <div>
-            <label class="form-label">Account Name <span class="req">*</span></label>
-            <x-form.input type="text" name="name" required placeholder="e.g., Main Cash Box" />
-        </div>
-        <div>
-            <label class="form-label">Source <span class="req">*</span></label>
-            <x-form.select name="source" required>
-                <option value="internal">Internal</option>
-                <option value="share_capital">Share Capital</option>
-                <option value="bank">Bank Loan</option>
-                <option value="donor">Donor</option>
-                <option value="other">Other</option>
-            </x-form.select>
-        </div>
-        <div>
-            <label class="form-label">Opening Balance (TZS)</label>
-            <x-form.input type="number" step="0.01" min="0" name="opening_balance" value="0" />
-        </div>
-        <div>
-            <label class="form-label">Description</label>
-            <x-form.textarea name="description" rows="2"></x-form.textarea>
-        </div>
-        <div class="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
-            <button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('accountModal')">Cancel</button>
-            <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Create Account</button>
-        </div>
+        <div><label class="form-label" for="account_name">Name <span class="req">*</span></label><x-form.input id="account_name" name="name" required placeholder="Main loan fund" /></div>
+        <div><label class="form-label" for="account_source">Where the money comes from <span class="req">*</span></label><x-form.select id="account_source" name="source" required>@foreach($sources as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-form.select></div>
+        <div><label class="form-label" for="opening_balance">Opening balance (TZS)</label><x-form.input type="number" id="opening_balance" step="0.01" min="0" name="opening_balance" value="0" /></div>
+        <div><label class="form-label" for="account_description">Description</label><x-form.textarea id="account_description" name="description" rows="2"></x-form.textarea></div>
+        <div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('accountModal')">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">Create account</button></div>
     </form>
 </x-modal>
 @endsection

@@ -8,6 +8,7 @@ use App\Models\Group;
 use App\Models\Institution;
 use App\Models\User;
 use App\Models\VicobaFundLedger;
+use App\Models\VicobaLoan;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -105,5 +106,28 @@ class VicobaShareOutTest extends TestCase
         $this->post(route('vicoba.cycle.start', $group->id))->assertStatus(302);
         $this->assertSame('Active', $group->fresh()->cycle_status);
         $this->assertSame(2, $group->fresh()->cycle_number);
+    }
+
+    public function test_interest_paid_by_others_does_not_hide_an_open_loan(): void
+    {
+        $group = $this->makeGroup([0, 2000]);
+        $member = $group->vicobaMembers()->orderBy('id')->first();
+        $ledger = ['institution_id' => $group->institution_id, 'group_id' => $group->id, 'note' => 'test'];
+
+        VicobaFundLedger::create($ledger + ['type' => 'Loan_Given', 'direction' => 'out', 'amount' => 5100]);
+        VicobaFundLedger::create($ledger + ['type' => 'Loan_Returned', 'direction' => 'in', 'amount' => 5500]);
+        VicobaLoan::create([
+            'institution_id' => $group->institution_id, 'group_id' => $group->id, 'member_id' => $member->id,
+            'client_id' => $member->client_id, 'loan_no' => 'VL-TEST-001', 'principal' => 100,
+            'interest_amount' => 10, 'total_payable' => 110, 'balance' => 110, 'status' => 'Open',
+            'disbursed_at' => today(),
+        ]);
+
+        $this->post(route('vicoba.shareout.execute', $group->id))->assertSessionHasErrors('cycle');
+        $this->assertSame('Active', $group->fresh()->cycle_status);
+
+        $this->delete(route('vicoba.member.destroy', [$group->id, $member->id]));
+        $this->assertDatabaseHas('group_members', ['id' => $member->id]);
+        $this->assertDatabaseHas('vicoba_loans', ['loan_no' => 'VL-TEST-001', 'status' => 'Open']);
     }
 }

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Institutions - KADEFinance')
+@section('title', 'Institutions - FedhaDesk')
 
 @section('content')
 <div class="page-header">
@@ -42,7 +42,7 @@
                             @if($inst->logo)
                                 <img src="{{ $inst->logo }}" alt="{{ $inst->name }}" class="w-8 h-8 rounded object-cover">
                             @else
-                                <div class="w-8 h-8 rounded flex items-center justify-center text-white text-xs font-bold" style="background:#2F5D5B;">
+                                <div class="w-8 h-8 rounded flex items-center justify-center text-white text-xs font-bold" style="background:#4E5186;">
                                     {{ Str::upper(mb_substr($inst->name, 0, 2)) }}
                                 </div>
                             @endif
@@ -90,7 +90,7 @@
     <div class="fixed inset-0 bg-black/50"></div>
     <div class="relative bg-white rounded-xl shadow-2xl w-full max-w-lg">
         <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-            <h3 class="text-lg font-semibold text-gray-900"><i class="ph ph-bank mr-2" style="color:#2F5D5B;"></i>Institution</h3>
+            <h3 class="text-lg font-semibold text-gray-900"><i class="ph ph-bank mr-2" style="color:#4E5186;"></i>Institution</h3>
             <button type="button" onclick="closeInstModal()" class="text-gray-400 hover:text-gray-600">
                 <i class="ph ph-x"></i>
             </button>
@@ -101,11 +101,11 @@
             <div class="grid grid-cols-2 gap-4">
                 <div>
                     <label class="form-label">Institution Name <span class="text-red-500">*</span></label>
-                    <x-form.input type="text" name="name" required placeholder="e.g., KADE Finance" />
+                    <x-form.input type="text" name="name" required placeholder="e.g., Umoja Microfinance" />
                 </div>
                 <div>
                     <label class="form-label">Code <span class="text-red-500">*</span></label>
-                    <x-form.input type="text" name="code" required placeholder="KADE" />
+                    <x-form.input type="text" name="code" required placeholder="UMOJA" />
                 </div>
             </div>
             <div class="grid grid-cols-2 gap-4">

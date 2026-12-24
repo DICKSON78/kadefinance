@@ -69,8 +69,8 @@ class ReportPagesTest extends TestCase
 
         $cash = fn (array $dates) => $this->get(route('accounting.trial_balance', $dates))->assertOk()->viewData('accounts')->firstWhere('code', '1000');
 
-        $this->assertEquals(260000, $cash([])->journal_lines_sum_debit);
-        $this->assertEquals(130000, $cash(['from' => '2026-06-10'])->journal_lines_sum_debit);
+        $this->assertEquals(260000, $cash([])->debits);
+        $this->assertEquals(130000, $cash(['from' => '2026-06-10'])->debits);
         $this->get(route('accounting.trial_balance', ['from' => '2026-06-10']))->assertSee('130,000.00')->assertDontSee('260,000.00');
     }
 

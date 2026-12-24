@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Disbursements - KADEFinance')
+@section('title', 'Disbursements - FedhaDesk')
 
 @section('content')
 
@@ -37,7 +37,7 @@
         <tbody>
             @forelse($loans as $loan)
             <tr>
-                <td class="font-semibold" style="color:#2F5D5B;">{{ $loan->loan_no }}</td>
+                <td class="font-semibold" style="color:#4E5186;">{{ $loan->loan_no }}</td>
                 <td>
                     <div class="cell-client">
                         <x-avatar :name="$loan->client?->full_name ?? ''" tone="brand" />
@@ -46,7 +46,7 @@
                 </td>
                 <td>{{ $loan->product?->name ?? '—' }}</td>
                 <td class="text-right tabular-nums">TZS {{ number_format($loan->disbursed_amount ?? 0) }}</td>
-                <td class="text-right tabular-nums" style="color:#2F5D5B;">TZS {{ number_format($loan->outstandingBalance) }}</td>
+                <td class="text-right tabular-nums" style="color:#4E5186;">TZS {{ number_format($loan->outstandingBalance) }}</td>
                 <td><span class="badge badge-{{ $map[$loan->status] ?? 'gray' }}">{{ str_replace('_',' ',$loan->status) }}</span></td>
                 <td class="text-gray-500 text-sm">{{ $loan->disbursement_date?->format('d M Y') }}</td>
                 <td class="text-right">
@@ -57,7 +57,7 @@
             </tr>
             @empty
             <tr><td colspan="8">
-                <x-empty icon="ph-hand-coins" title="No disbursements yet" subtitle="Approved loans will be disbursed from their detail page." />
+                <x-empty icon="ph-money-wavy" title="No disbursements yet" subtitle="Approved loans will be disbursed from their detail page." />
             </td></tr>
             @endforelse
         </tbody>

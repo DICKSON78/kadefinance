@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Loan Products - KADEFinance')
+@section('title', 'Loan Products - FedhaDesk')
 @section('content')
 
 @include('partials.module-tabs', ['module' => 'loans'])
@@ -22,7 +22,7 @@
     <div class="product-grid">
         @foreach($products as $product)
             <x-product-card
-                :name="$product->name" :href="route('loans.products.show', $product)" :code="$product->code" icon="ph-hand-coins" :color="$product->interest_method === 'flat' ? '#6E72A8' : '#C2542D'" :active="$product->is_active"
+                :name="$product->name" :href="route('loans.products.show', $product)" :code="$product->code" icon="ph-money-wavy" :color="$product->interest_method === 'flat' ? '#6E72A8' : '#C2542D'" :active="$product->is_active"
                 :rate="(float) $product->interest_rate.'%'"
                 :rate-note="($product->rate_frequency === 'annually' ? 'a year' : 'a month').', '.($product->interest_method === 'flat' ? 'flat' : 'declining balance')"
                 :terms="[

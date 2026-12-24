@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Loan Repayments - KADEFinance')
+@section('title', 'Loan Repayments - FedhaDesk')
 @section('content')
 
 @include('partials.module-tabs', ['module' => 'loans'])
@@ -52,9 +52,9 @@
             <tbody>
                 @forelse($repayments as $r)
                 <tr>
-                    <td class="font-semibold" style="color:#2F5D5B;">{{ $r->payment_no }}</td>
+                    <td class="font-semibold" style="color:#4E5186;">{{ $r->payment_no }}</td>
                     <td>
-                        <a href="{{ route('loans.show', $r->loan) }}" class="text-sm font-semibold hover:underline" style="color:#2F5D5B;">{{ $r->loan?->loan_no }}</a>
+                        <a href="{{ route('loans.show', $r->loan) }}" class="text-sm font-semibold hover:underline" style="color:#4E5186;">{{ $r->loan?->loan_no }}</a>
                     </td>
                     <td>
                         <div class="cell-client">

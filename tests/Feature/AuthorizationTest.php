@@ -13,11 +13,11 @@ class AuthorizationTest extends TestCase
 {
     use CreatesLendingData, RefreshDatabase;
 
-    private const OFFICER = ['clients.manage', 'loans.apply', 'loans.approve', 'savings.view', 'credit.manage', 'insurance.view'];
+    private const OFFICER = ['loans.follow_up', 'clients.manage', 'loans.apply', 'loans.approve', 'savings.view', 'credit.manage', 'insurance.view'];
 
     private const CASHIER = ['loans.disburse', 'loans.repay', 'savings.view', 'savings.transact'];
 
-    private const ACCOUNTANT = ['loans.reverse', 'savings.interest', 'accounting.manage', 'payroll.manage', 'reports.branches', 'compliance.manage', 'insurance.view'];
+    private const ACCOUNTANT = ['loans.reverse', 'savings.interest', 'accounting.manage', 'payroll.manage', 'reports.branches', 'compliance.manage', 'insurance.view', 'insurance.manage'];
 
     /** @return array<string, array{string, list<string>}> */
     public static function limitedRoles(): array

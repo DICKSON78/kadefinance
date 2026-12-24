@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
+use App\Models\InsuranceClaim;
 use App\Models\Loan;
 use App\Models\LoanRepayment;
 use App\Models\RepaymentSchedule;
@@ -155,6 +156,9 @@ class RepaymentService
 
             $loan->update(['status' => $before['status'], 'closed_date' => $before['closed_date']]);
             $repayment->update(['reversed_at' => now(), 'reversed_by' => $userId, 'reversal_reason' => $reason]);
+
+            InsuranceClaim::withoutGlobalScopes()->where('repayment_id', $repayment->id)
+                ->update(['status' => 'Approved', 'repayment_id' => null, 'amount_paid' => null, 'paid_on' => null]);
 
             if ($journal = $this->journals->existing('loan_repayment', $repayment->id)) {
                 $this->journals->post($this->journals->reversal($journal, 'loan_repayment_reversal', $repayment->id, $reason, $userId));

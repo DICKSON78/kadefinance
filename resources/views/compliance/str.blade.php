@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'STR Log - KADEFinance')
+@section('title', 'STR Log - FedhaDesk')
 
 @section('content')
 
@@ -98,7 +98,7 @@
                 <tbody>
                     @forelse ($strs as $s)
                     <tr>
-                        <td class="font-semibold" style="color:#2F5D5B;">{{ $s->reference_no }}</td>
+                        <td class="font-semibold" style="color:#4E5186;">{{ $s->reference_no }}</td>
                         <td>{{ $s->transaction_date->format('d/m/Y') }}</td>
                         <td class="font-medium">{{ $s->client?->full_name ?? $s->complainant_name ?? '—' }}</td>
                         <td>{{ $s->channel ?? '—' }}</td>

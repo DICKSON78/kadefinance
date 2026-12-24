@@ -1,114 +1,40 @@
 @extends('layouts.app')
 
-@section('title', 'Transactions - ' . $account->account_no . ' - KADEFinance')
+@section('title', 'Statement ' . $account->account_no . ' - FedhaDesk')
 
 @section('content')
-@php
-    $statusMap = ['Active' => 'green', 'Matured' => 'amber', 'Dormant' => 'gray', 'Closed' => 'red'];
-@endphp
-<x-page-head icon="ph-list-bullets" title="Account Transactions" subtitle="{{ $account->account_no }} · {{ $account->client?->full_name ?? '—' }}">
-    <x-slot:actions>
-        <a href="{{ route('savings.show', $account) }}" class="kade-btn kade-btn-outline">
-            <i class="ph ph-arrow-left"></i>
-            <span>Back to Account</span>
-        </a>
-    </x-slot:actions>
-</x-page-head>
+<x-page-head title="Account statement" subtitle="{{ $account->account_no }}" back="1" backUrl="{{ route('savings.show', $account) }}" />
 
-<!-- Summary -->
-<div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6">
-    <x-stat-card icon="ph-wallet" tone="brand" label="Balance" value="TZS {{ number_format($account->balance) }}" />
-    <x-stat-card icon="ph-arrow-down" tone="green" label="Total Deposits" value="TZS {{ number_format($account->transactions->where('type', 'Deposit')->sum('amount')) }}" />
-    <x-stat-card icon="ph-arrow-up" tone="red" label="Total Withdrawals" value="TZS {{ number_format($account->transactions->where('type', 'Withdrawal')->sum('amount')) }}" />
-</div>
+<x-period-filter :period="$period" route="savings.transactions" :params="['account' => $account]" />
 
-<!-- Filter -->
-<div class="filter-bar">
-    <div class="w-48">
-        <label class="form-label">Transaction Type</label>
-        <x-form.select id="txTypeFilter">
-            <option value="">All</option>
-            <option value="Deposit">Deposit</option>
-            <option value="Withdrawal">Withdrawal</option>
-        </x-form.select>
+<x-statement title="Savings statement" :period="$period->label()">
+    <div class="grid sm:grid-cols-2 gap-6 px-5 sm:px-7 pb-6">
+        <div class="text-sm"><p class="text-gray-500 mb-1">For</p><p class="text-base font-semibold">{{ $account->client?->full_name }}</p><p class="text-gray-600">{{ $account->client?->phone }}</p></div>
+        <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 sm:justify-self-end">
+            <dt>Account</dt><dd>{{ $account->account_no }}</dd>
+            <dt>Product</dt><dd>{{ $account->product?->name }}</dd>
+            <dt>Status</dt><dd>{{ $account->status }}</dd>
+        </dl>
     </div>
-    <div class="flex-1 min-w-[200px]">
-        <label class="form-label">Search</label>
-        <x-form.input icon="ph-magnifying-glass" type="text" id="txSearch" placeholder="Reference, description..." />
-    </div>
-</div>
-
-<x-data-card title="Transactions" :count="$account->transactions->count()">
-    <table class="kade-table" id="txTable">
-        <thead>
-            <tr>
-                <th>Reference</th>
-                <th>Type</th>
-                <th>Description</th>
-                <th class="text-right">Balance Before</th>
-                <th class="text-right">Amount</th>
-                <th class="text-right">Balance After</th>
-                <th>Date</th>
-            </tr>
-        </thead>
+    <table class="invoice-lines">
+        <thead><tr><th>Date</th><th>What</th><th>Reference</th><th class="num">In</th><th class="num">Out</th><th class="num">Balance</th></tr></thead>
         <tbody>
-            @forelse($account->transactions as $tx)
-            <tr data-type="{{ $tx->type }}">
-                <td class="font-semibold" style="color:#2F5D5B;">{{ $tx->reference }}</td>
-                <td>
-                    <span class="badge badge-{{ $tx->type === 'Deposit' ? 'green' : 'red' }}">
-                        <i class="ph ph-{{ $tx->type === 'Deposit' ? 'arrow-down' : 'arrow-up' }}"></i>
-                        {{ $tx->type }}
-                    </span>
-                </td>
-                <td class="text-gray-500">{{ $tx->description }}</td>
-                <td class="text-right tabular-nums">TZS {{ number_format($tx->balance_before) }}</td>
-                <td class="text-right tabular-nums font-semibold {{ $tx->type === 'Deposit' ? 'text-emerald-600' : 'text-red-600' }}">
-                    {{ $tx->type === 'Deposit' ? '+' : '-' }} TZS {{ number_format($tx->amount) }}
-                </td>
-                <td class="text-right tabular-nums">TZS {{ number_format($tx->balance_after) }}</td>
-                <td class="text-gray-500">{{ $tx->created_at?->format('d M Y H:i') }}</td>
-            </tr>
-            @empty
-            <tr id="txEmpty">
-                <td colspan="7">
-                    <x-empty icon="ph-receipt" title="No transactions" subtitle="No transactions have been recorded for this account." />
-                </td>
-            </tr>
-            @endforelse
+            <tr class="is-total"><td></td><td>Opening balance</td><td></td><td></td><td></td><td class="num">{{ number_format($opening) }}</td></tr>
+            @foreach($transactions as $transaction)
+                <tr>
+                    <td>{{ $transaction->created_at?->format('d M Y') }}</td>
+                    <td class="wrap">{{ str_replace('_', ' ', $transaction->type) }}@if($transaction->description), {{ $transaction->description }}@endif</td>
+                    <td>{{ $transaction->reference }}</td>
+                    <td class="num">{{ $transaction->isCredit() ? number_format($transaction->amount) : '' }}</td>
+                    <td class="num">{{ $transaction->isCredit() ? '' : number_format($transaction->amount) }}</td>
+                    <td class="num">{{ number_format($transaction->balance_after) }}</td>
+                </tr>
+            @endforeach
         </tbody>
+        <tfoot><tr class="is-grand"><td></td><td>Closing balance</td><td></td>
+            <td class="num">{{ number_format($transactions->filter->isCredit()->sum('amount')) }}</td>
+            <td class="num">{{ number_format($transactions->reject->isCredit()->sum('amount')) }}</td>
+            <td class="num">{{ number_format($transactions->last()?->balance_after ?? $opening) }}</td></tr></tfoot>
     </table>
-</x-data-card>
-
-@push('scripts')
-<script>
-    const typeFilter = document.getElementById('txTypeFilter');
-    const searchInput = document.getElementById('txSearch');
-    const rows = document.querySelectorAll('#txTable tbody tr[data-type]');
-
-    const applyFilters = () => {
-        const type = typeFilter.value;
-        const term = searchInput.value.toLowerCase();
-        let visible = 0;
-        rows.forEach(row => {
-            const typeMatch = !type || row.dataset.type === type;
-            const textMatch = row.textContent.toLowerCase().includes(term);
-            const show = typeMatch && textMatch;
-            row.style.display = show ? '' : 'none';
-            if (show) visible++;
-        });
-        let emptyRow = document.getElementById('txEmpty');
-        if (!emptyRow && visible === 0) {
-            emptyRow = document.createElement('tr');
-            emptyRow.id = 'txEmpty';
-            emptyRow.innerHTML = '<td colspan="7" class="text-center py-10"><p class="text-gray-400">No transactions match the filters.</p></td>';
-            document.querySelector('#txTable tbody').appendChild(emptyRow);
-        }
-        if (emptyRow) emptyRow.style.display = visible === 0 ? '' : 'none';
-    };
-
-    typeFilter.addEventListener('change', applyFilters);
-    searchInput.addEventListener('input', applyFilters);
-</script>
-@endpush
+</x-statement>
 @endsection

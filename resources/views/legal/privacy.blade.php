@@ -1,11 +1,11 @@
 @extends('layouts.public')
 
-@section('title', 'Privacy Policy - KADEFinance')
+@section('title', 'Privacy Policy - FedhaDesk')
 @section('heading', 'Privacy Policy')
 @section('meta', 'Last updated: ' . date('F j, Y'))
 
 @section('content')
-<p>KADEFinance ("we", "us") respects the privacy of microfinance institutions, their staff and their members.
+<p>FedhaDesk ("we", "us") respects the privacy of microfinance institutions, their staff and their members.
    This policy explains what information we collect, how we use it, and the choices available to you.</p>
 
 <h2>1. Information We Collect</h2>
@@ -47,12 +47,12 @@
 
 <h2>8. Your Rights</h2>
 <p>You may request access to, correction of, or deletion of personal data we hold about you. Requests can be sent to
-   <a href="mailto:support@kadefinance.co.tz">support@kadefinance.co.tz</a>. We will respond within a reasonable time.</p>
+   <a href="mailto:{{ config("app.support_email") }}">{{ config("app.support_email") }}</a>. We will respond within a reasonable time.</p>
 
 <h2>9. Changes to This Policy</h2>
 <p>We may update this policy periodically. Material changes will be reflected on this page with a new "last updated" date.</p>
 
 <h2>10. Contact</h2>
 <p>For privacy questions or concerns, contact us at
-   <a href="mailto:support@kadefinance.co.tz">support@kadefinance.co.tz</a>.</p>
+   <a href="mailto:{{ config("app.support_email") }}">{{ config("app.support_email") }}</a>.</p>
 @endsection

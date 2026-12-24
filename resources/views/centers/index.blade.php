@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Centers - KADEFinance')
+@section('title', 'Centers - FedhaDesk')
 
 @section('content')
 <div class="page-header">
@@ -73,7 +73,7 @@
             <tbody>
                 @forelse($centers as $center)
                 <tr>
-                    <td class="font-semibold" style="color:#2F5D5B;">{{ $center->code ?? '—' }}</td>
+                    <td class="font-semibold" style="color:#4E5186;">{{ $center->code ?? '—' }}</td>
                     <td>{{ $center->name }}</td>
                     <td>{{ ucfirst($center->meeting_frequency ?: 'Weekly') }}</td>
                     <td class="text-gray-500 text-sm">
@@ -114,7 +114,7 @@
                         <i class="ph ph-buildings text-4xl text-gray-300 block mb-3"></i>
                         <p class="text-gray-400">No centers found.</p>
                         @can('clients.manage')
-                        <a href="{{ route('centers.create') }}" class="inline-block mt-2 text-sm font-semibold hover:underline" style="color:#2F5D5B;">
+                        <a href="{{ route('centers.create') }}" class="inline-block mt-2 text-sm font-semibold hover:underline" style="color:#4E5186;">
                             Add your first center
                         </a>
                         @endcan

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>@yield('title', 'KADEFinance')</title>
+    <title>@yield('title', 'FedhaDesk')</title>
     <link rel="icon" type="image/svg+xml" href="/images/mark.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -37,7 +37,7 @@
         <div class="pub-wrap">
             <a class="pub-brand" href="{{ route('landing') }}">
                 <span class="pub-brand-badge"><img src="/images/mark.svg" alt=""></span>
-                <span class="pub-brand-name"><span class="pub-brand-a">KADE</span><span class="pub-brand-b">Finance</span></span>
+                <span class="pub-brand-name"><span class="pub-brand-a">Fedha</span><span class="pub-brand-b">Desk</span></span>
             </a>
         </div>
     </div>
@@ -49,7 +49,7 @@
     </div>
 
     <div class="pub-wrap pub-footer">
-        <span>© {{ date('Y') }} KADEFinance. All rights reserved.</span>
+        <span>© {{ date('Y') }} FedhaDesk. All rights reserved.</span>
         <div>
             <a href="{{ route('privacy') }}">Privacy Policy</a>
             <a href="{{ route('terms') }}">Terms of Service</a>

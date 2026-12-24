@@ -1,103 +1,43 @@
 @extends('layouts.app')
 
-@section('title', 'Client Survival - KADEFinance')
+@section('title', 'Client Retention - FedhaDesk')
 
 @section('content')
-<div class="page-header">
-    <div class="page-header-left">
-        <div class="page-header-icon">
-            <i class="ph ph-users-three"></i>
-        </div>
-        <div>
-            <h1>Client Survival</h1>
-            <p class="subtitle">Client acquisition, retention and dropout over the last 12 months</p>
-        </div>
-    </div>
-    <button onclick="window.print()" class="kade-btn kade-btn-outline no-print"><i class="ph ph-printer"></i> Print</button>
+@php
+    $finished = $months->sum('finished');
+    $left = $months->sum('left');
+@endphp
+<x-page-head title="Do clients stay?" subtitle="What clients did after they finished a loan, last 12 months">
+    <x-slot:actions><button type="button" onclick="window.print()" class="kade-btn kade-btn-outline no-print"><i class="ph ph-printer"></i> Print</button></x-slot:actions>
+</x-page-head>
+
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+    <x-stat-card icon="ph-user-plus" label="New clients" :value="number_format($months->sum('new'))" />
+    <x-stat-card icon="ph-checks" label="Finished a loan" :value="number_format($finished)" />
+    <x-stat-card icon="ph-user-check" label="Stayed" :value="number_format($finished - $left)" hint2="Took another loan or still save" />
+    <x-stat-card icon="ph-user-minus" label="Left" :value="number_format($left)" :hint2="$finished > 0 ? round($left / $finished * 100, 1).'% of those who finished' : 'Nobody has finished a loan yet'" />
 </div>
 
-<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="ph-user-plus" label="New Clients (12 mo)" value="{{ number_format(collect($months)->sum('new_clients')) }}" />
-    <x-stat-card icon="ph-user-check" label="With Active Loans" value="{{ number_format(collect($months)->sum('active')) }}" />
-    <x-stat-card icon="ph-users" label="Retained" value="{{ number_format(collect($months)->sum('retained')) }}" />
-    <x-stat-card icon="ph-user-minus" label="Avg Dropout Rate" value="{{ number_format(collect($months)->avg('dropout_rate'), 1) }}%" />
-</div>
+<section class="card p-5 mb-4">
+    <h2 class="font-semibold">New clients and borrowers</h2>
+    <p class="text-sm text-gray-500">Per month</p>
+    <x-chart class="h-64 mt-4" title="New clients and borrowers, per month" :money="false" :labels="$months->pluck('label')" :sets="[['label' => 'New clients', 'values' => $months->pluck('new'), 'color' => '#8FC1E3'], ['label' => 'Received a loan', 'values' => $months->pluck('borrowed'), 'color' => '#F69872']]" />
+</section>
 
-<div class="card mb-6">
-    <div class="card-header">
-        <h3 class="text-lg font-semibold text-gray-900">New vs Active Clients</h3>
-    </div>
-    <div class="card-body">
-        <div class="relative h-72"><canvas id="survivalChart"></canvas></div>
-    </div>
-</div>
-
-<div class="card">
-    <div class="overflow-x-auto">
+<section class="card">
+    <div class="overflow-x-auto [&_td]:whitespace-nowrap">
         <table class="kade-table">
-            <thead>
-                <tr>
-                    <th>Month</th>
-                    <th class="text-right">New Clients</th>
-                    <th class="text-right">Active Clients</th>
-                    <th class="text-right">Retained</th>
-                    <th class="text-right">Dropout Rate</th>
-                </tr>
-            </thead>
+            <thead><tr><th>Month</th><th class="text-right">New clients</th><th class="text-right">Received a loan</th><th class="text-right">Finished a loan</th><th class="text-right">Of those, left</th><th class="text-right">Dropout rate</th></tr></thead>
             <tbody>
                 @foreach($months as $month)
-                <tr>
-                    <td class="font-semibold text-gray-900">{{ $month['label'] }}</td>
-                    <td class="text-right text-gray-600">{{ $month['new_clients'] }}</td>
-                    <td class="text-right text-gray-900">{{ $month['active'] }}</td>
-                    <td class="text-right text-gray-900">{{ $month['retained'] }}</td>
-                    <td class="text-right">
-                        <span class="badge badge-{{ $month['dropout_rate'] > 40 ? 'red' : ($month['dropout_rate'] > 20 ? 'amber' : 'green') }}">{{ number_format($month['dropout_rate'], 1) }}%</span>
-                    </td>
-                </tr>
+                    <tr>
+                        <td class="font-medium">{{ $month['label'] }}</td>
+                        @foreach(['new', 'borrowed', 'finished', 'left'] as $figure)<td class="text-right tabular-nums">{{ number_format($month[$figure]) }}</td>@endforeach
+                        <td class="text-right">@if($month['rate'] !== null)<span class="badge badge-{{ $month['rate'] > 40 ? 'red' : ($month['rate'] > 20 ? 'amber' : 'green') }}">{{ $month['rate'] }}%</span>@else — @endif</td>
+                    </tr>
                 @endforeach
             </tbody>
         </table>
     </div>
-</div>
-
-@push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script>
-    const months = @json(array_values($months));
-
-    new Chart(document.getElementById('survivalChart'), {
-        type: 'line',
-        data: {
-            labels: months.map(m => m.label),
-            datasets: [
-                {
-                    label: 'New Clients',
-                    data: months.map(m => m.new_clients),
-                    borderColor: '#22c55e',
-                    backgroundColor: 'rgba(34,197,94,0.15)',
-                    fill: true,
-                    tension: 0.35,
-                    pointRadius: 4,
-                },
-                {
-                    label: 'Active Clients',
-                    data: months.map(m => m.active),
-                    borderColor: '#6E72A8',
-                    backgroundColor: 'rgba(110,114,168,0.1)',
-                    fill: true,
-                    tension: 0.35,
-                    pointRadius: 4,
-                },
-            ]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
-            plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, padding: 14 } } }
-        }
-    });
-</script>
-@endpush
+</section>
 @endsection

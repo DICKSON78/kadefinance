@@ -28,6 +28,9 @@ return [
     'savings.products' => ['director'],
     'savings.interest' => ['director', 'accountant'],
 
+    'loans.follow_up' => ['director', 'loan_officer'],
+
+    'insurance.manage' => ['director', 'accountant'],
     'insurance.view' => ['director', 'loan_officer', 'accountant'],
 
     'reports.branches' => ['director', 'accountant'],

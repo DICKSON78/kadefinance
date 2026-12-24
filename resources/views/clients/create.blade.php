@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Register Client - KADEFinance')
+@section('title', 'Register Client - FedhaDesk')
 
 @section('content')
 <x-page-head icon="ph-user-plus" title="Register Client" subtitle="Add a new client to the system">
@@ -11,20 +11,6 @@
         </a>
     </x-slot:actions>
 </x-page-head>
-
-@if($errors->any())
-    <div class="filter-bar mb-6" style="background:#fef2f2; border-color:#fecaca;">
-        <div class="flex items-start gap-3">
-            <i class="ph ph-warning mt-0.5" style="color:#dc2626;"></i>
-            <div>
-                <p class="text-sm font-semibold" style="color:#b91c1c;">Please fix the following errors:</p>
-                <ul class="list-disc ml-6 text-sm" style="color:#b91c1c;">
-                    @foreach($errors->all() as $error) <li>{{ $error }}</li> @endforeach
-                </ul>
-            </div>
-        </div>
-    </div>
-@endif
 
 <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
     <form action="{{ route('clients.store') }}" method="POST" class="divide-y divide-gray-200">

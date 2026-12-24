@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Loan;
 use App\Models\LoanFundAccount;
 use App\Models\LoanFundTransaction;
+use App\Models\LoanRepayment;
 use App\Services\JournalPoster;
 use App\Support\Tenant;
 use Illuminate\Http\Request;
@@ -23,12 +24,15 @@ class LoanFundController extends Controller
         $totalWithdrawals = (float) LoanFundTransaction::where('type', 'Withdrawal')->sum('amount');
         $totalDisbursed = (float) Loan::whereIn('status', ['Disbursed', 'Active', 'Paid', 'Bad'])
             ->sum('disbursed_amount');
+        // Principal that came back can be lent again.
+        $totalRepaid = (float) LoanRepayment::sum('principal');
 
         $stats = [
             'total_fund' => $totalDeposits,
             'total_withdrawals' => $totalWithdrawals,
             'total_disbursed' => $totalDisbursed,
-            'available' => ($totalDeposits - $totalWithdrawals) - $totalDisbursed,
+            'total_repaid' => $totalRepaid,
+            'available' => $totalDeposits - $totalWithdrawals - $totalDisbursed + $totalRepaid,
             'account_balance' => (float) LoanFundAccount::where('status', 'Active')->sum('balance'),
         ];
 

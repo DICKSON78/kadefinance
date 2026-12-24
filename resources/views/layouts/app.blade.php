@@ -7,7 +7,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <title>@yield('title', 'KADEFinance')</title>
+    <title>@yield('title', 'FedhaDesk')</title>
 
     <!-- Fonts -->
     <link rel="icon" type="image/svg+xml" href="/images/mark.svg">

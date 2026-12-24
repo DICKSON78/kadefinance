@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Interest Posting History - KADEFinance')
+@section('title', 'Interest Posting History - FedhaDesk')
 
 @section('content')
 <x-page-head icon="ph-clock-counter-clockwise" title="Interest Posting History" subtitle="All savings interest posting runs">
@@ -30,7 +30,7 @@
             @forelse($postings as $p)
             <tr>
                 <td class="text-gray-500">{{ \Carbon\Carbon::parse($p->posting_date)->format('d M Y') }}</td>
-                <td class="font-semibold" style="color:#2F5D5B;">{{ $p->product?->name ?? 'All Products' }}</td>
+                <td class="font-semibold" style="color:#4E5186;">{{ $p->product?->name ?? 'All Products' }}</td>
                 <td class="text-gray-500">{{ \Carbon\Carbon::parse($p->period_start)->format('d M Y') }} to {{ \Carbon\Carbon::parse($p->period_end)->format('d M Y') }}</td>
                 <td class="text-right tabular-nums">{{ number_format($p->total_accounts) }}</td>
                 <td class="text-right tabular-nums font-semibold text-gray-900">TZS {{ number_format($p->total_interest) }}</td>

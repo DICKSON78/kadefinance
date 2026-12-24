@@ -11,8 +11,14 @@ class SavingsTransaction extends Model
 
     protected $fillable = [
         'savings_account_id', 'type', 'amount', 'balance_before', 'balance_after',
-        'reference', 'description', 'journal_id', 'created_by',
+        'reference', 'description', 'payment_method', 'journal_id', 'created_by',
     ];
+
+    /** Whether the movement added to the balance. */
+    public function isCredit(): bool
+    {
+        return in_array($this->type, ['Deposit', 'Interest', 'Transfer_In'], true);
+    }
 
     public function account()
     {

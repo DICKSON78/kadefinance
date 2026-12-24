@@ -77,7 +77,7 @@
                 @if($apps->count())
                     <div class="p-4 flex flex-wrap gap-2">
                         @foreach($apps as $app)
-                            <span class="badge bg-[#2F5D5B] text-white">{{ strtoupper($app->app_key) }} @if($app->installed !== false)<i class="ph ph-check ml-1"></i>@endif</span>
+                            <span class="badge bg-[#4E5186] text-white">{{ strtoupper($app->app_key) }} @if($app->installed !== false)<i class="ph ph-check ml-1"></i>@endif</span>
                         @endforeach
                     </div>
                 @else

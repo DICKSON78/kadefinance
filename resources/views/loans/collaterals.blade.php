@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Collateral Register - KADEFinance')
+@section('title', 'Collateral Register - FedhaDesk')
 @section('content')
 
 @include('partials.module-tabs', ['module' => 'loans'])
@@ -45,7 +45,7 @@
             <tbody>
                 @forelse($collaterals as $collateral)
                 <tr>
-                    <td><a href="{{ route('loans.show', $collateral->loan_id) }}" class="text-sm font-semibold hover:underline" style="color:#2F5D5B;">{{ $collateral->loan?->loan_no }}</a></td>
+                    <td><a href="{{ route('loans.show', $collateral->loan_id) }}" class="text-sm font-semibold hover:underline" style="color:#4E5186;">{{ $collateral->loan?->loan_no }}</a></td>
                     <td>{{ $collateral->loan?->client?->full_name ?? '—' }}</td>
                     <td>{{ $collateral->type?->name }}</td>
                     <td>{{ $collateral->description }}</td>

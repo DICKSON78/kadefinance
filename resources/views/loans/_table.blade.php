@@ -21,7 +21,7 @@
         <tbody>
             @forelse($loans as $loan)
             <tr>
-                <td class="font-semibold" style="color:#2F5D5B;">{{ $loan->loan_no }}</td>
+                <td class="font-semibold" style="color:#4E5186;">{{ $loan->loan_no }}</td>
                 <td>
                     <div class="cell-client">
                         <x-avatar :name="$loan->client?->full_name ?? '—'" tone="brand" />

@@ -154,7 +154,7 @@
 .card-body{padding:1.25rem}
 .section-card{background:var(--color-surface);border:1px solid #E9EBF4;border-radius:1rem;overflow:hidden}
 .section-card-header{border-bottom:1px solid #EDF0F9;align-items:center;gap:.875rem;padding:.875rem 1.25rem;display:flex}
-.section-icon{width:2.5rem;height:2.5rem;color:var(--color-brand-700);background:#2F5D5B14;border-radius:.5rem;flex-shrink:0;justify-content:center;align-items:center;display:flex}
+.section-icon{width:2.5rem;height:2.5rem;color:#4E5186;background:#E4E5F2;border-radius:.5rem;flex-shrink:0;justify-content:center;align-items:center;display:flex}
 .section-title{color:var(--ink);font-size:1rem;font-weight:600}
 .section-subtitle{color:var(--ink-muted);font-size:.8125rem}
 .kade-btn:disabled{opacity:.55;cursor:not-allowed}
@@ -200,6 +200,7 @@ input.form-input:focus,select.form-select:focus,textarea.form-textarea:focus{bor
 .kade-table tbody td{color:#2E3646;vertical-align:middle;border-bottom:1px solid #EFF1F8;padding:.625rem 1rem;font-size:.875rem}
 .kade-table tbody tr{transition:background-color .15s}
 .kade-table tbody tr:hover{background:#F7F8FC}
+.kade-table tfoot td{color:#1A2233;background:#EDF0F9;padding:.75rem 1rem;font-size:.875rem;font-weight:600}
 .kade-table tbody tr:last-child td{border-bottom:0}
 .kade-table-dense :is(th,td){padding:.625rem .5rem!important;white-space:nowrap}
 .kade-table-dense :is(th,td):is(:first-child){padding-left:1rem!important}
@@ -257,7 +258,7 @@ input.form-input:focus,select.form-select:focus,textarea.form-textarea:focus{bor
 .badge-amber{color:#b45309;background:#fef3c7}
 .badge-blue{color:#1d4ed8;background:#dbeafe}
 .badge-gray{color:#4b5563;background:#f3f4f6}
-.badge-brand{color:#2F5D5B;background:#D3E3E1}
+.badge-brand{color:#4E5186;background:#E4E5F2}
 .badge-gold{color:#4E5186;background:#E4E5F2}
 .badge-purple{color:#7c3aed;background:#f3e8ff}
 .form-label{color:var(--ink);margin-bottom:.375rem;font-size:.875rem;font-weight:500;display:block}
@@ -338,9 +339,16 @@ input.form-input:focus,select.form-select:focus,textarea.form-textarea:focus{bor
 .invoice-lines :is(th,td):first-child{padding-left:1.75rem}
 .invoice-lines :is(th,td):last-child{padding-right:1.75rem}
 .invoice-lines :is(th,td):last-child{text-align:right}
+.invoice-lines td:only-child{text-align:left}
 .invoice-lines .num{text-align:right;font-variant-numeric:tabular-nums}
 .invoice-lines tr.is-paid td{color:var(--ink-muted)}
 .invoice-lines tr.is-next td{background:#F4F5FB}
+.invoice-lines tr.is-section td{color:#4E5186;border-bottom:0;padding-top:1.25rem;font-weight:600}
+.invoice-lines tr.is-total td{border-bottom:0;font-weight:600}
+.invoice-lines tr.is-grand td{background:#EDF0F9;border-bottom:0;font-size:.9375rem;font-weight:600}
+.invoice-lines td.wrap{white-space:normal;min-width:14rem}
+.invoice-lines a{color:#4E5186}
+.invoice-lines a:hover{text-decoration:underline}
 .invoice-due{color:#1A2233;border-block:1px solid #C9CDE0;justify-content:space-between;align-items:baseline;gap:1rem;margin-top:.5rem;padding:.75rem 0;font-weight:600;display:flex}
 .invoice-due span:last-child{font-size:1.25rem}
 @media (max-width:640px){.invoice-head{padding:1.25rem}.invoice-lines :is(th,td):first-child{padding-left:1.25rem}}

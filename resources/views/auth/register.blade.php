@@ -1,6 +1,6 @@
 @extends('layouts.auth')
 
-@section('title', 'KADEFinance - Create Account')
+@section('title', 'FedhaDesk - Create Account')
 
 @section('auth-width', 'max-w-2xl')
 
@@ -408,7 +408,7 @@
                 </div>
                 <div>
                     <h4 class="font-semibold text-gray-800 text-sm mb-1">What happens next</h4>
-                    <p class="text-sm text-gray-600">Your institution is created instantly and you get access to KADEFinance with <strong>5 days free</strong> — no card required. Add members, loans and savings right away.</p>
+                    <p class="text-sm text-gray-600">Your institution is created instantly and you get access to FedhaDesk with <strong>5 days free</strong> — no card required. Add members, loans and savings right away.</p>
                 </div>
             </div>
         </div>

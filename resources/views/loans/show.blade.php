@@ -8,9 +8,11 @@
     $tabs = [
         'details' => ['Loan details', 'ph-info', null],
         'schedule' => ['Repayment schedule', 'ph-invoice', $loan->schedules->count()],
-        'payments' => ['Payments', 'ph-hand-coins', $loan->repayments->count()],
+        'payments' => ['Payments', 'ph-money-wavy', $loan->repayments->count()],
+        'follow' => ['Follow-up', 'ph-phone-call', $loan->followUps->count()],
         'security' => ['Guarantors and collateral', 'ph-shield-check', collect([$loan->guarantor1, $loan->guarantor2])->filter()->count() + $loan->collaterals->count()],
     ];
+    $isOpen = in_array($loan->status, ['Disbursed', 'Active'], true);
 @endphp
 <div x-data="{
         tab: @js(array_keys($tabs)).includes(location.hash.slice(1)) ? location.hash.slice(1) : 'details',
@@ -53,7 +55,7 @@
             @endcan
             @can('loans.repay')
             <button onclick="openModal('repayModal')" class="kade-btn kade-btn-primary">
-                <i class="ph ph-hand-coins"></i> Receive Payment
+                <i class="ph ph-money-wavy"></i> Receive Payment
             </button>
             @endcan
         @endif
@@ -108,9 +110,29 @@
                 <x-show-row icon="ph-flag-checkered" tone="amber" label="Maturity date" value="{{ $loan->maturity_date?->format('d M Y') ?? '—' }}" />
                 <x-show-row icon="ph-receipt" tone="red" label="Processing fee" value="TZS {{ number_format($loan->processing_fee) }}" />
                 <x-show-row icon="ph-shield-check" tone="gold" label="Insurance fee" value="TZS {{ number_format($loan->insurance_fee) }}" />
+                @foreach($loan->charges as $charge)
+                    <x-show-row icon="ph-receipt" tone="amber" label="{{ $charge->charge?->name ?? 'Charge' }}" value="TZS {{ number_format($charge->amount) }}{{ $charge->status === 'Collected' ? '' : ', at payout' }}" />
+                @endforeach
+                @if($loan->insurance_fee > 0)
+                    <x-show-row icon="ph-umbrella" tone="blue" label="Covered by" value="{{ $loan->insurer?->name ?? 'Own cover' }}" />
+                @endif
+                <x-show-row icon="ph-hand-deposit" tone="green" label="{{ $loan->disbursement_date ? 'Handed to the borrower' : 'To be handed over' }}" value="TZS {{ number_format(($loan->disbursed_amount ?? $loan->approved_amount ?? $loan->applied_amount) - $loan->deductions()) }}" />
                 <x-show-row icon="ph-user-circle" tone="gray" label="Loan officer" value="{{ $loan->loanOfficer?->name ?? $loan->loanOfficer?->email ?? '—' }}" />
+                @if($isOpen)
+                    <div class="flex flex-wrap gap-2 pt-3 no-print">
+                        @if($extraCharges->isNotEmpty() && auth()->user()->can('loans.repay'))
+                            <button type="button" onclick="openModal('chargeModal')" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-plus"></i> Add charge</button>
+                        @endif
+                        @if($loan->insurance_fee > 0 && auth()->user()->can('insurance.view') && $loan->claims->whereIn('status', ['Submitted', 'Approved'])->isEmpty())
+                            <a href="{{ route('insurance.claims', ['loan' => $loan->id]) }}" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-umbrella"></i> Insurance claim</a>
+                        @endif
+                    </div>
+                @endif
             </x-section>
         </div>
+        @foreach($loan->claims as $claim)
+            <p class="card p-4 mt-4 text-sm"><i class="ph ph-umbrella"></i> Insurance claim {{ $claim->claim_no }} for {{ Str::lower($claim->event) }} on {{ $claim->event_date?->format('d M Y') }}: <strong>{{ $claim->status === 'Submitted' ? 'waiting for an answer' : Str::lower($claim->status) }}</strong>{{ $claim->status === 'Paid' ? ', TZS '.number_format($claim->amount_paid) : '' }}.</p>
+        @endforeach
         @if($loan->notes)
             <section class="card p-5 mt-4">
                 <h2 class="font-semibold mb-1">Notes</h2>
@@ -163,6 +185,24 @@
         </section>
     </div>
 
+    <div role="tabpanel" id="panel-follow" aria-labelledby="tab-follow" x-show="tab === 'follow'" x-cloak>
+        <section class="card">
+            <div class="card-header"><h2 class="font-semibold">Calls, visits and promises</h2>
+                @if($isOpen && auth()->user()->can('loans.follow_up'))<button type="button" onclick="openModal('followUp')" class="kade-btn kade-btn-primary kade-btn-sm"><i class="ph ph-plus"></i> Add follow-up</button>@endif</div>
+            <ol class="divide-y divide-[#EDF0F9]">
+                @forelse($loan->followUps as $followUp)
+                    <li class="px-5 py-4 text-sm">
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1"><strong>{{ $followUp->strategy }}</strong><span class="text-gray-600">{{ $followUp->last_action_date?->format('d M Y H:i') }}, {{ $followUp->officer?->name }}</span>@if($followUp->days_overdue > 0)<span class="text-gray-600">{{ $followUp->days_overdue }} days late</span>@endif</div>
+                        <p class="mt-1">{{ $followUp->last_action_note }}</p>
+                        @if($followUp->promise_date)<p class="mt-1 text-gray-600">Promised TZS {{ number_format($followUp->promise_amount) }} by {{ $followUp->promise_date->format('d M Y') }} <x-promise :state="$followUp->promiseState($loan->repayments->whereNull('reversed_at'))" /></p>@endif
+                    </li>
+                @empty
+                    <li><x-empty icon="ph-phone-call" title="No follow-up yet" subtitle="Record a call or a visit when a payment is late." /></li>
+                @endforelse
+            </ol>
+        </section>
+    </div>
+
     <div role="tabpanel" id="panel-security" aria-labelledby="tab-security" x-show="tab === 'security'" x-cloak>
         <div class="grid lg:grid-cols-2 gap-4 items-start">
             <x-section icon="ph-handshake" title="Guarantors">
@@ -189,6 +229,22 @@
     </div>
 </div>
 
+@if($isOpen && auth()->user()->can('loans.follow_up'))
+<x-modal id="followUp" icon="ph-phone-call" title="Follow up" subtitle="{{ $loan->client?->full_name }}">@include('loans._follow_up_form')</x-modal>
+@endif
+
+@if($isOpen && $extraCharges->isNotEmpty() && auth()->user()->can('loans.repay'))
+<x-modal id="chargeModal" icon="ph-receipt" title="Add charge" subtitle="The borrower pays it now, separately from the installments">
+    <form method="POST" action="{{ route('charges.apply') }}" class="space-y-4">
+        @csrf
+        <input type="hidden" name="loan_id" value="{{ $loan->id }}">
+        <div><label class="form-label" for="charge_id">Charge <span class="req">*</span></label><x-form.select id="charge_id" name="charge_id" required>@foreach($extraCharges as $charge)<option value="{{ $charge->id }}">{{ $charge->name }}, TZS {{ number_format($charge->amountOn((float) $loan->disbursed_amount)) }}</option>@endforeach</x-form.select></div>
+        <div><label class="form-label" for="charge_method">Paid in <span class="req">*</span></label><x-form.select id="charge_method" name="payment_method" required><option value="Cash">Cash</option><option value="Bank">Bank</option><option value="Mobile_Money">Mobile Money</option></x-form.select></div>
+        <div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('chargeModal')">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">Take charge</button></div>
+    </form>
+</x-modal>
+@endif
+
 @can('loans.disburse')
 <!-- Disburse modal -->
 <x-modal id="disburseModal" icon="ph-money-wavy" title="Disburse Loan" subtitle="Confirm the disbursement details">
@@ -196,7 +252,7 @@
         @csrf
         <p class="text-sm text-gray-500">
             Disbursement date: <strong>{{ now()->format('d/m/Y') }}</strong>. Net amount:
-            <strong style="color:#2F5D5B;">TZS {{ number_format($loan->approved_amount - $loan->processing_fee - $loan->insurance_fee) }}</strong>
+            <strong style="color:#4E5186;">TZS {{ number_format($loan->approved_amount - $loan->deductions()) }}</strong>
         </p>
         <div>
             <label class="form-label">Disbursement Date</label>
@@ -221,7 +277,7 @@
 
 @can('loans.repay')
 <!-- Repay modal -->
-<x-modal id="repayModal" icon="ph-hand-coins" title="Receive Payment" subtitle="Amount to clear the loan today (interest to date and penalties included): TZS {{ number_format($payoff) }}">
+<x-modal id="repayModal" icon="ph-money-wavy" title="Receive Payment" subtitle="Amount to clear the loan today (interest to date and penalties included): TZS {{ number_format($payoff) }}">
     <form action="{{ route('loans.repay', $loan) }}" method="POST" class="space-y-4">
         @csrf
         <div>
@@ -266,8 +322,8 @@
     <form action="{{ route('loans.writeoff', $loan) }}" method="POST">
         @csrf
         <div class="mb-4 p-3 rounded-lg" style="background:#F3F8F7; border:1px solid #B5D0CD;">
-            <p class="text-sm font-semibold mb-1" style="color:#2F5D5B;">Outstanding to write off</p>
-            <p class="text-xl font-bold" style="color:#2F5D5B;">TZS {{ number_format($loan->outstandingBalance) }}</p>
+            <p class="text-sm font-semibold mb-1" style="color:#4E5186;">Outstanding to write off</p>
+            <p class="text-xl font-bold" style="color:#4E5186;">TZS {{ number_format($loan->outstandingBalance) }}</p>
         </div>
         <div>
             <label class="kade-label" for="writeoff_reason">Reason for write-off <span class="text-red-600">*</span></label>

@@ -32,7 +32,7 @@
                             <td>{{ $user->email }}</td>
                             <td>
                                 @foreach($user->roles as $role)
-                                    <span class="badge bg-[#2F5D5B] text-white">{{ $role->name }}</span>
+                                    <span class="badge bg-[#4E5186] text-white">{{ $role->name }}</span>
                                 @endforeach
                             </td>
                             <td>{{ $user->branch->name ?? '-' }}</td>
@@ -46,7 +46,7 @@
                             <td>{{ $user->created_at->format('d/m/Y') }}</td>
                             <td class="text-right">
                                 <div class="flex items-center justify-end gap-2">
-                                    <a href="{{ route('users.edit', $user) }}" class="text-sm text-[#2F5D5B] hover:underline">
+                                    <a href="{{ route('users.edit', $user) }}" class="text-sm text-[#4E5186] hover:underline">
                                         Edit
                                     </a>
                                     <form action="{{ route('users.destroy', $user) }}" method="POST" data-confirm="Are you sure you want to delete this user?">

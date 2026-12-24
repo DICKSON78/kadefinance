@@ -1,4 +1,4 @@
-@props(['period', 'route', 'keep' => []])
+@props(['period', 'route', 'keep' => [], 'params' => []])
 {{-- Dates of a report. The slot takes its other filters; `keep` names the ones the quick choices must carry along. --}}
 @php $dates = $period->query(); @endphp
 <section class="card p-4 mb-4 no-print">
@@ -10,7 +10,7 @@
     </form>
     <div class="flex flex-wrap items-center gap-2 mt-4">
         @foreach(\App\Support\ReportPeriod::choices() as $label => $choice)
-            <a href="{{ route($route, array_filter(request()->only($keep)) + $choice) }}" class="kade-chip {{ $choice === $dates ? 'active' : '' }}">{{ $label }}</a>
+            <a href="{{ route($route, $params + array_filter(request()->only($keep)) + $choice) }}" class="kade-chip {{ $choice === $dates ? 'active' : '' }}">{{ $label }}</a>
         @endforeach
     </div>
 </section>

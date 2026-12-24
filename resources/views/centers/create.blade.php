@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'New Center - KADEFinance')
+@section('title', 'New Center - FedhaDesk')
 
 @section('content')
 <div class="page-header">

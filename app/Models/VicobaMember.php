@@ -60,14 +60,20 @@ class VicobaMember extends Pivot
         return $this->meetingItems()->sum('loan_repayment');
     }
 
+    /**
+     * Interest paid on earlier loans is part of what was repaid, so the open loans decide what is still owed.
+     */
     public function getLoanBalanceAttribute()
     {
-        return max(0, $this->disbursed - $this->repaid);
+        $openLoans = (float) $this->loans()->where('status', 'Open')->sum('balance');
+
+        return max(0, $openLoans, $this->disbursed - $this->repaid);
     }
 
     public function getShareValueAttribute()
     {
         $config = $this->group?->vicoba_config ?? [];
+
         return $config['share_value'] ?? 1000;
     }
 }

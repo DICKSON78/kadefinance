@@ -3,7 +3,7 @@
     // The entry whose name is the longest match owns the page, so loans.create lights up Loans.
     $activeEntry = collect($currentApp['entries'] ?? [])
         ->filter(fn ($item) => $route === $item['route'] || str_starts_with($route, Str::beforeLast($item['route'], '.index').'.'))
-        ->sortByDesc(fn ($item) => strlen($item['route']))->first()
+        ->sortByDesc(fn ($item) => $route === $item['route'] ? PHP_INT_MAX : strlen($item['route']))->first()
         ?? collect($currentApp['entries'] ?? [])->first(fn ($item) => Str::before($item['route'], '.') === Str::before($route, '.'));
 @endphp
 <aside class="sidebar" id="sidebar">

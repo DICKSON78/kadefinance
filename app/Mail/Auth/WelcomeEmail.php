@@ -3,6 +3,7 @@
 namespace App\Mail\Auth;
 
 use App\Models\Institution;
+use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
@@ -18,13 +19,13 @@ class WelcomeEmail extends Mailable
     public function __construct(
         public User $user,
         public Institution $institution,
-        public ?\App\Models\Subscription $subscription = null,
+        public ?Subscription $subscription = null,
     ) {}
 
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Welcome to KADEFinance — your 5-day free trial is live',
+            subject: 'Welcome to FedhaDesk — your 5-day free trial is live',
         );
     }
 

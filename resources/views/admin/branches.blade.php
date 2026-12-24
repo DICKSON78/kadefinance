@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Branches - KADEFinance')
+@section('title', 'Branches - FedhaDesk')
 
 @section('content')
 <div class="page-header">
@@ -81,7 +81,7 @@
     <div class="fixed inset-0 bg-black/50"></div>
     <div class="relative bg-white rounded-xl shadow-2xl w-full max-w-lg">
         <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-            <h3 class="text-lg font-semibold text-gray-900"><i class="ph ph-buildings mr-2" style="color:#2F5D5B;"></i>Branch</h3>
+            <h3 class="text-lg font-semibold text-gray-900"><i class="ph ph-buildings mr-2" style="color:#4E5186;"></i>Branch</h3>
             <button type="button" onclick="closeBranchModal()" class="text-gray-400 hover:text-gray-600">
                 <i class="ph ph-x"></i>
             </button>

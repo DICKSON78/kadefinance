@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>KADEFinance: ERP for microfinance institutions</title>
+    <title>FedhaDesk: ERP for microfinance institutions</title>
     <meta name="description" content="Loans, savings, VICOBA, payroll, Bank of Tanzania returns and double-entry accounting in one system.">
     <link rel="icon" type="image/svg+xml" href="/images/mark.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -18,7 +18,7 @@
     <header class="sticky top-0 z-50 bg-[#2F5D5B] text-white">
         <div class="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-4">
             <a href="{{ route('landing') }}" class="flex items-center gap-2.5 text-lg font-semibold">
-                <img src="/images/mark.svg" alt="" width="30" height="30"> KADEFinance
+                <img src="/images/mark.svg" alt="" width="30" height="30"> FedhaDesk
             </a>
             <nav class="flex items-center gap-6 text-sm font-medium">
                 <a href="#apps" class="hidden md:inline hover:underline underline-offset-4">Apps</a>
@@ -40,7 +40,7 @@
                     <a href="{{ route('register') }}" class="kade-btn !px-5 !py-2.5 text-[#4E5186]">Start your {{ $trialDays }}-day free trial</a>
                     <a href="#apps" class="kade-btn !px-5 !py-2.5 !bg-transparent !border-white/40 text-white hover:!bg-white/10">See the apps</a>
                 </div>
-                <img src="/images/app-dashboard.webp" alt="The KADEFinance dashboard with portfolio, savings and collections" width="1440" height="900"
+                <img src="/images/app-dashboard.webp" alt="The FedhaDesk dashboard with portfolio, savings and collections" width="1440" height="900"
                     class="mt-12 w-full aspect-[16/9] object-cover object-top rounded-t-xl shadow-2xl">
             </div>
         </section>
@@ -120,7 +120,7 @@
 
     <footer class="bg-[#1B3A39] text-[#B5D0CD] text-sm">
         <div class="max-w-6xl mx-auto px-5 py-8 flex flex-wrap items-center justify-between gap-4">
-            <span>© {{ date('Y') }} KADEFinance</span>
+            <span>© {{ date('Y') }} FedhaDesk</span>
             <span class="flex gap-6">
                 <a href="{{ route('privacy') }}" class="hover:text-white">Privacy Policy</a>
                 <a href="{{ route('terms') }}" class="hover:text-white">Terms of Service</a>

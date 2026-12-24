@@ -13,6 +13,7 @@ use App\Models\CenterMeeting;
 use App\Models\CenterMeetingAttendance;
 use App\Models\CenterMember;
 use App\Models\Charge;
+use App\Models\ChargeApplication;
 use App\Models\ClickpesaTransaction;
 use App\Models\Client;
 use App\Models\Coa;
@@ -28,6 +29,9 @@ use App\Models\GroupMember;
 use App\Models\Guarantor;
 use App\Models\Institution;
 use App\Models\InstitutionApps;
+use App\Models\InsuranceClaim;
+use App\Models\Insurer;
+use App\Models\InsurerPayment;
 use App\Models\InterestPosting;
 use App\Models\JournalEntry;
 use App\Models\Loan;
@@ -132,6 +136,10 @@ class AppServiceProvider extends ServiceProvider
         VicobaMeetingItem::class,
         VicobaFundLedger::class,
         ClickpesaTransaction::class,
+        ChargeApplication::class,
+        Insurer::class,
+        InsurerPayment::class,
+        InsuranceClaim::class,
     ];
 
     public function register(): void

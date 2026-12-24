@@ -18,7 +18,7 @@ class Loan extends Model
         'grace_period_principal', 'grace_period_interest', 'penalty_rate', 'penalty_type',
         'status', 'application_date', 'approval_date', 'approved_by',
         'disbursement_date', 'disbursed_by', 'maturity_date', 'closed_date',
-        'processing_fee', 'insurance_fee', 'total_deductions',
+        'processing_fee', 'insurance_fee', 'other_fees', 'insurer_id', 'insurance_premium', 'total_deductions',
         'guarantor1_id', 'guarantor2_id', 'collateral_details',
         'sector_id', 'institution_id', 'branch_id',
         'loan_officer_id', 'notes', 'created_by',
@@ -46,6 +46,33 @@ class Loan extends Model
     public function product()
     {
         return $this->belongsTo(LoanProduct::class, 'product_id');
+    }
+
+    public function insurer()
+    {
+        return $this->belongsTo(Insurer::class);
+    }
+
+    public function claims()
+    {
+        return $this->hasMany(InsuranceClaim::class);
+    }
+
+    /** Everything kept back when the loan is paid out. */
+    public function deductions(): float
+    {
+        return (float) $this->processing_fee + (float) $this->insurance_fee + (float) $this->other_fees;
+    }
+
+    public function charges()
+    {
+        return $this->hasMany(ChargeApplication::class, 'reference_id')->where('reference_type', 'loan');
+    }
+
+    /** Calls, visits and promises made about late installments, latest first. */
+    public function followUps()
+    {
+        return $this->hasMany(Collection::class)->latest('last_action_date')->latest('id');
     }
 
     public function client()

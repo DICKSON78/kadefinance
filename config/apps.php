@@ -2,7 +2,7 @@
 
 /*
 |--------------------------------------------------------------------------
-| KADEFinance App Registry
+| FedhaDesk App Registry
 |--------------------------------------------------------------------------
 | The single description of every app. The launcher, the sidebar, the module
 | tabs, the App Store, the plan editor and the route gate all read it (see
@@ -32,6 +32,7 @@ return [
         'routes' => ['accounting.*'],
         'menu' => [
             ['route' => 'accounting.coa',             'label' => 'Chart of Accounts',  'icon' => 'ph-list-bullets', 'section' => 'Ledgers'],
+            ['route' => 'accounting.expenses', 'label' => 'Expenses', 'icon' => 'ph-wallet', 'section' => 'Ledgers'],
             ['route' => 'accounting.journals',        'label' => 'Journal',            'icon' => 'ph-notebook', 'section' => 'Ledgers'],
             ['route' => 'accounting.ledger',          'label' => 'General Ledger',     'icon' => 'ph-book-open', 'section' => 'Ledgers'],
             ['route' => 'accounting.trial_balance',   'label' => 'Trial Balance',      'icon' => 'ph-scales', 'section' => 'Statements'],
@@ -87,6 +88,7 @@ return [
             ['route' => 'payroll.index',    'label' => 'Payroll',    'icon' => 'ph-money'],
             ['route' => 'payroll.employees', 'label' => 'Employees',  'icon' => 'ph-users-three'],
             ['route' => 'payroll.payheads', 'label' => 'Payheads',   'icon' => 'ph-coins'],
+            ['route' => 'payroll.statutory', 'label' => 'Statutory Returns', 'icon' => 'ph-bank'],
             ['route' => 'payroll.leaves',   'label' => 'Leaves',     'icon' => 'ph-calendar-minus'],
         ],
     ],
@@ -109,6 +111,8 @@ return [
             ['route' => 'compliance.ctr',           'label' => 'Large Cash (CTR)',  'icon' => 'ph-money-wavy'],
             ['route' => 'compliance.str',           'label' => 'Suspicious (STR)',  'icon' => 'ph-eye'],
             ['route' => 'compliance.dormant',       'label' => 'Dormant Accounts',  'icon' => 'ph-moon'],
+            ['route' => 'compliance.fiu', 'label' => 'FIU Report', 'icon' => 'ph-file-magnifying-glass'],
+            ['route' => 'compliance.crb', 'label' => 'Credit Bureau File', 'icon' => 'ph-identification-card'],
             ['route' => 'compliance.rates',         'label' => 'Lending Rates',     'icon' => 'ph-percent'],
             ['route' => 'compliance.complaints',    'label' => 'Complaints',        'icon' => 'ph-chats'],
         ],
@@ -133,7 +137,7 @@ return [
 
     'mfi' => [
         'name' => 'MFI Core',
-        'icon' => 'ph-hand-coins',
+        'icon' => 'ph-money-wavy',
         'color' => '#c2552f',
         'tagline' => 'Borrowers, groups & guarantors plus the full loan cycle, from application to closure.',
         'group' => 'MFI',
@@ -146,12 +150,13 @@ return [
             ['route' => 'clients.groups',        'label' => 'Teams',              'icon' => 'ph-stack', 'can' => 'clients.manage', 'section' => 'Clients'],
             ['route' => 'clients.guarantors',    'label' => 'Guarantors',         'icon' => 'ph-handshake', 'can' => 'clients.manage', 'section' => 'Clients'],
             ['route' => 'centers.index',         'label' => 'Centers & Meetings', 'icon' => 'ph-map-pin', 'section' => 'Clients'],
-            ['route' => 'loans.index',           'label' => 'Loans',              'icon' => 'ph-hand-coins', 'section' => 'Loans'],
+            ['route' => 'loans.index',           'label' => 'Loans',              'icon' => 'ph-money-wavy', 'section' => 'Loans'],
             ['route' => 'loans.applications',    'label' => 'Applications',       'icon' => 'ph-tray', 'section' => 'Loans'],
             ['route' => 'loans.pending',         'label' => 'Pending',            'icon' => 'ph-clock', 'section' => 'Loans'],
             ['route' => 'loans.active',          'label' => 'Active',             'icon' => 'ph-check-circle', 'section' => 'Loans'],
             ['route' => 'loans.disbursements',   'label' => 'Disbursements',      'icon' => 'ph-hand-deposit', 'section' => 'Loans'],
             ['route' => 'loans.repayments',      'label' => 'Repayments',         'icon' => 'ph-arrow-u-up-left', 'section' => 'Loans'],
+            ['route' => 'loans.late', 'label' => 'Late Loans', 'icon' => 'ph-phone-call', 'section' => 'Loans'],
             ['route' => 'loans.completed',       'label' => 'Completed',          'icon' => 'ph-checks', 'section' => 'Loans'],
             ['route' => 'loans.collaterals',     'label' => 'Collateral',         'icon' => 'ph-shield-check', 'section' => 'Loans'],
             ['route' => 'loans.products',        'label' => 'Loan Products',      'icon' => 'ph-tag', 'section' => 'Setup'],
@@ -185,7 +190,7 @@ return [
         'short' => 'Insurance',
         'icon' => 'ph-shield-check',
         'color' => '#5f6299',
-        'tagline' => 'Insurance collected on loans: who is covered, for how much, and what the fees bring in.',
+        'tagline' => 'Insurance on loans: insurers, premiums, who is covered, and claims.',
         'group' => 'Insurance',
         'install' => 'side',
         'feature' => null,
@@ -194,6 +199,8 @@ return [
         'menu' => [
             ['route' => 'insurance.index', 'label' => 'Overview',      'icon' => 'ph-gauge'],
             ['route' => 'insurance.loans', 'label' => 'Insured Loans', 'icon' => 'ph-shield-check'],
+            ['route' => 'insurance.claims', 'label' => 'Claims', 'icon' => 'ph-first-aid-kit'],
+            ['route' => 'insurance.insurers', 'label' => 'Insurers & Premiums', 'icon' => 'ph-umbrella'],
         ],
     ],
 
@@ -211,7 +218,7 @@ return [
             ['route' => 'reports.portfolio',           'label' => 'Portfolio Report',       'icon' => 'ph-briefcase'],
             ['route' => 'reports.par',                  'label' => 'PAR Report',             'icon' => 'ph-chart-pie-slice'],
             ['route' => 'reports.par_aging',            'label' => 'PAR Aging',              'icon' => 'ph-hourglass-medium'],
-            ['route' => 'reports.collections',          'label' => 'Collections',            'icon' => 'ph-hand-coins'],
+            ['route' => 'reports.collections',          'label' => 'Collections',            'icon' => 'ph-money-wavy'],
             ['route' => 'reports.client_survival',      'label' => 'Client Survival',        'icon' => 'ph-users-three'],
             ['route' => 'reports.branches',             'label' => 'Branch Performance',     'icon' => 'ph-map-trifold', 'can' => 'reports.branches'],
             ['route' => 'reports.gender',               'label' => 'Women & Men',            'icon' => 'ph-gender-intersex'],

@@ -7,7 +7,7 @@
         @endunless
         <a href="{{ route('home') }}" class="header-brand">
             <img src="/images/mark.svg" alt="" width="34" height="34">
-            <span class="hidden sm:block">KADEFinance<small>Microfinance ERP</small></span>
+            <span class="hidden sm:block">FedhaDesk<small>Microfinance ERP</small></span>
         </a>
     </div>
 

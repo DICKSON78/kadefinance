@@ -29,7 +29,7 @@
                         <p class="text-sm text-gray-500">Role</p>
                         <div class="flex flex-wrap gap-1 mt-1">
                             @foreach($user->roles as $role)
-                                <span class="badge bg-[#2F5D5B] text-white">{{ $role->name }}</span>
+                                <span class="badge bg-[#4E5186] text-white">{{ $role->name }}</span>
                             @endforeach
                         </div>
                     </div>

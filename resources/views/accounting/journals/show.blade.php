@@ -1,112 +1,60 @@
 @extends('layouts.app')
 
-@section('title', 'Journal Entry ' . $journal->journal_no)
+@section('title', $journal->journal_no.' - FedhaDesk')
 
 @section('content')
 @php
-    $statusBadge = ['draft' => 'badge-amber', 'approved' => 'badge-green', 'voided' => 'badge-red'];
+    $badges = ['Draft' => 'amber', 'Posted' => 'green', 'Voided' => 'red'];
+    $automatic = in_array($journal->reference_type, \App\Services\JournalPoster::AUTOMATIC_TYPES, true);
 @endphp
-<x-page-head icon="ph-book-open" title="Journal Entry {{ $journal->journal_no }}" subtitle="Accounting journal entry details">
+<x-page-head title="{{ $journal->journal_no }}" subtitle="Journal entry" back="1" backUrl="{{ route('accounting.journals') }}">
     <x-slot:actions>
-        <a href="{{ route('accounting.journals') }}" class="kade-btn kade-btn-outline">
-            <i class="ph ph-arrow-left"></i> Back
-        </a>
-        @if($journal->status === 'draft')
-            <form method="POST" action="{{ route('accounting.journals.approve', $journal) }}" class="inline"
-                  data-confirm="Approve this journal entry?">
+        @if($journal->status === 'Draft')
+            <form method="POST" action="{{ route('accounting.journals.post', $journal) }}">
                 @csrf
-                <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-check"></i> Approve</button>
+                <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-check"></i> Post to the books</button>
             </form>
-            <form method="POST" action="{{ route('accounting.journals.void', $journal) }}" class="inline"
-                  data-confirm="Void this journal entry? Action cannot be undone.">
-                @csrf
-                <button type="submit" class="kade-btn kade-btn-danger"><i class="ph ph-prohibit"></i> Void</button>
-            </form>
+        @elseif($journal->status === 'Posted' && ! $automatic)
+            <button type="button" class="kade-btn kade-btn-outline" onclick="openModal('voidJournal')"><i class="ph ph-prohibit"></i> Void</button>
         @endif
     </x-slot:actions>
 </x-page-head>
 
-<div class="space-y-6">
-    {{-- Hero --}}
-    <div class="hero-card mb-6">
-        <div class="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-            <div class="hero-avatar"><i class="ph ph-book-open"></i></div>
-            <div class="flex-1">
-                <p class="hero-subtitle mb-1">{{ strtoupper($journal->status) }} JOURNAL ENTRY</p>
-                <h2 class="hero-title">{{ $journal->journal_no }}</h2>
-                <div class="hero-meta">
-                    <span><i class="ph ph-calendar-blank"></i> {{ $journal->entry_date->format('d M Y') }}</span>
-                    <span><i class="ph ph-user"></i> {{ $journal->createdBy?->name ?? '—' }}</span>
-                    <span><i class="ph ph-quotes"></i> {{ $journal->description }}</span>
-                </div>
-            </div>
-            <div class="hero-actions flex items-center gap-2">
-                <span class="badge {{ $statusBadge[$journal->status] ?? 'badge-gray' }}">{{ ucfirst($journal->status) }}</span>
-            </div>
-        </div>
+<x-statement title="Journal Entry" :period="$journal->journal_no">
+    <div class="grid sm:grid-cols-2 gap-6 px-5 sm:px-7 pb-6">
+        <div class="text-sm"><p class="text-gray-500 mb-1">What for</p><p class="text-base font-medium">{{ $journal->description }}</p></div>
+        <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 sm:justify-self-end">
+            <dt>Date</dt><dd>{{ $journal->entry_date->format('d M Y') }}</dd>
+            <dt>Written by</dt><dd>{{ $journal->createdBy?->name ?? 'The system' }}</dd>
+            @if($journal->approvedBy)<dt>Posted by</dt><dd>{{ $journal->approvedBy->name }}</dd>@endif
+            <dt>Status</dt><dd><span class="badge badge-{{ $badges[$journal->status] ?? 'gray' }}">{{ $journal->status }}</span></dd>
+        </dl>
     </div>
-
-    {{-- Header Info --}}
-    <x-section icon="ph-file-text" title="Entry Information" subtitle="Posting details for this journal entry">
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-            <div>
-                <p class="text-sm text-gray-500">Entry Date</p>
-                <p class="font-semibold">{{ $journal->entry_date->format('d M Y') }}</p>
-            </div>
-            <div>
-                <p class="text-sm text-gray-500">Created By</p>
-                <p class="font-semibold">{{ $journal->createdBy?->name ?? '—' }}</p>
-            </div>
-            <div>
-                <p class="text-sm text-gray-500">Approved By</p>
-                <p class="font-semibold">{{ $journal->approvedBy?->name ?? '—' }}</p>
-            </div>
-        </div>
-        <div class="pt-3 border-t border-gray-100">
-            <p class="text-sm text-gray-500">Description</p>
-            <p class="mt-1">{{ $journal->description }}</p>
-        </div>
-    </x-section>
-
-    {{-- Journal Lines --}}
-    <x-data-card title="Journal Lines" :count="$journal->lines->count()">
-        <table class="kade-table">
-            <thead>
+    <table class="invoice-lines">
+        <thead><tr><th>Code</th><th>Account</th><th>Note</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead>
+        <tbody>
+            @foreach($journal->lines as $line)
                 <tr>
-                    <th>Account</th>
-                    <th class="text-right">Debit</th>
-                    <th class="text-right">Credit</th>
-                    <th>Memo</th>
+                    <td>{{ $line->coa?->code }}</td>
+                    <td><a href="{{ route('accounting.ledger', ['coa_id' => $line->coa_id]) }}">{{ $line->coa?->name }}</a></td>
+                    <td class="wrap text-gray-600">{{ $line->memo }}</td>
+                    <td class="num">{{ $line->debit > 0 ? number_format($line->debit, 2) : '' }}</td>
+                    <td class="num">{{ $line->credit > 0 ? number_format($line->credit, 2) : '' }}</td>
                 </tr>
-            </thead>
-            <tbody>
-                @forelse($journal->lines as $line)
-                    <tr>
-                        <td>
-                            <span class="font-mono text-sm font-semibold" style="color:#2F5D5B;">{{ $line->coa?->code }}</span>
-                            <span class="text-gray-700">{{ $line->coa?->name }}</span>
-                        </td>
-                        <td class="text-right tabular-nums">{{ $line->debit > 0 ? number_format($line->debit, 2) : '—' }}</td>
-                        <td class="text-right tabular-nums">{{ $line->credit > 0 ? number_format($line->credit, 2) : '—' }}</td>
-                        <td class="text-gray-500">{{ $line->memo }}</td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="4">
-                            <x-empty icon="ph-table" title="No lines found" subtitle="This journal entry has no lines." />
-                        </td>
-                    </tr>
-                @endforelse
-            </tbody>
-            <tfoot>
-                <tr style="background: rgba(47,93,91,0.03); font-weight: 700;">
-                    <td class="p-3 text-right">Totals</td>
-                    <td class="p-3 text-right tabular-nums" style="color:#2F5D5B;">{{ number_format($journal->total_debit, 2) }}</td>
-                    <td class="p-3 text-right tabular-nums" style="color:#2F5D5B;">{{ number_format($journal->total_credit, 2) }}</td>
-                    <td></td>
-                </tr>
-            </tfoot>
-        </table>
-    </x-data-card>
-</div>
+            @endforeach
+        </tbody>
+        <tfoot><tr class="is-grand"><td></td><td>Total</td><td></td><td class="num">{{ number_format($journal->lines->sum('debit'), 2) }}</td><td class="num">{{ number_format($journal->lines->sum('credit'), 2) }}</td></tr></tfoot>
+    </table>
+    @if($automatic)
+        <x-slot:footer>This entry was posted by the system. To correct it, reverse the payment or record it came from.</x-slot:footer>
+    @endif
+</x-statement>
+
+<x-modal id="voidJournal" icon="ph-prohibit" title="Void this entry" subtitle="It stays on record but no longer counts in the books">
+    <form method="POST" action="{{ route('accounting.journals.void', $journal) }}" class="space-y-4">
+        @csrf
+        <div><label class="form-label" for="reason">Reason <span class="req">*</span></label><x-form.textarea id="reason" name="reason" rows="2" required></x-form.textarea></div>
+        <div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('voidJournal')">Cancel</button><button type="submit" class="kade-btn kade-btn-danger">Void entry</button></div>
+    </form>
+</x-modal>
 @endsection

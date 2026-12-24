@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Credit Watchlist - KADEFinance')
+@section('title', 'Credit Watchlist - FedhaDesk')
 
 @section('content')
 <div class="page-header">
@@ -29,14 +29,14 @@
 <div class="card">
     <div class="card-header">
         <h3 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
-            <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background: rgba(47,93,91,0.08);">
-                <i class="ph ph-warning text-sm" style="color:#2F5D5B;"></i>
+            <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background: #F4F5FB;">
+                <i class="ph ph-warning text-sm" style="color:#4E5186;"></i>
             </div>
             Loans Past Due ({{ count($watchlist) }})
         </h3>
     </div>
-    <div class="overflow-x-auto">
-        <table class="data-table">
+    <div class="overflow-x-auto [&_td]:whitespace-nowrap">
+        <table class="kade-table">
             <thead>
                 <tr>
                     <th>Loan</th>
@@ -55,14 +55,14 @@
                     @php
                         $worst = $w->dpd;
                         $level = $worst > 90 ? 'Critical' : ($worst > 30 ? 'Watch' : 'Monitor');
-                        $color = $worst > 90 ? '#b91c1c' : ($worst > 30 ? '#b45309' : '#0f766e');
+                        $color = $worst > 90 ? '#b91c1c' : ($worst > 30 ? '#b45309' : '#4E5186');
                         $score = $w->score;
                     @endphp
                     <tr>
-                        <td><a href="{{ route('loans.show', $w->loan->id) }}" class="font-semibold" style="color:#2F5D5B;">{{ $w->loan->loan_no }}</a></td>
+                        <td><a href="{{ route('loans.show', $w->loan->id) }}" class="font-semibold" style="color:#4E5186;">{{ $w->loan->loan_no }}</a></td>
                         <td>{{ $w->loan->client->full_name ?? '—' }}<br><span class="text-xs text-gray-400">{{ $w->loan->client->client_no ?? '' }}</span></td>
                         <td>{{ $w->loan->product->name ?? '—' }}</td>
-                        <td class="text-right">{{ number_format($w->loan->principal, 0) }}</td>
+                        <td class="text-right">{{ number_format($w->loan->disbursed_amount ?: $w->loan->applied_amount, 0) }}</td>
                         <td class="text-right">{{ number_format($w->loan->outstandingBalance, 0) }}</td>
                         <td class="text-right font-semibold" style="color:{{ $color }};">{{ number_format($w->overdue, 0) }}</td>
                         <td class="text-center">
@@ -70,7 +70,7 @@
                         </td>
                         <td class="text-center">
                             @if($score)
-                                <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold" style="background:#2F5D5B14; color:#2F5D5B;">
+                                <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold" style="background:#4E518614; color:#4E5186;">
                                     {{ $score->score }} · {{ str_replace('_', ' ', $score->rating) }}
                                 </span>
                             @else

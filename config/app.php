@@ -13,7 +13,9 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'Laravel'),
+    'name' => env('APP_NAME', 'FedhaDesk'),
+
+    'support_email' => env('SUPPORT_EMAIL', 'support@kadefinance.co.tz'),
 
     /*
     |--------------------------------------------------------------------------

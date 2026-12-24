@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Payslip - ' . $salary->employee->full_name . ' - KADEFinance')
+@section('title', 'Payslip - ' . $salary->employee->full_name . ' - FedhaDesk')
 
 @section('content')
 <div class="page-header">
@@ -19,12 +19,12 @@
 
 <div class="max-w-2xl mx-auto">
     <div class="card payslip print-area">
-        <div style="background:#2F5D5B; color:#fff; padding:1.5rem; border-radius:0.75rem 0.75rem 0 0;">
+        <div style="background:#4E5186; color:#fff; padding:1.5rem; border-radius:0.75rem 0.75rem 0 0;">
             <div class="flex items-center justify-between">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-full bg-white/20 grid place-items-center"><i class="ph ph-bank"></i></div>
                     <div>
-                        <p class="font-bold text-lg leading-tight">KADEFinance</p>
+                        <p class="font-bold text-lg leading-tight">FedhaDesk</p>
                         <p class="text-xs text-white/70">Employee Salary Slip</p>
                     </div>
                 </div>
@@ -76,7 +76,7 @@
                             @endforeach
                             <tr class="border-t border-gray-200">
                                 <td class="py-2 text-gray-900 font-bold">Gross Pay</td>
-                                <td class="py-2 text-right font-bold" style="color:#2F5D5B;">TZS {{ number_format($salary->gross_pay, 2) }}</td>
+                                <td class="py-2 text-right font-bold" style="color:#4E5186;">TZS {{ number_format($salary->gross_pay, 2) }}</td>
                             </tr>
                         </tbody>
                     </table>
@@ -116,16 +116,16 @@
                         @endforeach
                         <tr class="border-t border-gray-200">
                             <td class="py-1 text-gray-600 font-semibold">Total Employer Statutory</td>
-                            <td class="py-1 text-right font-semibold" style="color:#2F5D5B;">TZS {{ number_format($statutory->sum('amount'), 2) }}</td>
+                            <td class="py-1 text-right font-semibold" style="color:#4E5186;">TZS {{ number_format($statutory->sum('amount'), 2) }}</td>
                         </tr>
                     </tbody>
                 </table>
             </div>
             @endif
 
-            <div class="mt-6 flex items-center justify-between px-4 py-3 rounded-lg" style="background:rgba(47,93,91,0.08);">
+            <div class="mt-6 flex items-center justify-between px-4 py-3 rounded-lg" style="background:#F4F5FB;">
                 <span class="font-bold text-gray-900 text-lg">Net Pay</span>
-                <span class="font-extrabold text-xl" style="color:#2F5D5B;">TZS {{ number_format($salary->net_pay, 2) }}</span>
+                <span class="font-extrabold text-xl" style="color:#4E5186;">TZS {{ number_format($salary->net_pay, 2) }}</span>
             </div>
 
             <p class="mt-4 text-xs text-gray-400 text-center">

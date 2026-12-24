@@ -35,7 +35,7 @@ class CheckTrialStatus
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            return redirect()->route('login')->withErrors(['email' => 'Your institution\'s account is not active. Contact KADEFinance support.']);
+            return redirect()->route('login')->withErrors(['email' => 'Your institution\'s account is not active. Contact FedhaDesk support.']);
         }
 
         if ($request->routeIs('billing.*', 'logout', 'users.profile', 'users.password')) {

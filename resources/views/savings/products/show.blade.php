@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', $product->name.' - KADEFinance')
+@section('title', $product->name.' - FedhaDesk')
 @section('content')
 
 @include('partials.module-tabs', ['module' => 'savings'])
@@ -63,7 +63,7 @@
         <tbody>
             @forelse($accounts as $account)
                 <tr>
-                    <td class="font-semibold" style="color:#2F5D5B;">{{ $account->account_no }}</td>
+                    <td class="font-semibold" style="color:#4E5186;">{{ $account->account_no }}</td>
                     <td>{{ $account->client?->full_name ?? '—' }}</td>
                     <td class="text-right tabular-nums font-semibold whitespace-nowrap">TZS {{ number_format($account->balance) }}</td>
                     <td><span class="badge badge-{{ $statusTone[$account->status] ?? 'gray' }}">{{ $account->status }}</span></td>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
+use App\Models\Charge;
 use App\Models\Client;
 use App\Models\FixedDeposit;
 use App\Models\InterestPosting;
@@ -11,12 +12,15 @@ use App\Models\SavingsAccount;
 use App\Models\SavingsProduct;
 use App\Models\SavingsTransaction;
 use App\Services\JournalPoster;
+use App\Support\ReportPeriod;
 use App\Support\Tenant;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 class SavingsAccountController extends Controller
 {
@@ -98,7 +102,9 @@ class SavingsAccountController extends Controller
     {
         $account->load(['client', 'product', 'transactions' => fn ($q) => $q->orderByDesc('id')]);
 
-        return view('savings.show', compact('account'));
+        $charges = Charge::usableOn('savings', Charge::ON_REQUEST)->orderBy('name')->get();
+
+        return view('savings.show', compact('account', 'charges'));
     }
 
     public function deposit(Request $request, SavingsAccount $account)
@@ -106,9 +112,9 @@ class SavingsAccountController extends Controller
         abort_unless($account->status === 'Active', 403, 'Account is not active.');
 
         $request->validate([
-            'amount' => ['required', 'numeric', 'min:500'],
+            'amount' => ['required', 'numeric', 'min:'.max(500, (float) $account->product?->min_deposit)],
             'description' => ['nullable', 'string'],
-            'product_deposit' => ['nullable', 'boolean'],
+            'payment_method' => ['nullable', 'in:Cash,Bank,Mobile_Money'],
         ]);
 
         $amount = round($request->amount, 0);
@@ -125,6 +131,7 @@ class SavingsAccountController extends Controller
                 'balance_after' => $account->balance,
                 'reference' => 'DEP-'.str_pad((SavingsTransaction::withoutGlobalScopes()->max('id') ?? 0) + 1, 6, '0', STR_PAD_LEFT),
                 'description' => $request->description ?? 'Savings account deposit',
+                'payment_method' => $request->input('payment_method') ?? 'Cash',
                 'created_by' => Auth::id(),
             ]);
             $this->postJournal($transaction);
@@ -149,39 +156,17 @@ class SavingsAccountController extends Controller
         abort_unless($account->status === 'Active', 403, 'Account is not active.');
 
         $request->validate([
-            'amount' => ['required', 'numeric', 'min:500'],
+            'amount' => ['required', 'numeric', 'min:'.max(500, (float) $account->product?->min_withdrawal)],
             'description' => ['nullable', 'string'],
+            'payment_method' => ['nullable', 'in:Cash,Bank,Mobile_Money'],
         ]);
 
         $amount = round($request->amount, 0);
-        $product = $account->product;
 
-        $minWithdrawal = $product?->min_withdrawal ?? 0;
-        // 0 is the column default and means no daily limit.
-        $maxPerDay = (float) $product?->max_withdrawal_per_day ?: PHP_INT_MAX;
-
-        if ($amount < $minWithdrawal) {
-            return back()->withErrors(['amount' => 'Minimum withdrawal amount is TZS '.number_format($minWithdrawal)]);
-        }
-        if ($amount > $maxPerDay) {
-            return back()->withErrors(['amount' => 'Daily withdrawals are limited to TZS '.number_format($maxPerDay)]);
-        }
-
-        DB::transaction(function () use ($account, $amount, $maxPerDay, $request) {
+        DB::transaction(function () use ($account, $amount, $request) {
             // Checked under a lock so two withdrawals cannot both spend the same balance.
             $account = SavingsAccount::whereKey($account->id)->lockForUpdate()->firstOrFail();
-
-            $todayWithdrawals = $account->transactions()
-                ->where('type', 'Withdrawal')
-                ->whereDate('created_at', today())
-                ->sum('amount');
-            if (($todayWithdrawals + $amount) > $maxPerDay) {
-                throw ValidationException::withMessages(['amount' => 'The daily withdrawal limit has been reached.']);
-            }
-
-            if ($account->balance < $amount) {
-                throw ValidationException::withMessages(['amount' => 'Insufficient balance. Balance: TZS '.number_format($account->balance)]);
-            }
+            $this->ensureMayTakeOut($account, $amount);
 
             $balanceBefore = $account->balance;
             $account->decrement('balance', $amount);
@@ -194,6 +179,7 @@ class SavingsAccountController extends Controller
                 'balance_after' => $account->balance,
                 'reference' => 'WDR-'.str_pad((SavingsTransaction::withoutGlobalScopes()->max('id') ?? 0) + 1, 6, '0', STR_PAD_LEFT),
                 'description' => $request->description ?? 'Savings withdrawal',
+                'payment_method' => $request->input('payment_method') ?? 'Cash',
                 'created_by' => Auth::id(),
             ]);
             $this->postJournal($transaction);
@@ -213,11 +199,70 @@ class SavingsAccountController extends Controller
         return back()->with('success', 'Withdrawal of TZS '.number_format($amount).' recorded successfully. Balance: TZS '.number_format($account->refresh()->balance));
     }
 
-    public function transactions(SavingsAccount $account)
+    /** What the product allows to leave the account, by withdrawal or transfer. Zero means no limit was set. */
+    private function ensureMayTakeOut(SavingsAccount $account, float $amount): void
     {
-        $account->load(['transactions' => fn ($q) => $q->orderByDesc('id')]);
+        $product = $account->product;
+        $today = $account->transactions()->whereIn('type', ['Withdrawal', 'Transfer_Out'])->whereDate('created_at', today())->get(['amount']);
+        $left = (float) $account->balance - $amount;
 
-        return view('savings.transactions', compact('account'));
+        $problem = match (true) {
+            $left < 0 => 'Insufficient balance. Balance: TZS '.number_format($account->balance),
+            $account->lockedUntil() !== null => 'The savings are locked in until '.$account->lockedUntil()->format('d M Y').'.',
+            $left < (float) $product?->min_balance => 'TZS '.number_format($product->min_balance).' must stay in the account. Close the account to take everything out.',
+            $product?->max_withdrawal_per_day > 0 && $today->sum('amount') + $amount > $product->max_withdrawal_per_day => 'Daily withdrawals are limited to TZS '.number_format($product->max_withdrawal_per_day).'.',
+            $product?->withdrawal_limit_count > 0 && $today->count() >= $product->withdrawal_limit_count => 'Only '.$product->withdrawal_limit_count.' withdrawals a day are allowed.',
+            default => null,
+        };
+
+        if ($problem) {
+            throw ValidationException::withMessages(['amount' => $problem]);
+        }
+    }
+
+    /** Pay out what is left and close the account. */
+    public function close(Request $request, SavingsAccount $account): RedirectResponse
+    {
+        $data = $request->validate(['payment_method' => ['required', 'in:Cash,Bank,Mobile_Money']]);
+
+        $balance = DB::transaction(function () use ($account, $data): float {
+            $account = SavingsAccount::whereKey($account->id)->lockForUpdate()->firstOrFail();
+            abort_unless($account->status === 'Active', 409, 'Only an active account can be closed.');
+            if ($account->lockedUntil() && $account->balance > 0) {
+                throw ValidationException::withMessages(['amount' => 'The savings are locked in until '.$account->lockedUntil()->format('d M Y').'.']);
+            }
+
+            $balance = (float) $account->balance;
+            if ($balance > 0) {
+                $transaction = $account->transactions()->create([
+                    'type' => 'Withdrawal', 'amount' => $balance, 'balance_before' => $balance, 'balance_after' => 0,
+                    'reference' => 'WDR-'.str_pad((string) ((SavingsTransaction::withoutGlobalScopes()->max('id') ?? 0) + 1), 6, '0', STR_PAD_LEFT),
+                    'description' => 'Account closed', 'payment_method' => $data['payment_method'], 'created_by' => Auth::id(),
+                ]);
+                $this->postJournal($transaction);
+            }
+            $account->update(['balance' => 0, 'status' => 'Closed', 'closed_at' => now()]);
+            AuditLog::record('CLOSE', $account, $account->account_no, 'Account closed, paid out TZS '.number_format($balance));
+
+            return $balance;
+        });
+
+        return back()->with('success', 'Account closed. TZS '.number_format($balance).' was paid out.');
+    }
+
+    /** The account's statement for a period, ready to print. */
+    public function transactions(Request $request, SavingsAccount $account): View
+    {
+        $period = ReportPeriod::fromRequest($request, 'year');
+        $before = $account->transactions()->where('created_at', '<', $period->start)->latest('id')->first();
+        $next = $account->transactions()->where('created_at', '>=', $period->start)->oldest('id')->first();
+
+        return view('savings.transactions', [
+            'account' => $account->load('client', 'product'),
+            'period' => $period,
+            'opening' => (float) ($before?->balance_after ?? $next?->balance_before ?? $account->balance),
+            'transactions' => $account->transactions()->whereDate('created_at', '>=', $period->start)->whereDate('created_at', '<=', $period->end)->orderBy('id')->get(),
+        ]);
     }
 
     // ==================== SAVINGS DASHBOARD ====================
@@ -485,9 +530,7 @@ class SavingsAccountController extends Controller
             $account = $locked[$account->id];
             $toAccount = $locked[$toAccount->id];
 
-            if ($account->balance < $amount) {
-                throw ValidationException::withMessages(['amount' => 'Insufficient balance in source account.']);
-            }
+            $this->ensureMayTakeOut($account, $amount);
 
             $fromBefore = $account->balance;
             $toBefore = $toAccount->balance;

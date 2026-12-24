@@ -1,103 +1,52 @@
 @extends('layouts.app')
 
-@section('title', 'Journal Entries')
+@section('title', 'Journal Entries - FedhaDesk')
 
 @section('content')
-
+@php $badges = ['Draft' => 'amber', 'Posted' => 'green', 'Voided' => 'red']; @endphp
 @include('partials.module-tabs', ['module' => 'accounting'])
 
-<x-page-head icon="ph-book-open" title="Journal Entries" subtitle="Posted accounting journal entries">
-    <x-slot:actions>
-        <a href="{{ route('accounting.journals.create') }}" class="kade-btn kade-btn-gold">
-            <i class="ph ph-plus"></i> New Journal Entry
-        </a>
-    </x-slot:actions>
+<x-page-head title="Journal Entries" subtitle="Loans, savings, payroll and expenses post here by themselves">
+    <x-slot:actions><a href="{{ route('accounting.journals.create') }}" class="kade-btn kade-btn-primary"><i class="ph ph-plus"></i> New entry</a></x-slot:actions>
 </x-page-head>
 
-<div class="space-y-6">
-    {{-- Filters --}}
-    <div class="filter-bar">
-        <form method="GET" action="{{ route('accounting.journals') }}" class="flex flex-wrap items-end gap-4">
-            <div class="flex-1 min-w-[160px]">
-                <label class="form-label">From Date</label>
-                <x-form.input type="date" name="from" value="{{ request('from') }}" />
-            </div>
-            <div class="flex-1 min-w-[160px]">
-                <label class="form-label">To Date</label>
-                <x-form.input type="date" name="to" value="{{ request('to') }}" />
-            </div>
-            <div class="flex-1 min-w-[160px]">
-                <label class="form-label">Status</label>
-                <x-form.select name="status">
-                    <option value="">All Statuses</option>
-                    <option value="draft" {{ request('status') === 'draft' ? 'selected' : '' }}>Draft</option>
-                    <option value="approved" {{ request('status') === 'approved' ? 'selected' : '' }}>Approved</option>
-                    <option value="voided" {{ request('status') === 'voided' ? 'selected' : '' }}>Voided</option>
-                </x-form.select>
-            </div>
-            <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-funnel"></i> Filter</button>
-            @if(request()->hasAny(['from', 'to', 'status']))
-                <a href="{{ route('accounting.journals') }}" class="kade-btn kade-btn-outline">Clear</a>
-            @endif
-        </form>
-    </div>
+<div class="flex gap-2 mb-4 overflow-x-auto pb-1">
+    @foreach([null => 'All', 'Draft' => 'Waiting to be posted', 'Posted' => 'Posted', 'Voided' => 'Voided'] as $status => $label)
+        <a href="{{ route('accounting.journals', array_filter(['status' => $status] + request()->only('from', 'to', 'search'))) }}" class="kade-chip shrink-0 !px-4 !py-2 !text-sm {{ (string) request('status') === (string) $status ? 'active' : '' }}">{{ $label }} ({{ number_format($status ? $counts->get($status, 0) : $counts->sum()) }})</a>
+    @endforeach
+</div>
 
-    {{-- Journal Table --}}
-    <x-data-card title="Journal Entries" :count="$journals->total()">
+<section class="card p-4 mb-4">
+    <form method="GET" class="grid grid-cols-2 lg:flex lg:flex-wrap items-end gap-3">
+        <input type="hidden" name="status" value="{{ request('status') }}">
+        <div class="col-span-2 lg:w-72"><label class="form-label" for="search">Number or description</label><x-form.input type="search" id="search" name="search" value="{{ request('search') }}" /></div>
+        <div><label class="form-label" for="from">From</label><x-form.input type="date" id="from" name="from" value="{{ request('from') }}" /></div>
+        <div><label class="form-label" for="to">To</label><x-form.input type="date" id="to" name="to" value="{{ request('to') }}" /></div>
+        <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-funnel"></i> Show</button>
+        @if(request()->hasAny(['from', 'to', 'search']))<a href="{{ route('accounting.journals') }}" class="kade-btn kade-btn-outline">Clear</a>@endif
+    </form>
+</section>
+
+<section class="card">
+    <div class="overflow-x-auto">
         <table class="kade-table">
-            <thead>
-                <tr>
-                    <th>Journal No</th>
-                    <th>Entry Date</th>
-                    <th>Description</th>
-                    <th class="text-right">Debit</th>
-                    <th class="text-right">Credit</th>
-                    <th class="text-center">Status</th>
-                    <th class="text-right">Actions</th>
-                </tr>
-            </thead>
+            <thead><tr><th>Date</th><th>Journal</th><th>What for</th><th class="text-right">Lines</th><th class="text-right">Amount (TZS)</th><th>Status</th></tr></thead>
             <tbody>
                 @forelse($journals as $journal)
                     <tr>
-                        <td class="font-mono font-semibold">
-                            <a href="{{ route('accounting.journals.show', $journal) }}" class="hover:underline" style="color:#2F5D5B;">
-                                {{ $journal->journal_no }}
-                            </a>
-                        </td>
-                        <td>{{ $journal->entry_date->format('d M Y') }}</td>
-                        <td class="max-w-xs truncate">{{ $journal->description }}</td>
-                        <td class="text-right tabular-nums">{{ number_format($journal->total_debit, 2) }}</td>
-                        <td class="text-right tabular-nums">{{ number_format($journal->total_credit, 2) }}</td>
-                        <td class="text-center">
-                            @php
-                                $statusBadge = ['draft' => 'badge-amber', 'approved' => 'badge-green', 'voided' => 'badge-red'];
-                            @endphp
-                            <span class="badge {{ $statusBadge[$journal->status] ?? 'badge-gray' }}">
-                                {{ ucfirst($journal->status) }}
-                            </span>
-                        </td>
-                        <td class="text-right">
-                            <div class="flex items-center justify-end gap-1.5">
-                                <a href="{{ route('accounting.journals.show', $journal) }}"
-                                   class="kade-icon-btn kade-icon-btn-brand" title="View">
-                                    <i class="ph ph-eye"></i>
-                                </a>
-                            </div>
-                        </td>
+                        <td class="whitespace-nowrap">{{ $journal->entry_date->format('d M Y') }}</td>
+                        <td class="whitespace-nowrap"><a href="{{ route('accounting.journals.show', $journal) }}" class="font-medium text-[#4E5186] hover:underline">{{ $journal->journal_no }}</a></td>
+                        <td class="min-w-60">{{ $journal->description }}</td>
+                        <td class="text-right tabular-nums">{{ $journal->lines_count }}</td>
+                        <td class="text-right tabular-nums font-semibold whitespace-nowrap">{{ number_format($journal->lines_sum_debit ?? 0, 2) }}</td>
+                        <td><span class="badge badge-{{ $badges[$journal->status] ?? 'gray' }}">{{ $journal->status }}</span></td>
                     </tr>
                 @empty
-                    <tr>
-                        <td colspan="7">
-                            <x-empty icon="ph-book-open" title="No journal entries found" subtitle="Journal entries will appear here once created." />
-                        </td>
-                    </tr>
+                    <tr><td colspan="6"><x-empty icon="ph-book-open" title="No entries found" subtitle="Try other dates or another status." /></td></tr>
                 @endforelse
             </tbody>
         </table>
-
-        <x-slot:footer>
-            <div class="px-6 py-4">{{ $journals->withQueryString()->links() }}</div>
-        </x-slot:footer>
-    </x-data-card>
-</div>
+    </div>
+    @if($journals->hasPages())<div class="px-5 py-4">{{ $journals->links() }}</div>@endif
+</section>
 @endsection

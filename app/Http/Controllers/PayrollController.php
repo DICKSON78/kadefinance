@@ -21,9 +21,15 @@ use App\Support\Tenant;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 class PayrollController extends Controller
 {
+    /** Payhead category => what the payslip calls it. */
+    private const STATUTORY = [
+        'stat-paye' => 'PAYE', 'stat-nssf-emp' => 'NSSF employee', 'stat-emp-nssf' => 'NSSF employer', 'stat-emp-sdl' => 'SDL', 'stat-emp-wcf' => 'WCF',
+    ];
+
     public function index(Request $request)
     {
         $month = $request->input('month', PayrollSalary::query()->max('payroll_month') ?? now()->format('Y-m'));
@@ -114,6 +120,24 @@ class PayrollController extends Controller
         }
 
         return $value;
+    }
+
+    /** What approved salaries of a month owe the tax authority and the funds, per employee. */
+    public function statutory(Request $request): View
+    {
+        $request->validate(['month' => ['nullable', 'date_format:Y-m']]);
+        $month = $request->query('month') ?? now()->format('Y-m');
+
+        $rows = PayrollSalary::where('payroll_month', $month)->whereIn('status', ['Approved', 'Paid'])
+            ->with(['employee', 'breakdowns.payhead'])->get()
+            ->map(fn (PayrollSalary $salary): array => [
+                'employee' => $salary->employee,
+                'gross' => (float) $salary->gross_pay,
+                'amounts' => $salary->breakdowns->filter(fn ($item) => str_starts_with((string) $item->payhead?->category, 'stat-'))
+                    ->groupBy(fn ($item) => $item->payhead->category)->map(fn ($items) => (float) $items->sum('amount')),
+            ]);
+
+        return view('payroll.statutory', ['month' => $month, 'rows' => $rows, 'columns' => self::STATUTORY]);
     }
 
     public function employees()

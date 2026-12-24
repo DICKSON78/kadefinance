@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Women & Men - KADEFinance')
+@section('title', 'Women & Men - FedhaDesk')
 
 @section('content')
 @php

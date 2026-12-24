@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Payroll - KADEFinance')
+@section('title', 'Payroll - FedhaDesk')
 
 @section('content')
 
@@ -23,7 +23,7 @@
     <x-stat-card icon="ph-users-three" label="Active Employees" value="{{ number_format($stats['employees']) }}" />
     <x-stat-card icon="ph-stack" label="{{ $stats['month'] }} Salaries" value="{{ number_format($salaries->count()) }}" />
     <x-stat-card icon="ph-file-text" label="Gross Pay" value="TZS {{ number_format($stats['gross']) }}" />
-    <x-stat-card icon="ph-hand-coins" label="Net Pay" value="TZS {{ number_format($stats['net']) }}" />
+    <x-stat-card icon="ph-money-wavy" label="Net Pay" value="TZS {{ number_format($stats['net']) }}" />
 </div>
 
 <!-- Process Run + Filter -->
@@ -50,7 +50,7 @@
 <div class="card mb-6">
     <div class="card-header">
         <h3 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
-            <i class="ph ph-list-bullets text-sm" style="color:#2F5D5B;"></i> Salaries — {{ $month }}
+            <i class="ph ph-list-bullets text-sm" style="color:#4E5186;"></i> Salaries — {{ $month }}
         </h3>
         <form method="GET" action="{{ route('payroll.index') }}" class="flex flex-wrap items-center gap-2">
             <x-form.input type="month" name="month" value="{{ request('month', $month) }}" class="w-44"/>
@@ -91,7 +91,7 @@
                     <td class="text-right text-gray-700">TZS {{ number_format($salary->total_earnings) }}</td>
                     <td class="text-right text-gray-700">TZS {{ number_format($salary->total_deductions) }}</td>
                     <td class="text-right text-gray-900">TZS {{ number_format($salary->gross_pay) }}</td>
-                    <td class="text-right font-semibold" style="color:#2F5D5B;">TZS {{ number_format($salary->net_pay) }}</td>
+                    <td class="text-right font-semibold" style="color:#4E5186;">TZS {{ number_format($salary->net_pay) }}</td>
                     <td>
                         @php $m = ['Draft'=>'amber','Approved'=>'blue','Paid'=>'green','Cancelled'=>'gray']; @endphp
                         <span class="badge badge-{{ $m[$salary->status] ?? 'gray' }}">{{ $salary->status }}</span>
@@ -162,7 +162,7 @@
                     <td class="text-right text-gray-600">{{ $run->total_employees }}</td>
                     <td class="text-right">TZS {{ number_format($run->total_gross) }}</td>
                     <td class="text-right">TZS {{ number_format($run->total_deductions) }}</td>
-                    <td class="text-right font-semibold" style="color:#2F5D5B;">TZS {{ number_format($run->total_net) }}</td>
+                    <td class="text-right font-semibold" style="color:#4E5186;">TZS {{ number_format($run->total_net) }}</td>
                     <td><span class="badge badge-green">{{ $run->status }}</span></td>
                     <td class="text-gray-400 text-sm">{{ $run->processed_at?->format('d M Y H:i') }}</td>
                 </tr>

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Loan Classification Return - KADEFinance')
+@section('title', 'Loan Classification Return - FedhaDesk')
 
 @section('content')
 
@@ -37,7 +37,7 @@
 <div class="card">
     <div class="print-header no-print">
         <div style="text-align:center; margin:0 0 12px;">
-            <h1 style="font-size:20px; color:#2F5D5B; margin:0;">{{ $institution?->name }}</h1>
+            <h1 style="font-size:20px; color:#4E5186; margin:0;">{{ $institution?->name }}</h1>
             <p style="margin:2px 0; font-size:13px;">Loan Classification &amp; Provisioning Return — As at {{ \Carbon\Carbon::parse($asOf)->format('d M Y') }}</p>
             <p style="margin:0; font-size:12px; color:#4b5563;">BOT Licence: {{ $institution?->bot_license_no ?? '—' }} @if($institution?->tin_no) | TIN: {{ $institution?->tin_no }} @endif</p>
         </div>
@@ -73,8 +73,8 @@
     </div>
     <div class="card-body border-t border-gray-200">
         <p class="text-sm text-gray-600">
-            <span class="font-semibold" style="color:#2F5D5B;">NPL (DPD &gt; 30 days):</span> TZS {{ number_format($return['npl']) }}
-            &nbsp;·&nbsp; <span class="font-semibold" style="color:#2F5D5B;">NPL Ratio:</span> {{ number_format($return['nplRatio'] * 100, 2) }}%
+            <span class="font-semibold" style="color:#4E5186;">NPL (DPD &gt; 30 days):</span> TZS {{ number_format($return['npl']) }}
+            &nbsp;·&nbsp; <span class="font-semibold" style="color:#4E5186;">NPL Ratio:</span> {{ number_format($return['nplRatio'] * 100, 2) }}%
         </p>
     </div>
 </div>

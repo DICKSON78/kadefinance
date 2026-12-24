@@ -10,14 +10,14 @@
                 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:8px;overflow:hidden;">
                     <tr>
                         <td style="background:#2F5D5B;padding:20px 28px;color:#ffffff;">
-                            <span style="font-size:20px;font-weight:bold;">KADEFinance</span>
+                            <span style="font-size:20px;font-weight:bold;">FedhaDesk</span>
                             <span style="float:right;font-size:12px;opacity:.85;">Password Reset</span>
                         </td>
                     </tr>
                     <tr>
                         <td style="padding:28px;line-height:1.6;color:#27272a;">
                             <p>Hello <strong>{{ $name }}</strong>,</p>
-                            <p>We received a request to reset the password for your KADEFinance account.
+                            <p>We received a request to reset the password for your FedhaDesk account.
                                Click the button below within the next <strong>60 minutes</strong> to choose a new password.</p>
 
                             <p style="text-align:center;margin:28px 0;">

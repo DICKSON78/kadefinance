@@ -1,4 +1,4 @@
-@props(['name', 'href', 'code' => null, 'icon' => 'ph-package', 'color' => '#2F5D5B', 'active' => true, 'rate', 'rateNote', 'terms' => [], 'usage' => null])
+@props(['name', 'href', 'code' => null, 'icon' => 'ph-package', 'color' => '#4E5186', 'active' => true, 'rate', 'rateNote', 'terms' => [], 'usage' => null])
 
 <article class="product-card {{ $active ? '' : 'is-inactive' }}">
     <header>

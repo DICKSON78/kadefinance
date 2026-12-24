@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 class SavingsAccount extends Model
 {
@@ -22,6 +23,15 @@ class SavingsAccount extends Model
         'closed_at' => 'datetime',
         'auto_renewal' => 'boolean',
     ];
+
+    /** The last day of the product's lock-in, or null once the money is free. */
+    public function lockedUntil(): ?Carbon
+    {
+        $days = (int) $this->product?->lock_in_period_days;
+        $until = $days > 0 ? ($this->opened_at ?? $this->created_at)->copy()->startOfDay()->addDays($days) : null;
+
+        return $until?->gt(today()) ? $until : null;
+    }
 
     public function client()
     {

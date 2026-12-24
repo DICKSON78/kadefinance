@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Council loans - KADEFinance')
+@section('title', 'Council loans - FedhaDesk')
 
 @section('content')
 @php
@@ -43,7 +43,7 @@
                 <tbody>
                     @forelse($assessments as $row)
                         <tr>
-                            <td><a href="{{ route('vicoba.council.show', $row['group']) }}" class="font-semibold text-[#2F5D5B] hover:underline">{{ $row['group']->name }}</a></td>
+                            <td><a href="{{ route('vicoba.council.show', $row['group']) }}" class="font-semibold text-[#4E5186] hover:underline">{{ $row['group']->name }}</a></td>
                             <td>{{ $row['category'] ?? 'Not chosen' }}</td>
                             <td><span class="badge badge-{{ $colors[$row['status']] }}">{{ $statuses[$row['status']] }}</span></td>
                             <td class="text-right tabular-nums">{{ $row['met'] }} of {{ count($row['requirements']) }}</td>
@@ -52,7 +52,7 @@
                             <td class="text-right tabular-nums">{{ $row['savings']['requested'] ? number_format($row['savings']['requested']) : '—' }}</td>
                         </tr>
                     @empty
-                        <tr><td colspan="7" class="text-center py-8 text-gray-500">No savings groups yet. <a href="{{ route('vicoba.index') }}" class="text-[#2F5D5B] underline">Start one</a>.</td></tr>
+                        <tr><td colspan="7" class="text-center py-8 text-gray-500">No savings groups yet. <a href="{{ route('vicoba.index') }}" class="text-[#4E5186] underline">Start one</a>.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -65,7 +65,7 @@
         <section class="card p-4">
             <h2 class="font-semibold mb-2">How councils share it</h2>
             <p class="text-sm text-gray-600">By law a council sets aside 10% of its own revenue, without interest: 40% for women, 40% for youth and 20% for persons with disabilities.</p>
-            <a href="{{ config('council_loans.sources.act.url') }}" target="_blank" rel="noopener" class="text-sm text-[#2F5D5B] underline mt-2 inline-block">Local Government Finances Act, s. 37A</a>
+            <a href="{{ config('council_loans.sources.act.url') }}" target="_blank" rel="noopener" class="text-sm text-[#4E5186] underline mt-2 inline-block">Local Government Finances Act, s. 37A</a>
         </section>
     </x-slot:rail>
 </x-dashboard>

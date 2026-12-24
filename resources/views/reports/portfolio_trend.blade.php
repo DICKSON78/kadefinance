@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Portfolio Trend - KADEFinance')
+@section('title', 'Portfolio Trend - FedhaDesk')
 
 @section('content')
 <div class="page-header">
@@ -19,7 +19,7 @@
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
     <x-stat-card icon="ph-file-text" label="New Loans (12 mo)" value="{{ number_format(collect($months)->sum('new_loans')) }}" />
     <x-stat-card icon="ph-money-wavy" label="Disbursed (12 mo)" value="TZS {{ number_format(collect($months)->sum('disbursed')) }}" />
-    <x-stat-card icon="ph-hand-coins" label="Collected (12 mo)" value="TZS {{ number_format(collect($months)->sum('collections')) }}" />
+    <x-stat-card icon="ph-money-wavy" label="Collected (12 mo)" value="TZS {{ number_format(collect($months)->sum('collections')) }}" />
     <x-stat-card icon="ph-warning-circle" label="Overdue Now" value="TZS {{ number_format(collect($months)->sum('par_amount')) }}" />
 </div>
 
@@ -52,14 +52,14 @@
                     <td class="text-right text-gray-600">{{ $month['new_loans'] }}</td>
                     <td class="text-right text-gray-900">TZS {{ number_format($month['disbursed']) }}</td>
                     <td class="text-right text-gray-900">TZS {{ number_format($month['collections']) }}</td>
-                    <td class="text-right" style="color:#2F5D5B;">TZS {{ number_format($month['active_portfolio']) }}</td>
+                    <td class="text-right" style="color:#4E5186;">TZS {{ number_format($month['active_portfolio']) }}</td>
                     <td class="text-right {{ $month['par_amount'] > 0 ? 'text-red-600 font-semibold' : 'text-gray-400' }}">TZS {{ number_format($month['par_amount']) }}</td>
                 </tr>
                 @endforeach
                 <tr class="font-bold" style="background:#f8fafc;">
                     <td class="text-gray-900">Total</td>
                     <td class="text-right">{{ number_format(collect($months)->sum('new_loans')) }}</td>
-                    <td class="text-right" style="color:#2F5D5B;">TZS {{ number_format(collect($months)->sum('disbursed')) }}</td>
+                    <td class="text-right" style="color:#4E5186;">TZS {{ number_format(collect($months)->sum('disbursed')) }}</td>
                     <td class="text-right text-gray-900">TZS {{ number_format(collect($months)->sum('collections')) }}</td>
                     <td class="text-right text-gray-900">TZS {{ number_format(collect($months)->sum('active_portfolio')) }}</td>
                     <td class="text-right text-red-600">TZS {{ number_format(collect($months)->sum('par_amount')) }}</td>

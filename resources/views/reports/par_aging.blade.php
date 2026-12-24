@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'PAR Aging - KADEFinance')
+@section('title', 'PAR Aging - FedhaDesk')
 
 @section('content')
 <div class="page-header">
@@ -56,7 +56,7 @@
                     <tr class="font-bold" style="background:#f8fafc;">
                         <td class="text-gray-900">Total</td>
                         <td class="text-right text-gray-900">{{ number_format($buckets->sum('count')) }}</td>
-                        <td class="text-right" style="color:#2F5D5B;">TZS {{ number_format($buckets->sum('amount')) }}</td>
+                        <td class="text-right" style="color:#4E5186;">TZS {{ number_format($buckets->sum('amount')) }}</td>
                         <td class="text-right text-gray-900">100.00%</td>
                     </tr>
                 </tbody>

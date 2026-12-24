@@ -1,112 +1,76 @@
 @extends('layouts.app')
 
-@section('title', ($recon ? 'Edit ' : 'New ') . 'Reconciliation - KADEFinance')
+@section('title', 'Reconciliation - FedhaDesk')
 
 @section('content')
-<x-page-head icon="ph-handshake" title="{{ $recon ? 'Edit Reconciliation' : 'New Reconciliation' }}" subtitle="Match cleared bank items to the closing statement balance">
-    <x-slot:actions>
-        <a href="{{ route('accounting.reconciliation.index') }}" class="kade-btn kade-btn-outline">
-            <i class="ph ph-arrow-left"></i> All Reconciliations
-        </a>
-    </x-slot:actions>
-</x-page-head>
+@php
+    $amounts = $items->mapWithKeys(fn ($line) => [$line->id => round($line->debit - $line->credit, 2)]);
+    $day = fn (string $date) => \Carbon\Carbon::parse($date)->format('d M Y');
+@endphp
+<x-page-head title="{{ $recon ? 'Edit reconciliation' : 'New reconciliation' }}" subtitle="Tick what appears on the statement. The difference must come to zero." back="1" backUrl="{{ route('accounting.reconciliation.index') }}" />
 
-@if($errors->any())
-    <div class="filter-bar" style="background:#fef2f2; border-color:#fecaca;">
-        <ul class="list-disc ml-6 text-sm" style="color:#b91c1c;">
-            @foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach
-        </ul>
-    </div>
-@endif
+@unless($recon)
+    <section class="card p-4 mb-4">
+        <form method="GET" action="{{ route('accounting.reconciliation.create') }}" class="grid grid-cols-2 lg:flex items-end gap-3">
+            <div class="col-span-2 lg:w-72"><label class="form-label" for="coa_id">Account</label>
+                <x-form.select id="coa_id" name="coa_id">@foreach($accounts as $account)<option value="{{ $account->id }}" @selected($coaId == $account->id)>{{ $account->name }}</option>@endforeach</x-form.select></div>
+            <div><label class="form-label" for="started_at">From</label><x-form.input type="date" id="started_at" name="started_at" value="{{ $startedAt }}" /></div>
+            <div><label class="form-label" for="ended_at">To</label><x-form.input type="date" id="ended_at" name="ended_at" value="{{ $endedAt }}" /></div>
+            <button type="submit" class="kade-btn kade-btn-outline">Load entries</button>
+        </form>
+    </section>
+@endunless
 
-<div class="filter-bar">
-    <form method="GET" action="{{ route('accounting.reconciliation.create') }}" class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
-        <div>
-            <label class="form-label">Cash / Bank Account</label>
-            <x-form.select name="coa_id">
-                @foreach($accounts as $account)
-                    <option value="{{ $account->id }}" @selected($coaId == $account->id)>{{ $account->code }} — {{ $account->name }}</option>
-                @endforeach
-            </x-form.select>
-        </div>
-        <div>
-            <label class="form-label">From date</label>
-            <x-form.input type="date" name="started_at" value="{{ $startedAt }}" />
-        </div>
-        <div>
-            <label class="form-label">To date</label>
-            <x-form.input type="date" name="ended_at" value="{{ $endedAt }}" />
-        </div>
-        <div>
-            <button type="submit" class="kade-btn kade-btn-gold"><i class="ph ph-funnel"></i> Load items</button>
-        </div>
-    </form>
-</div>
-
-<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="ph-sign-in" tone="brand" label="Opening Balance" value="{{ number_format($opening, 2) }}" />
-    <x-stat-card icon="ph-checks" tone="green" label="Cleared" value="{{ number_format($clearedAmount, 2) }}" />
-    <x-stat-card icon="ph-sign-out" tone="brand" label="Closing Balance" value="{{ number_format($closing, 2) }}" />
-    <x-stat-card icon="ph-not-equals" :tone="(abs($difference) < 0.01 && $closing > 0) ? 'green' : 'red'" label="Difference" value="{{ number_format($difference, 2) }}" :hint2="(abs($difference) < 0.01 && $closing > 0) ? 'Reconciled' : 'Does not match yet'" />
-</div>
-
-@if($closing > 0 && abs($difference) < 0.01)
-    <div class="card mb-6" style="border-left:4px solid #16a34a; border-color:#bbf7d0;">
-        <div class="card-body flex items-center gap-2" style="color:#15803d;">
-            <i class="ph ph-check-circle"></i>
-            <span class="text-sm font-medium">Reconciliation is balanced — cleared items match the closing statement balance.</span>
-        </div>
-    </div>
-@endif
-
-<form method="POST" action="{{ $recon ? route('accounting.reconciliation.update', $recon) : route('accounting.reconciliation.store') }}">
+<form method="POST" action="{{ $recon ? route('accounting.reconciliation.update', $recon) : route('accounting.reconciliation.store') }}" class="grid xl:grid-cols-[minmax(0,1fr)_20rem] gap-4 items-start"
+      x-data="{
+          amounts: @js((object) $amounts->all()),
+          cleared: @js($clearedIds->map(fn ($id) => (string) $id)->all()),
+          closing: @js((string) old('closing_balance', $recon?->closing_balance ?? '')),
+          get ticked() { return this.cleared.reduce((sum, id) => sum + (this.amounts[id] || 0), 0) },
+          get gap() { return Math.round(((parseFloat(this.closing) || 0) - {{ $opening }} - this.ticked) * 100) / 100 },
+          money(amount) { return amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
+      }">
     @csrf
     @if($recon) @method('PUT') @endif
     <input type="hidden" name="coa_id" value="{{ $coaId }}">
     <input type="hidden" name="started_at" value="{{ $startedAt }}">
     <input type="hidden" name="ended_at" value="{{ $endedAt }}">
-    <input type="hidden" name="closing_balance" value="{{ $closing }}">
 
-    <x-data-card title="Bank statement items" subtitle="{{ \Carbon\Carbon::parse($startedAt)->format('d M Y') }} to {{ \Carbon\Carbon::parse($endedAt)->format('d M Y') }}">
-        <table class="data-table">
-            <thead>
-                <tr>
-                    <th>Clear</th>
-                    <th>Date</th>
-                    <th>Journal No</th>
-                    <th>Memo</th>
-                    <th class="text-right">Amount (TZS)</th>
-                </tr>
-            </thead>
-            <tbody>
-                @forelse($items as $item)
-                <tr>
-                    <td class="text-center">
-                        <input type="checkbox" name="cleared[]" value="{{ $item->id }}" @checked(in_array($item->id, $clearedIds)) class="form-checkbox" style="accent-color:#2F5D5B;">
-                    </td>
-                    <td class="whitespace-nowrap">{{ $item->journal->entry_date->format('Y-m-d') }}</td>
-                    <td class="font-semibold" style="color:#2F5D5B;">{{ $item->journal->journal_no }}</td>
-                    <td>{{ $item->memo ?: $item->journal->description }}</td>
-                    <td class="text-right tabular-nums font-mono">{{ number_format($item->debit - $item->credit, 2) }}</td>
-                </tr>
-                @empty
-                <tr><td colspan="5">
-                    <x-empty icon="ph-list-checks" title="No ledger lines" subtitle="No posted ledger lines for this account in the selected period." />
-                </td></tr>
-                @endforelse
-            </tbody>
-        </table>
-        <x-slot:footer>
-            <div class="sticky-actions">
-                <label class="flex items-center gap-2 text-sm text-gray-600">
-                    <input type="checkbox" name="reconciled" value="1" @checked($recon ? $recon->reconciled : (abs($difference) < 0.01)) class="form-checkbox" style="accent-color:#2F5D5B;">
-                    Mark as reconciled
-                </label>
-                <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> {{ $recon ? 'Update' : 'Save' }} Reconciliation</button>
-            </div>
-        </x-slot:footer>
-    </x-data-card>
+    <section class="card min-w-0">
+        <div class="card-header">
+            <div><h2 class="font-semibold">{{ $accounts->firstWhere('id', $coaId)?->name ?? 'Account' }}</h2><p class="text-sm text-gray-500">{{ $day($startedAt) }} to {{ $day($endedAt) }}</p></div>
+            @if($items->isNotEmpty())<button type="button" class="kade-btn kade-btn-outline kade-btn-sm" @click="cleared = cleared.length === {{ $items->count() }} ? [] : Object.keys(amounts)" x-text="cleared.length === {{ $items->count() }} ? 'Untick all' : 'Tick all'"></button>@endif
+        </div>
+        <div class="overflow-x-auto">
+            <table class="kade-table">
+                <thead><tr><th></th><th>Date</th><th>Journal</th><th>What for</th><th class="text-right">In</th><th class="text-right">Out</th></tr></thead>
+                <tbody>
+                    @forelse($items as $line)
+                        <tr>
+                            <td><input type="checkbox" name="cleared[]" value="{{ $line->id }}" x-model="cleared" class="size-4 accent-[#5F6299]" aria-label="On the statement"></td>
+                            <td class="whitespace-nowrap">{{ $line->journal->entry_date->format('d M Y') }}</td>
+                            <td class="whitespace-nowrap">{{ $line->journal->journal_no }}</td>
+                            <td class="min-w-52">{{ $line->journal->description }}</td>
+                            <td class="text-right tabular-nums whitespace-nowrap">{{ $line->debit > 0 ? number_format($line->debit, 2) : '' }}</td>
+                            <td class="text-right tabular-nums whitespace-nowrap">{{ $line->credit > 0 ? number_format($line->credit, 2) : '' }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="6"><x-empty icon="ph-list-checks" title="No entries" subtitle="Nothing was posted to this account between these dates." /></td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <aside class="card p-5 xl:sticky xl:top-20 space-y-4">
+        <div><label class="form-label" for="closing_balance">Closing balance on the statement <span class="req">*</span></label><x-form.input type="number" step="0.01" id="closing_balance" name="closing_balance" x-model="closing" required /></div>
+        <dl class="space-y-2 text-sm">
+            <div class="flex justify-between gap-4"><dt class="text-gray-600">Opening balance in the books</dt><dd class="tabular-nums font-medium">{{ number_format($opening, 2) }}</dd></div>
+            <div class="flex justify-between gap-4"><dt class="text-gray-600">Ticked entries</dt><dd class="tabular-nums font-medium" x-text="money(ticked)"></dd></div>
+            <div class="flex justify-between gap-4 border-y border-[#C9CDE0] py-3 text-base font-semibold"><dt>Difference</dt><dd class="tabular-nums" :class="closing !== '' && (gap === 0 ? 'text-green-700' : 'text-red-700')" x-text="closing === '' ? '—' : money(gap)"></dd></div>
+        </dl>
+        <p class="text-sm text-gray-600" x-show="closing !== '' && gap === 0">The books agree with the statement.</p>
+        <button type="submit" class="kade-btn kade-btn-primary w-full" x-text="closing !== '' && gap === 0 ? 'Finish' : 'Save for later'">Save</button>
+    </aside>
 </form>
-
-<style media="print">.kade-btn, form input[type=checkbox] { display: none; }</style>
 @endsection

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Savings Accounts - KADEFinance')
+@section('title', 'Savings Accounts - FedhaDesk')
 
 @section('content')
 
@@ -72,7 +72,7 @@
         <tbody>
             @forelse($accounts as $account)
             <tr>
-                <td class="font-semibold" style="color:#2F5D5B;">{{ $account->account_no }}</td>
+                <td class="font-semibold" style="color:#4E5186;">{{ $account->account_no }}</td>
                 <td>
                     <div class="cell-client">
                         <x-avatar :name="$account->client?->full_name ?? ''" tone="gold" />

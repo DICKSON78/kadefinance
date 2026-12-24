@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Savings Products - KADEFinance')
+@section('title', 'Savings Products - FedhaDesk')
 @section('content')
 
 @include('partials.module-tabs', ['module' => 'savings'])

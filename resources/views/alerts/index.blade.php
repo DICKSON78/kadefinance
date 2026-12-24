@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Notifications - KADEFinance')
+@section('title', 'Notifications - FedhaDesk')
 
 @section('content')
 <x-page-head title="Notifications" subtitle="What needs you, newest first.">

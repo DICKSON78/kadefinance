@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Deposit ' . $deposit->deposit_no . ' - KADEFinance')
+@section('title', 'Deposit ' . $deposit->deposit_no . ' - FedhaDesk')
 
 @section('content')
 @php
@@ -89,7 +89,7 @@
                         </h3>
                         <p class="text-xs text-gray-500 mt-0.5">Installment progress</p>
                     </div>
-                    <span class="font-semibold" style="color:#2F5D5B;">{{ $pct }}%</span>
+                    <span class="font-semibold" style="color:#4E5186;">{{ $pct }}%</span>
                 </div>
                 <div class="px-6 py-4">
                     <div class="progress">
@@ -117,7 +117,7 @@
                 <tbody>
                     @forelse($deposit->installments as $inst)
                     <tr>
-                        <td class="font-semibold" style="color:#2F5D5B;">{{ $inst->installment_no }}</td>
+                        <td class="font-semibold" style="color:#4E5186;">{{ $inst->installment_no }}</td>
                         <td class="text-right tabular-nums font-semibold text-gray-900">TZS {{ number_format($inst->amount) }}</td>
                         <td class="text-gray-500">{{ $inst->due_date?->format('d M Y') }}</td>
                         <td class="text-gray-500">{{ $inst->paid_date?->format('d M Y') ?? '—' }}</td>
@@ -134,7 +134,7 @@
                     @endforelse
                 </tbody>
                 <tfoot>
-                    <tr style="background: rgba(47,93,91,0.03); font-weight: 700;">
+                    <tr style="background: #F4F5FB; font-weight: 700;">
                         <td class="p-3" colspan="2">Total</td>
                         <td class="p-3 text-right tabular-nums">TZS {{ number_format($deposit->installments->sum('amount')) }}</td>
                         <td class="p-3" colspan="2">{{ number_format($deposit->installments->where('status', 'Paid')->count()) }} installments paid</td>

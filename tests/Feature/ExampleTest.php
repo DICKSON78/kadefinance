@@ -14,7 +14,7 @@ class ExampleTest extends TestCase
         $response = $this->get('/');
 
         $response->assertOk();
-        $this->assertStringContainsString('KADE', $response->getContent());
+        $this->assertStringContainsString('FedhaDesk', $response->getContent());
 
         // /dashboard requires auth, so guests are redirected to login
         $follow = $this->get('/dashboard');

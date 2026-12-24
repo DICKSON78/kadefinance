@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'CTR Register - KADEFinance')
+@section('title', 'CTR Register - FedhaDesk')
 
 @section('content')
 
@@ -46,7 +46,7 @@
 <div class="card">
     <div class="print-header no-print">
         <div style="text-align:center; margin:0 0 12px;">
-            <h1 style="font-size:20px; color:#2F5D5B; margin:0;">{{ $institution?->name }}</h1>
+            <h1 style="font-size:20px; color:#4E5186; margin:0;">{{ $institution?->name }}</h1>
             <p style="margin:2px 0; font-size:13px;">Currency Transaction Register — {{ $from }} to {{ $to }}</p>
             <p style="margin:0; font-size:12px; color:#4b5563;">Threshold: TZS {{ number_format($threshold) }} | AML Act No. 9 of 2021</p>
         </div>

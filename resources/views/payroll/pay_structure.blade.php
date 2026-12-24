@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Pay Structure - ' . $employee->full_name . ' - KADEFinance')
+@section('title', 'Pay Structure - ' . $employee->full_name . ' - FedhaDesk')
 
 @section('content')
 <div class="page-header">

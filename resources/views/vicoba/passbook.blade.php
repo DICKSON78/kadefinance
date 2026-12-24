@@ -58,7 +58,7 @@
             <tbody>
                 @forelse ($member->loans()->orderByDesc('id')->get() as $loan)
                 <tr>
-                    <td class="font-semibold" style="color:#2F5D5B;">{{ $loan->loan_no }}</td>
+                    <td class="font-semibold" style="color:#4E5186;">{{ $loan->loan_no }}</td>
                     <td>{{ $loan->disbursed_at?->format('d/m/Y') }}</td>
                     <td class="text-right">{{ number_format($loan->principal, 2) }}</td>
                     <td class="text-right">{{ number_format($loan->interest_amount, 2) }}</td>
@@ -81,7 +81,7 @@
 <div class="card">
     <div class="print-header no-print">
         <div style="text-align:center; margin:0 0 12px;">
-            <h1 style="font-size:20px; color:#2F5D5B; margin:0;">{{ $institution->name }}</h1>
+            <h1 style="font-size:20px; color:#4E5186; margin:0;">{{ $institution->name }}</h1>
             <p style="margin:2px 0; font-size:13px;">VICOBA Member Passbook — {{ $member->client->full_name }}</p>
             <p style="margin:0; font-size:12px; color:#4b5563;">{{ $group->name }} ({{ $group->code }}) · {{ $member->member_no }}</p>
         </div>
@@ -107,7 +107,7 @@
             <tbody>
                 @forelse ($items as $it)
                 <tr>
-                    <td class="font-semibold" style="color:#2F5D5B;">{{ $it->meeting->meeting_no }}</td>
+                    <td class="font-semibold" style="color:#4E5186;">{{ $it->meeting->meeting_no }}</td>
                     <td>{{ $it->meeting->meeting_date->format('d/m/Y') }}</td>
                     <td class="text-right">{{ $it->shares }}</td>
                     <td class="text-right">{{ number_format($it->share_amount, 2) }}</td>
@@ -121,7 +121,7 @@
                 @endforelse
             </tbody>
             <tfoot>
-                <tr class="font-bold" style="background:#f8fafc;">
+                <tr>
                     <td colspan="3">Cumulative</td>
                     <td class="text-right">TZS {{ number_format($sharesTotal, 2) }}</td>
                     <td class="text-right">TZS {{ number_format($member->social_fund, 2) }}</td>

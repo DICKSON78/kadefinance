@@ -1,134 +1,68 @@
 @extends('layouts.app')
 
-@section('title', 'Accounting Periods - KADEFinance')
+@section('title', 'Accounting Periods - FedhaDesk')
 
 @section('content')
-
+@php $badges = ['Open' => 'green', 'Closed' => 'amber', 'Locked' => 'gray']; @endphp
 @include('partials.module-tabs', ['module' => 'accounting'])
 
-<x-page-head icon="ph-calendar-blank" title="Accounting Periods" subtitle="Open, close and lock accounting periods">
+<x-page-head title="Accounting Periods" subtitle="Close a month once its figures are final. Nothing can be posted into it after that.">
     <x-slot:actions>
-        <form method="POST" action="{{ route('accounting.periods.current') }}">
-            @csrf
-            <button type="submit" class="kade-btn kade-btn-gold">
-                <i class="ph ph-calendar-check"></i>
-                <span>Create Current Period</span>
-            </button>
-        </form>
-        <button type="button" class="kade-btn kade-btn-primary" onclick="openModal('periodModal')">
-            <i class="ph ph-plus"></i>
-            <span>New Period</span>
-        </button>
+        @unless($currentPeriod)
+            <form method="POST" action="{{ route('accounting.periods.current') }}">@csrf<button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-calendar-check"></i> Open {{ now()->format('F Y') }}</button></form>
+        @endunless
+        <button type="button" class="kade-btn {{ $currentPeriod ? 'kade-btn-primary' : 'kade-btn-outline' }}" onclick="openModal('periodModal')"><i class="ph ph-plus"></i> New period</button>
     </x-slot:actions>
 </x-page-head>
 
-<div class="space-y-6">
-    @if($currentPeriod)
-    <div class="card" style="border-left: 4px solid #3b82f6;">
-        <div class="card-body flex items-center gap-3 text-sm">
-            <i class="ph ph-info text-blue-500"></i>
-            <div>
-                <strong>Current open period:</strong>
-                {{ $currentPeriod->name }}
-                ({{ $currentPeriod->start_date?->format('d M Y') }} to {{ $currentPeriod->end_date?->format('d M Y') }})
-            </div>
-        </div>
-    </div>
-    @else
-    <div class="card" style="border-left: 4px solid #8387B7;">
-        <div class="card-body flex items-center gap-3 text-sm text-amber-700">
-            <i class="ph ph-warning" style="color:#6E72A8;"></i>
-            <div>No open period covers the current month. Click <strong>Create Current Period</strong> to open {{ now()->format('F Y') }}.</div>
-        </div>
-    </div>
-    @endif
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+    <x-stat-card icon="ph-calendar-check" label="Current period" :value="$currentPeriod?->name ?? 'None open'" :hint2="$currentPeriod ? 'Until '.$currentPeriod->end_date->format('d M Y') : 'Open this month to keep the books in order'" />
+    @foreach(['Open' => 'ph-lock-simple-open', 'Closed' => 'ph-lock-simple', 'Locked' => 'ph-lock-key'] as $status => $icon)
+        <x-stat-card :icon="$icon" :label="$status" :value="number_format($periods->where('status', $status)->count())" />
+    @endforeach
+</div>
 
-    <x-data-card title="Accounting Periods" :count="$periods->count()">
+<section class="card">
+    <div class="overflow-x-auto [&_td]:whitespace-nowrap">
         <table class="kade-table">
-            <thead>
-                <tr>
-                    <th>Name</th>
-                    <th>Start Date</th>
-                    <th>End Date</th>
-                    <th>Status</th>
-                    <th>Notes</th>
-                    <th class="text-right">Actions</th>
-                </tr>
-            </thead>
+            <thead><tr><th>Period</th><th>Dates</th><th>Status</th><th>Closed on</th><th>Notes</th><th></th></tr></thead>
             <tbody>
                 @forelse($periods as $period)
-                <tr>
-                    <td class="font-semibold text-gray-900">{{ $period->name }}</td>
-                    <td class="text-gray-500">{{ $period->start_date?->format('d M Y') }}</td>
-                    <td class="text-gray-500">{{ $period->end_date?->format('d M Y') }}</td>
-                    <td>
-                        @php
-                            $map = ['Open' => 'green', 'Closed' => 'amber', 'Locked' => 'gray'];
-                        @endphp
-                        <span class="badge badge-{{ $map[$period->status] ?? 'gray' }}">{{ $period->status }}</span>
-                    </td>
-                    <td class="text-gray-500">{{ $period->notes ?? '—' }}</td>
-                    <td>
-                        <div class="flex items-center justify-end gap-1.5">
-                            <form method="POST" action="{{ route('accounting.periods.close', $period) }}" data-confirm="Close {{ $period->name }}?">
-                                @csrf
-                                <button type="submit" class="kade-icon-btn kade-icon-btn-amber {{ $period->status === 'Open' ? '' : 'opacity-40 pointer-events-none' }}" title="Close">
-                                    <i class="ph ph-lock-simple-open"></i>
-                                </button>
-                            </form>
-                            <form method="POST" action="{{ route('accounting.periods.lock', $period) }}" data-confirm="Lock {{ $period->name }}?">
-                                @csrf
-                                <button type="submit" class="kade-icon-btn kade-icon-btn-gray {{ $period->status === 'Closed' ? '' : 'opacity-40 pointer-events-none' }}" title="Lock">
-                                    <i class="ph ph-lock-simple"></i>
-                                </button>
-                            </form>
-                            <form method="POST" action="{{ route('accounting.periods.open', $period) }}" data-confirm="Reopen {{ $period->name }}?">
-                                @csrf
-                                <button type="submit" class="kade-icon-btn kade-icon-btn-blue {{ $period->status === 'Open' ? 'opacity-40 pointer-events-none' : '' }}" title="Reopen">
-                                    <i class="ph ph-arrow-counter-clockwise"></i>
-                                </button>
-                            </form>
-                        </div>
-                    </td>
-                </tr>
+                    <tr>
+                        <td class="font-medium">{{ $period->name }}</td>
+                        <td>{{ $period->start_date?->format('d M Y') }} to {{ $period->end_date?->format('d M Y') }}</td>
+                        <td><span class="badge badge-{{ $badges[$period->status] ?? 'gray' }}">{{ $period->status }}</span></td>
+                        <td>{{ $period->closed_at ? \Carbon\Carbon::parse($period->closed_at)->format('d M Y') : '' }}</td>
+                        <td class="!whitespace-normal">{{ $period->notes }}</td>
+                        <td>
+                            <div class="flex justify-end gap-2">
+                                @if($period->status === 'Open')
+                                    <form method="POST" action="{{ route('accounting.periods.close', $period) }}">@csrf<button type="submit" class="kade-btn kade-btn-outline kade-btn-xs" data-confirm="Close {{ $period->name }}? Nothing can be posted into it until it is reopened.">Close</button></form>
+                                @elseif($period->status === 'Closed')
+                                    <form method="POST" action="{{ route('accounting.periods.open', $period) }}">@csrf<button type="submit" class="kade-btn kade-btn-outline kade-btn-xs" data-confirm="Reopen {{ $period->name }}?">Reopen</button></form>
+                                    <form method="POST" action="{{ route('accounting.periods.lock', $period) }}">@csrf<button type="submit" class="kade-btn kade-btn-outline kade-btn-xs" data-confirm="Lock {{ $period->name }}? A locked period can never be reopened.">Lock</button></form>
+                                @endif
+                            </div>
+                        </td>
+                    </tr>
                 @empty
-                <tr>
-                    <td colspan="6">
-                        <x-empty icon="ph-calendar-blank" title="No accounting periods" subtitle="Create one to begin tracking." />
-                    </td>
-                </tr>
+                    <tr><td colspan="6"><x-empty icon="ph-calendar-blank" title="No periods yet" subtitle="Open this month to begin." /></td></tr>
                 @endforelse
             </tbody>
         </table>
-    </x-data-card>
-</div>
+    </div>
+</section>
 
-<!-- New Period Modal -->
-<x-modal id="periodModal" icon="ph-calendar-plus" title="New Accounting Period" subtitle="Define a new accounting period">
+<x-modal id="periodModal" icon="ph-calendar-plus" title="New period">
     <form method="POST" action="{{ route('accounting.periods.store') }}" class="space-y-4">
         @csrf
-        <div>
-            <label class="form-label">Period Name <span class="req">*</span></label>
-            <x-form.input type="text" name="name" required placeholder="e.g., {{ now()->format('F Y') }}" />
-        </div>
+        <div><label class="form-label" for="period_name">Name <span class="req">*</span></label><x-form.input id="period_name" name="name" required placeholder="{{ now()->format('F Y') }}" /></div>
         <div class="grid grid-cols-2 gap-4">
-            <div>
-                <label class="form-label">Start Date <span class="req">*</span></label>
-                <x-form.input type="date" name="start_date" required />
-            </div>
-            <div>
-                <label class="form-label">End Date <span class="req">*</span></label>
-                <x-form.input type="date" name="end_date" required />
-            </div>
+            <div><label class="form-label" for="start_date">First day <span class="req">*</span></label><x-form.input type="date" id="start_date" name="start_date" required /></div>
+            <div><label class="form-label" for="end_date">Last day <span class="req">*</span></label><x-form.input type="date" id="end_date" name="end_date" required /></div>
         </div>
-        <div>
-            <label class="form-label">Notes</label>
-            <x-form.textarea name="notes" rows="2"></x-form.textarea>
-        </div>
-        <div class="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
-            <button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('periodModal')">Cancel</button>
-            <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Create Period</button>
-        </div>
+        <div><label class="form-label" for="notes">Notes</label><x-form.textarea id="notes" name="notes" rows="2"></x-form.textarea></div>
+        <div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('periodModal')">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">Create period</button></div>
     </form>
 </x-modal>
 @endsection

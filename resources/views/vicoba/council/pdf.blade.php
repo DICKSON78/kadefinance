@@ -15,7 +15,7 @@
     $used = collect($assessment['requirements'])->pluck('sources')->flatten()->unique()->values();
 @endphp
 <style>
-    h1 { font-size: 18px; margin: 0; color: #2F5D5B; }
+    h1 { font-size: 18px; margin: 0; color: #4E5186; }
     h2 { font-size: 13px; margin: 18px 0 6px; }
     p { font-size: 11px; margin: 3px 0; }
     td, th { vertical-align: top; }
@@ -64,7 +64,7 @@
         @endforeach
     </tbody>
 </table>
-<p>The grades are KADEFinance's own, not a council rule.</p>
+<p>The grades are FedhaDesk's own, not a council rule.</p>
 
 <h2>Paying the loan back</h2>
 <p>The group saves TZS {{ number_format($savings['monthly']) }} a month on average (last 6 months), or TZS {{ number_format($savings['yearly']) }} in 12 months at this pace.

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Council loan, '.$group->name.' - KADEFinance')
+@section('title', 'Council loan, '.$group->name.' - FedhaDesk')
 
 @section('content')
 @php
@@ -23,7 +23,7 @@
     <x-slot:figures>
         <x-stat-card icon="ph-check-circle" label="Requirements" :value="$assessment['met'].' of '.count($assessment['requirements'])" :hint2="$statuses[$assessment['status']]" />
         <x-stat-card icon="ph-piggy-bank" label="Saves a month" :value="Money::short($savings['monthly'])" hint2="Average, last 6 months" />
-        <x-stat-card icon="ph-hand-coins" label="Loan wanted" :value="$savings['requested'] ? Money::short($savings['requested']) : '—'" :hint2="$savings['months'] ? $savings['months'].' months of saving' : ($savings['requested'] ? 'No savings to compare with' : 'Not recorded')" />
+        <x-stat-card icon="ph-money-wavy" label="Loan wanted" :value="$savings['requested'] ? Money::short($savings['requested']) : '—'" :hint2="$savings['months'] ? $savings['months'].' months of saving' : ($savings['requested'] ? 'No savings to compare with' : 'Not recorded')" />
         <x-stat-card icon="ph-star" label="Good results" :value="$assessment['measured'] ? $assessment['strong'].' of '.$assessment['measured'] : '—'" hint2="From the group's books" />
     </x-slot:figures>
 
@@ -53,7 +53,7 @@
         <div class="card-header">
             <div>
                 <h2 class="font-semibold">How the group handles money</h2>
-                <p class="text-sm text-gray-500">Counted from its meetings and loans. The grades are KADEFinance's own, not a council rule.</p>
+                <p class="text-sm text-gray-500">Counted from its meetings and loans. The grades are FedhaDesk's own, not a council rule.</p>
             </div>
         </div>
         <div class="overflow-x-auto">
@@ -122,7 +122,7 @@
                         @forelse($members as $member)
                             @php $client = $member->client; @endphp
                             <tr>
-                                <td><a href="{{ route('clients.edit', $client) }}" class="font-medium text-[#2F5D5B] hover:underline">{{ $client->full_name }}</a></td>
+                                <td><a href="{{ route('clients.edit', $client) }}" class="font-medium text-[#4E5186] hover:underline">{{ $client->full_name }}</a></td>
                                 <td>{{ $member->role }}</td>
                                 <td>{{ $client->gender ?? 'Missing' }}</td>
                                 <td>{{ $client->date_of_birth?->age ?? 'Missing' }}</td>
@@ -138,7 +138,7 @@
                                 @endforeach
                             </tr>
                         @empty
-                            <tr><td colspan="7" class="text-center py-8 text-gray-500">No active members. Add them on the <a href="{{ route('vicoba.show', $group) }}" class="text-[#2F5D5B] underline">group page</a>.</td></tr>
+                            <tr><td colspan="7" class="text-center py-8 text-gray-500">No active members. Add them on the <a href="{{ route('vicoba.show', $group) }}" class="text-[#4E5186] underline">group page</a>.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -153,8 +153,8 @@
         <x-donut-card title="Readiness" :percent="(int) round($assessment['met'] / count($assessment['requirements']) * 100)" color="#6BA8D1" :caption="$statuses[$assessment['status']]" />
         <x-rail-counts title="Still needed" :rows="collect($assessment['requirements'])->whereIn('state', ['missing', 'not_met'])->values()->map(fn ($item, $i) => [$item['label'], $i + 1, '#details'])">Nothing. The group can apply.</x-rail-counts>
         <x-rail-figures title="Paying it back" :rows="[
-            ['ph-piggy-bank', '#2F5D5B', Money::short($savings['yearly']), 'Saved in 12 months at this pace'],
-            ['ph-hand-coins', '#C2552F', $savings['requested'] ? Money::short($savings['requested']) : '—', 'Amount wanted, interest-free'],
+            ['ph-piggy-bank', '#4E5186', Money::short($savings['yearly']), 'Saved in 12 months at this pace'],
+            ['ph-money-wavy', '#C2552F', $savings['requested'] ? Money::short($savings['requested']) : '—', 'Amount wanted, interest-free'],
         ]" />
     </x-slot:rail>
 </x-dashboard>

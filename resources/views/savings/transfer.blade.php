@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Transfer - ' . $account->account_no . ' - KADEFinance')
+@section('title', 'Transfer - ' . $account->account_no . ' - FedhaDesk')
 
 @section('content')
 <x-page-head icon="ph-arrows-left-right" title="Transfer from {{ $account->account_no }}" subtitle="Move funds to another savings account">
@@ -75,7 +75,7 @@
             </div>
             <div class="flex justify-between pt-2 rounded-lg px-3 py-3" style="background: rgba(131,135,183,0.12);">
                 <span class="font-medium text-gray-700">Current Balance</span>
-                <span class="font-bold" style="color:#2F5D5B;">TZS {{ number_format($account->balance) }}</span>
+                <span class="font-bold" style="color:#4E5186;">TZS {{ number_format($account->balance) }}</span>
             </div>
         </div>
     </div>

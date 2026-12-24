@@ -1,9 +1,9 @@
 @extends('layouts.app')
 
-@section('title', 'Apply for Loan - KADEFinance')
+@section('title', 'Apply for Loan - FedhaDesk')
 
 @section('content')
-<x-page-head icon="ph-hand-coins" title="Apply for Loan" subtitle="Enter the loan application details">
+<x-page-head icon="ph-money-wavy" title="Apply for Loan" subtitle="Enter the loan application details">
     <x-slot:actions>
         <a href="{{ route('loans.index') }}" class="kade-btn kade-btn-outline">
             <i class="ph ph-arrow-left"></i>
@@ -11,20 +11,6 @@
         </a>
     </x-slot:actions>
 </x-page-head>
-
-@if($errors->any())
-    <div class="filter-bar mb-6" style="background:#fef2f2; border-color:#fecaca;">
-        <div class="flex items-start gap-3">
-            <i class="ph ph-warning mt-0.5" style="color:#dc2626;"></i>
-            <div>
-                <p class="text-sm font-semibold" style="color:#b91c1c;">Please fix the following errors:</p>
-                <ul class="list-disc ml-6 text-sm" style="color:#b91c1c;">
-                    @foreach($errors->all() as $e) <li>{{ $e }}</li> @endforeach
-                </ul>
-            </div>
-        </div>
-    </div>
-@endif
 
 <div x-data="loanApp()" x-init="init()">
     <form method="POST" action="{{ route('loans.store') }}" @submit="onSubmit" x-ref="form">
@@ -34,8 +20,8 @@
             {{-- Section 1: Application Details --}}
             <div class="p-6">
                 <div class="flex items-center mb-6">
-                    <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: rgba(47,93,91,0.08);">
-                        <i class="ph ph-signature" style="color:#2F5D5B;"></i>
+                    <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: #F4F5FB;">
+                        <i class="ph ph-signature" style="color:#4E5186;"></i>
                     </div>
                     <div>
                         <h3 class="text-lg font-bold text-gray-900">Application Details</h3>
@@ -82,8 +68,8 @@
             {{-- Section 2: Guarantors --}}
             <div class="p-6 bg-gray-50 border-t border-gray-200">
                 <div class="flex items-center mb-6">
-                    <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: rgba(47,93,91,0.08);">
-                        <i class="ph ph-handshake" style="color:#2F5D5B;"></i>
+                    <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: #F4F5FB;">
+                        <i class="ph ph-handshake" style="color:#4E5186;"></i>
                     </div>
                     <div>
                         <h3 class="text-lg font-bold text-gray-900">Guarantors</h3>
@@ -134,8 +120,8 @@
             {{-- Section 3: AI Credit Assessment --}}
             <div class="p-6 bg-white border-t border-gray-200">
                 <div class="flex items-center mb-6">
-                    <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: rgba(47,93,91,0.08);">
-                        <i class="ph ph-brain" style="color:#2F5D5B;"></i>
+                    <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: #F4F5FB;">
+                        <i class="ph ph-brain" style="color:#4E5186;"></i>
                     </div>
                     <div>
                         <h3 class="text-lg font-bold text-gray-900">AI Credit Assessment</h3>
@@ -162,12 +148,12 @@
                                             x-bind:stroke="'hsl(' + Math.max(0, 120 - aiScore.score * 1.2) + ', 70%, 40%)'" />
                                     </svg>
                                     <div class="absolute inset-0 flex flex-col items-center justify-center">
-                                        <span class="text-xl font-bold" style="color:#2F5D5B;" x-text="aiScore.score"></span>
+                                        <span class="text-xl font-bold" style="color:#4E5186;" x-text="aiScore.score"></span>
                                     </div>
                                 </div>
                                 <div>
                                     <div class="text-xs uppercase tracking-wider text-gray-400">Rating</div>
-                                    <div class="text-lg font-bold" x-text="aiScore.rating.replace(/_/g, ' ')" style="color:#2F5D5B;"></div>
+                                    <div class="text-lg font-bold" x-text="aiScore.rating.replace(/_/g, ' ')" style="color:#4E5186;"></div>
                                 </div>
                             </div>
                             <div class="flex-1">
@@ -186,7 +172,7 @@
                                 <div class="rounded-xl px-3 py-2.5 border border-gray-100">
                                     <div class="flex items-center justify-between">
                                         <span class="text-xs font-semibold text-gray-700" x-text="f.label"></span>
-                                        <span class="text-xs font-bold" style="color:#2F5D5B;" x-text="f.points + '/' + f.max"></span>
+                                        <span class="text-xs font-bold" style="color:#4E5186;" x-text="f.points + '/' + f.max"></span>
                                     </div>
                                     <div class="w-full h-1.5 mt-1 rounded-full bg-gray-200 overflow-hidden">
                                         <div class="h-full rounded-full" style="background:#6E72A8;"
@@ -209,8 +195,8 @@
             <div class="p-6 bg-gray-50 border-t border-gray-200">
                 <div class="flex items-center justify-between mb-6">
                     <div class="flex items-center">
-                        <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: rgba(47,93,91,0.08);">
-                            <i class="ph ph-calendar-check" style="color:#2F5D5B;"></i>
+                        <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: #F4F5FB;">
+                            <i class="ph ph-calendar-check" style="color:#4E5186;"></i>
                         </div>
                         <div>
                             <h3 class="text-lg font-bold text-gray-900">Repayment Schedule</h3>
@@ -249,8 +235,8 @@
                                 <p class="text-sm font-bold text-gray-900" x-text="'TZS ' + schedule.total_interest.toLocaleString()"></p>
                             </div>
                             <div class="rounded-lg p-3" style="background:#F3F8F7; border:1px solid #B5D0CD;">
-                                <p class="text-xs" style="color:#2F5D5B;">Total Repayable</p>
-                                <p class="text-sm font-bold" style="color:#2F5D5B;" x-text="'TZS ' + schedule.total_repayable.toLocaleString()"></p>
+                                <p class="text-xs" style="color:#4E5186;">Total Repayable</p>
+                                <p class="text-sm font-bold" style="color:#4E5186;" x-text="'TZS ' + schedule.total_repayable.toLocaleString()"></p>
                             </div>
                             <div class="rounded-lg p-3" style="background:#f0fdf4; border:1px solid #bbf7d0;">
                                 <p class="text-xs text-emerald-600">Net Disbursement</p>
@@ -271,7 +257,7 @@
                                 <tbody>
                                     <template x-for="row in schedule.rows" :key="row.no">
                                         <tr class="border-t border-gray-100">
-                                            <td class="p-2 font-semibold" style="color:#2F5D5B;" x-text="row.no"></td>
+                                            <td class="p-2 font-semibold" style="color:#4E5186;" x-text="row.no"></td>
                                             <td class="p-2 text-right" x-text="Number(row.principal).toLocaleString()"></td>
                                             <td class="p-2 text-right" x-text="Number(row.interest).toLocaleString()"></td>
                                             <td class="p-2 text-right font-semibold" x-text="Number(row.total).toLocaleString()"></td>

@@ -39,7 +39,7 @@
 <div class="card">
     <div class="print-header no-print">
         <div style="text-align:center; margin:0 0 12px;">
-            <h1 style="font-size:20px; color:#2F5D5B; margin:0;">{{ $group->name }}</h1>
+            <h1 style="font-size:20px; color:#4E5186; margin:0;">{{ $group->name }}</h1>
             <p style="margin:2px 0; font-size:13px;">Share-Out Register — Cycle {{ $group->cycle_number }} · {{ now()->format('d M Y') }}</p>
         </div>
     </div>
@@ -59,7 +59,7 @@
             <tbody>
                 @forelse ($members as $row)
                 <tr>
-                    <td class="font-semibold" style="color:#2F5D5B;">{{ $row['member_no'] }}</td>
+                    <td class="font-semibold" style="color:#4E5186;">{{ $row['member_no'] }}</td>
                     <td class="font-medium">{{ $row['name'] }}</td>
                     <td class="text-right">TZS {{ number_format($row['shares'], 2) }}</td>
                     <td class="text-right {{ $row['outstanding_loan'] > 0 ? 'text-red-600 font-semibold' : 'text-gray-500' }}">TZS {{ number_format($row['outstanding_loan'], 2) }}</td>

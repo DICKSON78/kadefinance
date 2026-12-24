@@ -3,11 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
+use App\Models\Insurer;
 use App\Models\Loan;
 use App\Models\LoanProduct;
 use App\Support\Tenant;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 
 class LoanProductController extends Controller
@@ -21,7 +23,7 @@ class LoanProductController extends Controller
 
     public function create()
     {
-        return view('loans.products.create', ['product' => new LoanProduct]);
+        return view('loans.products.create', ['product' => new LoanProduct, 'insurers' => $this->insurers()]);
     }
 
     public function store(Request $request)
@@ -63,7 +65,7 @@ class LoanProductController extends Controller
 
     public function edit(LoanProduct $product)
     {
-        return view('loans.products.create', ['product' => $product, 'editing' => true]);
+        return view('loans.products.create', ['product' => $product, 'editing' => true, 'insurers' => $this->insurers($product->insurer_id)]);
     }
 
     public function update(Request $request, LoanProduct $product)
@@ -86,6 +88,12 @@ class LoanProductController extends Controller
         return redirect()->route('loans.products')->with('success', 'Product deleted.');
     }
 
+    /** @return Collection<int, Insurer> Insurers in use, and the one the product already has. */
+    private function insurers(?int $current = null): Collection
+    {
+        return Insurer::where('is_active', true)->orWhere('id', $current)->orderBy('name')->get(['id', 'name']);
+    }
+
     private function validateData(Request $request)
     {
         $request->mergeIfMissing(['duration_unit' => 'months', 'penalty_type' => 'percentage']);
@@ -105,6 +113,7 @@ class LoanProductController extends Controller
             'duration_unit' => ['nullable', 'in:months,weeks'],
             'processing_fee_pct' => ['nullable', 'numeric', 'min:0'],
             'insurance_pct' => ['nullable', 'numeric', 'min:0'],
+            'insurer_id' => ['nullable', Tenant::exists('insurers')],
             'penalty_rate' => ['nullable', 'numeric', 'min:0', ...($request->input('penalty_type') === 'percentage' ? ['max:100'] : [])],
             'penalty_type' => ['nullable', 'in:percentage,flat'],
             // Every allowed tenure must leave at least one installment after the grace period.

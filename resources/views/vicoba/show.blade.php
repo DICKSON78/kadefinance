@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', $group->name . ' - KADEFinance')
+@section('title', $group->name . ' - FedhaDesk')
 
 @section('content')
 @php
@@ -26,7 +26,7 @@
     </x-slot:actions>
 
     <x-slot:figures>
-        <x-stat-card icon="ph-hand-coins" label="Loan fund" :value="Money::short($group->loan_fund)" hint2="Ready to lend" :href="route('vicoba.fund', $group)" />
+        <x-stat-card icon="ph-money-wavy" label="Loan fund" :value="Money::short($group->loan_fund)" hint2="Ready to lend" :href="route('vicoba.fund', $group)" />
         <x-stat-card icon="ph-first-aid-kit" label="Social fund" :value="Money::short($group->social_fund)" hint2="Held for hardship" :href="route('vicoba.fund', $group)" />
         <x-stat-card icon="ph-coins" label="Member shares" :value="Money::short($group->members->sum('pivot.share_capital'))" hint2="Saved this cycle" />
         <x-stat-card icon="ph-file-text" label="Members owe" :value="Money::short($openBalance)" hint2="With interest" />
@@ -110,7 +110,7 @@
                         </td>
                         <td class="text-right">
                             <div class="flex justify-end gap-2 text-xs">
-                                <a href="{{ route('vicoba.passbook', $mb->id) }}" class="text-[#2F5D5B] hover:underline">Passbook</a>
+                                <a href="{{ route('vicoba.passbook', $mb->id) }}" class="text-[#4E5186] hover:underline">Passbook</a>
                                 <a href="{{ route('vicoba.certificate', $mb->id) }}" class="text-gray-600 hover:underline" target="_blank">Certificate</a>
                                 @if ($mb->share_capital == 0 && $loanOut == 0)
                                 <form method="POST" action="{{ route('vicoba.member.destroy', [$group->id, $mb->id]) }}" data-confirm="Remove this member?">

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Attendance - ' . $meeting->center->name . ' - KADEFinance')
+@section('title', 'Attendance - ' . $meeting->center->name . ' - FedhaDesk')
 
 @section('content')
 <div class="page-header">
@@ -30,7 +30,7 @@
         <div class="card-body text-center py-10 text-gray-400">
             <i class="ph ph-users-three text-4xl text-gray-300 block mb-3"></i>
             <p>This center has no members yet. Add members before taking attendance.</p>
-            <a href="{{ route('centers.show', $meeting->center) }}" class="inline-block mt-2 text-sm font-semibold hover:underline" style="color:#2F5D5B;">Manage members</a>
+            <a href="{{ route('centers.show', $meeting->center) }}" class="inline-block mt-2 text-sm font-semibold hover:underline" style="color:#4E5186;">Manage members</a>
         </div>
     </div>
 @endif

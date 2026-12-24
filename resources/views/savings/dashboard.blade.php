@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Savings - KADEFinance')
+@section('title', 'Savings - FedhaDesk')
 
 @section('content')
 @php
@@ -38,7 +38,7 @@
     </div>
 
     <section class="card">
-        <div class="card-header"><h2 class="font-semibold">Recent transactions</h2><a href="{{ route('savings.index') }}" class="text-sm font-medium text-[#2F5D5B] hover:underline">View accounts</a></div>
+        <div class="card-header"><h2 class="font-semibold">Recent transactions</h2><a href="{{ route('savings.index') }}" class="text-sm font-medium text-[#4E5186] hover:underline">View accounts</a></div>
         <div class="overflow-x-auto [&_td]:whitespace-nowrap">
         <table class="kade-table">
             <thead>
@@ -56,7 +56,7 @@
                     <td class="text-gray-500">{{ $t->created_at?->format('d/m/Y') }}</td>
                     <td>
                         @if($t->account)
-                            <a href="{{ route('savings.show', $t->account) }}" class="font-semibold text-[#2F5D5B] hover:underline">{{ $t->account->account_no }}</a>
+                            <a href="{{ route('savings.show', $t->account) }}" class="font-semibold text-[#4E5186] hover:underline">{{ $t->account->account_no }}</a>
                         @endif
                     </td>
                     <td>

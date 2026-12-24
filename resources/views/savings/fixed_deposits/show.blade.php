@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Fixed Deposit ' . $deposit->deposit_no . ' - KADEFinance')
+@section('title', 'Fixed Deposit ' . $deposit->deposit_no . ' - FedhaDesk')
 
 @section('content')
 @php
@@ -82,7 +82,7 @@
             <div class="card-header">
                 <div>
                     <h3 class="text-lg font-bold text-gray-900 flex items-center gap-2">
-                        <i class="ph ph-chart-line-up text-sm" style="color:#2F5D5B;"></i>
+                        <i class="ph ph-chart-line-up text-sm" style="color:#4E5186;"></i>
                         Deposit Progress
                     </h3>
                     <p class="text-xs text-gray-500 mt-0.5">{{ $deposit->status === 'Closed' ? 'Deposit closed' : 'Time elapsed vs. total tenor' }}</p>
@@ -91,7 +91,7 @@
             </div>
             <div class="card-body space-y-5">
                 <div class="progress">
-                    <div class="progress-fill" style="width: {{ $progress }}%; background: {{ $progress >= 100 ? '#16a34a' : '#2F5D5B' }};"></div>
+                    <div class="progress-fill" style="width: {{ $progress }}%; background: {{ $progress >= 100 ? '#16a34a' : '#4E5186' }};"></div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
                     <div class="p-4 rounded-xl bg-gray-50">

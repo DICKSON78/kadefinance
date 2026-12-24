@@ -7,8 +7,10 @@ use App\Models\Coa;
 use App\Models\Group;
 use App\Models\Institution;
 use App\Models\User;
+use App\Models\VicobaFundLedger;
 use App\Models\VicobaLoan;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Tests\TestCase;
 
 class VicobaLoanManagementTest extends TestCase
@@ -230,5 +232,30 @@ class VicobaLoanManagementTest extends TestCase
 
         $this->get(route('vicoba.reports', [$group->id, 'view' => 'pdf']))
             ->assertHeader('Content-Type', 'application/pdf');
+    }
+
+    public function test_fund_ledger_pages_long_lists_but_prints_and_exports_everything(): void
+    {
+        $group = $this->makeGroup([4000]);
+
+        foreach (range(1, 30) as $i) {
+            VicobaFundLedger::create([
+                'institution_id' => $group->institution_id, 'group_id' => $group->id,
+                'type' => 'Social_Fund', 'direction' => 'in', 'amount' => 100, 'note' => "Entry-{$i}-end",
+            ]);
+        }
+
+        $this->get(route('vicoba.fund', $group->id))
+            ->assertOk()
+            ->assertSee('Entry-30-end')
+            ->assertDontSee('Entry-5-end')
+            ->assertSee('TZS 3,000.00');
+
+        $this->get(route('vicoba.fund', [$group->id, 'view' => 'print']))
+            ->assertOk()
+            ->assertSee('Entry-1-end');
+
+        $csv = $this->get(route('vicoba.fund', [$group->id, 'view' => 'csv']))->assertOk();
+        $this->assertSame(30, substr_count($csv->baseResponse instanceof StreamedResponse ? $csv->streamedContent() : $csv->getContent(), 'Social Fund'));
     }
 }

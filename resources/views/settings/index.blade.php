@@ -169,7 +169,7 @@
                         </div>
                         <div>
                             <label for="sms_sender_id" class="form-label">Sender ID</label>
-                            <x-form.input type="text" name="sms_sender_id" id="sms_sender_id" value="{{ old('sms_sender_id', $settings['sms_sender_id'] ?? 'KADEFIN') }}" />
+                            <x-form.input type="text" name="sms_sender_id" id="sms_sender_id" value="{{ old('sms_sender_id', $settings['sms_sender_id'] ?? 'FedhaDesk') }}" />
                         </div>
                     </div>
                     <div>

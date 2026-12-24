@@ -6,7 +6,7 @@
         <tbody>
             @forelse($loans as $loan)
                 <tr>
-                    <td><a href="{{ route('loans.show', $loan) }}" class="font-semibold text-[#2F5D5B] hover:underline">{{ $loan->loan_no }}</a></td>
+                    <td><a href="{{ route('loans.show', $loan) }}" class="font-semibold text-[#4E5186] hover:underline">{{ $loan->loan_no }}</a></td>
                     <td>{{ $loan->client?->full_name }}</td>
                     <td>{{ $loan->product?->name }}</td>
                     <td class="text-right tabular-nums">{{ number_format($loan->disbursed_amount) }}</td>

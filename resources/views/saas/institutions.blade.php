@@ -65,7 +65,7 @@
                                 @endif
                             </td>
                             <td class="text-right">
-                                <a href="{{ route('saas.institution.show', $institution) }}" class="text-sm text-[#2F5D5B] hover:underline">Monitor</a>
+                                <a href="{{ route('saas.institution.show', $institution) }}" class="text-sm text-[#4E5186] hover:underline">Monitor</a>
                             </td>
                         </tr>
                     @empty

@@ -8,7 +8,7 @@
         <div class="flex items-center justify-between gap-2 px-4 py-3">
             <h2 class="font-semibold">Notifications</h2>
             <div class="flex items-center gap-3 text-sm">
-                <button type="button" class="text-[#2F5D5B] hover:underline" x-show="unread" @click="readAll()">Mark all read</button>
+                <button type="button" class="text-[#4E5186] hover:underline" x-show="unread" @click="readAll()">Mark all read</button>
                 <button type="button" class="text-gray-600 hover:text-gray-900" @click="toggleSound()" :aria-pressed="sound" :title="sound ? 'Sound is on' : 'Sound is off'" aria-label="Notification sound">
                     <i class="ph" :class="sound ? 'ph-speaker-high' : 'ph-speaker-slash'"></i>
                 </button>
@@ -31,7 +31,7 @@
             </template>
             <p class="px-4 py-8 text-center text-sm text-gray-500" x-show="!alerts.length && !waiting.length">Nothing yet.</p>
         </div>
-        <a href="{{ route('alerts.index') }}" class="block px-4 py-3 text-center text-sm font-medium text-[#2F5D5B] hover:underline">See all notifications</a>
+        <a href="{{ route('alerts.index') }}" class="block px-4 py-3 text-center text-sm font-medium text-[#4E5186] hover:underline">See all notifications</a>
     </div>
 </div>
 <script>

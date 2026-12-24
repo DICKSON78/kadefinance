@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'System Logs - KADEFinance')
+@section('title', 'System Logs - FedhaDesk')
 
 @section('content')
 <div class="page-header no-margin">

@@ -1,203 +1,108 @@
 @extends('layouts.app')
 
-@section('title', 'Account ' . $account->account_no . ' - KADEFinance')
+@section('title', 'Account ' . $account->account_no . ' - FedhaDesk')
 
 @section('content')
 @php
-    $statusMap = ['Active' => 'green', 'Matured' => 'amber', 'Dormant' => 'gray', 'Closed' => 'red'];
-    $dailyDeposits = $account->transactions->where('type', 'Deposit')->sum('amount');
-    $dailyWithdrawals = $account->transactions->where('type', 'Withdrawal')->sum('amount');
-    $todayWithdrawals = $account->transactions
-        ->where('type', 'Withdrawal')
-        ->where('created_at', '>=', now()->startOfDay())
-        ->sum('amount');
+    use App\Support\Money;
+    $product = $account->product;
+    $transactions = $account->transactions;
+    $today = $transactions->whereIn('type', ['Withdrawal', 'Transfer_Out'])->where('created_at', '>=', today())->sum('amount');
+    $locked = $account->lockedUntil();
+    $limit = fn ($amount) => (float) $amount > 0 ? 'TZS '.number_format($amount) : 'None';
+    $canMove = $account->status === 'Active' && auth()->user()->can('savings.transact');
+    $minimum = max(500, (float) $product?->min_deposit);
 @endphp
 
-<x-page-head icon="ph-piggy-bank" title="Account {{ $account->account_no }}" subtitle="{{ $account->client?->full_name ?? '—' }}">
-    <x-slot:actions>
-        @if($account->status === 'Active' && auth()->user()->can('savings.transact'))
-            <button onclick="openModal('depositModal')" class="kade-btn kade-btn-gold">
-                <i class="ph ph-arrow-down"></i> Deposit
-            </button>
-            <button onclick="openModal('withdrawModal')" class="kade-btn kade-btn-primary">
-                <i class="ph ph-arrow-up"></i> Withdraw
-            </button>
+<div class="flex flex-wrap items-center justify-between gap-2 mb-4 no-print">
+    <a href="{{ route('savings.index') }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-left"></i> Back</a>
+    <div class="flex flex-wrap items-center gap-2">
+        <a href="{{ route('savings.transactions', $account) }}" class="kade-btn kade-btn-outline"><i class="ph ph-file-text"></i> Statement</a>
+        @if($canMove)
+            @if($charges->isNotEmpty())<button type="button" onclick="openModal('chargeModal')" class="kade-btn kade-btn-outline"><i class="ph ph-receipt"></i> Add charge</button>@endif
+            <button type="button" onclick="openModal('closeModalBox')" class="kade-btn kade-btn-outline"><i class="ph ph-x"></i> Close account</button>
+            <a href="{{ route('savings.transfer', $account) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrows-left-right"></i> Transfer</a>
+            <button type="button" onclick="openModal('withdrawModal')" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-up"></i> Withdraw</button>
+            <button type="button" onclick="openModal('depositModal')" class="kade-btn kade-btn-primary"><i class="ph ph-arrow-down"></i> Deposit</button>
         @endif
-        <a href="{{ route('savings.transactions', $account) }}" class="kade-btn kade-btn-outline">
-            <i class="ph ph-list-bullets"></i> All Transactions
-        </a>
-    </x-slot:actions>
-</x-page-head>
-
-@if($errors->any())
-    <div class="filter-bar mb-6" style="background:#fef2f2; border-color:#fecaca;">
-        <div class="flex items-start gap-3">
-            <i class="ph ph-warning mt-0.5" style="color:#dc2626;"></i>
-            <div>
-                <p class="text-sm font-semibold" style="color:#b91c1c;">Please fix the following errors:</p>
-                <ul class="list-disc ml-6 text-sm" style="color:#b91c1c;">
-                    @foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach
-                </ul>
-            </div>
-        </div>
     </div>
-@endif
+</div>
 
-<!-- Status hero -->
-<div class="hero-card mb-6">
+<div class="hero-card mb-4">
     <div class="flex flex-col sm:flex-row items-start sm:items-center gap-5">
         <div class="hero-avatar"><i class="ph ph-piggy-bank"></i></div>
-        <div class="flex-1">
-            <p class="hero-subtitle mb-1">{{ strtoupper($account->status) }} SAVINGS ACCOUNT</p>
-            <h2 class="hero-title">{{ $account->account_no }}</h2>
+        <div class="flex-1 min-w-0">
+            <h1 class="hero-title">{{ $account->client?->full_name ?? $account->account_no }}</h1>
             <div class="hero-meta">
-                <span><i class="ph ph-user"></i> {{ $account->client?->full_name ?? '—' }}</span>
-                <span><i class="ph ph-package"></i> {{ $account->product?->name ?? '—' }}</span>
-                <span><i class="ph ph-calendar-blank"></i> {{ $account->opened_at?->format('d M Y') }}</span>
+                <span><i class="ph ph-hash"></i> {{ $account->account_no }}</span>
+                <span><i class="ph ph-package"></i> {{ $product?->name ?? '—' }}</span>
                 <span><i class="ph ph-phone"></i> {{ $account->client?->phone ?? '—' }}</span>
+                <span><i class="ph ph-calendar-blank"></i> Opened {{ $account->opened_at?->format('d M Y') }}</span>
             </div>
         </div>
-        <div class="hero-actions flex items-center gap-2">
-            <span class="badge badge-{{ $statusMap[$account->status] ?? 'gray' }}">{{ $account->status }}</span>
-        </div>
+        <span class="badge badge-{{ ['Active' => 'green', 'Matured' => 'amber', 'Closed' => 'red'][$account->status] ?? 'gray' }}">{{ $account->status }}</span>
     </div>
 </div>
 
-<!-- Stats -->
-<div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="ph-wallet" tone="brand" label="Balance" value="TZS {{ number_format($account->balance) }}" />
-    <x-stat-card icon="ph-percent" tone="blue" label="Interest Accrued" value="TZS {{ number_format($account->interest_accrued) }}" />
-    <x-stat-card icon="ph-arrow-down" tone="green" label="Total Deposits" value="TZS {{ number_format($dailyDeposits) }}" />
-    <x-stat-card icon="ph-arrow-up" tone="red" label="Total Withdrawals" value="TZS {{ number_format($dailyWithdrawals) }}" />
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+    <x-stat-card icon="ph-wallet" label="Balance" value="TZS {{ number_format($account->balance) }}" :hint2="$locked ? 'Locked in until '.$locked->format('d M Y') : null" />
+    <x-stat-card icon="ph-arrow-down" label="Paid in" :value="Money::short($transactions->where('type', 'Deposit')->sum('amount'))" />
+    <x-stat-card icon="ph-arrow-up" label="Taken out" :value="Money::short($transactions->where('type', 'Withdrawal')->sum('amount'))" />
+    <x-stat-card icon="ph-percent" label="Interest earned" :value="Money::short($transactions->where('type', 'Interest')->sum('amount'))" :hint2="'Not yet added: TZS '.number_format($account->interest_accrued)" />
 </div>
 
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <!-- Account details -->
-    <div class="lg:col-span-1 space-y-6">
-        <x-section icon="ph-info" title="Account Details" subtitle="Account and client information">
-            <x-show-row icon="ph-user" tone="brand" label="Client" value="{{ $account->client?->full_name ?? '—' }}" />
-            <x-show-row icon="ph-phone" tone="green" label="Phone" value="{{ $account->client?->phone ?? '—' }}" />
-            <x-show-row icon="ph-package" tone="gold" label="Product" value="{{ $account->product?->name ?? '—' }}" />
-            <x-show-row icon="ph-percent" tone="blue" label="Interest Rate" value="{{ number_format($account->interest_rate ?? 0, 2) }}%" />
-            <x-show-row icon="ph-calendar-check" tone="green" label="Opened" value="{{ $account->opened_at?->format('d M Y') }}" />
-            <x-show-row icon="ph-calendar-dot" tone="blue" label="Maturity" value="{{ $account->maturity_date?->format('d M Y') ?? '—' }}" />
-            <x-show-row icon="ph-clock" tone="amber" label="Tenor (Days)" value="{{ $account->tenor_days ?? '—' }}" />
-            <x-show-row icon="ph-coins" tone="brand" label="Maturity Amount" value="{{ $account->maturity_amount ? 'TZS ' . number_format($account->maturity_amount) : '—' }}" />
-            <x-show-row icon="ph-arrow-clockwise" tone="gray" label="Auto Renewal" value="{{ $account->auto_renewal ? 'Yes' : 'No' }}" />
-        </x-section>
-
-        <x-section icon="ph-scales" title="Product Terms" subtitle="Rules and limits of the selected product">
-            <x-show-row icon="ph-arrow-down" tone="green" label="Minimum Deposit" value="{{ $account->product?->min_deposit ? 'TZS ' . number_format($account->product->min_deposit) : '—' }}" />
-            <x-show-row icon="ph-arrow-up" tone="red" label="Minimum Withdrawal" value="{{ $account->product?->min_withdrawal ? 'TZS ' . number_format($account->product->min_withdrawal) : '—' }}" />
-            <x-show-row icon="ph-prohibit" tone="amber" label="Maximum Withdrawal/day" value="{{ $account->product?->max_withdrawal_per_day ? 'TZS ' . number_format($account->product->max_withdrawal_per_day) : '—' }}" />
-            <x-show-row icon="ph-stack" tone="brand" label="Min Balance for Interest" value="{{ $account->product?->min_balance_for_interest ? 'TZS ' . number_format($account->product->min_balance_for_interest) : '—' }}" />
-            <x-show-row icon="ph-chart-line-up" tone="blue" label="Interest Frequency" value="{{ ucfirst($account->product?->interest_frequency ?? '—') }}" />
-            <x-show-row icon="ph-calendar-blank" tone="gold" label="Interest Posting" value="{{ ucfirst($account->product?->interest_posting_frequency ?? '—') }}" />
-        </x-section>
-    </div>
-
-    <!-- Recent transactions -->
-    <div class="lg:col-span-2">
-        <x-data-card title="Recent Transactions" :count="$account->transactions->take(15)->count()">
-            <x-slot:actions>
-                <a href="{{ route('savings.transactions', $account) }}" class="text-sm font-medium" style="color:#2F5D5B;">View all →</a>
-            </x-slot:actions>
-
-            <table class="kade-table">
-                <thead>
-                    <tr>
-                        <th>Reference</th>
-                        <th>Type</th>
-                        <th>Description</th>
-                        <th class="text-right">Amount</th>
-                        <th class="text-right">Balance After</th>
-                        <th>Date</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @php
-                        $recent = $account->transactions->take(15);
-                    @endphp
-                    @forelse($recent as $tx)
-                    <tr>
-                        <td class="font-semibold" style="color:#2F5D5B;">{{ $tx->reference }}</td>
-                        <td>
-                            <span class="badge badge-{{ $tx->type === 'Deposit' ? 'green' : 'red' }}">
-                                <i class="ph ph-{{ $tx->type === 'Deposit' ? 'arrow-down' : 'arrow-up' }}"></i>
-                                {{ $tx->type }}
-                            </span>
-                        </td>
-                        <td class="text-gray-500">{{ $tx->description }}</td>
-                        <td class="text-right tabular-nums font-semibold {{ $tx->type === 'Deposit' ? 'text-emerald-600' : 'text-red-600' }}">
-                            {{ $tx->type === 'Deposit' ? '+' : '-' }} TZS {{ number_format($tx->amount) }}
-                        </td>
-                        <td class="text-right tabular-nums">TZS {{ number_format($tx->balance_after) }}</td>
-                        <td class="text-gray-500">{{ $tx->created_at?->format('d M Y H:i') }}</td>
-                    </tr>
-                    @empty
-                    <tr>
-                        <td colspan="6">
-                            <x-empty icon="ph-receipt" title="No transactions yet" subtitle="Transactions will appear here once recorded." />
-                        </td>
-                    </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </x-data-card>
-    </div>
+<div class="grid xl:grid-cols-[minmax(0,1fr)_22rem] gap-4 items-start">
+    <section class="card min-w-0">
+        <div class="card-header"><h2 class="font-semibold">Latest transactions</h2><a href="{{ route('savings.transactions', $account) }}" class="text-sm font-medium text-[#4E5186] hover:underline">View all</a></div>
+        @include('savings._transactions', ['transactions' => $transactions->take(15)])
+    </section>
+    <section class="card p-5">
+        <h2 class="font-semibold mb-3">Rules of this account</h2>
+        <dl class="text-sm divide-y divide-[#EDF0F9] [&>div]:flex [&>div]:justify-between [&>div]:gap-4 [&>div]:py-2.5 [&_dt]:text-gray-600 [&_dd]:font-medium [&_dd]:text-right">
+            <div><dt>Interest</dt><dd>{{ (float) $account->interest_rate }}% a year</dd></div>
+            <div><dt>Interest is added</dt><dd>{{ ucfirst($product?->interest_posting_frequency ?? '—') }}</dd></div>
+            <div><dt>Balance needed to earn interest</dt><dd>{{ $limit($product?->min_balance_for_interest) }}</dd></div>
+            <div><dt>Smallest deposit</dt><dd>{{ $limit($minimum) }}</dd></div>
+            <div><dt>Smallest withdrawal</dt><dd>{{ $limit($product?->min_withdrawal) }}</dd></div>
+            <div><dt>Most taken out in a day</dt><dd>{{ $limit($product?->max_withdrawal_per_day) }}</dd></div>
+            <div><dt>Locked in</dt><dd>{{ $locked ? 'Until '.$locked->format('d M Y') : 'No' }}</dd></div>
+            @if($account->maturity_date)<div><dt>Matures</dt><dd>{{ $account->maturity_date->format('d M Y') }}</dd></div>@endif
+        </dl>
+    </section>
 </div>
 
-@can('savings.transact')
-<!-- Deposit modal -->
-<x-modal id="depositModal" icon="ph-arrow-down" title="Receive Deposit" subtitle="Current balance: TZS {{ number_format($account->balance) }}">
-    <form action="{{ route('savings.deposit', $account) }}" method="POST" class="space-y-4">
-        @csrf
-        <div>
-            <label class="form-label">Amount (TZS) <span class="text-red-500">*</span></label>
-            <x-form.input type="number" name="amount" min="500" step="500" required placeholder="0" />
-            <p class="text-xs text-gray-400 mt-1">Minimum amount: TZS 500</p>
-        </div>
-        <div>
-            <label class="form-label">Description</label>
-            <x-form.input type="text" name="description" placeholder="e.g. Member contribution..." />
-        </div>
-        <label class="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
-            <input type="hidden" name="product_deposit" value="0">
-            <input type="checkbox" name="product_deposit" value="1" class="rounded" style="accent-color:#2F5D5B">
-            This deposit is a product deposit (product contribution)
-        </label>
-        <div class="flex items-center justify-end gap-3 pt-2">
-            <button type="button" onclick="closeModal('depositModal')" class="kade-btn kade-btn-outline">Cancel</button>
-            <button type="submit" class="kade-btn kade-btn-primary">
-                <i class="ph ph-floppy-disk"></i> Save Deposit
-            </button>
-        </div>
-    </form>
-</x-modal>
+@if($canMove)
+    @foreach(['deposit' => ['Deposit', 'ph-arrow-down', 'Paid in', 'Balance now: TZS '.number_format($account->balance), $minimum], 'withdraw' => ['Withdraw', 'ph-arrow-up', 'Paid out in', 'Taken out today: TZS '.number_format($today), (float) $product?->min_withdrawal ?: 1]] as $action => [$title, $icon, $method, $about, $least])
+        <x-modal id="{{ $action }}Modal" :icon="$icon" :title="$title" :subtitle="$about">
+            <form action="{{ route('savings.'.$action, $account) }}" method="POST" class="space-y-4">
+                @csrf
+                <div><label class="form-label" for="{{ $action }}_amount">Amount (TZS) <span class="req">*</span></label><x-form.input type="number" id="{{ $action }}_amount" name="amount" min="{{ $least }}" step="1" required />
+                    <p class="text-xs text-gray-600 mt-1">At least TZS {{ number_format($least) }}@if($action === 'withdraw' && (float) $product?->max_withdrawal_per_day > 0), at most TZS {{ number_format($product->max_withdrawal_per_day) }} a day @endif</p></div>
+                <div><label class="form-label" for="{{ $action }}_method">{{ $method }} <span class="req">*</span></label><x-form.select id="{{ $action }}_method" name="payment_method" required><option value="Cash">Cash</option><option value="Bank">Bank</option><option value="Mobile_Money">Mobile Money</option></x-form.select></div>
+                <div><label class="form-label" for="{{ $action }}_description">Note</label><x-form.input id="{{ $action }}_description" name="description" /></div>
+                <div class="flex justify-end gap-3"><button type="button" onclick="closeModal('{{ $action }}Modal')" class="kade-btn kade-btn-outline">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">{{ $title }}</button></div>
+            </form>
+        </x-modal>
+    @endforeach
 
-<!-- Withdraw modal -->
-<x-modal id="withdrawModal" icon="ph-arrow-up" title="Savings Withdrawal" subtitle="Today's withdrawals: TZS {{ number_format($todayWithdrawals) }}">
-    <form action="{{ route('savings.withdraw', $account) }}" method="POST" class="space-y-4">
-        @csrf
-        <div>
-            <label class="form-label">Amount (TZS) <span class="text-red-500">*</span></label>
-            <x-form.input type="number" name="amount" min="500" step="500" required placeholder="0" />
-            <p class="text-xs text-gray-400 mt-1">
-                Min: TZS {{ number_format($account->product?->min_withdrawal ?? 500) }} ·
-                Max per day: {{ (float) $account->product?->max_withdrawal_per_day ? 'TZS ' . number_format($account->product->max_withdrawal_per_day) : 'no limit' }}
-            </p>
-        </div>
-        <div>
-            <label class="form-label">Description</label>
-            <x-form.input type="text" name="description" placeholder="e.g. Withdrawal for medical expenses..." />
-        </div>
-        <div class="flex items-center justify-end gap-3 pt-2">
-            <button type="button" onclick="closeModal('withdrawModal')" class="kade-btn kade-btn-outline">Cancel</button>
-            <button type="submit" class="kade-btn kade-btn-primary">
-                <i class="ph ph-floppy-disk"></i> Save Withdrawal
-            </button>
-        </div>
-    </form>
-</x-modal>
-@endcan
+    <x-modal id="closeModalBox" icon="ph-x" title="Close account" subtitle="The whole balance of TZS {{ number_format($account->balance) }} is paid out">
+        <form action="{{ route('savings.close', $account) }}" method="POST" class="space-y-4">
+            @csrf
+            @if($locked && $account->balance > 0)<p class="text-sm text-red-700">These savings are locked in until {{ $locked->format('d M Y') }}, so the account cannot be closed before then.</p>@endif
+            <div><label class="form-label" for="close_method">Paid out in <span class="req">*</span></label><x-form.select id="close_method" name="payment_method" required><option value="Cash">Cash</option><option value="Bank">Bank</option><option value="Mobile_Money">Mobile Money</option></x-form.select></div>
+            <div class="flex justify-end gap-3"><button type="button" onclick="closeModal('closeModalBox')" class="kade-btn kade-btn-outline">Cancel</button><button type="submit" class="kade-btn kade-btn-danger" @disabled($locked && $account->balance > 0)>Close account</button></div>
+        </form>
+    </x-modal>
+
+    @if($charges->isNotEmpty())
+        <x-modal id="chargeModal" icon="ph-receipt" title="Add charge" subtitle="Taken from the balance">
+            <form action="{{ route('charges.apply') }}" method="POST" class="space-y-4">
+                @csrf
+                <input type="hidden" name="savings_account_id" value="{{ $account->id }}">
+                <div><label class="form-label" for="charge_id">Charge <span class="req">*</span></label><x-form.select id="charge_id" name="charge_id" required>@foreach($charges as $charge)<option value="{{ $charge->id }}">{{ $charge->name }}, TZS {{ number_format($charge->amountOn((float) $account->balance)) }}</option>@endforeach</x-form.select></div>
+                <div class="flex justify-end gap-3"><button type="button" onclick="closeModal('chargeModal')" class="kade-btn kade-btn-outline">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">Take charge</button></div>
+            </form>
+        </x-modal>
+    @endif
+@endif
 @endsection

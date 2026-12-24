@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Employee - ' . $employee->full_name . ' - KADEFinance')
+@section('title', 'Employee - ' . $employee->full_name . ' - FedhaDesk')
 
 @section('content')
 <div class="page-header">
@@ -115,7 +115,7 @@
             <div class="card-body space-y-3">
                 <div class="flex justify-between">
                     <span class="text-gray-500 text-sm">Basic</span>
-                    <span class="font-semibold" style="color:#2F5D5B;">TZS {{ number_format($employee->basic_salary) }}</span>
+                    <span class="font-semibold" style="color:#4E5186;">TZS {{ number_format($employee->basic_salary) }}</span>
                 </div>
                 <div class="flex justify-between">
                     <span class="text-gray-500 text-sm">Salaries Processed</span>
@@ -129,7 +129,7 @@
                 </div>
                 <div class="flex justify-between">
                     <span class="text-gray-500 text-sm">Last Net Pay</span>
-                    <span class="font-semibold" style="color:#2F5D5B;">TZS {{ number_format($last->net_pay) }}</span>
+                    <span class="font-semibold" style="color:#4E5186;">TZS {{ number_format($last->net_pay) }}</span>
                 </div>
                 @endif
             </div>
@@ -160,7 +160,7 @@
 <!-- Payheads assignment -->
 <div class="card mb-6">
     <div class="card-header">
-        <h3 class="text-lg font-semibold text-gray-900"><i class="ph ph-gear-six text-sm mr-1" style="color:#2F5D5B;"></i> Assigned Payheads</h3>
+        <h3 class="text-lg font-semibold text-gray-900"><i class="ph ph-gear-six text-sm mr-1" style="color:#4E5186;"></i> Assigned Payheads</h3>
     </div>
     <div class="overflow-x-auto">
         <table class="kade-table">
@@ -202,7 +202,7 @@
                     <td class="font-semibold text-gray-900">{{ $salary->payroll_month }}</td>
                     <td class="text-right">TZS {{ number_format($salary->gross_pay) }}</td>
                     <td class="text-right">TZS {{ number_format($salary->total_deductions) }}</td>
-                    <td class="text-right font-semibold" style="color:#2F5D5B;">TZS {{ number_format($salary->net_pay) }}</td>
+                    <td class="text-right font-semibold" style="color:#4E5186;">TZS {{ number_format($salary->net_pay) }}</td>
                     <td><span class="badge badge-{{ $salary->status === 'Paid' ? 'green' : ($salary->status === 'Draft' ? 'amber' : ($salary->status === 'Approved' ? 'blue' : 'gray')) }}">{{ $salary->status }}</span></td>
                     <td class="text-right">
                         <a href="{{ route('payroll.payslip', $salary) }}" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-file-text"></i></a>

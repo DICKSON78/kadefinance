@@ -1,6 +1,6 @@
 @extends('layouts.auth')
 
-@section('title', 'KADEFinance - Sign In')
+@section('title', 'FedhaDesk - Sign In')
 
 @section('content')
 <div class="mb-8">
@@ -76,7 +76,7 @@
 <!-- Sign Up Link -->
 <div class="mt-10 text-center">
     <p class="text-gray-500 text-sm">
-        New to KADEFinance?
+        New to FedhaDesk?
         <a href="{{ route('register') }}" class="text-[#2F5D5B] hover:text-[#244A48] font-semibold transition-colors">Start your {{ config('saas.trial_days') }}-day free trial</a>
     </p>
     <p class="text-gray-400 text-xs mt-4">

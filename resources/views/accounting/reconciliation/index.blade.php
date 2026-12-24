@@ -1,76 +1,53 @@
 @extends('layouts.app')
 
-@section('title', 'Bank Reconciliations - KADEFinance')
+@section('title', 'Reconciliation - FedhaDesk')
 
 @section('content')
-
 @include('partials.module-tabs', ['module' => 'accounting'])
 
-<x-page-head icon="ph-handshake" title="Bank &amp; Cash Reconciliations" subtitle="Reconciliation history by period">
-    <x-slot:actions>
-        <a href="{{ route('accounting.reconciliation.create') }}" class="kade-btn kade-btn-primary">
-            <i class="ph ph-plus"></i> New Reconciliation
-        </a>
-    </x-slot:actions>
+<x-page-head title="Reconciliation" subtitle="Check that the books agree with the bank, the cash box and mobile money">
+    <x-slot:actions><a href="{{ route('accounting.reconciliation.create') }}" class="kade-btn kade-btn-primary"><i class="ph ph-plus"></i> New reconciliation</a></x-slot:actions>
 </x-page-head>
 
-<div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-8">
-    <x-stat-card icon="ph-check-circle" tone="green" label="Reconciled" value="{{ number_format($reconciledTotal, 2) }}" />
-    <x-stat-card icon="ph-spinner-gap" tone="amber" label="In Progress" value="{{ number_format($inProgressTotal, 2) }}" />
-    <x-stat-card icon="ph-stack" tone="brand" label="Total Reconciliations" value="{{ $recons->count() }}" />
-</div>
+@if($accounts->isNotEmpty())
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+        @foreach($accounts as $row)
+            <x-stat-card icon="{{ ['1000' => 'ph-money', '1200' => 'ph-money', '1400' => 'ph-device-mobile'][$row['account']->code] ?? 'ph-bank' }}" :label="$row['account']->name" :value="\App\Support\Money::short($row['balance'])"
+                         :hint2="$row['last'] ? 'Checked up to '.$row['last']->ended_at->format('d M Y') : 'Not checked yet'" :href="route('accounting.reconciliation.create', ['coa_id' => $row['account']->id])" />
+        @endforeach
+    </div>
+@endif
 
-<x-data-card title="Reconciliation History" :count="$recons->count()">
-    <table class="data-table">
-        <thead>
-            <tr>
-                <th>Account</th>
-                <th>Period</th>
-                <th class="text-right">Opening</th>
-                <th class="text-right">Cleared</th>
-                <th class="text-right">Closing</th>
-                <th class="text-right">Difference</th>
-                <th>Status</th>
-                <th class="text-center">Action</th>
-            </tr>
-        </thead>
-        <tbody>
-            @forelse($recons as $recon)
-            <tr>
-                <td class="font-semibold" style="color:#2F5D5B;">{{ $recon->coa?->code }} — {{ $recon->coa?->name }}</td>
-                <td class="whitespace-nowrap">{{ $recon->started_at->format('d M Y') }} → {{ $recon->ended_at->format('d M Y') }}</td>
-                <td class="text-right tabular-nums font-mono">{{ number_format($recon->opening_balance, 2) }}</td>
-                <td class="text-right tabular-nums font-mono">{{ number_format($recon->cleared_amount, 2) }}</td>
-                <td class="text-right tabular-nums font-mono">{{ number_format($recon->closing_balance, 2) }}</td>
-                <td class="text-right tabular-nums font-mono {{ abs($recon->difference) < 0.01 ? 'text-green-700' : 'text-red-600' }}">{{ number_format($recon->difference, 2) }}</td>
-                <td>
-                    @if($recon->reconciled)
-                        <span class="badge badge-green"><i class="ph ph-check-circle"></i> Reconciled</span>
-                    @else
-                        <span class="badge badge-amber"><i class="ph ph-spinner-gap"></i> In Progress</span>
-                    @endif
-                </td>
-                <td class="text-center">
-                    <div class="flex items-center justify-center gap-1.5">
-                        <a href="{{ route('accounting.reconciliation.edit', $recon) }}" class="kade-icon-btn kade-icon-btn-brand" title="Edit">
-                            <i class="ph ph-note-pencil"></i>
-                        </a>
-                        <form method="POST" action="{{ route('accounting.reconciliation.destroy', $recon) }}"
-                              data-confirm="Delete this reconciliation record?">
-                            @csrf @method('DELETE')
-                            <button type="submit" class="kade-icon-btn kade-icon-btn-red" title="Delete">
-                                <i class="ph ph-trash"></i>
-                            </button>
-                        </form>
-                    </div>
-                </td>
-            </tr>
-            @empty
-            <tr><td colspan="8">
-                <x-empty icon="ph-handshake" title="No reconciliations yet" subtitle="Start one for a cash or bank account." />
-            </td></tr>
-            @endforelse
-        </tbody>
-    </table>
-</x-data-card>
+<section class="card">
+    <div class="card-header"><h2 class="font-semibold">Past reconciliations</h2></div>
+    <div class="overflow-x-auto [&_td]:whitespace-nowrap">
+        <table class="kade-table">
+            <thead><tr><th>Account</th><th>Dates</th><th class="text-right">Opening</th><th class="text-right">Ticked</th><th class="text-right">Statement</th><th class="text-right">Difference</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+                @forelse($recons as $recon)
+                    <tr>
+                        <td class="font-medium">{{ $recon->coa?->name }}</td>
+                        <td>{{ $recon->started_at->format('d M') }} to {{ $recon->ended_at->format('d M Y') }}</td>
+                        <td class="text-right tabular-nums">{{ number_format($recon->opening_balance, 2) }}</td>
+                        <td class="text-right tabular-nums">{{ number_format($recon->cleared_amount, 2) }}</td>
+                        <td class="text-right tabular-nums">{{ number_format($recon->closing_balance, 2) }}</td>
+                        <td class="text-right tabular-nums font-semibold {{ $recon->reconciled ? '' : 'text-red-700' }}">{{ number_format($recon->difference, 2) }}</td>
+                        <td><span class="badge badge-{{ $recon->reconciled ? 'green' : 'amber' }}">{{ $recon->reconciled ? 'Agrees' : 'Not finished' }}</span></td>
+                        <td>
+                            <div class="flex justify-end gap-1.5">
+                                <a href="{{ route('accounting.reconciliation.edit', $recon) }}" class="kade-icon-btn kade-icon-btn-brand" title="Open" aria-label="Open"><i class="ph ph-pencil-simple"></i></a>
+                                <form method="POST" action="{{ route('accounting.reconciliation.destroy', $recon) }}">
+                                    @csrf @method('DELETE')
+                                    <button type="submit" class="kade-icon-btn kade-icon-btn-red" title="Delete" aria-label="Delete" data-confirm="Delete this reconciliation? The journals stay as they are."><i class="ph ph-trash"></i></button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                @empty
+                    <tr><td colspan="8"><x-empty icon="ph-handshake" title="Nothing reconciled yet" subtitle="Take the bank statement for last month and start with the bank account." /></td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+</section>
 @endsection

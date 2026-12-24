@@ -50,7 +50,7 @@
         <x-stat-card icon="ph-trend-down" label="Expenses" :value="Money::short($f['expenses'])" :hint2="$versus('expenses')" />
         <x-stat-card icon="ph-scales" label="Net income" :value="Money::short($f['net'])" :hint2="$versus('net')" />
         <x-stat-card icon="ph-hand-deposit" label="Money lent" :value="Money::short($f['disbursed'])" :hint2="$versus('disbursed')" />
-        <x-stat-card icon="ph-hand-coins" label="Collected" :value="Money::short($f['collected'])" :hint2="$versus('collected')" />
+        <x-stat-card icon="ph-money-wavy" label="Collected" :value="Money::short($f['collected'])" :hint2="$versus('collected')" />
         <x-stat-card icon="ph-check-circle" label="Collection rate" :value="$percent($f['collection_rate'])" hint2="Paid of what fell due" />
         <x-stat-card icon="ph-briefcase" label="Outstanding" :value="Money::short($f['portfolio'])" hint2="Principal, today" />
         <x-stat-card icon="ph-warning" label="Portfolio at risk" :value="$percent($f['par'])" :hint2="Money::short($f['at_risk']).' on late loans'" />

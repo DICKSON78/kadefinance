@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Credit Reference Bureau Export - KADEFinance')
+@section('title', 'Credit Reference Bureau Export - FedhaDesk')
 
 @section('content')
 <div class="page-header">
@@ -33,7 +33,7 @@
 <div class="card">
     <div class="print-header no-print">
         <div style="text-align:center; margin:0 0 12px;">
-            <h1 style="font-size:20px; color:#2F5D5B; margin:0;">{{ $institution?->name }}</h1>
+            <h1 style="font-size:20px; color:#4E5186; margin:0;">{{ $institution?->name }}</h1>
             <p style="margin:2px 0; font-size:13px;">Credit Information Report — {{ now()->format('d M Y') }}</p>
         </div>
     </div>

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Loan insurance - KADEFinance')
+@section('title', 'Loan insurance - FedhaDesk')
 
 @section('content')
 @php
@@ -26,7 +26,8 @@
         <x-figure-card title="Without cover" :value="number_format($uncovered)" caption="Open loans with no insurance fee" :href="route('insurance.loans', ['cover' => 'none'])" />
         <x-figure-card title="Average fee" :value="$averageRate === null ? '—' : $averageRate.'%'" caption="Of the amount paid out" />
         <x-start-card title="Go to" :items="[
-            ['See insured loans', route('insurance.loans')],
+            ['Claims', route('insurance.claims')],
+            ['Insurers and premiums', route('insurance.insurers'), 'insurance.manage'],
             ['See loans without cover', route('insurance.loans', ['cover' => 'none'])],
             ['Set the fee on a product', route('loans.products'), 'loans.products'],
             ['New loan application', route('loans.create'), 'loans.apply'],
@@ -34,14 +35,14 @@
     </div>
 
     <section class="card">
-        <div class="card-header"><h2 class="font-semibold">Latest insured loans</h2><a href="{{ route('insurance.loans') }}" class="text-sm font-medium text-[#2F5D5B] hover:underline">View all</a></div>
+        <div class="card-header"><h2 class="font-semibold">Latest insured loans</h2><a href="{{ route('insurance.loans') }}" class="text-sm font-medium text-[#4E5186] hover:underline">View all</a></div>
         @include('insurance._table', ['loans' => $recentLoans])
     </section>
 
     <x-slot:rail>
         <x-donut-card title="Open loans insured" :percent="$coverage" color="#6E72A8" :caption="$coverage === null ? 'No open loans yet' : number_format($coveredLoans).' of '.number_format($openLoans).' loans'" />
         <x-rail-counts title="Fees by product" :rows="$byProduct->map(fn ($row) => [$row->product?->name ?? 'No product', Money::short($row->fees), $row->product ? route('loans.products.show', $row->product) : null])">No insurance fees yet.</x-rail-counts>
-        <x-rail-counts title="Setup" :rows="[['Products with no fee', number_format($productsWithout), Gate::allows('loans.products') ? route('loans.products') : null]]" />
+        <x-rail-counts title="To do" :rows="[['Open claims', number_format($openClaims), route('insurance.claims')], ['Premiums owed to insurers', Money::short($premiumsOwed), Gate::allows('insurance.manage') ? route('insurance.insurers') : null], ['Products with no fee', number_format($productsWithout), Gate::allows('loans.products') ? route('loans.products') : null]]" />
     </x-slot:rail>
 </x-dashboard>
 @endsection

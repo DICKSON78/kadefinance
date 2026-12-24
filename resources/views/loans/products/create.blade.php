@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', (isset($editing) ? 'Edit' : 'Add') . ' Loan Product - KADEFinance')
+@section('title', (isset($editing) ? 'Edit' : 'Add') . ' Loan Product - FedhaDesk')
 @section('content')
 <x-page-head icon="ph-package" title="{{ isset($editing) ? 'Edit Product' : 'Add Loan Product' }}" subtitle="{{ $product->name ?? 'New product' }}">
     <x-slot:actions>
@@ -8,20 +8,6 @@
         </a>
     </x-slot:actions>
 </x-page-head>
-
-@if($errors->any())
-    <div class="filter-bar" style="background:#fef2f2; border-color:#fecaca;">
-        <div class="flex items-start gap-3">
-            <i class="ph ph-warning mt-0.5" style="color:#dc2626;"></i>
-            <div>
-                <p class="text-sm font-semibold" style="color:#b91c1c;">Please fix the following errors:</p>
-                <ul class="list-disc ml-6 text-sm" style="color:#b91c1c;">
-                    @foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach
-                </ul>
-            </div>
-        </div>
-    </div>
-@endif
 
 <form method="POST" action="{{ isset($editing) ? route('loans.products.update', $product) : route('loans.products.store') }}">
     @csrf
@@ -93,6 +79,12 @@
                     <x-field label="Insurance Fee (%)" name="insurance_pct">
                         <x-form.input type="number" name="insurance_pct" value="{{ old('insurance_pct', $product->insurance_pct ?? 0) }}" step="0.01"/>
                     </x-field>
+                    <x-field label="Insurer" name="insurer_id">
+                        <x-form.select name="insurer_id">
+                            <option value="">None: the institution carries the cover</option>
+                            @foreach($insurers as $insurer)<option value="{{ $insurer->id }}" @selected(old('insurer_id', $product->insurer_id) == $insurer->id)>{{ $insurer->name }}</option>@endforeach
+                        </x-form.select>
+                    </x-field>
                     <x-field label="Penalty (% per 30 days, or TZS if flat)" name="penalty_rate">
                         <x-form.input type="number" name="penalty_rate" value="{{ old('penalty_rate', $product->penalty_rate ?? 0) }}" step="0.01"/>
                     </x-field>
@@ -110,7 +102,7 @@
                     </x-field>
                     <div class="md:col-span-2 flex items-center gap-3 mt-1">
                         <input type="hidden" name="requires_collateral" value="0">
-                        <input type="checkbox" name="requires_collateral" value="1" class="rounded" style="accent-color:#2F5D5B" {{ old('requires_collateral', $product->requires_collateral ?? false) ? 'checked' : '' }}>
+                        <input type="checkbox" name="requires_collateral" value="1" class="rounded" style="accent-color:#4E5186" {{ old('requires_collateral', $product->requires_collateral ?? false) ? 'checked' : '' }}>
                         <label class="text-sm text-gray-600">Requires collateral</label>
                     </div>
                     <x-field label="Number of Guarantors" name="requires_guarantors">
@@ -119,7 +111,7 @@
                     <div class="md:col-span-2 mt-1">
                         <label class="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
                             <input type="hidden" name="is_active" value="0">
-                            <input type="checkbox" name="is_active" value="1" class="rounded" style="accent-color:#2F5D5B" {{ old('is_active', $product->is_active ?? true) ? 'checked' : '' }}>
+                            <input type="checkbox" name="is_active" value="1" class="rounded" style="accent-color:#4E5186" {{ old('is_active', $product->is_active ?? true) ? 'checked' : '' }}>
                             Active product
                         </label>
                     </div>

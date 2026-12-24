@@ -8,10 +8,9 @@ use App\Models\LoanProduct;
 use App\Models\LoanRepayment;
 use App\Models\RepaymentSchedule;
 use App\Models\SavingsAccount;
-use App\Support\Tenant;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 class ReportsController extends Controller
 {
@@ -295,43 +294,44 @@ class ReportsController extends Controller
         return view('reports.loan_product_performance', compact('rows'));
     }
 
-    public function clientSurvival()
+    /**
+     * What clients did after finishing a loan. A client left when they took no loan after it
+     * and hold no savings today; nobody leaves while a loan is still running.
+     */
+    public function clientSurvival(): View
     {
-        $start = now()->subMonths(11)->startOfMonth();
-        $months = [];
+        $start = now()->startOfMonth()->subMonths(11);
+        $newClients = Client::where('created_at', '>=', $start)->get(['id', 'created_at'])->countBy(fn (Client $client) => $client->created_at->format('Y-m'));
+        $loans = Loan::whereNotNull('client_id')->whereNotIn('status', ['Rejected'])->withMax('repayments', 'payment_date')
+            ->get(['id', 'client_id', 'status', 'application_date', 'disbursement_date', 'created_at']);
+        $savers = SavingsAccount::where('status', 'Active')->where('balance', '>', 0)->pluck('client_id')->flip();
+        $byClient = $loans->groupBy('client_id');
 
-        for ($i = 0; $i < 12; $i++) {
-            $month = $start->copy()->addMonths($i);
+        // The last finished loan of a client within a month stands for that client.
+        $finished = $loans->where('status', 'Paid')->whereNotNull('repayments_max_payment_date')
+            ->map(fn (Loan $loan): array => ['client' => $loan->client_id, 'loan' => $loan->id, 'on' => Carbon::parse($loan->repayments_max_payment_date)])
+            ->filter(fn (array $row) => $row['on']->gte($start))->sortByDesc('on')
+            ->unique(fn (array $row) => $row['client'].$row['on']->format('Y-m'))
+            ->map(fn (array $row): array => [...$row, 'stayed' => $savers->has($row['client']) || $byClient[$row['client']]->contains(
+                fn (Loan $other) => $other->id !== $row['loan'] && ($other->status !== 'Paid' || $other->disbursement_date?->gte($row['on']))
+            )])->groupBy(fn (array $row) => $row['on']->format('Y-m'));
+
+        $months = collect(range(0, 11))->map(function (int $ago) use ($start, $newClients, $loans, $finished): array {
+            $month = $start->copy()->addMonths($ago);
             $key = $month->format('Y-m');
+            $done = $finished->get($key, collect());
+            $left = $done->where('stayed', false)->count();
 
-            $newClients = Client::whereYear('created_at', $month->year)
-                ->whereMonth('created_at', $month->month)
-                ->count();
-
-            $activeClients = Loan::whereIn('status', ['Disbursed', 'Active'])
-                ->whereYear('created_at', $month->year)
-                ->whereMonth('created_at', $month->month)
-                ->distinct()
-                ->count('client_id');
-
-            $retained = Tenant::applyScope(DB::table('loans as a'), 'a.institution_id')
-                ->where('a.status', 'Paid')
-                ->whereYear('a.created_at', $month->year)
-                ->whereMonth('a.created_at', $month->month)
-                ->whereRaw("EXISTS (SELECT 1 FROM loans b WHERE b.client_id = a.client_id and b.institution_id = a.institution_id
-                    AND b.status IN ('Disbursed','Active','Paid') AND b.id <> a.id)")
-                ->distinct()
-                ->count('a.client_id');
-
-            $months[$key] = [
+            return [
                 'label' => $month->format('M Y'),
-                'new_clients' => $newClients,
-                'active' => $activeClients,
-                'retained' => $retained,
-                'dropout_rate' => $newClients > 0 ? round(($newClients - $retained) / $newClients * 100, 1) : 0,
+                'new' => $newClients->get($key, 0),
+                'borrowed' => $loans->filter(fn (Loan $loan) => $loan->disbursement_date?->format('Y-m') === $key)->unique('client_id')->count(),
+                'finished' => $done->count(),
+                'left' => $left,
+                'rate' => $done->isNotEmpty() ? round($left / $done->count() * 100, 1) : null,
             ];
-        }
+        });
 
-        return view('reports.client_survival', compact('months'));
+        return view('reports.client_survival', ['months' => $months]);
     }
 }

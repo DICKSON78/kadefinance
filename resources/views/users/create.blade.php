@@ -36,10 +36,18 @@
                         @enderror
                     </div>
 
-                    @unless($editing)
                     <div>
-                        <label for="password" class="form-label">Password</label>
-                        <x-form.input type="password" name="password" id="password" required />
+                        <label for="phone" class="form-label">Phone</label>
+                        <x-form.input type="tel" name="phone" id="phone" value="{{ old('phone', $user->phone ?? '') }}" />
+                        @error('phone')
+                            <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div>
+                        <label for="password" class="form-label">{{ $editing ? 'New password (leave empty to keep the old one)' : 'Password' }}</label>
+                        <x-form.input type="password" name="password" id="password" autocomplete="new-password" :required="! $editing" />
+                        <p class="text-xs text-gray-600 mt-1">At least 8 characters with a small letter, a capital letter and a number.</p>
                         @error('password')
                             <p class="text-sm text-red-600 mt-1">{{ $message }}</p>
                         @enderror
@@ -47,9 +55,8 @@
 
                     <div>
                         <label for="password_confirmation" class="form-label">Confirm Password</label>
-                        <x-form.input type="password" name="password_confirmation" id="password_confirmation" required />
+                        <x-form.input type="password" name="password_confirmation" id="password_confirmation" autocomplete="new-password" :required="! $editing" />
                     </div>
-                    @endunless
 
                     <div>
                         <label for="branch_id" class="form-label">Branch</label>
@@ -73,7 +80,7 @@
                                 <label class="flex items-center gap-2">
                                     <input type="radio" name="role_id" value="{{ $role->id }}" required
                                         {{ (string) old('role_id', $currentRoles[0] ?? '') === (string) $role->id ? 'checked' : '' }}
-                                        class="border-gray-300 text-[#2F5D5B] focus:ring-[#6E72A8]">
+                                        class="border-gray-300 text-[#4E5186] focus:ring-[#6E72A8]">
                                     <span class="text-sm text-gray-700">{{ $role->name }}</span>
                                 </label>
                             @endforeach
@@ -88,7 +95,7 @@
                             <input type="hidden" name="is_active" value="0">
                             <input type="checkbox" name="is_active" value="1"
                                 {{ old('is_active', $user->is_active ?? true) ? 'checked' : '' }}
-                                class="rounded border-gray-300 text-[#2F5D5B] focus:ring-[#6E72A8]">
+                                class="rounded border-gray-300 text-[#4E5186] focus:ring-[#6E72A8]">
                             <span class="text-sm text-gray-700">User is active</span>
                         </label>
                     </div>

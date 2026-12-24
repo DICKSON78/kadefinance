@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\Branch;
+use App\Models\Charge;
 use App\Models\ClickpesaTransaction;
 use App\Models\Client;
 use App\Models\CollateralType;
@@ -24,6 +25,7 @@ use App\Support\Tenant;
 use Dompdf\Dompdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -184,13 +186,33 @@ class LoanController extends Controller
         ];
     }
 
-    /** @return array{processing_fee: float, insurance_fee: float} */
+    /** @return array{processing_fee: float, insurance_fee: float, other_fees: float} */
     private function fees(?LoanProduct $product, float $amount): array
     {
         return [
             'processing_fee' => round($amount * ($product?->processing_fee_pct ?? 0) / 100),
             'insurance_fee' => round($amount * ($product?->insurance_pct ?? 0) / 100),
+            'other_fees' => (float) $this->payoutCharges($product)->sum(fn (Charge $charge) => $charge->amountOn($amount)),
         ];
+    }
+
+    /** @return Collection<int, Charge> */
+    private function payoutCharges(?LoanProduct $product): Collection
+    {
+        return Charge::usableOn('loan', Charge::AT_PAYOUT, $product?->id)->get();
+    }
+
+    /** Keep a note of each charge behind `other_fees`, so the ledger credits its own account at payout. */
+    private function noteCharges(Loan $loan): void
+    {
+        $loan->charges()->delete();
+
+        foreach ($this->payoutCharges($loan->product) as $charge) {
+            $loan->charges()->create([
+                'reference_type' => 'loan', 'charge_id' => $charge->id, 'amount' => $charge->amountOn((float) $loan->applied_amount),
+                'status' => 'Pending', 'institution_id' => $loan->institution_id, 'created_by' => Auth::id(),
+            ]);
+        }
     }
 
     /** A limit of zero means the product does not set one. */
@@ -294,6 +316,7 @@ class LoanController extends Controller
                 'created_by' => Auth::id(),
             ]);
 
+            $this->noteCharges($loan);
             $this->generateSchedule($loan, (float) $loan->applied_amount);
 
             AuditLog::create([
@@ -324,19 +347,21 @@ class LoanController extends Controller
     {
         $loan->load(['client', 'product', 'schedules' => fn ($q) => $q->orderBy('installment_no'),
             'repayments' => fn ($q) => $q->withoutGlobalScope('not_reversed')->orderByDesc('id'),
-            'collaterals.type', 'loanOfficer', 'guarantor1', 'guarantor2']);
+            'collaterals.type', 'loanOfficer', 'guarantor1', 'guarantor2', 'insurer', 'charges.charge', 'claims', 'followUps.officer']);
 
         $payoff = app(RepaymentService::class)->payoffAmount($loan, now());
 
         $collateralTypes = CollateralType::where('is_active', true)->orderBy('name')->get();
 
-        return view('loans.show', compact('loan', 'payoff', 'collateralTypes'));
+        $extraCharges = Charge::usableOn('loan', Charge::ON_REQUEST, $loan->product_id)->orderBy('name')->get();
+
+        return view('loans.show', compact('loan', 'payoff', 'collateralTypes', 'extraCharges'));
     }
 
     public function agreement(Loan $loan)
     {
         $loan->load(['client', 'product', 'schedules' => fn ($q) => $q->orderBy('installment_no'),
-            'collaterals.type', 'guarantor1.client', 'guarantor2.client']);
+            'collaterals.type', 'guarantor1.client', 'guarantor2.client', 'charges.charge']);
 
         $institution = $loan->institution ?? Tenant::institution();
 
@@ -345,7 +370,7 @@ class LoanController extends Controller
         $principal = (float) ($loan->disbursed_amount ?? $loan->applied_amount);
         $nominalRate = $calculator->nominalAnnualRate($loan->terms());
         $effectiveRate = $loan->is_restructured ? null : $calculator->effectiveAnnualRate(
-            $principal - $loan->processing_fee - $loan->insurance_fee,
+            $principal - $loan->deductions(),
             $calculator->rows($principal, $loan->terms()),
             $loan->terms(),
         );
@@ -430,7 +455,8 @@ class LoanController extends Controller
         ]);
 
         $disbursementDate = Carbon::parse($request->disbursement_date);
-        $netAmount = $loan->approved_amount - $loan->processing_fee - $loan->insurance_fee;
+        $insurer = $loan->insurance_fee > 0 ? $loan->product?->insurer : null;
+        $netAmount = $loan->approved_amount - $loan->deductions();
 
         DB::beginTransaction();
         try {
@@ -439,7 +465,10 @@ class LoanController extends Controller
                 'disbursed_amount' => $loan->approved_amount,
                 'disbursement_date' => $disbursementDate->toDateString(),
                 'disbursed_by' => Auth::id(),
+                'insurer_id' => $insurer?->id,
+                'insurance_premium' => $insurer ? round($loan->insurance_fee * (100 - $insurer->commission_pct) / 100) : 0,
             ]);
+            $loan->charges()->update(['status' => 'Collected', 'collected_at' => $disbursementDate]);
 
             // Replace the undated application schedule with the dated one.
             $loan->schedules()->delete();
@@ -667,6 +696,7 @@ class LoanController extends Controller
                 'approved_amount' => $data['applied_amount'],
                 ...$this->fees($product, (float) $data['applied_amount']),
             ]));
+            $this->noteCharges($loan);
             $this->generateSchedule($loan, (float) $loan->applied_amount);
         });
 
@@ -678,6 +708,7 @@ class LoanController extends Controller
     {
         abort_unless($loan->status === 'Pending', 403, 'This loan cannot be deleted.');
         $loan->schedules()->delete();
+        $loan->charges()->delete();
         $loan->delete();
 
         return redirect()->route('loans.index')->with('success', 'Loan deleted.');

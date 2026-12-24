@@ -5,10 +5,6 @@
 @section('content')
 @include('partials.module-tabs', ['module' => 'vicoba', 'vicobaGroup' => $group])
 
-@php
-    $in = $group->fundLedger->where('direction', 'in')->sum('amount');
-    $out = $group->fundLedger->where('direction', 'out')->sum('amount');
-@endphp
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
@@ -20,19 +16,19 @@
         </div>
     </div>
     <div class="flex gap-2 no-print">
-        <button onclick="window.print()" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</button>
+        <a href="{{ route('vicoba.fund', [$group->id, 'view' => 'print']) }}" target="_blank" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</a>
         <a href="{{ route('vicoba.fund', [$group->id, 'view' => 'csv']) }}" class="kade-btn kade-btn-primary"><i class="ph ph-file-csv"></i> CSV</a>
     </div>
 </div>
 
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="ph-arrow-down" label="Money In" value="TZS {{ number_format($in, 2) }}" />
-    <x-stat-card icon="ph-arrow-up" label="Money Out" value="TZS {{ number_format($out, 2) }}" />
+    <x-stat-card icon="ph-arrow-down" label="Money In" value="TZS {{ number_format($moneyIn, 2) }}" />
+    <x-stat-card icon="ph-arrow-up" label="Money Out" value="TZS {{ number_format($moneyOut, 2) }}" />
     <x-stat-card icon="ph-piggy-bank" label="Loan Fund Balance" value="TZS {{ number_format($group->loan_fund, 2) }}" />
     <x-stat-card icon="ph-first-aid-kit" label="Social Fund Balance" value="TZS {{ number_format($group->social_fund, 2) }}" />
 </div>
 
-<div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6 no-print">
     <div class="card">
         <div class="card-header">
             <h3 class="text-lg font-semibold text-gray-900">Social Fund Payout</h3>
@@ -100,15 +96,15 @@
 <div class="card">
     <div class="print-header no-print">
         <div style="text-align:center; margin:0 0 12px;">
-            <h1 style="font-size:20px; color:#2F5D5B; margin:0;">{{ $institution->name }}</h1>
+            <h1 style="font-size:20px; color:#4E5186; margin:0;">{{ $institution->name }}</h1>
             <p style="margin:2px 0; font-size:13px;">{{ $group->name }} ({{ $group->code }}) — Fund Ledger</p>
         </div>
     </div>
     <div class="card-header">
         <h3 class="text-lg font-semibold text-gray-900">Transactions</h3>
-        <span class="text-xs text-gray-400">{{ $group->fundLedger->count() }} entries</span>
+        <span class="text-xs text-gray-400">{{ number_format($entryCount) }} entries</span>
     </div>
-    <div class="overflow-x-auto">
+    <div class="overflow-x-auto [&_td]:whitespace-nowrap">
         <table class="kade-table">
             <thead>
                 <tr>
@@ -122,12 +118,12 @@
                 </tr>
             </thead>
             <tbody>
-                @forelse ($group->fundLedger->sortByDesc('id') as $t)
+                @forelse ($entries as $t)
                 <tr>
                     <td>{{ $t->created_at->format('d/m/Y') }}</td>
                     <td class="font-semibold">{{ $t->meeting?->meeting_no ?? '—' }}</td>
                     <td class="font-medium">{{ $t->member?->client?->full_name ?? '—' }}</td>
-                    <td><span class="text-xs px-2 py-1 rounded-full" style="background:#f3f4f6;color:#374151;">{{ $t->type }}</span></td>
+                    <td><span class="text-xs px-2 py-1 rounded-full" style="background:#f3f4f6;color:#374151;">{{ str_replace('_', ' ', $t->type) }}</span></td>
                     <td class="text-right text-green-700">{{ $t->direction === 'in' ? number_format($t->amount, 2) : '—' }}</td>
                     <td class="text-right text-red-600">{{ $t->direction === 'out' ? number_format($t->amount, 2) : '—' }}</td>
                     <td class="text-xs text-gray-500">{{ $t->note }}</td>
@@ -138,5 +134,12 @@
             </tbody>
         </table>
     </div>
+    @if (request('view') !== 'print' && $entries->hasPages())
+        <div class="px-5 py-4 no-print">{{ $entries->links() }}</div>
+    @endif
 </div>
+
+@if (request('view') === 'print')
+    <script>window.addEventListener('load', () => window.print());</script>
+@endif
 @endsection

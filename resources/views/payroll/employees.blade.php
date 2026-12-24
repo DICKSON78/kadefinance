@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Payroll Employees - KADEFinance')
+@section('title', 'Payroll Employees - FedhaDesk')
 
 @section('content')
 
@@ -46,7 +46,7 @@
                     <td class="text-gray-600">{{ $employee->designation ?? '—' }}</td>
                     <td class="text-gray-600">{{ $employee->department ?? '—' }}</td>
                     <td class="text-gray-600 text-sm">{{ $employee->bank_name ?? '—' }}</td>
-                    <td class="text-right font-semibold" style="color:#2F5D5B;">TZS {{ number_format($employee->basic_salary) }}</td>
+                    <td class="text-right font-semibold" style="color:#4E5186;">TZS {{ number_format($employee->basic_salary) }}</td>
                     <td><span class="badge badge-{{ $employee->status === 'Active' ? 'green' : 'gray' }}">{{ $employee->status }}</span></td>
                     <td>
                         <div class="flex items-center justify-end gap-1">

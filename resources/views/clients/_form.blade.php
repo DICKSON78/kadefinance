@@ -7,8 +7,8 @@
 <!-- Section 1: Personal Information -->
 <div class="p-6">
     <div class="flex items-center mb-6">
-        <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: rgba(47,93,91,0.08);">
-            <i class="ph ph-identification-card" style="color:#2F5D5B;"></i>
+        <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: #F4F5FB;">
+            <i class="ph ph-identification-card" style="color:#4E5186;"></i>
         </div>
         <div>
             <h3 class="text-lg font-bold text-gray-900">Personal Information</h3>
@@ -70,8 +70,8 @@
 <!-- Section 2: Contact & Identification -->
 <div class="p-6 bg-gray-50">
     <div class="flex items-center mb-6">
-        <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: rgba(47,93,91,0.08);">
-            <i class="ph ph-phone" style="color:#2F5D5B;"></i>
+        <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: #F4F5FB;">
+            <i class="ph ph-phone" style="color:#4E5186;"></i>
         </div>
         <div>
             <h3 class="text-lg font-bold text-gray-900">Contact & Identification</h3>
@@ -110,9 +110,9 @@
         <div class="md:col-span-2">
             <x-field label="Status" name="is_active">
                 <label class="inline-flex items-center gap-2 mt-1 cursor-pointer flex items-center gap-3">
-                    <span class="flex items-center justify-center h-10 w-10 rounded-lg flex-shrink-0" style="background: rgba(47,93,91,0.08);"><i class="ph ph-toggle-right" style="color:#2F5D5B;"></i></span>
+                    <span class="flex items-center justify-center h-10 w-10 rounded-lg flex-shrink-0" style="background: #F4F5FB;"><i class="ph ph-toggle-right" style="color:#4E5186;"></i></span>
                     <input type="hidden" name="is_active" value="0">
-                    <input type="checkbox" name="is_active" value="1" class="rounded border-gray-300" style="accent-color:#2F5D5B" {{ old('is_active', $client->is_active ?? true) ? 'checked' : '' }}>
+                    <input type="checkbox" name="is_active" value="1" class="rounded border-gray-300" style="accent-color:#4E5186" {{ old('is_active', $client->is_active ?? true) ? 'checked' : '' }}>
                     <span class="text-sm text-gray-600">Active client (allowed to apply for loans and open accounts)</span>
                 </label>
             </x-field>
@@ -123,8 +123,8 @@
 <!-- Section 3: Financial Assessment (BOT Reg 38) -->
 <div class="p-6 bg-white border-t border-gray-200">
     <div class="flex items-center mb-6">
-        <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: rgba(47,93,91,0.08);">
-            <i class="ph ph-vault" style="color:#2F5D5B;"></i>
+        <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: #F4F5FB;">
+            <i class="ph ph-vault" style="color:#4E5186;"></i>
         </div>
         <div>
             <h3 class="text-lg font-bold text-gray-900">Financial Assessment</h3>
@@ -160,12 +160,12 @@
         <div class="md:col-span-2">
             <div class="rounded-lg p-4" style="background:#F3F8F7; border:1px solid #B5D0CD;">
                 <label class="inline-flex items-start gap-3 cursor-pointer">
-                    <span class="flex items-center justify-center h-10 w-10 rounded-lg flex-shrink-0" style="background: rgba(47,93,91,0.08);"><i class="ph ph-eye" style="color:#2F5D5B;"></i></span>
+                    <span class="flex items-center justify-center h-10 w-10 rounded-lg flex-shrink-0" style="background: #F4F5FB;"><i class="ph ph-eye" style="color:#4E5186;"></i></span>
                     <span>
-                        <span class="text-sm font-semibold" style="color:#2F5D5B;">Politically Exposed Person (PEP)</span>
+                        <span class="text-sm font-semibold" style="color:#4E5186;">Politically Exposed Person (PEP)</span>
                         <span class="text-sm text-gray-600 block">Disclose if the client (or close associate) holds / has held a prominent public position. PEP clients require enhanced due diligence (AML/CFT Regs).</span>
                         <input type="hidden" name="is_pep" value="0">
-                        <input type="checkbox" name="is_pep" value="1" class="mt-2 rounded border-gray-300" style="accent-color:#2F5D5B" {{ old('is_pep', $client->is_pep) ? 'checked' : '' }}>
+                        <input type="checkbox" name="is_pep" value="1" class="mt-2 rounded border-gray-300" style="accent-color:#4E5186" {{ old('is_pep', $client->is_pep) ? 'checked' : '' }}>
                     </span>
                 </label>
             </div>
@@ -176,8 +176,8 @@
 <!-- Section 4: Consent Declaration -->
 <div class="p-6 bg-gray-50 border-t">
     <div class="flex items-center mb-6">
-        <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: rgba(47,93,91,0.08);">
-            <i class="ph ph-signature" style="color:#2F5D5B;"></i>
+        <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: #F4F5FB;">
+            <i class="ph ph-signature" style="color:#4E5186;"></i>
         </div>
         <div>
             <h3 class="text-lg font-bold text-gray-900">Consent & Information Sharing</h3>
@@ -185,10 +185,10 @@
         </div>
     </div>
     <label class="inline-flex items-start gap-3 cursor-pointer">
-        <span class="flex items-center justify-center h-8 w-8 rounded-lg flex-shrink-0" style="background: rgba(47,93,91,0.08);"><i class="ph ph-checks" style="color:#2F5D5B;"></i></span>
+        <span class="flex items-center justify-center h-8 w-8 rounded-lg flex-shrink-0" style="background: #F4F5FB;"><i class="ph ph-checks" style="color:#4E5186;"></i></span>
         <span>
             <input type="hidden" name="consent_shared" value="0">
-            <input type="checkbox" name="consent_shared" value="1" class="mt-1 rounded border-gray-300" style="accent-color:#2F5D5B"
+            <input type="checkbox" name="consent_shared" value="1" class="mt-1 rounded border-gray-300" style="accent-color:#4E5186"
                    {{ old('consent_shared', $client->consent_shared) ? 'checked' : '' }}
                    onchange="document.getElementById('consent_date').value = this.checked ? '{{ now()->toDateString() }}' : '';">
             <span class="text-sm font-semibold text-gray-800">I consent to the sharing of my credit information with credit reference bureaus and regulatory authorities as required by law.</span>

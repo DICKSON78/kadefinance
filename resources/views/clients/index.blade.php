@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Clients - KADEFinance')
+@section('title', 'Clients - FedhaDesk')
 
 @section('content')
 <x-page-head icon="ph-users-three" title="Clients" subtitle="Management of client and borrower records">
@@ -69,7 +69,7 @@
         <tbody>
             @forelse($clients as $client)
             <tr>
-                <td class="font-semibold" style="color:#2F5D5B;">{{ $client->client_no }}</td>
+                <td class="font-semibold" style="color:#4E5186;">{{ $client->client_no }}</td>
                 <td>
                     <div class="cell-client">
                         <x-avatar :name="$client->full_name" tone="brand" />

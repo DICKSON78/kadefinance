@@ -186,7 +186,7 @@ class GroupReadiness
     }
 
     /**
-     * What the group's own books show. The grade limits are KADEFinance's, not a council rule.
+     * What the group's own books show. The grade limits are FedhaDesk's, not a council rule.
      *
      * @return list<array{label: string, value: string, grade: string, detail: string}>
      */

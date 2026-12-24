@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Edit Loan - KADEFinance')
+@section('title', 'Edit Loan - FedhaDesk')
 
 @section('content')
 <x-page-head icon="ph-note-pencil" title="Edit Loan Application" subtitle="{{ $loan->loan_no }} — Client: {{ $loan->client?->full_name }}">
@@ -10,14 +10,6 @@
         </a>
     </x-slot:actions>
 </x-page-head>
-
-@if($errors->any())
-    <div class="filter-bar" style="background:#fef2f2; border-color:#fecaca;">
-        <ul class="list-disc ml-6 text-sm" style="color:#b91c1c;">
-            @foreach($errors->all() as $e) <li>{{ $e }}</li> @endforeach
-        </ul>
-    </div>
-@endif
 
 <form method="POST" action="{{ route('loans.update', $loan) }}">
     @csrf
@@ -95,6 +87,12 @@
                             <span class="text-gray-500">Insurance</span>
                             <span class="font-semibold">TZS {{ number_format($loan->insurance_fee) }}</span>
                         </div>
+                        @if($loan->other_fees > 0)
+                        <div class="flex justify-between">
+                            <span class="text-gray-500">Other charges</span>
+                            <span class="font-semibold">TZS {{ number_format($loan->other_fees) }}</span>
+                        </div>
+                        @endif
                         <div class="pt-4">
                             <button type="submit" class="kade-btn kade-btn-primary w-full justify-center">
                                 <i class="ph ph-floppy-disk"></i> Save Changes
