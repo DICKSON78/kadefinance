@@ -16,7 +16,7 @@ class Client extends Model
     use HasFactory, HasLocation, SoftDeletes;
 
     protected $fillable = [
-        'is_tax_exempt', 'no_campaigns',
+        'is_tax_exempt', 'no_campaigns', 'registered_by',
         'client_no', 'first_name', 'middle_name', 'last_name', 'gender',
         'phone', 'phone2', 'email', 'date_of_birth',
         'id_type', 'id_number', 'address',

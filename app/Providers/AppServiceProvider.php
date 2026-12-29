@@ -38,6 +38,8 @@ use App\Models\CollectionCase;
 use App\Models\Complaint;
 use App\Models\CreditLine;
 use App\Models\CreditScore;
+use App\Models\CrmContact;
+use App\Models\CrmTask;
 use App\Models\DecisionRule;
 use App\Models\Dividend;
 use App\Models\Document;
@@ -65,6 +67,7 @@ use App\Models\InterestTaxPayment;
 use App\Models\JournalEntry;
 use App\Models\JournalRule;
 use App\Models\Lead;
+use App\Models\LeadStage;
 use App\Models\Letter;
 use App\Models\LetterTemplate;
 use App\Models\Loan;
@@ -85,6 +88,7 @@ use App\Models\LoanRestructure;
 use App\Models\LoanSale;
 use App\Models\LoanSalesCheck;
 use App\Models\Mailing;
+use App\Models\OfficerTarget;
 use App\Models\Originator;
 use App\Models\OriginatorPayment;
 use App\Models\OutgoingMessage;
@@ -180,6 +184,7 @@ class AppServiceProvider extends ServiceProvider
         ClientRefund::class => 'loan',
         CollateralShortfall::class => 'loan',
         CreditLine::class => 'branch_id',
+        CrmContact::class => 'client',
         Letter::class => 'client',
         SkipRequest::class => 'loan',
         PartnerClaim::class => 'loan',
@@ -220,6 +225,10 @@ class AppServiceProvider extends ServiceProvider
         Collateral::class,
         Security::class,
         CreditLine::class,
+        LeadStage::class,
+        CrmTask::class,
+        CrmContact::class,
+        OfficerTarget::class,
         PaymentFile::class,
         LetterTemplate::class,
         Letter::class,

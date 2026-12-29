@@ -6,6 +6,7 @@ use App\Models\ApprovalRequest;
 use App\Models\BranchTransfer;
 use App\Models\ClientMove;
 use App\Models\CollectionCase;
+use App\Models\CrmTask;
 use App\Models\Insurance\Claim;
 use App\Models\Insurance\Policy;
 use App\Models\Lead;
@@ -220,12 +221,14 @@ class Alerts
 
         $decisions = $user->can('loans.approve') ? Loan::where('status', 'Pending')->get(['id', 'created_by'])->filter(fn (Loan $loan) => $user->can('loans.approve', $loan)) : collect();
         $leads = $user->can('clients.manage') ? Lead::open()->where(fn ($query) => $query->whereNull('assigned_to')->orWhere('assigned_to', $user->id))->where(fn ($query) => $query->where('status', 'New')->orWhereDate('follow_up_on', '<=', today()))->get(['id']) : collect();
+        $tasks = $user->can('crm.use') ? CrmTask::open()->where('assigned_to', $user->id)->whereDate('due_on', '<=', today())->get(['id']) : collect();
         $skips = $user->can('loans.restructure') ? Loan::whereIn('id', SkipRequest::where('status', SkipRequest::WAITING)->select('loan_id'))->get(['id']) : collect();
         $payouts = $user->can('loans.disburse') ? Loan::where('status', 'Approved')->get(['id']) : collect();
 
         return array_values(array_filter([
             $this->waiting($decisions, 'application', 'Waiting for a decision', 'ph-tray', $this->path('loans.applications')),
             $this->waiting($skips, 'request', 'Borrowers who ask to skip an installment', 'ph-skip-forward', $this->path('loans.index')),
+            $this->waiting($tasks, 'task', 'Calls and visits for today', 'ph-check-square', $this->path('crm.tasks'), 'crm.tasks'),
             $this->waiting($leads, 'lead', 'People to call about a loan', 'ph-user-focus', $this->path('leads.index'), 'leads.show'),
             $this->waiting($payouts, 'approved loan', 'Ready to be paid out', 'ph-hand-deposit', $this->path('loans.index', ['status' => 'Approved'])),
             ...$this->secondPerson($user),
@@ -285,7 +288,7 @@ class Alerts
             'body' => $body,
             'icon' => $icon,
             'url' => $url,
-            'loans' => $loans->map(fn (Loan|Policy|Claim|Lead $row) => $this->path($route, $row))->values()->all(),
+            'loans' => $loans->map(fn (Loan|Policy|Claim|Lead|CrmTask $row) => $this->path($route, $row))->values()->all(),
         ];
     }
 

@@ -40,6 +40,7 @@ use App\Http\Controllers\ConnectionController;
 use App\Http\Controllers\CouncilLoanController;
 use App\Http\Controllers\CreditController;
 use App\Http\Controllers\CreditLineController;
+use App\Http\Controllers\CrmController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DecisionController;
 use App\Http\Controllers\DividendController;
@@ -400,6 +401,20 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::get('/{originator}', 'show')->name('.show');
         Route::put('/{originator}', 'update')->name('.update')->middleware('can:originators.manage');
         Route::post('/{originator}/pay', 'pay')->name('.pay')->middleware(['can:originators.pay', 'till', 'second']);
+    });
+    Route::controller(CrmController::class)->middleware('can:crm.use')->name('crm.')->group(function () {
+        Route::get('/crm', 'index')->name('index');
+        Route::get('/crm/board', 'board')->name('board');
+        Route::post('/crm/board/{lead}', 'move')->name('move');
+        Route::post('/crm/stages', 'stages')->name('stages')->middleware('can:crm.manage');
+        Route::get('/crm/tasks', 'tasks')->name('tasks');
+        Route::post('/crm/tasks', 'storeTask')->name('tasks.store');
+        Route::post('/crm/tasks/{task}/done', 'finishTask')->name('tasks.done');
+        Route::delete('/crm/tasks/{task}', 'destroyTask')->name('tasks.destroy');
+        Route::get('/crm/targets', 'targets')->name('targets');
+        Route::post('/crm/targets', 'saveTargets')->name('targets.save')->middleware('can:crm.manage');
+        Route::get('/clients/{client}/story', 'timeline')->name('timeline');
+        Route::post('/clients/{client}/story', 'storeContact')->name('contacts.store');
     });
     Route::controller(LeadController::class)->prefix('leads')->name('leads.')->middleware('can:clients.manage')->group(function () {
         Route::get('/', 'index')->name('index');

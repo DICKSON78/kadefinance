@@ -13,7 +13,7 @@ class AuthorizationTest extends TestCase
 {
     use CreatesLendingData, RefreshDatabase;
 
-    private const OFFICER = ['loans.follow_up', 'clients.manage', 'clients.move', 'loans.apply', 'loans.approve', 'savings.view', 'credit.manage', 'insurance.view'];
+    private const OFFICER = ['crm.use', 'loans.follow_up', 'clients.manage', 'clients.move', 'loans.apply', 'loans.approve', 'savings.view', 'credit.manage', 'insurance.view'];
 
     private const CASHIER = ['till.use', 'loans.disburse', 'loans.repay', 'savings.view', 'savings.transact', 'ins.view', 'ins.cash'];
 

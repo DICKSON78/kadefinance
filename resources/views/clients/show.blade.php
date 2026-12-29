@@ -5,6 +5,7 @@
 @section('content')
 <x-page-head icon="ph-user-circle" title="{{ $client->full_name }}" subtitle="{{ $client->client_no }} · <a href='{{ route('clients.index') }}' class='hover:underline' style='color:#4E5186;'>Clients</a>">
     <x-slot:actions>
+        @can('crm.use')<a href="{{ route('crm.timeline', $client) }}" class="kade-btn kade-btn-outline"><i class="ph ph-clock-counter-clockwise"></i><span>Story</span></a>@endcan
         <a href="{{ route('clients.statement', $client) }}" class="kade-btn kade-btn-outline"><i class="ph ph-file-text"></i><span>Statement</span></a>
         @can('loans.apply')
         <a href="{{ route('loans.create', ['client_id' => $client->id]) }}" class="kade-btn kade-btn-primary">

@@ -1,0 +1,13 @@
+@extends('layouts.app')
+@section('title', 'Targets - FedhaDesk')
+@section('content')
+@php $parts = \App\Models\OfficerTarget::PARTS; @endphp
+<x-page-head title="Targets" subtitle="What each member of staff should reach in a month, and what they reached"><x-slot:actions><form method="GET" class="flex gap-2"><x-form.input type="month" name="month" aria-label="Month" value="{{ $month->format('Y-m') }}" onchange="this.form.submit()" /></form>@if($mayManage)<button type="button" class="kade-btn kade-btn-primary" onclick="openModal('setTargets')">Set targets</button>@endif</x-slot:actions></x-page-head>
+<section class="card"><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table"><thead><tr><th>Name</th>@foreach($parts as $label)<th class="text-right">{{ $label }}</th>@endforeach<th>Reached</th></tr></thead><tbody>
+    @foreach($rows as $row)<tr><td class="font-medium">{{ $row['user']->name }}</td>@foreach($parts as $part => $label)<td class="text-right tabular-nums">{{ number_format($row['reached'][$part]) }}@if($row['target']?->$part > 0)<span class="block text-xs text-gray-600">of {{ number_format($row['target']->$part) }}</span>@endif</td>@endforeach<td class="min-w-32">@if($row['part'] !== null)<div class="flex items-center gap-2"><div class="progress flex-1"><div class="progress-fill {{ $row['part'] >= 100 ? 'green' : '' }}" style="width:{{ $row['part'] }}%"></div></div><span class="tabular-nums">{{ $row['part'] }}%</span></div>@else<span class="text-gray-600">No target</span>@endif</td></tr>@endforeach
+</tbody></table></div></section>
+<p class="text-sm text-gray-600 mt-3">New clients count for who registered them. Loans, money lent and money collected count for the officer of the loan.</p>
+@if($mayManage)<x-modal id="setTargets" icon="ph-target" title="Targets of {{ $month->format('F Y') }}" subtitle="Leave empty where there is none" size="lg"><form method="POST" action="{{ route('crm.targets.save') }}" class="space-y-4">@csrf<input type="hidden" name="month" value="{{ $month->format('Y-m') }}"><div class="max-h-[55vh] overflow-y-auto space-y-4 pr-1">
+    @foreach($rows as $row)<fieldset><legend class="font-medium text-sm mb-2">{{ $row['user']->name }}</legend><div class="grid grid-cols-2 sm:grid-cols-4 gap-3">@foreach($parts as $part => $label)<x-field :label="$label" :name="'t'.$row['user']->id.$part"><x-form.input type="number" :id="'t'.$row['user']->id.$part" name="targets[{{ $row['user']->id }}][{{ $part }}]" min="0" :value="$row['target']?->$part ?: ''" /></x-field>@endforeach</div></fieldset>@endforeach
+    </div>@include('insurer._buttons', ['modal' => 'setTargets', 'label' => 'Save'])</form></x-modal>@endif
+@endsection

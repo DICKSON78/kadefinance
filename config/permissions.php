@@ -48,6 +48,9 @@ return [
     'insurance.view' => ['director', 'loan_officer', 'accountant'],
 
     'reports.build' => ['director', 'accountant'],
+    'crm.use' => ['director', 'loan_officer'],
+    // Everybody's tasks and leads, the stages and the targets.
+    'crm.manage' => ['director'],
     'messages.manage' => ['director'],
     'surveys.manage' => ['director'],
     'reports.cash_ahead' => ['director', 'accountant'],

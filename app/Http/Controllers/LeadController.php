@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\Client;
 use App\Models\Lead;
+use App\Models\LeadStage;
 use App\Models\LoanProduct;
 use App\Models\Originator;
 use App\Models\User;
@@ -35,7 +36,7 @@ class LeadController extends Controller
 
     public function show(Lead $lead): View
     {
-        return view('loans.lead', ['lead' => $lead->load(['product', 'officer', 'originator', 'branch', 'client', 'loan', 'notes.author']), 'known' => $lead->client_id || ! $lead->isOpen() ? collect() : $lead->known()] + $this->choices());
+        return view('loans.lead', ['lead' => $lead->load(['stage', 'tasks' => fn ($tasks) => $tasks->open()->orderBy('due_on'), 'product', 'officer', 'originator', 'branch', 'client', 'loan', 'notes.author']), 'stages' => LeadStage::of((int) $lead->institution_id), 'known' => $lead->client_id || ! $lead->isOpen() ? collect() : $lead->known()] + $this->choices());
     }
 
     public function store(Request $request): RedirectResponse
@@ -59,7 +60,10 @@ class LeadController extends Controller
         abort_unless($lead->isOpen(), 403, 'This lead is closed.');
         $data = $request->validate(['note' => ['required', 'string', 'max:2000'], 'follow_up_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today']]);
         $lead->notes()->create(['note' => $data['note'], 'created_by' => $request->user()->id]);
-        $lead->update(['status' => 'Talking', 'follow_up_on' => $data['follow_up_on'] ?? null]);
+        $stages = LeadStage::of((int) $lead->institution_id);
+        // The first talk takes a new lead out of the first stage.
+        $isNew = $lead->lead_stage_id === null || $lead->lead_stage_id === $stages->first()->id;
+        $lead->update(['status' => 'Talking', 'follow_up_on' => $data['follow_up_on'] ?? null] + ($isNew ? ['lead_stage_id' => $stages->get(1, $stages->first())->id, 'stage_since' => now()] : []));
 
         return back()->with('success', 'Saved.');
     }

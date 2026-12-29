@@ -77,7 +77,7 @@ class ClientController extends Controller
         $institution = Tenant::institution();
         $data['client_no'] = Client::nextNumber($institution);
         $data['institution_id'] = $institution?->id;
-        $data['created_by'] = Auth::id();
+        $data['registered_by'] = Auth::id();
 
         $client = Client::create($data);
 

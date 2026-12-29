@@ -24,7 +24,7 @@ class AppNavigationTest extends TestCase
     {
         return [
             'director' => ['Director', ['mfi', 'outreach', 'savings', 'insurance', 'accounting', 'vicoba', 'payroll', 'hr', 'compliance', 'reports', 'credit', 'admin']],
-            'loan officer' => ['Loan Officer', ['mfi', 'savings', 'insurance', 'reports', 'credit']],
+            'loan officer' => ['Loan Officer', ['mfi', 'outreach', 'savings', 'insurance', 'reports', 'credit']],
             'cashier' => ['Cashier', ['mfi', 'savings', 'reports', 'accounting']],
             'accountant' => ['Accountant', ['mfi', 'savings', 'insurance', 'accounting', 'payroll', 'hr', 'compliance', 'reports', 'admin']],
         ];

@@ -18,7 +18,7 @@ class Lead extends Model
 
     protected $guarded = ['id'];
 
-    protected $casts = ['follow_up_on' => 'date', 'amount' => 'float'];
+    protected $casts = ['stage_since' => 'datetime', 'follow_up_on' => 'date', 'amount' => 'float'];
 
     protected function fullName(): Attribute
     {
@@ -34,6 +34,16 @@ class Lead extends Model
     public function isOpen(): bool
     {
         return in_array($this->status, ['New', 'Talking'], true);
+    }
+
+    public function stage(): BelongsTo
+    {
+        return $this->belongsTo(LeadStage::class, 'lead_stage_id');
+    }
+
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(CrmTask::class);
     }
 
     public function product(): BelongsTo
