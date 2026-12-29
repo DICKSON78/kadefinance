@@ -20,7 +20,7 @@ class WorkingDayController extends Controller
     public function index(): View
     {
         return view('settings.working_days', [
-            'settings' => WorkingDays::settings(Tenant::institution()->id), 'branches' => Branch::orderBy('name')->get(['id', 'name']),
+            'settings' => WorkingDays::settings(Tenant::require()), 'branches' => Branch::orderBy('name')->get(['id', 'name']),
             'holidays' => Holiday::with('branch')->orderByDesc('starts_on')->paginate(25),
         ]);
     }
@@ -28,7 +28,7 @@ class WorkingDayController extends Controller
     public function update(Request $request): RedirectResponse
     {
         $data = $request->validate(['days' => ['required', 'array', 'min:1'], 'days.*' => ['integer', 'between:1,7'], 'move' => ['required', 'in:'.implode(',', array_keys(WorkingDays::MOVES))]]);
-        InstitutionSetting::setValue(Tenant::institution()->id, WorkingDays::SETTING, json_encode(['days' => array_values(array_unique(array_map('intval', $data['days']))), 'move' => $data['move']]));
+        InstitutionSetting::setValue(Tenant::require(), WorkingDays::SETTING, json_encode(['days' => array_values(array_unique(array_map('intval', $data['days']))), 'move' => $data['move']]));
         AuditLog::record('UPDATE', Tenant::institution(), Tenant::institution()->code, 'Working days changed');
 
         return back()->with('success', 'Saved. New schedules follow it.');
@@ -37,7 +37,7 @@ class WorkingDayController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate(['name' => ['required', 'string', 'max:255'], 'starts_on' => ['required', 'date_format:Y-m-d'], 'ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:starts_on'], 'branch_id' => ['nullable', Tenant::exists('branches')]]);
-        $holiday = Holiday::create([...$data, 'ends_on' => $data['ends_on'] ?? $data['starts_on'], 'institution_id' => Tenant::institution()->id, 'created_by' => $request->user()->id]);
+        $holiday = Holiday::create([...$data, 'ends_on' => $data['ends_on'] ?? $data['starts_on'], 'institution_id' => Tenant::require(), 'created_by' => $request->user()->id]);
         $moved = $this->days->moveInstallments($holiday);
         AuditLog::record('CREATE', $holiday, $holiday->name, 'Holiday added'.($moved ? ", {$moved} installment(s) moved" : ''));
 

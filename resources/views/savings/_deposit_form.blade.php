@@ -15,7 +15,7 @@
 <form method="POST" action="{{ route($fixed ? 'savings.fixed_deposits.store' : 'savings.recurring_deposits.store') }}" x-data="depositForm(@js($start), @js($list), @js($owned), @js($fixed))">
     @csrf
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        <div class="lg:col-span-2 space-y-6">
+        <div class="lg:col-span-2 min-w-0"><x-steps top save="Open deposit" drafts>
             <x-section icon="ph-signature" title="Deposit">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                     <x-field label="Client" name="client_id" required :error="$errors->first('client_id')"><x-form.select id="client_id" name="client_id" x-model="f.client" @change="f.account = ''" required><option value="">Select client...</option>@foreach($clients as $client)<option value="{{ $client->id }}">{{ $client->full_name }}, {{ $client->client_no }}</option>@endforeach</x-form.select></x-field>
@@ -41,7 +41,7 @@
                     @unless($fixed)<label class="md:col-span-2 flex items-center gap-3 text-sm text-gray-600 cursor-pointer"><input type="checkbox" name="auto_pay" value="1" class="rounded" x-model="f.auto"> Take each contribution from their savings when it is due</label>@endunless
                 </div>
             </x-section>
-        </div>
+        </x-steps></div>
         <div class="card lg:sticky lg:top-24">
             <div class="card-header"><h3 class="font-semibold text-gray-900">What the client gets</h3></div>
             <dl class="card-body text-sm divide-y divide-[#EDF0F9] [&>div]:flex [&>div]:justify-between [&>div]:gap-4 [&>div]:py-2.5 [&_dt]:text-gray-600 [&_dd]:font-semibold [&_dd]:tabular-nums [&_dd]:text-right">
@@ -51,7 +51,6 @@
                 @if(($taxRate = \App\Services\InterestTaxes::rate((int) \App\Support\Tenant::currentId())) > 0)<div><dt>Tax of {{ $taxRate }}%</dt><dd x-text="money(Math.round(result.interest * {{ $taxRate }} / 100))"></dd></div>@endif
                 <div><dt>Last day</dt><dd x-text="result.last"></dd></div>
             </dl>
-            <div class="px-6 pb-6"><button type="submit" class="kade-btn kade-btn-primary w-full justify-center py-3 text-base"><i class="ph ph-floppy-disk"></i> Open deposit</button></div>
         </div>
     </div>
 </form>

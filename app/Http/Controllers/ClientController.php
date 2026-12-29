@@ -18,13 +18,16 @@ use App\Services\Webhooks;
 use App\Support\ApiShape;
 use App\Support\ClientFields;
 use App\Support\Locations;
+use App\Support\Pictures;
 use App\Support\ReportPeriod;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ClientController extends Controller
 {
@@ -102,6 +105,13 @@ class ClientController extends Controller
 
         return redirect()->route('clients.show', $client)
             ->with('success', 'Client '.$client->full_name.' registered successfully.');
+    }
+
+    public function photo(Client $client): StreamedResponse
+    {
+        abort_unless($client->photoUrl() && Storage::disk('local')->exists($client->profile_photo), 404);
+
+        return Storage::disk('local')->response($client->profile_photo, null, ['Cache-Control' => 'private, max-age=86400', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     public function show(Client $client)
@@ -196,6 +206,7 @@ class ClientController extends Controller
             'phone' => ['required', 'string', 'max:20'],
             'middle_name' => ['nullable', 'string', 'max:255'],
             'phone2' => ['nullable', 'string', 'max:20'],
+            'photo' => ['nullable', ...Pictures::rules()],
             'email' => ['nullable', 'email', 'max:255'],
             'date_of_birth' => ['nullable', 'date'],
             'id_type' => ['nullable', 'string', 'max:255'],
@@ -226,6 +237,10 @@ class ClientController extends Controller
             'consent_shared' => ['nullable', 'boolean'],
             'consent_date' => ['nullable', 'date'],
         ]));
+        if ($request->hasFile('photo')) {
+            $data['profile_photo'] = Pictures::face($request->file('photo'), 'photos/'.(Tenant::currentId() ?? 'platform'), 'photo');
+        }
+        unset($data['photo']);
         // An amount left empty is nothing, and the table keeps it as 0.
         foreach (['dependents', 'monthly_income', 'monthly_expenses', 'estimated_assets', 'is_pep', 'consent_shared'] as $field) {
             if (array_key_exists($field, $data)) {

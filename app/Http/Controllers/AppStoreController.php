@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
+use App\Models\Institution;
 use App\Services\Alerts;
 use App\Support\AppRegistry;
 use App\Support\AppSetup;
@@ -21,6 +22,9 @@ class AppStoreController extends Controller
             'apps' => AppRegistry::visibleTo(Auth::user()),
             'institution' => Tenant::institution(),
             'waiting' => $alerts->waitingFor(Auth::user()),
+            // A page about one institution was opened without one: they are offered here.
+            'wanted' => $wanted = Tenant::currentId() === null && Auth::user()->isSuperAdmin() ? Tenant::wanted() : null,
+            'choices' => $wanted ? Institution::where('is_active', true)->orderBy('name')->get()->filter(fn (Institution $one) => ! $wanted['app'] || AppRegistry::suits(config('apps.'.$wanted['app']), $one)) : collect(),
         ]);
     }
 
@@ -75,6 +79,9 @@ class AppStoreController extends Controller
             'institution_id' => $institution->id,
         ]);
 
-        return back()->with('success', $app['name'].($install ? ' installed.' : ' uninstalled. Its data is kept.'));
+        // A new app opens at once on its overview.
+        $url = $install ? (AppRegistry::visibleTo($request->user())[$appKey]['url'] ?? null) : null;
+
+        return ($url ? redirect()->to($url) : back())->with('success', $app['name'].($install ? ' installed.' : ' uninstalled. Its data is kept.'));
     }
 }

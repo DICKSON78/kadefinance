@@ -72,7 +72,7 @@
                 <td class="font-semibold" style="color:#4E5186;">{{ $client->client_no }}</td>
                 <td>
                     <div class="cell-client">
-                        <x-avatar :name="$client->full_name" tone="brand" />
+                        <x-avatar :name="$client->full_name" :photo="$client->photoUrl()" tone="brand" />
                         <div>
                             <strong>{{ $client->full_name }}</strong>
                             <small>{{ $client->occupation ?? '—' }}</small>

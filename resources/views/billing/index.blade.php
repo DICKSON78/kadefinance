@@ -59,115 +59,77 @@
     </x-modal>
 @endif
 
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-    <div class="card p-5">
-        <p class="text-sm font-medium text-gray-500">Current plan</p>
+@php
+    $isTrial = $subscription?->status === 'Trial';
+    $ends = $isTrial ? $subscription->trial_ends_at : $subscription?->end_date;
+    $began = $isTrial ? $subscription->start_date : $ends?->copy()->subMonthsNoOverflow($subscription->billing_months ?: 1);
+    $left = $ends ? (int) today()->diffInDays($ends, false) : null;
+    $length = $ends && $began ? max(1, (int) $began->diffInDays($ends)) : 1;
+    $state = ! $subscription ? null : ($subscription->isLapsed() ? ['Ended', 'red'] : ($subscription->isInGrace() ? ['Payment due', 'amber'] : [$subscription->status, $isTrial ? 'amber' : 'green']));
+    $icons = ['clients' => 'ph-users-three', 'branches' => 'ph-buildings', 'users' => 'ph-user-circle-gear', 'savings' => 'ph-piggy-bank', 'activeLoans' => 'ph-hand-coins'];
+    $shown = $plans->reject(fn ($one) => $one->code === 'TRIAL' && $subscription?->plan_id !== $one->id)->values();
+    $features = \App\Models\Plan::featureLabels();
+    // What every plan has is said once; each card says only what sets it apart.
+    $everywhere = collect($features)->filter(fn ($label, $key) => $shown->every(fn ($one) => $one->isFeatureEnabled($key)));
+    $apart = collect($features)->diffKeys($everywhere);
+@endphp
+<section class="bill-top">
+    <div class="bill-plan">
+        <div class="flex items-center justify-between gap-3"><p class="text-sm text-gray-600">Your plan</p>@if($state)<span class="badge badge-{{ $state[1] }}">{{ $state[0] }}</span>@endif</div>
         @if($plan)
-            <div class="flex items-center gap-2">
-                <p class="text-xl font-semibold">{{ $plan->name }}</p>
-                <span class="badge {{ $subscription->isLapsed() ? 'badge-red' : ($subscription->status === 'Trial' || $subscription->isInGrace() ? 'badge-amber' : 'badge-green') }}">
-                    {{ $subscription->isLapsed() ? 'Ended' : ($subscription->isInGrace() ? 'Payment due' : $subscription->status) }}
-                </span>
-            </div>
-            <p class="text-sm text-gray-500 mt-1">
-                {{ $subscription->price_per_month > 0 ? 'TZS '.number_format($subscription->price_per_month).' a month, billed '.($subscription->billing_months === 12 ? 'yearly' : 'monthly') : 'Free' }}
-            </p>
-            @if($ends = $subscription->status === 'Trial' ? $subscription->trial_ends_at : $subscription->end_date)
-                <p class="text-sm mt-3">{{ $subscription->status === 'Trial' ? 'Trial ends' : 'Paid until' }} <strong>{{ $ends->format('d M Y') }}</strong></p>
-            @endif
-            @if($subscription->status === 'Active' && $subscription->end_date && ! $openInvoice)
-                <form method="POST" action="{{ route('billing.invoice') }}" class="mt-3">
-                    @csrf
-                    <button type="submit" class="kade-btn kade-btn-outline kade-btn-sm">Renew early</button>
-                </form>
-            @endif
-        @else
-            <p class="text-sm text-gray-500">No plan yet. Choose one below.</p>
-        @endif
+            <h2>{{ $plan->name }}</h2>
+            <p class="bill-price">@if($subscription->price_per_month > 0)<strong>{{ number_format($subscription->price_per_month) }}</strong> TZS a month, billed {{ $subscription->billing_months === 12 ? 'yearly' : 'monthly' }}@else<strong>Free</strong>@endif</p>
+            @if($ends)
+                <div class="mt-auto pt-4"><div class="flex justify-between gap-3 text-sm mb-1.5"><span>{{ $isTrial ? 'Trial ends' : 'Paid until' }} <strong>{{ $ends->format('d M Y') }}</strong></span><span class="text-gray-600">{{ $left > 1 ? number_format($left).' days left' : ($left === 1 ? 'One day left' : ($left === 0 ? 'Last day' : 'Ended')) }}</span></div>
+                    <div class="bill-bar"><i style="width:{{ max(0, min(100, round($left / $length * 100))) }}%"></i></div></div>
+            @else<p class="mt-auto pt-4 text-sm text-gray-600">Since {{ $subscription->start_date?->format('d M Y') }}, with no end date.</p>@endif
+        @else<h2>No plan yet</h2><p class="bill-price">Choose one below to begin.</p>@endif
+        <div class="flex flex-wrap gap-2 mt-4"><a href="#choose-plan" class="kade-btn kade-btn-primary kade-btn-sm">{{ $plan ? 'Change plan' : 'Choose a plan' }}</a>
+            @if($subscription?->status === 'Active' && $subscription->end_date && ! $openInvoice)<form method="POST" action="{{ route('billing.invoice') }}">@csrf<button type="submit" class="kade-btn kade-btn-outline kade-btn-sm">Renew early</button></form>@endif</div>
     </div>
+    <div class="bill-use">
+        @foreach($usage as $key => $u)
+            @php $limited = $u['limit'] < 999999; $isFull = $limited && $u['pct'] >= 80; @endphp
+            <div class="bill-count {{ $isFull ? 'is-near' : '' }}"><p><i class="ph-fill {{ $icons[$key] ?? 'ph-circle' }}"></i> {{ $u['label'] }}</p>
+                <p class="bill-number">{{ number_format($u['used']) }}@if($limited)<span> of {{ number_format($u['limit']) }}</span>@endif</p>
+                @if($limited)<div class="bill-bar"><i style="width:{{ min(100, $u['used'] ? max(2, $u['pct']) : 0) }}%"></i></div><small>{{ $u['pct'] >= 100 ? 'Full. Move to a larger plan to add more.' : ($isFull ? 'Nearly full, '.number_format($u['limit'] - $u['used']).' left' : number_format($u['limit'] - $u['used']).' left') }}</small>@else<small>No limit</small>@endif</div>
+        @endforeach
+    </div>
+</section>
 
-    <div class="card lg:col-span-2 p-5">
-        <p class="text-sm font-medium text-gray-500 mb-3">Usage</p>
-        <div class="space-y-3">
-            @foreach($usage as $u)
-                @php $limited = $u['limit'] < 999999; @endphp
-                <div>
-                    <div class="flex justify-between text-sm">
-                        <span>{{ $u['label'] }}</span>
-                        <span class="text-gray-500">{{ number_format($u['used']) }}{{ $limited ? ' of '.number_format($u['limit']) : '' }}</span>
-                    </div>
-                    @if($limited)
-                        <div class="progress mt-1.5">
-                            <div class="progress-fill {{ $u['pct'] >= 100 ? '!bg-red-600' : ($u['pct'] >= 80 ? 'gold' : 'brand') }}" style="width: {{ min(100, $u['pct']) }}%"></div>
-                        </div>
-                    @endif
-                </div>
-            @endforeach
-        </div>
-    </div>
-</div>
-
-<div id="choose-plan" x-data="{ yearly: {{ $subscription?->billing_months === 12 ? 'true' : 'false' }} }" class="mb-6">
-    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-        <h2 class="font-semibold">Choose a Plan</h2>
-        <div class="kade-tabs" role="group" aria-label="Billing period">
-            <button type="button" class="kade-tab" :class="!yearly && 'active'" @click="yearly = false">Monthly</button>
-            <button type="button" class="kade-tab" :class="yearly && 'active'" @click="yearly = true">Yearly</button>
-        </div>
-    </div>
-    <div class="grid sm:grid-cols-2 {{ $plans->where('monthly_price', '>', 0)->count() === 3 && $plan?->code !== 'TRIAL' ? 'xl:grid-cols-3' : 'xl:grid-cols-4' }} gap-4">
-        @foreach($plans as $p)
-            @php
-                $isCurrent = $subscription?->plan_id === $p->id;
-                $yearlyPrice = $p->monthly_price * (1 - $p->annual_discount_pct / 100);
-            @endphp
-            @continue($p->code === 'TRIAL' && ! $isCurrent)
-            <div class="card plan-tier {{ $isCurrent ? 'plan-tier-current' : '' }} p-5 flex flex-col">
-                <div class="flex items-center justify-between gap-2">
-                    <h3 class="font-semibold">{{ $p->name }}</h3>
-                    @if($isCurrent)<span class="badge badge-brand">Current</span>@endif
-                </div>
+<section id="choose-plan" class="bill-plans" x-data="{ yearly: {{ $subscription?->billing_months === 12 ? 'true' : 'false' }} }">
+    <header><div><h2>Plans</h2><p>Change whenever you want. Your records stay as they are.</p></div>
+        <div class="bill-switch" role="group" aria-label="Billing period"><button type="button" :class="! yearly && 'is-on'" :aria-pressed="! yearly" @click="yearly = false">Monthly</button><button type="button" :class="yearly && 'is-on'" :aria-pressed="yearly" @click="yearly = true">Yearly @if($most = (float) $shown->max('annual_discount_pct'))<span>up to {{ $most }}% less</span>@endif</button></div></header>
+    <div class="bill-tiers" style="--tiers:{{ $shown->count() }}">
+        @foreach($shown as $p)
+            @php $isCurrent = $subscription?->plan_id === $p->id; $yearlyPrice = $p->monthly_price * (1 - $p->annual_discount_pct / 100); @endphp
+            <div class="bill-tier {{ $isCurrent ? 'is-current' : '' }}">
+                <div class="flex items-center justify-between gap-2"><h3>{{ $p->name }}</h3>@if($isCurrent)<span class="badge badge-brand">Current</span>@endif</div>
                 @if($p->monthly_price > 0)
-                    <p class="mt-2"><span class="text-2xl font-semibold" x-text="yearly ? '{{ number_format($yearlyPrice) }}' : '{{ number_format($p->monthly_price) }}'">{{ number_format($p->monthly_price) }}</span>
-                        <span class="text-sm text-gray-500">TZS a month</span></p>
-                    <p class="text-xs text-gray-500 min-h-4" x-text="yearly ? 'TZS {{ number_format($yearlyPrice * 12) }} a year{{ $p->annual_discount_pct > 0 ? ', '.(float) $p->annual_discount_pct.'% less' : '' }}' : ''"></p>
-                @else
-                    <p class="text-2xl font-semibold mt-2">Free</p>
-                @endif
-                <ul class="text-sm mt-4 space-y-1.5 flex-1">
-                    @foreach(\App\Models\Plan::LIMITS as $key => $label)
-                        <li><strong>{{ $limitText($p->limit($key)) }}</strong> {{ strtolower($label) }}</li>
-                    @endforeach
-                    @foreach(\App\Models\Plan::featureLabels() as $key => $label)
-                        <li class="flex items-center gap-2 {{ $p->isFeatureEnabled($key) ? '' : 'text-gray-400' }}">
-                            <i class="ph {{ $p->isFeatureEnabled($key) ? 'ph-check text-green-600' : 'ph-minus' }} w-3.5 text-xs" aria-hidden="true"></i>
-                            {{ $label }}@unless($p->isFeatureEnabled($key))<span class="sr-only"> not included</span>@endunless
-                        </li>
-                    @endforeach
-                </ul>
+                    <p class="bill-cost"><strong x-text="yearly ? '{{ number_format($yearlyPrice) }}' : '{{ number_format($p->monthly_price) }}'">{{ number_format($p->monthly_price) }}</strong> TZS a month</p>
+                    <p class="bill-note" x-text="yearly ? 'TZS {{ number_format($yearlyPrice * 12) }} once a year{{ $p->annual_discount_pct > 0 ? ', '.(float) $p->annual_discount_pct.'% less' : '' }}' : 'Billed each month'">Billed each month</p>
+                @else<p class="bill-cost"><strong>Free</strong></p><p class="bill-note">To try it out</p>@endif
+                <dl>@foreach(\App\Models\Plan::LIMITS as $key => $label)<div><dt>{{ $label }}</dt><dd>{{ $limitText($p->limit($key)) }}</dd></div>@endforeach
+                    @foreach($apart as $key => $label)<div class="{{ $p->isFeatureEnabled($key) ? '' : 'is-out' }}"><dt>{{ $label }}</dt><dd>@if($p->isFeatureEnabled($key))<i class="ph ph-check" aria-hidden="true"></i><span class="sr-only">Included</span>@else<i class="ph ph-minus" aria-hidden="true"></i><span class="sr-only">Not included</span>@endif</dd></div>@endforeach</dl>
                 @if($p->code !== 'TRIAL')
-                    <form method="POST" action="{{ route('billing.plan') }}" class="mt-5">
-                        @csrf
-                        <input type="hidden" name="plan_id" value="{{ $p->id }}">
-                        <input type="hidden" name="billing_months" :value="yearly ? 12 : 1" value="1">
-                        <button type="submit" class="kade-btn {{ $isCurrent ? 'kade-btn-outline' : 'kade-btn-primary' }} w-full"
-                            @if($isCurrent && ! $subscription->isLapsed()) :disabled="{{ $subscription->billing_months === 12 ? 'yearly' : '!yearly' }}" @endif>
-                            {{ $isCurrent ? 'Change billing period' : 'Choose '.$p->name }}
-                        </button>
-                    </form>
+                    <form method="POST" action="{{ route('billing.plan') }}" class="mt-auto pt-4">@csrf<input type="hidden" name="plan_id" value="{{ $p->id }}"><input type="hidden" name="billing_months" :value="yearly ? 12 : 1" value="1">
+                        @if($isCurrent && ! $subscription->isLapsed())<button type="submit" class="kade-btn kade-btn-outline w-full" :disabled="{{ $subscription->billing_months === 12 ? 'yearly' : '! yearly' }}" x-text="{{ $subscription->billing_months === 12 ? 'yearly' : '! yearly' }} ? 'This is your plan' : (yearly ? 'Pay yearly instead' : 'Pay monthly instead')">This is your plan</button>
+                        @else<button type="submit" class="kade-btn kade-btn-primary w-full">{{ $isCurrent ? 'Start it again' : 'Choose '.$p->name }}</button>@endif</form>
                 @endif
             </div>
         @endforeach
     </div>
-</div>
+    @if($everywhere->isNotEmpty())<p class="bill-all"><strong>In every plan</strong>@foreach($everywhere as $label)<span><i class="ph ph-check"></i> {{ $label }}</span>@endforeach</p>@endif
+</section>
 
 <x-data-card title="Invoices">
-    <table class="kade-table">
+    @if($invoices->isEmpty())<x-empty icon="ph-receipt" title="No invoices yet" subtitle="One is made when you choose a paid plan." />
+    @else<table class="kade-table">
         <thead>
             <tr><th>Invoice</th><th>For</th><th class="text-right">Amount (TZS)</th><th>Issued</th><th>Due</th><th>Status</th><th class="no-print"></th></tr>
         </thead>
         <tbody>
-            @forelse($invoices as $inv)
+            @foreach($invoices as $inv)
                 <tr>
                     <td class="font-semibold">{{ $inv->invoice_no }}</td>
                     <td>{{ $inv->notes ?: \Carbon\Carbon::createFromFormat('!Y-m', $inv->billing_period)->format('M Y') }}</td>
@@ -192,11 +154,9 @@
                         @endif
                     </td>
                 </tr>
-            @empty
-                <tr><td colspan="7" class="text-center !py-8 text-gray-500">No invoices yet. One is created when you choose a paid plan.</td></tr>
-            @endforelse
+            @endforeach
         </tbody>
-    </table>
+    </table>@endif
 </x-data-card>
 @endif
 @endsection

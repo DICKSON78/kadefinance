@@ -16,6 +16,10 @@
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div class="space-y-6">
+            @if($asked = json_decode((string) ($gateway['mail_asked'] ?? ''), true))
+                <div class="notice notice-info !mb-0"><span class="flex-1"><strong>{{ $asked['by'] }} asks to connect {{ $asked['address'] }}</strong>{{ $asked['provider'] ? ', kept by '.$asked['provider'] : '' }}. Phone {{ $asked['phone'] }}.</span>
+                    <form method="POST" action="{{ route('saas.context.set') }}">@csrf<input type="hidden" name="institution_id" value="{{ $institution->id }}"><input type="hidden" name="to" value="mail"><button type="submit" class="kade-btn kade-btn-primary kade-btn-sm"><i class="ph ph-plugs-connected"></i> Connect it</button></form></div>
+            @endif
             <x-data-card title="Subscription" :subtitle="'Current plan and payment history'">
                 @if($subscription)
                     <div class="p-4 space-y-2 text-sm">

@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Group extends Model
 {
@@ -14,6 +16,7 @@ class Group extends Model
         'institution_id', 'branch_id', 'center_id', 'is_active',
         'is_vicoba', 'loan_fund', 'social_fund', 'vicoba_config',
         'cycle_number', 'cycle_status', 'cycle_started_at', 'last_share_out_at', 'council_profile',
+        'bank_money', 'mobile_money', 'borrowed', 'constitution', 'changed_after_meeting_id',
     ];
 
     protected $casts = [
@@ -23,6 +26,10 @@ class Group extends Model
         'social_fund' => 'decimal:2',
         'vicoba_config' => 'array',
         'council_profile' => 'array',
+        'constitution' => 'array',
+        'bank_money' => 'decimal:2',
+        'mobile_money' => 'decimal:2',
+        'borrowed' => 'decimal:2',
         'cycle_started_at' => 'date',
         'last_share_out_at' => 'date',
     ];
@@ -38,7 +45,65 @@ class Group extends Model
             'cycle_months' => 12,
             'cycle_weeks' => 52,
             'meeting_day' => 'Saturday',
+            'meeting_every' => 'week',
+            'meeting_time' => null,
+            'meeting_place' => null,
+            'min_shares' => 0,
+            'max_shares' => 0,
+            'late_fine' => 0,
+            'other_fines' => [],
+            'fines_to' => 'social_fund',
+            'interest_per' => 'loan',
+            'loans_need_request' => false,
+            'guarantors_needed' => 0,
+            'leader_months' => 12,
         ], $this->vicoba_config ?? []);
+    }
+
+    /** Cash that should be in the money box: what the group holds, less what is at the bank or on the phone. */
+    public function getBoxMoneyAttribute(): float
+    {
+        return round((float) $this->loan_fund + (float) $this->social_fund - (float) $this->bank_money - (float) $this->mobile_money, 2);
+    }
+
+    /** The next day the group meets, counted from its last meeting. */
+    public function nextMeeting(): CarbonImmutable
+    {
+        $config = $this->config;
+        $last = $this->meetings()->max('meeting_date');
+        $from = CarbonImmutable::parse($last ?: today()->subDay());
+        $earliest = match ($config['meeting_every']) {
+            '2weeks' => $last ? $from->addDays(8) : $from->addDay(),
+            'month' => $last ? $from->startOfMonth()->addMonth() : $from->addDay(),
+            default => $from->addDay(),
+        };
+        $earliest = $earliest->max(CarbonImmutable::today());
+
+        return $earliest->englishDayOfWeek === $config['meeting_day'] ? $earliest : $earliest->next($config['meeting_day']);
+    }
+
+    /** @return HasMany<VicobaFine, $this> */
+    public function vicobaFines(): HasMany
+    {
+        return $this->hasMany(VicobaFine::class);
+    }
+
+    /** @return HasMany<VicobaLoanRequest, $this> */
+    public function loanRequests(): HasMany
+    {
+        return $this->hasMany(VicobaLoanRequest::class);
+    }
+
+    /** @return HasMany<VicobaShareOut, $this> */
+    public function shareOuts(): HasMany
+    {
+        return $this->hasMany(VicobaShareOut::class);
+    }
+
+    /** @return HasMany<VicobaTerm, $this> */
+    public function terms(): HasMany
+    {
+        return $this->hasMany(VicobaTerm::class);
     }
 
     public function institution()
@@ -115,9 +180,14 @@ class Group extends Model
      */
     public function getOutstandingInternalLoansAttribute()
     {
+        // Loans that have their own record say exactly what is owed; the ledger is only for groups from before that.
+        if ($this->vicobaLoans()->exists()) {
+            return (float) $this->openVicobaLoans()->sum('balance');
+        }
+
         $disbursed = $this->fundLedger()->where('type', 'Loan_Given')->sum('amount');
         $repaid = $this->fundLedger()->where('type', 'Loan_Returned')->sum('amount');
 
-        return max(0, (float) $this->openVicobaLoans()->sum('balance'), $disbursed - $repaid);
+        return max(0, $disbursed - $repaid);
     }
 }

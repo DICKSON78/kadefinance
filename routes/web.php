@@ -7,6 +7,7 @@ use App\Http\Controllers\Accounting\JournalRuleController;
 use App\Http\Controllers\AccountingPeriodController;
 use App\Http\Controllers\AlertController;
 use App\Http\Controllers\ApplyController;
+use App\Http\Controllers\AppOverviewController;
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\AppStoreController;
 use App\Http\Controllers\AreaAnalysisController;
@@ -48,6 +49,7 @@ use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExtraFormController;
 use App\Http\Controllers\FixedDepositController;
+use App\Http\Controllers\FormDraftController;
 use App\Http\Controllers\FundingPartnerController;
 use App\Http\Controllers\GenderEngagementController;
 use App\Http\Controllers\GroupController;
@@ -86,7 +88,9 @@ use App\Http\Controllers\LoanPauseController;
 use App\Http\Controllers\LoanProductController;
 use App\Http\Controllers\LoanSalesController;
 use App\Http\Controllers\LocationController;
+use App\Http\Controllers\MailboxController;
 use App\Http\Controllers\MailingController;
+use App\Http\Controllers\MailToolController;
 use App\Http\Controllers\NotificationLogController;
 use App\Http\Controllers\OriginatorController;
 use App\Http\Controllers\OwnReportController;
@@ -114,6 +118,8 @@ use App\Http\Controllers\SystemLogController;
 use App\Http\Controllers\TillController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VicobaController;
+use App\Http\Controllers\VicobaDeskController;
+use App\Http\Controllers\VicobaMoneyController;
 use App\Http\Controllers\WorkingDayController;
 use App\Http\Controllers\YearClosingController;
 use App\Models\Plan;
@@ -189,6 +195,9 @@ Route::get('/client-page/{code}/language/{language}', [PortalController::class, 
 // ============ Clickpesa webhook (public; CSRF exempt) ============
 Route::post('/clickpesa/webhook', [ClickpesaWebhookController::class, 'handle']);
 
+// Whoever holds a letter of an institution can see here whether it is true.
+Route::get('/check-letter', [LetterController::class, 'check'])->name('letters.check')->middleware('throttle:20,1');
+
 Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
@@ -202,6 +211,7 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
 
     // ============ Wateja (Clients) ============
     Route::get('/clients', [ClientController::class, 'index'])->name('clients.index');
+    Route::get('/clients/{client}/photo', [ClientController::class, 'photo'])->name('clients.photo');
     Route::get('/clients/create', [ClientController::class, 'create'])->name('clients.create')->middleware('can:clients.manage');
 
     // ============ Vikundi (Groups) ============
@@ -260,8 +270,32 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         });
     });
     Route::middleware('can:messages.manage')->group(function () {
-        Route::controller(MailingController::class)->prefix('campaigns/mailings')->name('campaigns.mailings')->group(function () {
+        Route::controller(MailboxController::class)->prefix('campaigns/mailings')->name('campaigns.mailings')->group(function () {
             Route::get('/', 'index');
+            Route::get('/people', 'people')->name('.people');
+            Route::get('/messages/{message}', 'show')->name('.message');
+            Route::post('/messages/{message}/star', 'star')->name('.star');
+            Route::get('/messages/{message}/body', 'body')->name('.body');
+            Route::get('/messages/{message}/answer', 'answer')->name('.answer');
+            Route::post('/mark', 'mark')->name('.mark');
+            Route::post('/drafts/{draft}/hold', 'hold')->name('.hold');
+            Route::post('/compose', 'send')->name('.compose')->middleware('throttle:30,1');
+            Route::post('/drafts', 'draft')->name('.draft');
+            Route::delete('/drafts/{draft}', 'discard')->name('.discard');
+        });
+        Route::controller(MailToolController::class)->prefix('campaigns/mailings')->name('campaigns.mailings')->group(function () {
+            Route::post('/files', 'upload')->name('.upload')->middleware('throttle:60,1');
+            Route::get('/files/{file}', 'file')->whereNumber('file')->name('.file');
+            Route::get('/papers', 'papers')->name('.papers');
+            Route::post('/papers', 'takePaper')->name('.papers.take');
+            Route::post('/meeting', 'meeting')->name('.meeting');
+            Route::post('/signature', 'signature')->name('.signature');
+            Route::post('/labels', 'label')->name('.labels');
+            Route::delete('/labels/{label}', 'dropLabel')->name('.labels.drop');
+            Route::post('/fetch', 'fetch')->name('.fetch')->middleware('throttle:10,1');
+            Route::get('/counts', 'counts')->name('.counts');
+        });
+        Route::controller(MailingController::class)->prefix('campaigns/mailings')->name('campaigns.mailings')->group(function () {
             Route::post('/', 'store')->name('.store');
             Route::put('/{mailing}', 'update')->name('.update');
             Route::delete('/{mailing}', 'destroy')->name('.destroy');
@@ -314,6 +348,7 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
     Route::get('/centers/{center}', [CenterController::class, 'show'])->name('centers.show');
 
     // ============ Mikopo (Loans) ============
+    Route::get('/loans/overview', [DashboardController::class, 'lending'])->name('loans.overview');
     Route::get('/loans', [LoanController::class, 'index'])->name('loans.index');
     Route::get('/loans/applications', [LoanController::class, 'applications'])->name('loans.applications');
     Route::get('/loans/create', [LoanController::class, 'create'])->name('loans.create')->middleware('can:loans.apply');
@@ -374,14 +409,32 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::middleware('can:messages.manage')->group(function () {
             Route::get('/templates', 'templates')->name('templates');
             Route::post('/templates', 'storeTemplate')->name('templates.store');
+            Route::get('/templates/new', 'newTemplate')->name('templates.create');
             Route::post('/templates/examples', 'examples')->name('examples');
+            Route::get('/templates/{template}/edit', 'editTemplate')->name('templates.edit');
             Route::put('/templates/{template}', 'updateTemplate')->name('templates.update');
         });
-        Route::middleware('can:loans.follow_up')->group(function () {
+        Route::middleware('can:settings.manage')->group(function () {
+            Route::get('/letterhead', 'letterhead')->name('letterhead');
+            Route::post('/letterhead', 'saveLetterhead')->name('letterhead.save');
+        });
+        Route::middleware('can:letters.write')->group(function () {
+            Route::get('/', 'index')->name('index');
             Route::get('/new', 'create')->name('create');
+            Route::get('/people', 'people')->name('people');
             Route::post('/', 'store')->name('store');
+            Route::get('/{letter}/edit', 'edit')->name('edit')->whereNumber('letter');
+            Route::put('/{letter}', 'update')->name('update')->whereNumber('letter');
+            Route::delete('/{letter}', 'destroy')->name('destroy')->whereNumber('letter');
             Route::post('/{letter}/email', 'email')->name('email')->middleware('throttle:20,1');
         });
+        Route::middleware('can:letters.sign')->group(function () {
+            Route::post('/signature', 'signature')->name('signature')->middleware('throttle:20,1');
+            Route::post('/{letter}/sign', 'sign')->name('sign');
+            Route::post('/{letter}/back', 'giveBack')->name('back');
+            Route::post('/{letter}/cancel', 'cancel')->name('cancel');
+        });
+        Route::get('/{letter}/open', 'open')->name('open')->whereNumber('letter');
         Route::get('/{letter}', 'show')->name('show')->whereNumber('letter');
     });
     Route::controller(ClientFeeController::class)->prefix('clients')->name('clients.fees.')->group(function () {
@@ -607,6 +660,7 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
 
     // ============ Uhasibu (Accounting) — App: Accounting ============
     Route::middleware(['can:accounting.manage', 'app:accounting'])->group(function () {
+        Route::get('/accounting', AppOverviewController::class)->name('accounting.overview');
         Route::get('/accounting/coa', [CoaController::class, 'index'])->name('accounting.coa');
         Route::post('/accounting/coa', [CoaController::class, 'store'])->name('accounting.coa.store');
         Route::put('/accounting/coa/{coa}', [CoaController::class, 'update'])->name('accounting.coa.update');
@@ -807,6 +861,7 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
     Route::get('/alerts/{id}', [AlertController::class, 'open'])->name('alerts.open');
 
     Route::middleware('app:reports')->group(function () {
+        Route::get('/reports', AppOverviewController::class)->name('reports.overview');
         Route::get('/reports/portfolio', [ReportsController::class, 'portfolio'])->name('reports.portfolio');
         Route::get('/reports/par', [ReportsController::class, 'par'])->name('reports.par');
         Route::get('/reports/collections', [ReportsController::class, 'collections'])->name('reports.collections');
@@ -835,6 +890,7 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
 
     // ============ Compliance / BOT Returns — App: Compliance ============
     Route::middleware(['can:compliance.manage', 'app:compliance'])->group(function () {
+        Route::get('/compliance/overview', AppOverviewController::class)->name('compliance.overview');
         Route::get('/compliance', [ComplianceController::class, 'index'])->name('compliance.index');
         Route::post('/compliance/profile', [ComplianceController::class, 'profileStore'])->name('compliance.profile');
         Route::get('/compliance/classification', [ComplianceController::class, 'classification'])->name('compliance.classification');
@@ -871,6 +927,50 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::get('/vicoba/{group}/council-loan', [CouncilLoanController::class, 'show'])->name('vicoba.council.show');
         Route::put('/vicoba/{group}/council-loan', [CouncilLoanController::class, 'update'])->name('vicoba.council.update');
         Route::put('/vicoba/{group}/council-loan/members', [CouncilLoanController::class, 'members'])->name('vicoba.council.members');
+        Route::controller(VicobaDeskController::class)->group(function () {
+            Route::get('/vicoba/groups', 'groups')->name('vicoba.groups');
+            Route::get('/vicoba/members', 'members')->name('vicoba.members');
+            Route::get('/vicoba/leaders', 'leaders')->name('vicoba.leaders');
+            Route::get('/vicoba/meetings', 'meetings')->name('vicoba.meetings');
+            Route::get('/vicoba/meetings/{meeting}', 'meeting')->name('vicoba.meetings.show');
+            Route::get('/vicoba/attendance', 'attendance')->name('vicoba.attendance');
+            Route::get('/vicoba/shares', 'shares')->name('vicoba.shares');
+            Route::get('/vicoba/loans', 'loans')->name('vicoba.loans');
+            Route::get('/vicoba/loans/{loan}', 'loan')->name('vicoba.loans.show');
+            Route::get('/vicoba/fines', 'fines')->name('vicoba.fines');
+            Route::get('/vicoba/social-fund', 'social')->name('vicoba.social');
+            Route::get('/vicoba/money-box', 'box')->name('vicoba.box');
+            Route::get('/vicoba/other-money', 'money')->name('vicoba.money');
+            Route::get('/vicoba/share-outs', 'shareOuts')->name('vicoba.share_outs');
+            Route::get('/vicoba/papers', 'papers')->name('vicoba.papers');
+            Route::get('/vicoba/quarterly-report', 'quarter')->name('vicoba.quarter');
+            Route::get('/vicoba/{group}/members/add', 'addMembers')->name('vicoba.members.add');
+            Route::get('/vicoba/{group}/start', 'start')->name('vicoba.start');
+            Route::get('/vicoba/{group}/papers/{paper}', 'paper')->name('vicoba.paper');
+        });
+        Route::controller(VicobaMoneyController::class)->group(function () {
+            Route::post('/vicoba/{group}/members/add', 'members')->name('vicoba.members.store');
+            Route::post('/vicoba/members/{member}/leave', 'leave')->middleware('second')->name('vicoba.members.leave');
+            Route::post('/vicoba/leaders', 'appoint')->name('vicoba.leaders.appoint');
+            Route::put('/vicoba/meetings/{meeting}', 'minutes')->name('vicoba.meetings.minutes');
+            Route::post('/vicoba/{group}/remind', 'remind')->name('vicoba.remind');
+            Route::post('/vicoba/shares/withdraw', 'withdrawShares')->middleware('second')->name('vicoba.shares.withdraw');
+            Route::post('/vicoba/shares/give', 'giveShares')->name('vicoba.shares.give');
+            Route::post('/vicoba/loan-requests', 'askLoan')->name('vicoba.loans.ask');
+            Route::post('/vicoba/loan-requests/{loanRequest}', 'decideLoan')->name('vicoba.loans.decide');
+            Route::post('/vicoba/loans/{loan}/pay', 'payLoan')->name('vicoba.loans.pay');
+            Route::post('/vicoba/loans/{loan}/more-time', 'moreTime')->name('vicoba.loans.time');
+            Route::post('/vicoba/loans/{loan}/write-off', 'writeOffLoan')->middleware('second')->name('vicoba.loans.writeoff');
+            Route::post('/vicoba/fines', 'fine')->name('vicoba.fines.store');
+            Route::post('/vicoba/fines/{fine}/pay', 'payFine')->name('vicoba.fines.pay');
+            Route::post('/vicoba/fines/{fine}/waive', 'waiveFine')->name('vicoba.fines.waive');
+            Route::post('/vicoba/social-fund', 'help')->middleware('second')->name('vicoba.social.help');
+            Route::post('/vicoba/money-box', 'move')->name('vicoba.box.move');
+            Route::post('/vicoba/other-money', 'other')->middleware('second')->name('vicoba.money.store');
+            Route::put('/vicoba/{group}/constitution', 'constitution')->name('vicoba.constitution');
+            Route::post('/vicoba/{group}/start', 'open')->name('vicoba.start.store');
+        });
+        Route::get('/vicoba/groups/new', [VicobaController::class, 'create'])->name('vicoba.create');
         Route::get('/vicoba/{group}', [VicobaController::class, 'show'])->name('vicoba.show');
         Route::get('/vicoba/{group}/edit', [VicobaController::class, 'edit'])->name('vicoba.edit');
         Route::put('/vicoba/{group}', [VicobaController::class, 'update'])->name('vicoba.update');
@@ -888,7 +988,7 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::post('/vicoba/{group}/fund-adjust', [VicobaController::class, 'fundAdjust'])->name('vicoba.fund.adjust');
         Route::get('/vicoba/{group}/reports', [VicobaController::class, 'report'])->name('vicoba.reports');
         Route::get('/vicoba/{group}/shareout', [VicobaController::class, 'shareOut'])->name('vicoba.shareout');
-        Route::post('/vicoba/{group}/shareout', [VicobaController::class, 'shareOutExecute'])->name('vicoba.shareout.execute');
+        Route::post('/vicoba/{group}/shareout', [VicobaController::class, 'shareOutExecute'])->middleware('second')->name('vicoba.shareout.execute');
         Route::post('/vicoba/{group}/cycle-start', [VicobaController::class, 'cycleStart'])->name('vicoba.cycle.start');
     });
 
@@ -902,6 +1002,7 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
 
     // ============ AI Credit Assessment — App: Credit Profile ============
     Route::middleware(['can:credit.manage', 'app:credit'])->group(function () {
+        Route::get('/credit/overview', AppOverviewController::class)->name('credit.overview');
         Route::get('/credit', [CreditController::class, 'index'])->name('credit.index');
         Route::get('/credit/assess', [CreditController::class, 'assess'])->name('credit.assess');
         Route::post('/credit/save', [CreditController::class, 'saveAssessment'])->name('credit.save');
@@ -913,6 +1014,7 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
     Route::get('/admin/import/{type}/template', [ImportController::class, 'template'])->name('admin.import.template')->middleware('can:settings.manage');
     Route::post('/admin/import', [ImportController::class, 'store'])->name('admin.import.store')->middleware('can:settings.manage');
 
+    Route::get('/admin', AppOverviewController::class)->name('admin.overview')->middleware('can:users.manage');
     Route::get('/users', [UserController::class, 'index'])->name('users.index')->middleware('can:users.manage');
     Route::controller(RoleController::class)->prefix('users/roles')->name('users.roles')->middleware('can:users.manage')->group(function () {
         Route::get('/', 'index');
@@ -951,8 +1053,13 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
     // ============ Mipangilio (Settings) ============
     Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index')->middleware('can:settings.manage');
     Route::post('/settings/sms/check', [SettingsController::class, 'sms'])->name('settings.sms')->middleware(['can:settings.manage', 'throttle:10,1']);
+    Route::post('/settings/mail/ask', [SettingsController::class, 'askMail'])->name('settings.mail.ask')->middleware(['can:settings.manage', 'throttle:5,1']);
+    Route::post('/settings/mail/check', [SettingsController::class, 'checkMail'])->name('settings.mail.check')->middleware(['can:platform.manage', 'throttle:10,1']);
     Route::post('/settings', [SettingsController::class, 'save'])->name('settings.save')->middleware('can:settings.manage');
     Route::get('/notifications', [NotificationLogController::class, 'index'])->name('notifications.index')->middleware('can:audit.view');
+    Route::post('/drafts', [FormDraftController::class, 'store'])->name('drafts.store');
+    Route::get('/drafts/{draft}', [FormDraftController::class, 'show'])->whereNumber('draft')->name('drafts.show');
+    Route::delete('/drafts/{draft}', [FormDraftController::class, 'destroy'])->whereNumber('draft')->name('drafts.destroy');
     Route::get('/profile', [LoginController::class, 'profile'])->name('users.profile');
     Route::post('/profile/password', [LoginController::class, 'changePassword'])->name('users.password');
     Route::post('/profile/two-factor', [TwoFactorController::class, 'start'])->name('users.two_factor.start');
@@ -1052,6 +1159,7 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
     Route::delete('/documents/{document}', [DocumentController::class, 'destroy'])->name('documents.destroy');
 
     Route::middleware(['can:payroll.manage', 'app:payroll'])->prefix('payroll')->group(function () {
+        Route::get('/overview', AppOverviewController::class)->name('payroll.overview');
         Route::get('/', [PayrollController::class, 'index'])->name('payroll.index');
         Route::post('/process', [PayrollController::class, 'process'])->name('payroll.process');
         Route::post('/recalculate', [PayrollController::class, 'recalculate'])->name('payroll.recalculate');

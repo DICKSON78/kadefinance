@@ -43,10 +43,10 @@ class SidebarVisibilityTest extends TestCase
             ->assertOk()
             ->assertSee(route('loans.index'))
             ->assertSee(route('savings.index'))
-            ->assertDontSee(route('accounting.coa'))
-            ->assertDontSee(route('payroll.index'))
-            ->assertDontSee(route('compliance.index'))
-            ->assertDontSee(route('users.index'));
+            ->assertDontSee('"'.route('accounting.overview').'"', false)
+            ->assertDontSee('"'.route('payroll.overview').'"', false)
+            ->assertDontSee('"'.route('compliance.overview').'"', false)
+            ->assertDontSee('"'.route('admin.overview').'"', false);
     }
 
     public function test_director_sees_finance_admin_and_compliance_modules(): void
@@ -56,10 +56,10 @@ class SidebarVisibilityTest extends TestCase
 
         $this->get(route('dashboard'))
             ->assertOk()
-            ->assertSee(route('accounting.coa'))
-            ->assertSee(route('payroll.index'))
-            ->assertSee(route('compliance.index'))
-            ->assertSee(route('users.index'));
+            ->assertSee('"'.route('accounting.overview').'"', false)
+            ->assertSee('"'.route('payroll.overview').'"', false)
+            ->assertSee('"'.route('compliance.overview').'"', false)
+            ->assertSee('"'.route('admin.overview').'"', false);
     }
 
     public function test_accountant_sees_only_finance_modules(): void
@@ -70,11 +70,11 @@ class SidebarVisibilityTest extends TestCase
 
         $this->get(route('dashboard'))
             ->assertOk()
-            ->assertSee(route('accounting.coa'))
-            ->assertSee(route('payroll.index'))
-            ->assertSee(route('compliance.index'))
+            ->assertSee('"'.route('accounting.overview').'"', false)
+            ->assertSee('"'.route('payroll.overview').'"', false)
+            ->assertSee('"'.route('compliance.overview').'"', false)
             ->assertDontSee('href="'.route('savings.index').'"', false)
-            ->assertDontSee(route('users.index'));
+            ->assertDontSee('"'.route('admin.overview').'"', false);
     }
 
     public function test_director_sees_vicoba_in_sidebar(): void
@@ -114,7 +114,7 @@ class SidebarVisibilityTest extends TestCase
         $this->get(route('vicoba.show', ['group' => $group->id]))
             ->assertOk()
             ->assertSee('module-tabs')
-            ->assertSee('VICOBA Groups')
+            ->assertSee(route('vicoba.council.index'))
             ->assertSee('Dashboard')
             ->assertSee('Meeting Ledger')
             ->assertSee('Fund Ledger')

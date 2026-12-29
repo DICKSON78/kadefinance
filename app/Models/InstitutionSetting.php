@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\KeepsSecrets;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -9,6 +10,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class InstitutionSetting extends Model
 {
+    use KeepsSecrets;
+
     protected $table = 'institution_settings';
 
     protected $fillable = ['institution_id', 'setting_key', 'setting_value'];
@@ -46,7 +49,7 @@ class InstitutionSetting extends Model
     {
         self::updateOrCreate(
             ['institution_id' => $institutionId, 'setting_key' => $key],
-            ['setting_value' => $value]
+            ['setting_value' => self::sealed($key, $value)]
         );
     }
 }

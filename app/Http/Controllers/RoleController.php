@@ -18,7 +18,7 @@ class RoleController extends Controller
 {
     public function index(): View
     {
-        abort_unless(Tenant::currentId() !== null, 404);
+        Tenant::require();
         $here = fn ($users) => $users->where('institution_id', Tenant::currentId());
 
         return view('users.roles', [
@@ -29,7 +29,7 @@ class RoleController extends Controller
 
     public function create(Request $request): View
     {
-        abort_unless(Tenant::currentId() !== null, 404);
+        Tenant::require();
         // Start from a role that exists, and change what is different.
         $from = Role::visibleTo(Tenant::currentId())->find($request->integer('from'));
 
@@ -45,7 +45,7 @@ class RoleController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        abort_unless(Tenant::currentId() !== null, 404);
+        Tenant::require();
 
         return $this->save($request, new Role(['code' => 'own_'.Tenant::currentId().'_'.Str::lower(Str::random(10)), 'is_system' => false]));
     }

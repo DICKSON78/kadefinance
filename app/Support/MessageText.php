@@ -32,9 +32,13 @@ class MessageText
     }
 
     /** @param  array<string, float|string>  $more */
-    public static function fill(string $text, Client $client, ?Loan $loan = null, array $more = []): string
+    public static function fill(string $text, Client $client, ?Loan $loan = null, array $more = [], bool $isHtml = false): string
     {
-        return preg_replace_callback('/\{(\w+)\}/', fn (array $found) => (string) ($more[$found[1]] ?? self::value($found[1], $client, $loan)), $text);
+        return preg_replace_callback('/\{(\w+)\}/', function (array $found) use ($client, $loan, $more, $isHtml): string {
+            $value = (string) ($more[$found[1]] ?? self::value($found[1], $client, $loan));
+
+            return $isHtml ? e($value) : $value;
+        }, $text);
     }
 
     private static function value(string $place, Client $client, ?Loan $loan): string

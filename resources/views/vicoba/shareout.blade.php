@@ -1,101 +1,34 @@
 @extends('layouts.app')
 
-@section('title', 'Share-Out — ' . $group->name)
+@section('title', 'Share-Out - ' . $group->name)
 
 @section('content')
+@php $active = $group->cycle_status === 'Active'; $value = (float) $group->config['share_value']; @endphp
 @include('partials.module-tabs', ['module' => 'vicoba', 'vicobaGroup' => $group])
+<x-page-head title="Share-Out" :subtitle="$group->name.', cycle '.$group->cycle_number.($active ? '' : ' was shared out')" :backUrl="route('vicoba.show', $group)"><x-slot:actions><button type="button" onclick="window.print()" class="kade-btn kade-btn-outline no-print"><i class="ph ph-printer"></i> Print</button></x-slot:actions></x-page-head>
 
-<div class="page-header">
-    <div class="page-header-left">
-        <div class="page-header-icon">
-            <i class="ph ph-hand-heart"></i>
-        </div>
-        <div>
-            <h1>Cycle Close — Share-Out</h1>
-            <p class="subtitle">{{ $group->name }} · {{ $group->code }} · Cycle {{ $group->cycle_number }}</p>
-        </div>
-    </div>
-    <div class="flex gap-2 no-print">
-        <a href="{{ route('vicoba.show', $group->id) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-left"></i> Back</a>
-    </div>
+@if($active)
+@foreach($plan['stops'] as $stop)<p class="notice notice-warning mb-3">{{ $stop }}</p>@endforeach
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+    <x-stat-card icon="ph-coins" label="Shares" :value="number_format($plan['shares'])" /><x-stat-card icon="ph-vault" label="Cash to share" :value="number_format($plan['fund'])" hint2="The loan fund" />
+    <x-stat-card icon="ph-chart-line-up" :label="$plan['profit'] < 0 ? 'Loss' : 'Profit'" :value="number_format(abs($plan['profit']))" /><x-stat-card icon="ph-tag" label="A share of {{ number_format($value) }} gets" :value="number_format($plan['per'], 2)" />
 </div>
-
-@if ($outstandingLoans > 0)
-<div class="card mb-6" style="border-color:#fecaca; background:#fef2f2;">
-    <div class="card-body text-red-700">
-        <p class="font-semibold"><i class="ph ph-warning"></i> Cycle cannot be closed yet</p>
-        <p class="text-sm mt-1">Internal loans of <strong>TZS {{ number_format($outstandingLoans) }}</strong> are still outstanding.
-        Record the remaining loan repayments at a meeting before running the share-out.</p>
-    </div>
-</div>
+<section class="card"><div class="card-header"><h2 class="font-semibold">If the cycle ends today</h2></div><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
+    <thead><tr><th>Member</th><th class="text-right">Shares</th><th class="text-right">Owes</th><th class="text-right">Shares left</th><th class="text-right">{{ $plan['profit'] < 0 ? 'Loss' : 'Profit' }}</th><th class="text-right">Gets</th><th class="hidden print:table-cell">Signature</th></tr></thead>
+    <tbody>@forelse($plan['rows'] as $row)<tr><td class="font-medium">{{ $row['member']->name }}<span class="block text-xs font-normal text-gray-500">{{ $row['member']->member_no }}</span></td><td class="text-right tabular-nums">{{ number_format($row['shares']) }}</td><td class="text-right tabular-nums {{ $row['debts'] > 0 ? 'text-red-700 font-semibold' : 'text-gray-500' }}">{{ number_format($row['debts']) }}</td><td class="text-right tabular-nums">{{ number_format($row['left']) }}</td><td class="text-right tabular-nums">{{ number_format($row['profit']) }}</td><td class="text-right tabular-nums font-semibold">{{ number_format($row['paid']) }}</td><td class="hidden print:table-cell w-40"></td></tr>
+    @empty<tr><td colspan="7" class="text-center py-8 text-gray-500">No member holds shares.</td></tr>@endforelse</tbody>
+    <tfoot><tr class="font-semibold"><td>Total</td><td class="text-right tabular-nums">{{ number_format($plan['shares']) }}</td><td class="text-right tabular-nums">{{ number_format($plan['debts']) }}</td><td class="text-right tabular-nums">{{ number_format($plan['rows']->sum('left')) }}</td><td class="text-right tabular-nums">{{ number_format($plan['rows']->sum('profit')) }}</td><td class="text-right tabular-nums">{{ number_format($plan['rows']->sum('paid')) }}</td><td class="hidden print:table-cell"></td></tr></tfoot>
+</table></div>
+<form method="POST" action="{{ route('vicoba.shareout.execute', $group) }}" class="p-5 border-t border-gray-100 flex flex-wrap items-center justify-between gap-4 no-print" data-confirm="End cycle {{ $group->cycle_number }} and pay TZS {{ number_format($plan['fund']) }} to the members? This cannot be taken back.">@csrf
+    <div class="text-sm max-w-2xl space-y-2"><p>The social fund of TZS {{ number_format($group->social_fund) }} stays with the group.</p>@if($plan['debts'] > 0)<label class="flex items-start gap-2"><input type="checkbox" name="take_debts" value="1" class="mt-1"> <span>Take what members owe from their shares. Shares used this way earn no profit.</span></label>@endif</div>
+    <button type="submit" class="kade-btn kade-btn-primary" @disabled($plan['stops'] !== [] || $plan['rows']->isEmpty())><i class="ph ph-hand-heart"></i> End the cycle and pay</button></form>
+</section>
+@else
+<section class="card p-5 no-print flex flex-wrap items-center justify-between gap-3"><p>Cycle {{ $group->cycle_number }} is closed. Members can buy shares again after a new cycle starts.</p><form method="POST" action="{{ route('vicoba.cycle.start', $group) }}">@csrf<button type="submit" class="kade-btn kade-btn-primary">Start cycle {{ $group->cycle_number + 1 }}</button></form></section>
 @endif
 
-<div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6 no-print">
-    <x-stat-card icon="ph-piggy-bank" label="Share Capital to Return" value="TZS {{ number_format($totalShares) }}" />
-    <x-stat-card icon="ph-chart-line-up" label="Retained Surplus" value="TZS {{ number_format($surplus) }}" />
-    <x-stat-card icon="ph-coins" label="Total Payout" value="TZS {{ number_format($totalShares + $surplus) }}" />
-</div>
-
-<div class="card">
-    <div class="print-header no-print">
-        <div style="text-align:center; margin:0 0 12px;">
-            <h1 style="font-size:20px; color:#4E5186; margin:0;">{{ $group->name }}</h1>
-            <p style="margin:2px 0; font-size:13px;">Share-Out Register — Cycle {{ $group->cycle_number }} · {{ now()->format('d M Y') }}</p>
-        </div>
-    </div>
-    <div class="card-header">
-        <h3 class="text-lg font-semibold text-gray-900">Share-Out Register</h3>
-    </div>
-    <div class="overflow-x-auto">
-        <table class="kade-table">
-            <thead>
-                <tr>
-                    <th>Member No</th>
-                    <th>Member</th>
-                    <th class="text-right">Shares (TZS)</th>
-                    <th class="text-right">Outstanding Loan (TZS)</th>
-                </tr>
-            </thead>
-            <tbody>
-                @forelse ($members as $row)
-                <tr>
-                    <td class="font-semibold" style="color:#4E5186;">{{ $row['member_no'] }}</td>
-                    <td class="font-medium">{{ $row['name'] }}</td>
-                    <td class="text-right">TZS {{ number_format($row['shares'], 2) }}</td>
-                    <td class="text-right {{ $row['outstanding_loan'] > 0 ? 'text-red-600 font-semibold' : 'text-gray-500' }}">TZS {{ number_format($row['outstanding_loan'], 2) }}</td>
-                </tr>
-                @empty
-                <tr><td colspan="4" class="text-center py-8 text-gray-400">No members with share capital.</td></tr>
-                @endforelse
-            </tbody>
-            <tfoot>
-                <tr class="border-t border-gray-200 font-semibold">
-                    <td colspan="2" class="text-right">Total Share Capital</td>
-                    <td class="text-right">TZS {{ number_format($totalShares, 2) }}</td>
-                    <td></td>
-                </tr>
-                <tr class="font-semibold">
-                    <td colspan="2" class="text-right" style="color:#6E72A8;">Retained Surplus</td>
-                    <td class="text-right" style="color:#6E72A8;">TZS {{ number_format($surplus, 2) }}</td>
-                    <td></td>
-                </tr>
-            </tfoot>
-        </table>
-    </div>
-    <div class="card-body border-t border-gray-200 flex flex-wrap items-center justify-between gap-3">
-        <p class="text-xs text-gray-500">Posting shares out resets member share capital to zero and starts a fresh cycle. This is irreversible.</p>
-        <div class="flex gap-2 no-print">
-            <button onclick="window.print()" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</button>
-            @if ($outstandingLoans == 0)
-            <form method="POST" action="{{ route('vicoba.shareout.execute', $group->id) }}"
-                  data-confirm="Close cycle {{ $group->cycle_number }} and pay out TZS {{ number_format($totalShares + $surplus) }} to members? This is irreversible.">
-                @csrf
-                <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-hand-heart"></i> Confirm Share-Out</button>
-            </form>
-            @else
-            <button type="button" class="kade-btn kade-btn-primary" disabled>Confirm Share-Out</button>
-            @endif
-        </div>
-    </div>
-</div>
+@foreach($past as $one)
+<details class="card mt-4" id="so{{ $one->id }}" @if($loop->first && ! $active) open @endif><summary class="p-5 cursor-pointer font-semibold">Cycle {{ $one->cycle_number }}, shared out on {{ $one->shared_on->format('d M Y') }}: TZS {{ number_format($one->paid) }}</summary>
+<div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table kade-table-dense"><thead><tr><th>Member</th><th class="text-right">Shares</th><th class="text-right">Used for debts</th><th class="text-right">Profit</th><th class="text-right">Paid</th></tr></thead><tbody>@foreach($one->lines as $line)<tr><td>{{ $line->member_name }}</td>@foreach(['shares', 'used_for_debts', 'profit', 'paid'] as $key)<td class="text-right tabular-nums">{{ number_format($line->$key) }}</td>@endforeach</tr>@endforeach</tbody></table></div></details>
+@endforeach
 @endsection

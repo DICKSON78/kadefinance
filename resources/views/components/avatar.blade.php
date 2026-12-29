@@ -1,4 +1,4 @@
-@props(['name' => '?', 'class' => '', 'tone' => 'gold'])
+@props(['name' => '?', 'class' => '', 'tone' => 'gold', 'photo' => null])
 
 @php
     $toneMap = [
@@ -12,5 +12,5 @@
 @endphp
 
 <div class="table-avatar {{ $class }}" style="{{ $style }}" title="{{ $name }}">
-    {{ Str::upper(mb_substr($name, 0, 1)) }}
+    @if($photo)<img src="{{ $photo }}" alt="" loading="lazy">@else{{ Str::upper(mb_substr($name, 0, 1)) }}@endif
 </div>

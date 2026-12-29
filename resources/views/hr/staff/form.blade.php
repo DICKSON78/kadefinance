@@ -35,6 +35,7 @@
     @if($employee->exists) @method('PUT') @endif
     <datalist id="departments">@foreach($departments as $department)<option value="{{ $department }}">@endforeach</datalist>
 
+    <x-steps save="Save employee" :drafts="! $employee->exists" :filled="$employee->exists">
     @foreach($sections as [$icon, $title, $fields])
         <x-section :icon="$icon" :title="$title">
             <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -66,9 +67,6 @@
         </x-section>
     @endforeach
 
-    <div class="flex justify-end gap-3">
-        <a href="{{ $employee->exists ? route('hr.staff.show', $employee) : route('hr.staff.index') }}" class="kade-btn kade-btn-outline">Cancel</a>
-        <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Save employee</button>
-    </div>
+    </x-steps>
 </form>
 @endsection

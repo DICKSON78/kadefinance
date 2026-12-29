@@ -50,6 +50,7 @@ class ChartOfAccounts
         ['2700', 'Deposits from Members', 'Liability', 'Credit'],
         ['2710', 'VICOBA Member Shares', 'Liability', 'Credit'],
         ['2720', 'VICOBA Fund Surplus', 'Liability', 'Credit'],
+        ['2730', 'VICOBA Money Borrowed', 'Liability', 'Credit'],
         ['2800', 'Insurance Premiums Payable', 'Liability', 'Credit'],
         ['3000', 'Share Capital', 'Equity', 'Credit'],
         ['3100', 'Retained Earnings', 'Equity', 'Credit'],

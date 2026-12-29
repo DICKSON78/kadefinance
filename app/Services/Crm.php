@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AuditLog;
 use App\Models\Client;
+use App\Models\Collection as FollowUp;
 use App\Models\CrmContact;
 use App\Models\CrmTask;
 use App\Models\Lead;
@@ -92,6 +93,29 @@ class Crm
             $parts = $target ? collect($reached)->filter(fn ($value, string $part) => $target->$part > 0)->map(fn ($value, string $part) => min(1, $value / $target->$part)) : collect();
 
             return ['user' => $user, 'target' => $target, 'reached' => $reached, 'part' => $parts->isEmpty() ? null : round($parts->avg() * 100)];
+        });
+    }
+
+    /**
+     * The last six months: leads that came and applied, money lent, and talks with clients.
+     *
+     * @return Collection<string, array{came: int, applied: int, lent: float, talks: int}> By the name of the month.
+     */
+    public function trend(?int $userId = null): Collection
+    {
+        $start = CarbonImmutable::today()->startOfMonth()->subMonths(5);
+        $month = fn (mixed $date): string => CarbonImmutable::parse($date)->format('Y-m');
+        $own = fn (string $column) => fn ($query) => $query->when($userId, fn ($query) => $query->where($column, $userId));
+        $leads = Lead::where('created_at', '>=', $start)->tap($own('assigned_to'))->get(['created_at', 'status']);
+        $came = $leads->countBy(fn (Lead $lead) => $month($lead->created_at));
+        $applied = $leads->where('status', 'Applied')->countBy(fn (Lead $lead) => $month($lead->created_at));
+        $lent = Loan::whereIn('status', ['Disbursed', 'Active', 'Paid', 'Written_Off'])->whereDate('disbursement_date', '>=', $start)->tap($own('loan_officer_id'))->get(['disbursement_date', 'disbursed_amount'])->groupBy(fn (Loan $loan) => $month($loan->disbursement_date))->map->sum('disbursed_amount');
+        $talks = CrmContact::where('happened_at', '>=', $start)->tap($own('created_by'))->pluck('happened_at')->concat(FollowUp::where('last_action_date', '>=', $start)->tap($own('collection_officer_id'))->pluck('last_action_date'))->countBy($month);
+
+        return collect(range(0, 5))->mapWithKeys(function (int $step) use ($start, $came, $applied, $lent, $talks): array {
+            $key = $start->addMonths($step)->format('Y-m');
+
+            return [$start->addMonths($step)->format('M') => ['came' => $came[$key] ?? 0, 'applied' => $applied[$key] ?? 0, 'lent' => (float) ($lent[$key] ?? 0), 'talks' => $talks[$key] ?? 0]];
         });
     }
 

@@ -21,4 +21,5 @@
 </tbody></table></div></section>
 <div class="mt-4">{{ $leads->links() }}</div>
 <x-modal id="newLead" icon="ph-user-focus" title="New lead" size="lg"><form method="POST" action="{{ route('leads.store') }}" class="space-y-4">@csrf @include('loans._lead_fields', ['lead' => null]) @include('insurer._buttons', ['modal' => 'newLead', 'label' => 'Save'])</form></x-modal>
+@if(request()->boolean('new'))@push('scripts')<script>addEventListener('load', () => openModal('newLead'));</script>@endpush @endif
 @endsection

@@ -63,7 +63,7 @@ class AppStoreTest extends TestCase
 
         $this->get(route('app.store.index'))
             ->assertOk()
-            ->assertSee('VICOBA Groups')
+            ->assertSee('Council Loans')
             ->assertSee('Meeting Ledger')
             ->assertSee('Fund Ledger')
             ->assertSee('Social Fund Payout')

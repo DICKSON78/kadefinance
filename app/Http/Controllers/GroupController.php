@@ -40,7 +40,7 @@ class GroupController extends Controller
     {
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'code' => ['nullable', 'string', 'max:50'],
+            'code' => ['nullable', 'string', 'max:50', Tenant::unique('groups')],
             'branch_id' => ['nullable', Tenant::exists('branches')],
             'center_id' => ['nullable', Tenant::exists('centers')],
             'description' => ['nullable', 'string'],
@@ -102,7 +102,7 @@ class GroupController extends Controller
     {
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'code' => ['nullable', 'string', 'max:50'],
+            'code' => ['nullable', 'string', 'max:50', Tenant::unique('groups')->ignore($group)],
             'branch_id' => ['nullable', Tenant::exists('branches')],
             'center_id' => ['nullable', Tenant::exists('centers')],
             'description' => ['nullable', 'string'],

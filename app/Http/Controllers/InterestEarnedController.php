@@ -19,8 +19,8 @@ class InterestEarnedController extends Controller
 {
     public function index(Request $request, InterestEarned $interest): View|StreamedResponse
     {
+        Tenant::require();
         $institution = Tenant::institution();
-        abort_unless($institution !== null, 404);
         $rows = $interest->loans($institution->id)->sortByDesc(fn (array $row) => $row['due'] + $row['suspended'])->values();
 
         if ($request->boolean('csv')) {
@@ -33,8 +33,8 @@ class InterestEarnedController extends Controller
 
     public function save(Request $request, InterestEarned $interest): RedirectResponse
     {
+        Tenant::require();
         $institution = Tenant::institution();
-        abort_unless($institution !== null, 404);
         $way = $request->validate(['way' => ['required', 'in:earned,paid']])['way'];
 
         $change = DB::transaction(function () use ($institution, $way, $interest, $request): float {

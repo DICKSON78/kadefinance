@@ -1,13 +1,13 @@
 @php
     // The app's own screens come from config/apps.php. On desktop the sidebar lists them, so these
-    // tabs only show on small screens; a VICOBA group's screens are tabs everywhere.
+    // tabs only show on small screens; the screens of one VICOBA group are tabs everywhere.
     $user = auth()->user();
     $group = $vicobaGroup ?? null;
     $memberId = isset($vicobaMember) ? $vicobaMember->id : null;
 
     if ($module === 'vicoba') {
         $memberId ??= $group?->vicobaMembers()->where('is_active', true)->value('id');
-        $tabs = collect(config('apps.vicoba.menu'))->reject(fn ($item) => isset($item['action']) || ($group && $item['route'] === 'vicoba.council.index'))
+        $tabs = collect(config('apps.vicoba.menu'))->reject(fn ($item) => isset($item['action']) || ($group && ! isset($item['scope'])))
             ->map(fn ($item) => $item + ['params' => match ($item['scope'] ?? null) {
                 'group' => $group ? ['group' => $group->id] : null,
                 'member' => $memberId ? ['member' => $memberId] : null,

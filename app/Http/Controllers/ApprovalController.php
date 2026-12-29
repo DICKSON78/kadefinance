@@ -19,8 +19,8 @@ class ApprovalController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
+        Tenant::require();
         $institution = Tenant::institution();
-        abort_unless($institution !== null, 404);
         $mine = fn ($query) => $query->when(! $user->can('approvals.decide'), fn ($own) => $own->where('made_by', $user->id));
 
         return view('admin.approvals', [
@@ -51,8 +51,8 @@ class ApprovalController extends Controller
 
     public function rules(Request $request): RedirectResponse
     {
+        Tenant::require();
         $institution = Tenant::institution();
-        abort_unless($institution !== null, 404);
         $data = $request->validate(['on' => ['array'], 'from' => ['array'], 'from.*' => ['nullable', 'numeric', 'min:0']]);
         $rules = collect(Approvals::actionsFor($institution))->filter(fn ($action, string $name) => in_array($name, $data['on'] ?? [], true))
             ->map(fn ($action, string $name) => (float) (collect($data['from'] ?? [])->get($name) ?? 0));

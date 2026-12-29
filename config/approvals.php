@@ -13,6 +13,12 @@
 */
 
 return [
+    'vicoba.shareout.execute' => ['label' => 'Share out the money of a VICOBA group', 'for' => 'lenders'],
+    'vicoba.members.leave' => ['label' => 'Let a VICOBA member leave and pay their shares', 'for' => 'lenders'],
+    'vicoba.shares.withdraw' => ['label' => 'Pay back shares of a VICOBA member', 'for' => 'lenders'],
+    'vicoba.loans.writeoff' => ['label' => 'Write off a loan of a VICOBA group', 'for' => 'lenders'],
+    'vicoba.social.help' => ['label' => 'Pay from the social fund of a VICOBA group', 'amount' => 'amount', 'for' => 'lenders'],
+    'vicoba.money.store' => ['label' => 'Other money in or out of a VICOBA group', 'amount' => 'amount', 'for' => 'lenders'],
     'loans.writeoff' => ['label' => 'Write off a loan', 'for' => 'lenders'],
     'loans.restructure.store' => ['label' => 'Restructure a loan', 'for' => 'lenders'],
     'loans.waive' => ['label' => 'Waive interest, charges or part of a loan', 'amount' => 'amount', 'for' => 'lenders'],

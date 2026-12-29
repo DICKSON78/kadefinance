@@ -14,7 +14,19 @@ class VicobaFundLedger extends Model
     protected $fillable = [
         'institution_id', 'group_id', 'meeting_id', 'member_id', 'client_id',
         'type', 'direction', 'amount', 'note',
+        'fund', 'category', 'happened_on', 'cycle_number',
     ];
+
+    protected $casts = ['happened_on' => 'date', 'amount' => 'decimal:2'];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $entry): void {
+            $entry->happened_on ??= $entry->meeting?->meeting_date ?? today();
+            $entry->cycle_number ??= $entry->group?->cycle_number ?? 1;
+            $entry->fund ??= in_array($entry->type, ['Social_Fund', 'Social_Fund_Out', 'Fine'], true) ? 'social_fund' : 'loan_fund';
+        });
+    }
 
     public function group()
     {

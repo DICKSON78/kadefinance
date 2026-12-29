@@ -15,7 +15,8 @@
             <p class="subtitle">{{ $group->name }} ({{ $group->code }}) — loan fund &amp; social fund movements</p>
         </div>
     </div>
-    <div class="flex gap-2 no-print">
+    <div class="flex flex-wrap gap-2 no-print">
+        <button type="button" class="kade-btn kade-btn-outline" onclick="openModal('correct')"><i class="ph ph-pencil-simple"></i> Correct a fund</button>
         <a href="{{ route('vicoba.fund', [$group->id, 'view' => 'print']) }}" target="_blank" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</a>
         <a href="{{ route('vicoba.fund', [$group->id, 'view' => 'csv']) }}" class="kade-btn kade-btn-primary"><i class="ph ph-file-csv"></i> CSV</a>
     </div>
@@ -28,70 +29,17 @@
     <x-stat-card icon="ph-first-aid-kit" label="Social Fund Balance" value="TZS {{ number_format($group->social_fund, 2) }}" />
 </div>
 
-<div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6 no-print">
-    <div class="card">
-        <div class="card-header">
-            <h3 class="text-lg font-semibold text-gray-900">Social Fund Payout</h3>
-            <span class="text-xs text-gray-400">Welfare support from members' social contributions</span>
+<x-modal id="correct" icon="ph-pencil-simple" title="Correct a fund" subtitle="Only for a mistake. Income and costs have their own page.">
+    <form method="POST" action="{{ route('vicoba.fund.adjust', $group->id) }}" class="space-y-4">@csrf
+        <div class="grid sm:grid-cols-2 gap-4">
+            <x-field label="Fund" name="fund" required><x-form.select name="fund" required><option value="loan_fund">Loan fund</option><option value="social_fund">Social fund</option></x-form.select></x-field>
+            <x-field label="Change" name="direction" required><x-form.select name="direction" required><option value="in">Add</option><option value="out">Take away</option></x-form.select></x-field>
         </div>
-        <form method="POST" action="{{ route('vicoba.social.out', $group->id) }}" class="card-body space-y-3">
-            @csrf
-            <div>
-                <label class="kade-label">Member</label>
-                <x-form.select name="member_id" required>
-                    <option value="">Select member…</option>
-                    @foreach ($group->members as $m)
-                        <option value="{{ $m->pivot->id }}">{{ $m->full_name }} (TZS {{ number_format($m->pivot->social_fund, 2) }})</option>
-                    @endforeach
-                </x-form.select>
-            </div>
-            <div>
-                <label class="kade-label">Amount (TZS)</label>
-                <x-form.input type="number" name="amount" min="0.01" step="0.01" placeholder="e.g. 50000" required />
-            </div>
-            <div>
-                <label class="kade-label">Reason (optional)</label>
-                <x-form.input type="text" name="note" placeholder="e.g. Hospital support" />
-            </div>
-            <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-first-aid-kit"></i> Pay Out</button>
-        </form>
-    </div>
-
-    <div class="card">
-        <div class="card-header">
-            <h3 class="text-lg font-semibold text-gray-900">Fund Adjustment</h3>
-            <span class="text-xs text-gray-400">Manual correction / top-up of group fund balances</span>
-        </div>
-        <form method="POST" action="{{ route('vicoba.fund.adjust', $group->id) }}" class="card-body space-y-3">
-            @csrf
-            <div class="grid grid-cols-2 gap-3">
-                <div>
-                    <label class="kade-label">Fund</label>
-                    <x-form.select name="fund" required>
-                        <option value="loan_fund">Loan Fund</option>
-                        <option value="social_fund">Social Fund</option>
-                    </x-form.select>
-                </div>
-                <div>
-                    <label class="kade-label">Direction</label>
-                    <x-form.select name="direction" required>
-                        <option value="in">In (+)</option>
-                        <option value="out">Out (−)</option>
-                    </x-form.select>
-                </div>
-            </div>
-            <div>
-                <label class="kade-label">Amount (TZS)</label>
-                <x-form.input type="number" name="amount" min="0.01" step="0.01" required />
-            </div>
-            <div>
-                <label class="kade-label">Reason <span class="text-red-500">*</span></label>
-                <x-form.input type="text" name="note" placeholder="e.g. Correction after audit" required />
-            </div>
-            <button type="submit" class="kade-btn kade-btn-outline"><i class="ph ph-pencil-simple"></i> Post Adjustment</button>
-        </form>
-    </div>
-</div>
+        <x-field label="Amount (TZS)" name="amount" required><x-form.input type="number" name="amount" min="0.01" step="0.01" required /></x-field>
+        <x-field label="Reason" name="note" required><x-form.input name="note" placeholder="e.g. Correction after a cash count" required /></x-field>
+        @include('vicoba._foot', ['id' => 'correct', 'label' => 'Save correction'])
+    </form>
+</x-modal>
 
 <div class="card">
     <div class="print-header no-print">
@@ -120,7 +68,7 @@
             <tbody>
                 @forelse ($entries as $t)
                 <tr>
-                    <td>{{ $t->created_at->format('d/m/Y') }}</td>
+                    <td>{{ $t->happened_on->format('d/m/Y') }}</td>
                     <td class="font-semibold">{{ $t->meeting?->meeting_no ?? '—' }}</td>
                     <td class="font-medium">{{ $t->member?->client?->full_name ?? '—' }}</td>
                     <td><span class="text-xs px-2 py-1 rounded-full" style="background:#f3f4f6;color:#374151;">{{ str_replace('_', ' ', $t->type) }}</span></td>

@@ -455,6 +455,7 @@ class DatabaseSeeder extends Seeder
             $sampleSavingsNo++;
         }
 
+        $this->call([CrmSampleSeeder::class, MailSampleSeeder::class]);
         $this->call([
             JournalEntrySeeder::class,
             SaasSeeder::class,

@@ -45,6 +45,7 @@ use App\Services\RepaymentService;
 use App\Services\SalesLoans;
 use App\Services\SkipRequests;
 use App\Services\Webhooks;
+use App\Support\Pictures;
 use App\Support\Tenant;
 use Dompdf\Dompdf;
 use Illuminate\Http\RedirectResponse;
@@ -363,6 +364,7 @@ class LoanController extends Controller
             'collaterals.*.collateral_type_id' => ['required', Rule::exists('collateral_types', 'id')->where('is_active', true)],
             'collaterals.*.description' => ['required', 'string', 'max:500'],
             'collaterals.*.value' => ['required', 'numeric', 'min:1'],
+            'photo' => ['nullable', ...Pictures::rules()],
             'documents' => ['nullable', 'array', 'max:10'],
             'documents.*.type' => ['required', 'string', 'max:80'],
             'documents.*.file' => ['required', ...Document::fileRules()],
@@ -377,16 +379,20 @@ class LoanController extends Controller
         $this->ensureGroupMember($client, $data);
         $this->ensureGuaranteed($product, $data, $client);
         $this->ensureCanTopUp($client, $data);
+        $photo = $this->photo($request);
 
         DB::beginTransaction();
         try {
             $loan = $this->applications->open($product, $client, (float) $data['applied_amount'], (int) $data['tenor'], [
-                ...$this->applicationColumns(Arr::except($data, ['collaterals', 'documents']), $client),
+                ...$this->applicationColumns(Arr::except($data, ['collaterals', 'documents', 'photo']), $client),
                 'client_type' => $data['client_type'] ?? 'individual',
                 'application_date' => $data['application_date'] ?? now()->toDateString(),
                 'branch_id' => $data['branch_id'] ?? Auth::user()->branch_id,
             ], Auth::id());
 
+            if ($photo) {
+                $client->update(['profile_photo' => $photo]);
+            }
             foreach ($data['collaterals'] ?? [] as $item) {
                 $loan->collaterals()->create([...$item, 'status' => 'Active', 'institution_id' => $loan->institution_id, 'branch_id' => $loan->branch_id, 'created_by' => Auth::id()]);
             }
@@ -753,6 +759,7 @@ class LoanController extends Controller
         abort_unless($loan->status === 'Pending', 403, 'This loan can no longer be modified.');
 
         $this->setTenorFromSales($request, $loan->product);
+        $request->validate(['photo' => ['nullable', ...Pictures::rules()]]);
         $data = $request->validate($this->applicationRules());
         $data['client_type'] ??= $loan->client_type ?? 'individual';
         $data['group_id'] ??= $loan->group_id;
@@ -764,7 +771,12 @@ class LoanController extends Controller
         $this->ensureGuaranteed($product, $data, $loan->client);
         $this->ensureCanTopUp($loan->client, $data, $loan);
 
-        DB::transaction(function () use ($loan, $data, $product) {
+        $photo = $this->photo($request);
+
+        DB::transaction(function () use ($loan, $data, $product, $photo) {
+            if ($photo) {
+                $loan->client->update(['profile_photo' => $photo]);
+            }
             $loan->update([
                 ...$this->applicationColumns($data, $loan->client),
                 // Disbursement pays out these figures, so they must follow the edited amount.
@@ -778,6 +790,12 @@ class LoanController extends Controller
 
         return redirect()->route('loans.show', $loan)
             ->with('success', 'Loan details updated.');
+    }
+
+    /** A new picture of the borrower, kept with the client. */
+    private function photo(Request $request): ?string
+    {
+        return $request->hasFile('photo') && $request->user()->can('clients.manage') ? Pictures::face($request->file('photo'), 'photos/'.(Tenant::currentId() ?? 'platform'), 'photo') : null;
     }
 
     public function destroy(Loan $loan, RecordKeeper $keeper): RedirectResponse

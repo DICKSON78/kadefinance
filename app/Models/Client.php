@@ -43,6 +43,12 @@ class Client extends Model
         'consent_date' => 'date',
     ];
 
+    /** The address of their picture, or null when none was taken. */
+    public function photoUrl(): ?string
+    {
+        return str_starts_with((string) $this->profile_photo, 'photos/') ? route('clients.photo', ['client' => $this->id, 'v' => substr($this->profile_photo, -12, 8)], false) : null;
+    }
+
     public static function nextNumber(?Institution $institution): string
     {
         return 'CUS-'.($institution?->code ?? 'KADE').'-'.str_pad((string) ((self::withoutGlobalScopes()->max('id') ?? 0) + 1), 5, '0', STR_PAD_LEFT);

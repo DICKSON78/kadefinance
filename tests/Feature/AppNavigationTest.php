@@ -26,7 +26,7 @@ class AppNavigationTest extends TestCase
             'director' => ['Director', ['mfi', 'outreach', 'savings', 'insurance', 'accounting', 'vicoba', 'payroll', 'hr', 'compliance', 'reports', 'credit', 'admin']],
             'loan officer' => ['Loan Officer', ['mfi', 'outreach', 'savings', 'insurance', 'reports', 'credit']],
             'cashier' => ['Cashier', ['mfi', 'savings', 'reports', 'accounting']],
-            'accountant' => ['Accountant', ['mfi', 'savings', 'insurance', 'accounting', 'payroll', 'hr', 'compliance', 'reports', 'admin']],
+            'accountant' => ['Accountant', ['mfi', 'outreach', 'savings', 'insurance', 'accounting', 'payroll', 'hr', 'compliance', 'reports', 'admin']],
         ];
     }
 
@@ -109,7 +109,7 @@ class AppNavigationTest extends TestCase
         $payment('P2', ['reversed_at' => now()]);
         $payment('P3', ['payment_date' => today()->addMonthsNoOverflow(2)]);
 
-        $this->actingAs($this->createStaff($institution, 'Director'))->get(route('dashboard'))
+        $this->actingAs($this->createStaff($institution, 'Director'))->get(route('loans.overview'))
             ->assertOk()
             ->assertViewHas('collectionsThisMonth', 50000.0)
             ->assertViewHas('totalActiveLoans', 1)

@@ -46,7 +46,7 @@ class ChargeController extends Controller
         $data = $request->validate([
             'id' => ['nullable', Tenant::exists('charges')],
             'name' => ['required', 'string', 'max:255'],
-            'code' => ['required', 'string', 'max:255', Rule::unique('charges')->ignore($request->input('id'))],
+            'code' => ['required', 'string', 'max:255', Tenant::unique('charges')->ignore($request->input('id'))],
             'charge_type' => ['required', 'in:flat,percentage'],
             'amount' => ['nullable', 'numeric', 'min:0'],
             'percentage' => ['nullable', 'numeric', 'min:0'],

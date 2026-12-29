@@ -6,9 +6,12 @@ use App\Mail\PlainMessage;
 use App\Models\Client;
 use App\Models\Institution;
 use App\Models\InstitutionSetting;
+use App\Models\MailFile;
 use App\Models\NotificationLog;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 
 /** Sends SMS and email in the name of an institution, and keeps what was sent. */
 class Messenger
@@ -38,23 +41,59 @@ class Messenger
         return $sent;
     }
 
-    /** @param  array<string, string>  $files  File name => contents. */
-    public function email(string $to, string $subject, string $text, ?int $institutionId, ?Model $about = null, array $files = []): bool
+    /**
+     * @param  string|list<string>  $to  Several people get one message together and see each other.
+     * @param  array<string, string>  $files  File name => contents.
+     * @param  array{html?: ?string, cc?: list<string>, bcc?: list<string>, answers?: ?NotificationLog, label?: ?int, author?: ?int}  $more
+     */
+    public function email(string|array $to, string $subject, string $text, ?int $institutionId, ?Model $about = null, array $files = [], array $more = []): bool
     {
+        $to = array_values((array) $to);
+        $html = $more['html'] ?? null;
+        $answers = $more['answers'] ?? null;
         $problem = null;
+        $number = null;
         try {
             $this->useMailOf($institutionId);
-            Mail::to($to)->send(new PlainMessage($subject, $text, (string) (Institution::withoutGlobalScopes()->find($institutionId)?->name ?? config('app.name')), $files));
+            $number = Str::uuid().'@'.(Str::after((string) config('mail.from.address'), '@') ?: 'localhost');
+            [$dressed, $pictures] = $this->pictures($html, $institutionId);
+            Mail::to($to)->cc($more['cc'] ?? [])->bcc($more['bcc'] ?? [])->send(new PlainMessage($subject, $text, (string) (Institution::withoutGlobalScopes()->find($institutionId)?->name ?? config('app.name')), $files, $dressed, $pictures, $number, $answers?->message_id));
         } catch (\Throwable $e) {
             report($e);
             $problem = $e->getMessage();
         }
-        NotificationLog::create([
-            'institution_id' => $institutionId, 'channel' => 'email', 'recipient' => $to, 'subject' => $subject, 'content' => $text, 'status' => $problem === null ? 'Sent' : 'Failed',
+        $kept = NotificationLog::create([
+            'institution_id' => $institutionId, 'channel' => 'email', 'recipient' => $to[0], 'subject' => $subject, 'content' => $text, 'status' => $problem === null ? 'Sent' : 'Failed',
             'error' => $problem, 'related_type' => $about ? $about::class : null, 'related_id' => $about?->getKey(), 'sent_at' => now(),
+            'files' => $files === [] ? null : array_map('strval', array_keys($files)), 'created_by' => $more['author'] ?? Auth::id(), 'html' => $html, 'message_id' => $number, 'mail_label_id' => $more['label'] ?? null,
+            'people' => count($to) > 1 || ($more['cc'] ?? []) || ($more['bcc'] ?? []) ? ['to' => $to, 'cc' => $more['cc'] ?? [], 'bcc' => $more['bcc'] ?? []] : null, 'thread_id' => $answers ? ($answers->thread_id ?? $answers->id) : null,
         ]);
+        foreach ($files as $name => $contents) {
+            MailFile::keep($institutionId, (string) $name, $contents, ['notification_log_id' => $kept->id]);
+        }
 
         return $problem === null;
+    }
+
+    /**
+     * Pictures inside the text are kept here; an email has to carry them along.
+     *
+     * @return array{?string, array<string, array{contents: string, mime: string}>}
+     */
+    private function pictures(?string $html, ?int $institutionId): array
+    {
+        $pictures = [];
+        $dressed = $html === null ? null : preg_replace_callback('#src="(?:https?://[^/"]+)?/campaigns/mailings/files/(\d+)"#', function (array $found) use (&$pictures, $institutionId): string {
+            $file = MailFile::withoutGlobalScopes()->where('institution_id', $institutionId)->find((int) $found[1]);
+            if (! $file || $file->look() !== 'picture') {
+                return 'src=""';
+            }
+            $pictures["picture{$file->id}"] = ['contents' => $file->contents(), 'mime' => $file->mime];
+
+            return "src=\"cid:picture{$file->id}\"";
+        }, $html);
+
+        return [$dressed, $pictures];
     }
 
     /**
@@ -77,9 +116,10 @@ class Messenger
                 'mail.default' => 'smtp',
                 'mail.mailers.smtp.host' => $settings['smtp_host'],
                 'mail.mailers.smtp.port' => (int) ($settings['smtp_port'] ?: 587),
+                'mail.mailers.smtp.timeout' => 20,
                 'mail.mailers.smtp.username' => (string) $settings['smtp_username'],
                 'mail.mailers.smtp.password' => (string) $settings['smtp_password'],
-                'mail.from.address' => $settings['smtp_from_address'] ?: config('mail.from.address'),
+                'mail.from.address' => $settings['smtp_from_address'] ?: (filter_var($settings['smtp_username'], FILTER_VALIDATE_EMAIL) ?: config('mail.from.address')),
                 'mail.from.name' => $settings['smtp_from_name'] ?: config('mail.from.name'),
             ]);
         }

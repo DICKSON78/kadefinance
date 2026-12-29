@@ -36,6 +36,7 @@ class CrmController extends Controller
         $year = Lead::where('created_at', '>=', today()->subYear())->when($sees, fn ($query) => $query->where('assigned_to', $sees))->get(['status', 'source']);
 
         return view('crm.index', [
+            'trend' => $this->crm->trend($sees), 'counts' => ['late' => CrmTask::open()->where('assigned_to', $user->id)->whereDate('due_on', '<', today())->count(), 'next' => CrmTask::open()->where('assigned_to', $user->id)->whereDate('due_on', '>', today())->count(), 'leads' => Lead::open()->when($sees, fn ($query) => $query->where('assigned_to', $sees))->whereDate('follow_up_on', '<=', today())->count()],
             'board' => $board, 'mine' => $this->crm->targets($id, CarbonImmutable::today(), $user->id)->first(), 'team' => $user->can('crm.manage') ? $this->crm->targets($id, CarbonImmutable::today())->whereNotNull('target')->sortByDesc('part')->values() : collect(),
             'tasks' => CrmTask::open()->with(['client', 'lead'])->where('assigned_to', $user->id)->whereDate('due_on', '<=', today())->orderBy('due_on')->orderBy('due_at')->get(),
             'sources' => $year->groupBy('source')->map(fn (Collection $rows, string $source): array => ['name' => Lead::SOURCES[$source] ?? $source, 'all' => $rows->count(), 'won' => $rows->where('status', 'Applied')->count()])->sortByDesc('all')->values(),
@@ -188,9 +189,7 @@ class CrmController extends Controller
 
     private function institution(): int
     {
-        abort_unless(Tenant::currentId() !== null, 404);
-
-        return Tenant::currentId();
+        return Tenant::require();
     }
 
     /** Whose work is shown: officers see their own, whoever manages sees everybody or one they choose. */

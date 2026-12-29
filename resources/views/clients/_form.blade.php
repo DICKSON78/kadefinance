@@ -5,16 +5,8 @@
 @endphp
 
 <!-- Section 1: Personal Information -->
-<div class="p-6">
-    <div class="flex items-center mb-6">
-        <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: #F4F5FB;">
-            <i class="ph ph-identification-card" style="color:#4E5186;"></i>
-        </div>
-        <div>
-            <h3 class="text-lg font-bold text-gray-900">Personal Information</h3>
-            <p class="text-sm text-gray-600">Basic personal and demographic details</p>
-        </div>
-    </div>
+<x-section icon="ph-identification-card" title="Personal details" subtitle="Basic personal and demographic details">
+    <x-photo-field name="photo" :url="$client->photoUrl()" class="mb-6" />
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <x-field label="First Name" name="first_name" required>
             <x-form.input icon="ph-user" type="text" name="first_name" value="{{ old('first_name', $client->first_name) }}" placeholder="e.g. John" required />
@@ -53,19 +45,10 @@
         </x-field>
         <x-location-fields :record="$client" />
     </div>
-</div>
+</x-section>
 
 <!-- Section 2: Contact & Identification -->
-<div class="p-6 bg-gray-50">
-    <div class="flex items-center mb-6">
-        <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: #F4F5FB;">
-            <i class="ph ph-phone" style="color:#4E5186;"></i>
-        </div>
-        <div>
-            <h3 class="text-lg font-bold text-gray-900">Contact & Identification</h3>
-            <p class="text-sm text-gray-600">Phone, email and identity documents</p>
-        </div>
-    </div>
+<x-section icon="ph-phone" title="Contact and identity" subtitle="Phone, email and identity documents">
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <x-field label="Phone Number" name="phone" required>
             <x-form.input icon="ph-phone" type="text" name="phone" value="{{ old('phone', $client->phone) }}" placeholder="+255 7XX XXX XXX" required />
@@ -106,19 +89,10 @@
             </x-field>
         </div>
     </div>
-</div>
+</x-section>
 
 <!-- Section 3: Financial Assessment (BOT Reg 38) -->
-<div class="p-6 bg-white border-t border-gray-200">
-    <div class="flex items-center mb-6">
-        <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: #F4F5FB;">
-            <i class="ph ph-vault" style="color:#4E5186;"></i>
-        </div>
-        <div>
-            <h3 class="text-lg font-bold text-gray-900">Financial Assessment</h3>
-            <p class="text-sm text-gray-600">BOT Regulation 38 client capacity & source of repayment</p>
-        </div>
-    </div>
+<x-section icon="ph-vault" title="Income and assets" subtitle="BOT Regulation 38 client capacity and source of repayment">
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <x-field label="Marital Status" name="marital_status">
             <x-form.select icon="ph-heart" name="marital_status">
@@ -165,7 +139,7 @@
             </div>
         </div>
     </div>
-</div>
+</x-section>
 
 <!-- Employment, bank and next of kin -->
 @foreach([
@@ -177,30 +151,17 @@
         ['next_of_kin_name', 'Name', 'text'], ['next_of_kin_relationship', 'Relationship', 'text'], ['next_of_kin_phone', 'Phone', 'tel'],
     ]],
 ] as [$icon, $title, $subtitle, $fields])
-<div class="p-6">
-    <div class="flex items-center mb-6">
-        <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: #F4F5FB;"><i class="ph {{ $icon }}" style="color:#4E5186;"></i></div>
-        <div><h3 class="text-lg font-bold text-gray-900">{{ $title }}</h3><p class="text-sm text-gray-600">{{ $subtitle }}</p></div>
-    </div>
+<x-section :icon="$icon" :title="$title" :subtitle="$subtitle">
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         @foreach($fields as [$field, $label, $type])
             <x-field :label="$label" :name="$field" :error="$errors->first($field)"><x-form.input :type="$type" :id="$field" :name="$field" :value="old($field, $client->$field)" /></x-field>
         @endforeach
     </div>
-</div>
+</x-section>
 @endforeach
 
 <!-- Section 4: Consent Declaration -->
-<div class="p-6 bg-gray-50 border-t">
-    <div class="flex items-center mb-6">
-        <div class="h-10 w-10 rounded-lg flex items-center justify-center mr-3 flex-shrink-0" style="background: #F4F5FB;">
-            <i class="ph ph-signature" style="color:#4E5186;"></i>
-        </div>
-        <div>
-            <h3 class="text-lg font-bold text-gray-900">Consent & Information Sharing</h3>
-            <p class="text-sm text-gray-600">Client consent to share data with CRB / regulators (BOT Reg 38(3))</p>
-        </div>
-    </div>
+<x-section icon="ph-signature" title="Consent" subtitle="Client consent to share data with CRB / regulators (BOT Reg 38(3))">
     <label class="inline-flex items-start gap-3 cursor-pointer">
         <span class="flex items-center justify-center h-8 w-8 rounded-lg flex-shrink-0" style="background: #F4F5FB;"><i class="ph ph-checks" style="color:#4E5186;"></i></span>
         <span>
@@ -215,5 +176,5 @@
     <div class="mt-4 max-w-sm">
         <x-form.input icon="ph-calendar-dots" type="date" name="consent_date" id="consent_date" value="{{ old('consent_date', $client->consent_date?->format('Y-m-d')) }}" />
     </div>
-</div>
+</x-section>
 @php \Illuminate\Support\Facades\View::share('clientFields', []); @endphp

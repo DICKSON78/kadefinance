@@ -13,7 +13,7 @@ class VicobaLoan extends Model
         'institution_id', 'group_id', 'meeting_id', 'member_id', 'client_id', 'loan_no',
         'principal', 'interest_rate', 'interest_amount', 'total_payable', 'balance',
         'term_weeks', 'weekly_installment', 'status', 'disbursed_at', 'due_at',
-        'closed_at', 'created_by',
+        'closed_at', 'created_by', 'interest_paid', 'written_off', 'purpose', 'guarantors',
     ];
 
     protected $casts = [
@@ -26,6 +26,9 @@ class VicobaLoan extends Model
         'disbursed_at' => 'date',
         'due_at' => 'date',
         'closed_at' => 'datetime',
+        'interest_paid' => 'decimal:2',
+        'written_off' => 'decimal:2',
+        'guarantors' => 'array',
     ];
 
     public function group()

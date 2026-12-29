@@ -49,6 +49,7 @@ use App\Models\ExtraForm;
 use App\Models\ExtraRow;
 use App\Models\FixedAsset;
 use App\Models\FixedDeposit;
+use App\Models\FormDraft;
 use App\Models\FundingPartner;
 use App\Models\GeneralLedgerBalance;
 use App\Models\Group;
@@ -87,7 +88,9 @@ use App\Models\LoanRepayment;
 use App\Models\LoanRestructure;
 use App\Models\LoanSale;
 use App\Models\LoanSalesCheck;
+use App\Models\MailFile;
 use App\Models\Mailing;
+use App\Models\MailLabel;
 use App\Models\OfficerTarget;
 use App\Models\Originator;
 use App\Models\OriginatorPayment;
@@ -135,10 +138,19 @@ use App\Models\SystemLog;
 use App\Models\TillMovement;
 use App\Models\TillSession;
 use App\Models\User;
+use App\Models\VicobaAttendance;
+use App\Models\VicobaFine;
 use App\Models\VicobaFundLedger;
+use App\Models\VicobaLoan;
+use App\Models\VicobaLoanRepayment;
+use App\Models\VicobaLoanRequest;
 use App\Models\VicobaMeeting;
 use App\Models\VicobaMeetingItem;
 use App\Models\VicobaMember;
+use App\Models\VicobaShareMove;
+use App\Models\VicobaShareOut;
+use App\Models\VicobaTerm;
+use App\Models\VicobaTransfer;
 use App\Models\WebhookDelivery;
 use App\Models\WebhookEndpoint;
 use App\Models\YearClosing;
@@ -185,7 +197,7 @@ class AppServiceProvider extends ServiceProvider
         CollateralShortfall::class => 'loan',
         CreditLine::class => 'branch_id',
         CrmContact::class => 'client',
-        Letter::class => 'client',
+        Letter::class => 'branch_id',
         SkipRequest::class => 'loan',
         PartnerClaim::class => 'loan',
         BureauReport::class => 'client',
@@ -208,6 +220,9 @@ class AppServiceProvider extends ServiceProvider
     ];
 
     protected static array $tenantModels = [
+        FormDraft::class,
+        MailFile::class,
+        MailLabel::class,
         ShareProduct::class,
         ShareAccount::class,
         ShareMovement::class,
@@ -319,6 +334,15 @@ class AppServiceProvider extends ServiceProvider
         VicobaMeeting::class,
         VicobaMeetingItem::class,
         VicobaFundLedger::class,
+        VicobaLoan::class,
+        VicobaLoanRepayment::class,
+        VicobaLoanRequest::class,
+        VicobaFine::class,
+        VicobaAttendance::class,
+        VicobaShareMove::class,
+        VicobaTransfer::class,
+        VicobaTerm::class,
+        VicobaShareOut::class,
         ClickpesaTransaction::class,
         ChargeApplication::class,
         BaseRate::class,
@@ -427,7 +451,7 @@ class AppServiceProvider extends ServiceProvider
     /** What the application shell shows around every page: the user's apps and the current one. */
     protected function shareNavigation(): void
     {
-        View::composer(['layouts.app', 'dashboard.index'], function ($view) {
+        View::composer(['layouts.app', 'loans.overview'], function ($view) {
             $user = Auth::user();
             $apps = $user ? AppRegistry::visibleTo($user) : [];
             $current = AppRegistry::forRoute(Route::currentRouteName());

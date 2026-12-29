@@ -1,102 +1,29 @@
 @extends('layouts.app')
-
 @section('title', 'Dashboard - FedhaDesk')
-
 @section('content')
 @php
-    use App\Support\Money;
-    $months = $monthlyCollections->keys()->map(fn ($month) => \Carbon\Carbon::createFromFormat('!Y-m', $month)->format('M'));
-    $count = fn (string ...$statuses) => (int) collect($statuses)->sum(fn ($status) => $loanStatuses[$status] ?? 0);
-    $lent = $monthlyDisbursements->sum();
-    $collected = $monthlyCollections->sum();
-    $reports = isset($apps['reports']);
+    $months = fn ($values) => $values->keys()->map(fn ($month) => \Carbon\Carbon::createFromFormat('!Y-m', $month)->format('M'));
 @endphp
-<x-dashboard>
-    <x-slot:figures>
-        <x-stat-card icon="ph-briefcase" label="Portfolio" :value="Money::short($portfolioOutstanding)" :hint2="'Outstanding on '.number_format($totalActiveLoans).' loans'" :href="route('loans.active')" />
-        <x-stat-card icon="ph-money-wavy" label="Collected" :value="Money::short($collectionsThisMonth)" hint2="This month" :href="route('loans.repayments')" />
-        <x-stat-card icon="ph-hand-deposit" label="Disbursed" :value="Money::short($loanDisbursedThisMonth)" hint2="This month" :href="route('loans.disbursements')" />
-        <x-stat-card icon="ph-piggy-bank" label="Savings" :value="Money::short($totalSavings)" :hint2="number_format($activeSavingsAccounts).' active accounts'" />
-    </x-slot:figures>
+<x-dashboard title="Dashboard" :subtitle="($institution?->name ?? 'All institutions').', every app in one place'">
+    <x-slot:figures>@foreach($headlines as $figure)<x-stat-card :icon="$figure['icon']" :label="$figure['label']" :value="$figure['value']" :hint2="$figure['hint']" :href="$figure['href']" />@endforeach</x-slot:figures>
 
-    <div class="grid lg:grid-cols-2 gap-4">
-        <x-chart-card title="Money lent" :total="Money::short($lent)" :labels="$months" :values="$monthlyDisbursements" />
-        <x-chart-card title="Money collected" :total="Money::short($collected)" type="line" color="#F69872" :labels="$months" :values="$monthlyCollections" />
-    </div>
+    @if($lending || $result)<div class="grid {{ $lending && $result ? 'lg:grid-cols-2' : '' }} gap-4">
+        @if($lending)<section class="card p-5"><h2 class="font-semibold">Lent and collected</h2><p class="text-sm text-gray-600">Last 6 months</p><x-chart class="h-56 mt-3" title="Money lent and collected per month" :labels="$months($lending['lent'])" :sets="[['values' => $lending['lent'], 'color' => '#6E72A8', 'label' => 'Lent'], ['values' => $lending['collected'], 'color' => '#F69872', 'label' => 'Collected']]" /></section>@endif
+        @if($result)<section class="card p-5"><h2 class="font-semibold">Income and expenses</h2><p class="text-sm text-gray-600">Last 6 months</p><x-chart class="h-56 mt-3" title="Income and expenses per month" :labels="$months($result['income'])" :sets="[['values' => $result['income'], 'color' => '#2F5D5B', 'label' => 'Income'], ['values' => $result['expenses'], 'color' => '#FCC077', 'label' => 'Expenses']]" /></section>@endif
+    </div>@endif
 
-    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <x-figure-card title="Applications" :value="number_format($count('Pending', 'Approved_Level1'))" caption="Waiting for a decision" :href="route('loans.applications')" />
-        <x-figure-card title="Due in 7 days" :value="Money::short($dueThisWeek)" caption="Installments, today included" />
-        <x-start-card :items="array_filter([
-            ['Register a borrower', route('clients.create'), 'clients.manage'],
-            ['New loan application', route('loans.create'), 'loans.apply'],
-            isset($apps['savings']) ? ['Open a savings account', route('savings.create'), 'savings.transact'] : null,
-            ['Record a repayment', route('loans.active'), 'loans.repay'],
-        ])" />
-    </div>
-
-    <section class="card">
-        <div class="card-header"><h2 class="font-semibold">Recent loans</h2><a href="{{ route('loans.index') }}" class="text-sm font-medium text-[#4E5186] hover:underline">View all</a></div>
-        <div class="overflow-x-auto [&_td]:whitespace-nowrap">
-        <table class="kade-table">
-            <thead>
-                <tr>
-                    <th>No.</th>
-                    <th>Client</th>
-                    <th class="text-right">Amount</th>
-                    <th>Product</th>
-                    <th>Status</th>
-                    <th>Date</th>
-                </tr>
-            </thead>
-            <tbody>
-                @forelse($recentLoans as $loan)
-                <tr>
-                    <td class="font-semibold" style="color:#4E5186;">{{ $loan->loan_no }}</td>
-                    <td>{{ $loan->client?->full_name ?? $loan->client_id }}</td>
-                    <td class="text-right tabular-nums">TZS {{ number_format($loan->applied_amount) }}</td>
-                    <td>{{ $loan->product?->name }}</td>
-                    <td>
-                        @php
-                            $map = ['Pending'=>'amber','Approved_Level1'=>'blue','Approved'=>'blue','Disbursed'=>'brand','Active'=>'green','Rejected'=>'red','Paid'=>'green','Bad'=>'red','Written_Off'=>'gray'];
-                            $cls = $map[$loan->status] ?? 'gray';
-                        @endphp
-                        <span class="badge badge-{{ $cls }}">{{ str_replace('_',' ',$loan->status) }}</span>
-                    </td>
-                    <td class="text-gray-500">{{ $loan->created_at?->format('d M Y') }}</td>
-                </tr>
-                @empty
-                <tr><td colspan="6" class="text-center py-8 text-gray-400">No loans yet</td></tr>
-                @endforelse
-            </tbody>
-        </table>
-        </div>
-    </section>
+    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">@foreach($cards as $app)
+        <section class="card dash-app"><a href="{{ $app['url'] }}" class="dash-app-name"><span class="app-mark app-mark-sm" style="--c:{{ $app['color'] }}"><i class="ph-fill {{ $app['icon'] }}"></i></span><h2>{{ $app['name'] }}</h2><i class="ph ph-arrow-right"></i></a>
+            @if($app['figures'])<dl>@foreach($app['figures'] as $figure)<div><dt>{{ $figure['label'] }}</dt><dd><a href="{{ $figure['href'] }}" title="{{ $figure['hint'] }}">{{ $figure['value'] }}</a></dd></div>@endforeach</dl>@else<p class="text-sm text-gray-600">{{ $app['tagline'] }}</p>@endif</section>
+    @endforeach</div>
 
     <x-slot:rail>
-        <x-rail-figures title="Clients and deposits" :rows="[
-            ['ph-users-three', '#5F6299', number_format($totalClients), 'Borrowers'],
-            ['ph-lock-simple', '#4E5186', Money::short($termDeposits), 'Term deposits'],
-        ]" />
-        <x-rail-counts title="Loan status" :rows="[
-            ['Pending', number_format($count('Pending', 'Approved_Level1')), route('loans.pending')],
-            ['To disburse', number_format($count('Approved')), route('loans.index', ['status' => 'Approved'])],
-            ['Active', number_format($totalActiveLoans), route('loans.active')],
-            ['Completed', number_format($count('Paid')), route('loans.completed')],
-        ]" />
-        <x-donut-card title="Portfolio at risk" :percent="$parRatio" caption="of the portfolio is on loans in arrears">
-            <dl class="grid grid-cols-4 gap-1.5 mt-4">
-            @foreach($arrears as $days => $amount)
-                <div class="bg-[#EDF0F9] rounded-lg py-2">
-                    <dd class="text-sm font-medium">{{ $portfolioOutstanding > 0 ? round($amount / $portfolioOutstanding * 100) : 0 }}%</dd>
-                    <dt class="text-[11px] text-gray-500">{{ $days }} d</dt>
-                </div>
-            @endforeach
-        </dl>
-            @if($reports)
-                <a href="{{ route('reports.par_aging') }}" class="kade-btn kade-btn-outline w-full mt-4">PAR aging report</a>
-            @endif
-        </x-donut-card>
+        <section class="card p-4"><h2 class="font-semibold mb-3">Waiting for you</h2><div class="space-y-2">@forelse($waiting as $item)<a href="{{ $item['url'] }}" class="soft-row"><span class="min-w-0"><span class="block">{{ $item['title'] }}</span><span class="block text-xs font-normal text-gray-600">{{ $item['body'] }}</span></span><i class="ph ph-caret-right text-xs text-gray-600"></i></a>@empty<p class="text-sm text-gray-600">Nothing waits.</p>@endforelse</div></section>
+        <x-start-card :items="array_filter([
+            isset($cards['mfi']) ? ['Register a borrower', route('clients.create'), 'clients.manage'] : null, isset($cards['mfi']) ? ['New loan application', route('loans.create'), 'loans.apply'] : null, isset($cards['mfi']) ? ['Receive a repayment', route('loans.active'), 'loans.repay'] : null,
+            isset($cards['insurer']) ? ['New quotation', route('ins.policies.create'), 'ins.underwrite'] : null, isset($cards['insurer']) ? ['Report a claim', route('ins.claims.create'), 'ins.claims'] : null, isset($cards['insurer']) ? ['Receive premium', route('ins.premium'), 'ins.cash'] : null,
+            isset($cards['outreach']) ? ['Write a letter', route('letters.index'), 'letters.write'] : null, isset($cards['admin']) ? ['Add an app', route('app.store.index'), 'apps.manage'] : null,
+        ])" />
     </x-slot:rail>
 </x-dashboard>
 @endsection

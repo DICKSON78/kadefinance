@@ -13,6 +13,7 @@
 <form method="POST" action="{{ $product->exists ? route('ins.products.update', $product) : route('ins.products.store') }}" class="space-y-4">
     @csrf
     @if($product->exists) @method('PUT') @endif
+    <x-steps save="Save product" :drafts="! $product->exists" :filled="$product->exists">
     <x-section icon="ph-tag" title="Product">
         <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <x-field label="Name" name="name" required :error="$errors->first('name')"><x-form.input id="name" name="name" :value="old('name', $product->name)" placeholder="Motor Comprehensive" required /></x-field>
@@ -50,6 +51,6 @@
         </div>
         <label class="flex items-center gap-2 text-sm mt-4"><input type="checkbox" name="is_active" value="1" @checked(old('is_active', $product->is_active))> Can be sold</label>
     </x-section>
-    <div class="flex justify-end gap-3"><a href="{{ $back }}" class="kade-btn kade-btn-outline">Cancel</a><button type="submit" class="kade-btn kade-btn-primary">Save product</button></div>
+    </x-steps>
 </form>
 @endsection

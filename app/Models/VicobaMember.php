@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 
 class VicobaMember extends Pivot
@@ -15,6 +16,7 @@ class VicobaMember extends Pivot
 
     protected $casts = [
         'joined_at' => 'date',
+        'left_at' => 'date',
         'share_capital' => 'decimal:2',
         'social_fund' => 'decimal:2',
         'is_active' => 'boolean',
@@ -40,6 +42,17 @@ class VicobaMember extends Pivot
     public function loans()
     {
         return $this->hasMany(VicobaLoan::class, 'member_id');
+    }
+
+    /** @return HasMany<VicobaFine, $this> */
+    public function fines(): HasMany
+    {
+        return $this->hasMany(VicobaFine::class, 'member_id');
+    }
+
+    public function getNameAttribute(): string
+    {
+        return $this->client?->full_name ?? 'Member';
     }
 
     public function loanRepayments()
@@ -72,9 +85,9 @@ class VicobaMember extends Pivot
      */
     public function getLoanBalanceAttribute()
     {
-        $openLoans = (float) $this->loans()->where('status', 'Open')->sum('balance');
-
-        return max(0, $openLoans, $this->disbursed - $this->repaid);
+        return $this->loans()->exists()
+            ? (float) $this->loans()->where('status', 'Open')->sum('balance')
+            : max(0, $this->disbursed - $this->repaid);
     }
 
     public function getShareValueAttribute()

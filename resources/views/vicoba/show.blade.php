@@ -28,8 +28,8 @@
     <x-slot:figures>
         <x-stat-card icon="ph-money-wavy" label="Loan fund" :value="Money::short($group->loan_fund)" hint2="Ready to lend" :href="route('vicoba.fund', $group)" />
         <x-stat-card icon="ph-first-aid-kit" label="Social fund" :value="Money::short($group->social_fund)" hint2="Held for hardship" :href="route('vicoba.fund', $group)" />
-        <x-stat-card icon="ph-coins" label="Member shares" :value="Money::short($group->members->sum('pivot.share_capital'))" hint2="Saved this cycle" />
-        <x-stat-card icon="ph-file-text" label="Members owe" :value="Money::short($openBalance)" hint2="With interest" />
+        <x-stat-card icon="ph-coins" label="Member shares" :value="Money::short($group->members->sum('pivot.share_capital'))" hint2="Saved this cycle" :href="route('vicoba.shares', ['group' => $group->id])" />
+        <x-stat-card icon="ph-file-text" label="Members owe" :value="Money::short($openBalance)" hint2="With interest" :href="route('vicoba.loans', ['group' => $group->id])" />
     </x-slot:figures>
 
     <div class="grid lg:grid-cols-2 gap-4">
@@ -41,26 +41,18 @@
         <x-figure-card title="Members" :value="number_format($group->members->where('pivot.is_active', true)->count())" :caption="'Active, of '.number_format($group->members->count()).' on the register'" />
         <x-figure-card title="Meetings" :value="number_format($group->meetings->count())" :caption="$last ? 'Last on '.$last->meeting_date->format('d M Y') : 'None held yet'" />
         <x-start-card title="Do next" :items="array_filter([
+            $group->members->isEmpty() ? ['Add the members', route('vicoba.members.add', $group)] : null,
+            $group->members->isNotEmpty() && $group->meetings->isEmpty() && (float) $group->loan_fund === 0.0 ? ['Enter starting balances of a group that already runs', route('vicoba.start', $group)] : null,
             ['See the fund ledger', route('vicoba.fund', $group)],
             ['Print the cycle report', route('vicoba.reports', $group)],
-            $open ? ['Close the cycle and share out', route('vicoba.shareout', $group)] : null,
-            ['Prepare a council loan', route('vicoba.council.show', $group)],
+            $open ? ['See the share-out', route('vicoba.shareout', $group)] : null,
         ])" />
     </div>
 
     <section class="card">
         <div class="card-header">
             <h2 class="font-semibold">Members</h2>
-            <form method="POST" action="{{ route('vicoba.member.store', $group) }}" class="flex items-center gap-2 no-print">
-                @csrf
-                <x-form.select name="client_id" required aria-label="Borrower to add">
-                    <option value="">Choose a borrower</option>
-                    @foreach ($availableClients as $c)
-                        <option value="{{ $c->id }}">{{ $c->full_name }} ({{ $c->client_no }})</option>
-                    @endforeach
-                </x-form.select>
-                <button type="submit" class="kade-btn kade-btn-primary">Add</button>
-            </form>
+            <div class="flex flex-wrap gap-2 no-print"><a href="{{ route('vicoba.leaders', ['group' => $group->id]) }}" class="kade-btn kade-btn-outline kade-btn-sm">Leaders</a><a href="{{ route('vicoba.members.add', $group) }}" class="kade-btn kade-btn-primary kade-btn-sm"><i class="ph ph-user-plus"></i> Add members</a></div>
         </div>
         <div class="overflow-x-auto">
             <table class="kade-table kade-table-dense">
@@ -93,20 +85,14 @@
                             <form method="POST" action="{{ route('vicoba.member.update', [$group->id, $mb->id]) }}" class="flex items-center gap-1">
                                 @csrf @method('PATCH')
                                 <x-form.select name="role" class="!py-0.5 !text-xs min-w-28" aria-label="Role of {{ $m->full_name }}" onchange="this.form.submit()">
-                                    @foreach (['Member', 'Chairperson', 'Secretary', 'Treasurer', 'Loan Officer'] as $r)
+                                    @foreach (['Member', ...\App\Models\VicobaTerm::ROLES] as $r)
                                         <option value="{{ $r }}" {{ $mb->role === $r ? 'selected' : '' }}>{{ $r }}</option>
                                     @endforeach
                                 </x-form.select>
                             </form>
                         </td>
                         <td>
-                            <form method="POST" action="{{ route('vicoba.member.update', [$group->id, $mb->id]) }}">
-                                @csrf @method('PATCH')
-                                <input type="hidden" name="is_active" value="{{ $mb->is_active ? '0' : '1' }}">
-                                <button type="submit" class="text-xs px-2 py-1 rounded-full {{ $mb->is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500' }}">
-                                    {{ $mb->is_active ? 'Active' : 'Inactive' }}
-                                </button>
-                            </form>
+                            <span class="badge badge-{{ $mb->is_active ? 'green' : 'gray' }}">{{ $mb->is_active ? 'Active' : 'Left' }}</span>
                         </td>
                         <td class="text-right">
                             <div class="flex justify-end gap-2 text-xs">
@@ -123,7 +109,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="7" class="text-center py-8 text-gray-400">No members yet. Add clients from the form above.</td>
+                        <td colspan="7" class="text-center py-8 text-gray-400">No members yet.</td>
                     </tr>
                     @endforelse
                 </tbody>
@@ -141,7 +127,7 @@
             <div class="space-y-2">
                 @forelse ($group->meetings->take(6) as $m)
                     <div class="soft-row">
-                        <span>{{ $m->meeting_date->format('d M Y') }}<span class="block text-xs font-normal text-gray-500">{{ $m->meeting_no }}, {{ number_format($m->items_count) }} entries</span></span>
+                        <span><a href="{{ route('vicoba.meetings.show', $m) }}" class="hover:underline">{{ $m->meeting_date->format('d M Y') }}</a><span class="block text-xs font-normal text-gray-500">{{ $m->meeting_no }}, {{ number_format($m->items_count) }} entries</span></span>
                         <span class="text-right">{{ number_format($m->cash_in - $m->cash_out) }}
                             @if ($m->status === 'Open')
                                 <form method="POST" action="{{ route('vicoba.meeting.close', $m) }}" class="no-print">

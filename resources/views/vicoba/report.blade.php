@@ -18,11 +18,12 @@
         </div>
         <div>
             <h1>VICOBA Cycle Report</h1>
-            <p class="subtitle">Cycle #{{ $group->cycle_number }} — {{ $group->name }} ({{ $group->code }})</p>
+            <p class="subtitle">Cycle #{{ $cycle }} — {{ $group->name }} ({{ $group->code }})</p>
         </div>
     </div>
-    <div class="flex gap-2 no-print">
-        <a href="{{ route('vicoba.reports', [$group->id, 'view' => 'pdf']) }}" target="_blank" class="kade-btn kade-btn-primary"><i class="ph ph-file-pdf"></i> PDF</a>
+    <div class="flex flex-wrap gap-2 no-print">
+        @if($group->cycle_number > 1)<form method="GET"><x-form.select name="cycle" aria-label="Cycle" onchange="this.form.submit()">@for($no = $group->cycle_number; $no >= 1; $no--)<option value="{{ $no }}" @selected($no === $cycle)>Cycle {{ $no }}</option>@endfor</x-form.select></form>@endif
+        <a href="{{ route('vicoba.reports', [$group->id, 'view' => 'pdf', 'cycle' => $cycle]) }}" target="_blank" class="kade-btn kade-btn-primary"><i class="ph ph-file-pdf"></i> PDF</a>
         <a href="{{ route('vicoba.show', $group->id) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-left"></i> Back</a>
     </div>
 </div>
@@ -31,7 +32,7 @@
 <div class="print-header" style="text-align:center; margin-bottom:16px;">
     <h1 style="font-size:20px; color:#4E5186; margin:0;">{{ $institution->name }}</h1>
     <p style="margin:2px 0; font-size:14px;">VICOBA Cycle Report — {{ $group->name }} ({{ $group->code }})</p>
-    <p style="margin:0; font-size:12px; color:#4b5563;">Cycle #{{ $group->cycle_number }} · {{ $group->config['meeting_day'] }} meetings · Generated {{ now()->format('d M Y') }}</p>
+    <p style="margin:0; font-size:12px; color:#4b5563;">Cycle #{{ $cycle }} · {{ $group->config['meeting_day'] }} meetings · Generated {{ now()->format('d M Y') }}</p>
 </div>
 
 {{-- Summary --}}
@@ -44,20 +45,20 @@
 
 <div class="space-y-6 mb-6">
     <div class="card">
-        <div class="card-header"><h3 class="text-base font-semibold text-gray-900">Cycle Totals</h3></div>
+        <div class="card-header"><h3 class="text-base font-semibold text-gray-900">Money at the Meetings of the Cycle</h3></div>
         <div class="overflow-x-auto [&_td]:whitespace-nowrap">
             <table class="kade-table">
                 <tbody>
                     <tr><td class="">Cash In</td><td class="text-right font-semibold">TZS {{ $fmt($summary['cash_in']) }}</td><td class="">Cash Out</td><td class="text-right font-semibold">TZS {{ $fmt($summary['cash_out']) }}</td></tr>
                     <tr><td class="">Social Fund Contributions</td><td class="text-right font-semibold">TZS {{ $fmt($summary['social']) }}</td><td class="">Fines Collected</td><td class="text-right font-semibold">TZS {{ $fmt($summary['fines']) }}</td></tr>
-                    <tr><td class="font-semibold">Loan Fund Balance</td><td class="text-right font-semibold" style="color:#4E5186;">TZS {{ $fmt($summary['loan_fund']) }}</td><td class="font-semibold">Social Fund Balance</td><td class="text-right font-semibold" style="color:#4E5186;">TZS {{ $fmt($summary['social_fund']) }}</td></tr>
+                    <tr><td class="font-semibold">Loan Fund Now</td><td class="text-right font-semibold" style="color:#4E5186;">TZS {{ $fmt($summary['loan_fund']) }}</td><td class="font-semibold">Social Fund Now</td><td class="text-right font-semibold" style="color:#4E5186;">TZS {{ $fmt($summary['social_fund']) }}</td></tr>
                 </tbody>
             </table>
         </div>
     </div>
 
     <div class="card">
-        <div class="card-header"><h3 class="text-base font-semibold text-gray-900">Member Positions</h3></div>
+        <div class="card-header"><h3 class="text-base font-semibold text-gray-900">Members Now</h3></div>
         <div class="overflow-x-auto [&_td]:whitespace-nowrap">
             <table class="kade-table">
                 <thead>

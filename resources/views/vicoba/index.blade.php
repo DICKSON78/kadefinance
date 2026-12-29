@@ -12,14 +12,14 @@
 
 <x-dashboard title="VICOBA">
     <x-slot:actions>
-        <button type="button" class="kade-btn kade-btn-primary" onclick="openModal('vicobaModal')"><i class="ph ph-plus"></i> New group</button>
+        @if($groups->isNotEmpty())<a href="{{ route('vicoba.create') }}" class="kade-btn kade-btn-outline"><i class="ph ph-plus"></i> New group</a><a href="{{ $active->count() === 1 ? route('vicoba.meeting.create', $active->first()) : route('vicoba.meetings') }}" class="kade-btn kade-btn-primary"><i class="ph ph-calendar-plus"></i> Record a meeting</a>@else<a href="{{ route('vicoba.create') }}" class="kade-btn kade-btn-primary"><i class="ph ph-plus"></i> Start a group</a>@endif
     </x-slot:actions>
 
     <x-slot:figures>
-        <x-stat-card icon="ph-house-line" label="Groups" :value="number_format($groups->count())" :hint2="number_format($active->count()).' in an open cycle'" />
-        <x-stat-card icon="ph-users-three" label="Members" :value="number_format($members)" hint2="Active in their group" />
-        <x-stat-card icon="ph-money-wavy" label="Loan fund" :value="Money::short($groups->sum('loan_fund'))" hint2="Ready to lend" />
-        <x-stat-card icon="ph-first-aid-kit" label="Social fund" :value="Money::short($groups->sum('social_fund'))" hint2="Held for hardship" />
+        <x-stat-card icon="ph-house-line" label="Groups" :value="number_format($groups->count())" :hint2="number_format($active->count()).' in an open cycle'" :href="route('vicoba.groups')" />
+        <x-stat-card icon="ph-users-three" label="Members" :value="number_format($members)" hint2="Active in their group" :href="route('vicoba.members')" />
+        <x-stat-card icon="ph-money-wavy" label="Loan fund" :value="Money::short($groups->sum('loan_fund'))" hint2="Ready to lend" :href="route('vicoba.box')" />
+        <x-stat-card icon="ph-first-aid-kit" label="Social fund" :value="Money::short($groups->sum('social_fund'))" hint2="Held for hardship" :href="route('vicoba.social')" />
     </x-slot:figures>
 
     <div class="grid lg:grid-cols-2 gap-4">
@@ -31,10 +31,10 @@
         <x-figure-card title="Meetings" :value="number_format($meetingsThisMonth)" caption="Held this month" />
         <x-figure-card title="Owed by members" :value="Money::short($openBalance)" :caption="'On '.number_format($openLoans).' internal loans'" />
         <x-start-card :items="array_filter([
-            ['Start a new group', '#vicobaModal'],
-            ['Register a borrower', route('clients.create'), 'clients.manage'],
-            ['Groups ready for a council loan', route('vicoba.council.index')],
-            ($next = $active->first()) ? ['Record a meeting', route('vicoba.meeting.create', $next)] : null,
+            ($first = $groups->first(fn ($one) => $one->members_count < 10)) ? ['Add members to '.$first->name, route('vicoba.members.add', $first)] : null,
+            ['Record a loan request', route('vicoba.loans', ['show' => 'requests'])],
+            ['See fines not paid', route('vicoba.fines')],
+            ['Print the constitution', route('vicoba.papers')],
         ])" />
     </div>
 
@@ -82,76 +82,4 @@
     </x-slot:rail>
 </x-dashboard>
 
-<x-modal id="vicobaModal" icon="ph-house-line" title="Start a New VICOBA" subtitle="SACCOS / community bank setup" size="xl">
-    <form method="POST" action="{{ route('vicoba.store') }}" class="space-y-4">
-        @csrf
-        <div>
-            <label class="kade-label">Group Name</label>
-            <x-form.input type="text" name="name" placeholder="e.g. Umoja VICOBA" required />
-        </div>
-        <div>
-            <label class="kade-label">Description</label>
-            <x-form.textarea name="description" rows="2" placeholder="Optional notes"></x-form.textarea>
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-            <div>
-                <label class="kade-label">Branch</label>
-                <x-form.select name="branch_id">
-                    <option value="">—</option>
-                    @foreach (\App\Models\Branch::orderBy('name')->get() as $b)
-                        <option value="{{ $b->id }}">{{ $b->name }}</option>
-                    @endforeach
-                </x-form.select>
-            </div>
-            <div>
-                <label class="kade-label">Center</label>
-                <x-form.select name="center_id">
-                    <option value="">—</option>
-                    @foreach (\App\Models\Center::orderBy('name')->get() as $c)
-                        <option value="{{ $c->id }}">{{ $c->name }}</option>
-                    @endforeach
-                </x-form.select>
-            </div>
-        </div>
-        <div class="grid grid-cols-3 gap-3">
-            <div>
-                <label class="kade-label">Share Value (TZS)</label>
-                <x-form.input type="number" name="share_value" value="2000" min="100" required />
-            </div>
-            <div>
-                <label class="kade-label">Social Fund (TZS/week)</label>
-                <x-form.input type="number" name="social_fund_amount" value="1000" min="0" required />
-            </div>
-            <div>
-                <label class="kade-label">Fine (TZS)</label>
-                <x-form.input type="number" name="fine_amount" value="500" min="0" />
-            </div>
-        </div>
-        <div class="grid grid-cols-3 gap-3">
-            <div>
-                <label class="kade-label">Max Loan = Shares ×</label>
-                <x-form.input type="number" name="max_loan_multiple" value="3" min="1" step="0.5" />
-            </div>
-            <div>
-                <label class="kade-label">Cycle Length (months)</label>
-                <x-form.input type="number" name="cycle_months" value="12" min="1" />
-            </div>
-            <div>
-                <label class="kade-label">Loan Term (weeks)</label>
-                <x-form.input type="number" name="cycle_weeks" value="52" min="1" />
-            </div>
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-            <div>
-                <label class="kade-label">Meeting Day</label>
-                <x-form.select name="meeting_day">
-                    @foreach (['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] as $d)
-                        <option value="{{ $d }}" {{ $d === 'Saturday' ? 'selected' : '' }}>{{ $d }}</option>
-                    @endforeach
-                </x-form.select>
-            </div>
-        </div>
-        <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-plus"></i> Create VICOBA Group</button>
-    </form>
-</x-modal>
 @endsection

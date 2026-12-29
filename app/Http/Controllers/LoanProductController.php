@@ -109,7 +109,7 @@ class LoanProductController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'code' => ['nullable', 'string', 'max:50'],
+            'code' => ['nullable', 'string', 'max:50', Tenant::unique('loan_products')->ignore($request->route('product'))],
             'description' => ['nullable', 'string'],
             'interest_method' => ['required', 'in:flat,declining_balance'],
             'amortization_type' => ['nullable', 'string', 'in:equal_installments,equal_principal'],

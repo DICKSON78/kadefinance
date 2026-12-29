@@ -1,0 +1,19 @@
+@extends('layouts.app')
+@section('title', ($template->name ?? 'New template').' - FedhaDesk')
+@section('content')
+@php $isNew = ! $template->exists; $html = old('html') !== null ? \App\Support\SafeHtml::clean((string) old('html')) : $template->words(); $loanOnly = array_keys(\App\Services\Letters::LOAN); $anyone = array_keys(\App\Services\Letters::fields('anyone')); @endphp
+<style>@include('letters._sheet_css')</style>
+<form method="POST" action="{{ $isNew ? route('letters.templates.store') : route('letters.templates.update', $template) }}" class="ltr is-two" x-data="letterEditor(@js(['about' => old('about', $template->about), 'signer' => (string) old('signer_id', $template->signer_id), 'me' => (string) auth()->id()]))" @submit="keep()">@csrf @if(! $isNew) @method('PUT') @endif
+    <div class="min-w-0">@include('letters._tools')
+        <div class="ltr-paper"><div class="sheet"><div class="flex items-baseline gap-1.5"><b>RE:</b><input name="subject" x-ref="subject" class="ltr-in font-bold uppercase" value="{{ old('subject', $template->subject) }}" maxlength="255" placeholder="Subject" aria-label="Subject" @focus="at = 'subject'" required></div>
+            <div class="s-words ltr-words is-tall" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Letter" data-empty="Dear {name}, …" x-ref="editor" @focus="at = 'words'" @keyup="look()" @mouseup="look()" @input="keep()" @paste.prevent="paste($event)">{!! $html !!}</div><input type="hidden" name="html" x-ref="html" value="{{ $html }}"></div></div></div>
+    <aside class="ltr-rail"><section class="card p-5 space-y-4"><h1 class="font-semibold">{{ $isNew ? 'New template' : 'Edit template' }}</h1>
+        <x-field label="Name" name="name" required><x-form.input id="name" name="name" maxlength="255" :value="old('name', $template->name)" required /></x-field>
+        <x-field label="Goes to" name="about" required><select id="about" name="about" class="kade-input" x-model="about">@foreach(['client' => 'A client', 'loan' => 'A client, about a loan', 'anyone' => 'Anyone else'] as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</select></x-field>
+        <x-field label="Who signs it" name="signer_id"><select id="signer_id" name="signer_id" class="kade-input" x-model="signer"><option value="">Chosen each time</option>@foreach($signers as $one)<option value="{{ $one->id }}">{{ $one->name }}</option>@endforeach</select></x-field>
+        @can('letters.sign')<label class="flex items-start gap-3 text-sm" x-show="signer === me"><input type="checkbox" name="signs_itself" value="1" class="mt-1" @checked(old('signs_itself', $template->signs_itself)) @disabled(! auth()->user()->signature_path)><span>Put my signature on at once<span class="block text-gray-600">{{ auth()->user()->signature_path ? 'Only when nobody changed the words. A changed letter waits for you.' : 'Put your signature in first.' }}</span></span></label>@endcan
+        @unless($isNew)<label class="flex items-center gap-3 text-sm"><input type="checkbox" name="is_active" value="1" @checked($template->is_active)> In use</label>@endunless
+        <div class="flex gap-2"><button type="submit" class="kade-btn kade-btn-primary flex-1">Save</button><a href="{{ route('letters.templates') }}" class="kade-btn kade-btn-outline">Cancel</a></div></section>
+        <section class="card p-5"><h2 class="font-semibold">Filled in by itself</h2><p class="text-sm text-gray-600 mb-3">Click to put it where you write.</p><div class="ltr-chips">@foreach(\App\Services\Letters::fields('loan') as $field => $label)<button type="button" @mousedown.prevent @click="put('{{ $field }}')" x-show="{{ in_array($field, $loanOnly, true) ? "about === 'loan'" : (in_array($field, $anyone, true) ? 'true' : "about !== 'anyone'") }}">{{ $label }}</button>@endforeach</div></section></aside>
+</form>
+@endsection

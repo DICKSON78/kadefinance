@@ -4,6 +4,7 @@ use App\Http\Middleware\CheckTrialStatus;
 use App\Http\Middleware\ClientPages;
 use App\Http\Middleware\EnsureAppInstalled;
 use App\Http\Middleware\EnsureSuperAdmin;
+use App\Http\Middleware\ForgetSavedDraft;
 use App\Http\Middleware\LogActivity;
 use App\Http\Middleware\NeedsSecondPerson;
 use App\Http\Middleware\RequireOpenTill;
@@ -39,6 +40,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToGroup('web', [
             TenantMiddleware::class,
             SaveFormOnce::class,
+            ForgetSavedDraft::class,
         ]);
 
         // Clickpesa sends unsigned webhook POSTs from its servers.

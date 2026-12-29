@@ -11,12 +11,14 @@ class InstitutionType extends Model
 
     public const INSURER = 'BIMA';
 
+    public const VICOBA = 'VICOBA';
+
     /** What people call each type, and what it does. The stored name stays the Bank of Tanzania tier. */
     public const ABOUT = [
         'Tier 2' => ['Microfinance company', 'Lends its own money, takes no deposits'],
         'Tier 3' => ['SACCOS', 'Members save and borrow together'],
         'Tier 4' => ['Community group', 'Small group that lends to its members'],
-        'VICOBA' => ['VICOBA', 'Village savings group'],
+        self::VICOBA => ['VICOBA', 'Village savings group: shares, loans, share-out'],
         self::INSURER => ['BIMA', 'Insurance company'],
     ];
 

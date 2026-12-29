@@ -15,6 +15,7 @@ use App\Services\SubscriptionService;
 use App\Support\AppRegistry;
 use App\Support\AppSetup;
 use App\Support\Locations;
+use App\Support\VicobaRules;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -133,7 +134,11 @@ class RegisterController extends Controller
                 $institution->toggleApp($app, false);
             }
 
-            return compact('user', 'institution');
+            // A village savings group is one group, so it is there from the start with the usual rules.
+            $group = $institution->mfi_tier === InstitutionType::VICOBA && $institution->fresh()->appInstalled('vicoba')
+                ? VicobaRules::newGroup($institution->id, $institution->name, [], ['branch_id' => $branch->id]) : null;
+
+            return compact('user', 'institution', 'group');
         });
 
         app(Alerts::class)->institutionJoined($result['institution']->name);
@@ -148,7 +153,9 @@ class RegisterController extends Controller
             subscription: $result['institution']->currentSubscription()->first(),
         ));
 
-        return redirect()->route('home');
+        return $result['group']
+            ? redirect()->route('vicoba.edit', $result['group'])->with('success', 'Welcome. Check the rules of your group, then add its members.')
+            : redirect()->route('home');
     }
 
     protected function uniqueCode(string $name): string

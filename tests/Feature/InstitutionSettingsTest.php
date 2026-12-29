@@ -16,15 +16,15 @@ class InstitutionSettingsTest extends TestCase
     {
         $own = $this->createInstitution('AAA');
         $other = $this->createInstitution('BBB');
-        InstitutionSetting::setValue($other->id, 'smtp_host', 'smtp.other.example');
-        SystemSetting::setValue('smtp_host', 'smtp.platform.example');
+        InstitutionSetting::setValue($other->id, 'sms_sender_id', 'OTHER');
+        SystemSetting::setValue('sms_sender_id', 'PLATFORM');
 
         $this->actingAs($this->createStaff($own, 'Director'))
-            ->post('/settings', ['smtp_host' => 'smtp.own.example'])->assertSessionHasNoErrors();
+            ->post('/settings', ['sms_sender_id' => 'OWN'])->assertSessionHasNoErrors();
 
-        $this->assertSame('smtp.own.example', InstitutionSetting::getValue($own->id, 'smtp_host'));
-        $this->assertSame('smtp.other.example', InstitutionSetting::getValue($other->id, 'smtp_host'));
-        $this->assertSame('smtp.platform.example', SystemSetting::getValue('smtp_host'));
+        $this->assertSame('OWN', InstitutionSetting::getValue($own->id, 'sms_sender_id'));
+        $this->assertSame('OTHER', InstitutionSetting::getValue($other->id, 'sms_sender_id'));
+        $this->assertSame('PLATFORM', SystemSetting::getValue('sms_sender_id'));
     }
 
     public function test_settings_page_shows_neither_secrets_nor_another_institutions_values(): void
@@ -44,12 +44,12 @@ class InstitutionSettingsTest extends TestCase
     public function test_blank_secret_keeps_the_stored_one(): void
     {
         $institution = $this->createInstitution();
-        InstitutionSetting::setValue($institution->id, 'smtp_password', 'stored');
+        InstitutionSetting::setValue($institution->id, 'sms_api_key', 'stored');
 
         $this->actingAs($this->createStaff($institution, 'Director'))
-            ->post('/settings', ['smtp_host' => 'smtp.example', 'smtp_password' => ''])->assertSessionHasNoErrors();
+            ->post('/settings', ['sms_username' => 'office', 'sms_api_key' => ''])->assertSessionHasNoErrors();
 
-        $this->assertSame('stored', InstitutionSetting::getValue($institution->id, 'smtp_password'));
+        $this->assertSame('stored', InstitutionSetting::getValue($institution->id, 'sms_api_key'));
     }
 
     public function test_setting_group_never_mixes_institution_and_platform_values(): void

@@ -99,9 +99,10 @@ class VicobaShareOutTest extends TestCase
 
         $this->post(route('vicoba.shareout.execute', $group->id))->assertStatus(302);
 
-        $this->assertDatabaseHas('vicoba_fund_ledger', [
-            'group_id' => $group->id, 'type' => 'Share_Out', 'direction' => 'out', 'amount' => 800,
-        ]);
+        // The profit of 800 follows the shares, two to one.
+        foreach ([4533, 2267] as $paid) {
+            $this->assertDatabaseHas('vicoba_fund_ledger', ['group_id' => $group->id, 'type' => 'Share_Out', 'direction' => 'out', 'amount' => $paid]);
+        }
 
         $this->post(route('vicoba.cycle.start', $group->id))->assertStatus(302);
         $this->assertSame('Active', $group->fresh()->cycle_status);

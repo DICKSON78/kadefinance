@@ -13,11 +13,11 @@ class AuthorizationTest extends TestCase
 {
     use CreatesLendingData, RefreshDatabase;
 
-    private const OFFICER = ['crm.use', 'loans.follow_up', 'clients.manage', 'clients.move', 'loans.apply', 'loans.approve', 'savings.view', 'credit.manage', 'insurance.view'];
+    private const OFFICER = ['letters.write', 'crm.use', 'loans.follow_up', 'clients.manage', 'clients.move', 'loans.apply', 'loans.approve', 'savings.view', 'credit.manage', 'insurance.view'];
 
     private const CASHIER = ['till.use', 'loans.disburse', 'loans.repay', 'savings.view', 'savings.transact', 'ins.view', 'ins.cash'];
 
-    private const ACCOUNTANT = ['securities.manage', 'originators.pay', 'approvals.decide', 'till.review', 'loans.reverse', 'savings.reverse', 'savings.interest', 'accounting.manage', 'payroll.manage', 'hr.manage', 'reports.branches', 'reports.cash_ahead', 'reports.build', 'compliance.manage', 'insurance.view', 'insurance.manage', 'ins.view', 'ins.cash', 'ins.books'];
+    private const ACCOUNTANT = ['letters.write', 'securities.manage', 'originators.pay', 'approvals.decide', 'till.review', 'loans.reverse', 'savings.reverse', 'savings.interest', 'accounting.manage', 'payroll.manage', 'hr.manage', 'reports.branches', 'reports.cash_ahead', 'reports.build', 'compliance.manage', 'insurance.view', 'insurance.manage', 'ins.view', 'ins.cash', 'ins.books'];
 
     /** @return array<string, array{string, list<string>}> */
     public static function limitedRoles(): array

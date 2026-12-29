@@ -49,7 +49,7 @@
                     @foreach($institutionTypes as $type)
                         @php $about = \App\Models\InstitutionType::ABOUT[$type->name] ?? [$type->name, '']; @endphp
                         <label class="reg-option">
-                            <input type="radio" name="institution_type" x-model="type" value="{{ $type->name }}" @checked(old('institution_type') === $type->name) required>
+                            <input type="radio" name="institution_type" x-model="type" @change="suggest()" value="{{ $type->name }}" @checked(old('institution_type') === $type->name) required>
                             <span><b>{{ $about[0] }}</b><small>{{ $about[1] }}</small></span>
                         </label>
                     @endforeach
@@ -139,6 +139,9 @@
 
             // The first field of a step the browser itself would refuse.
             refused(step) { return [...this.$refs.form.querySelectorAll('fieldset')[step].querySelectorAll('input, select')].find(field => ! field.checkValidity()); },
+
+            // A village savings group begins with its own app and the books; the rest can be ticked too.
+            suggest() { this.$refs.form.querySelectorAll('input[type=checkbox][name="apps[]"]').forEach(box => { box.checked = this.type !== 'VICOBA' || ['vicoba', 'accounting'].includes(box.value); }); },
 
             open(step) {
                 if (step > this.reached) { return; }

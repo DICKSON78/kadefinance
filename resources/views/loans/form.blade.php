@@ -10,7 +10,7 @@
         ->mapWithKeys(fn ($field) => [$field => (string) old($field, $loan->$field)])->put('amount', (string) old('applied_amount', $loan->applied_amount ? (float) $loan->applied_amount : ''));
     $clientFacts = $clients->mapWithKeys(fn ($client) => [$client->id => [
         'income' => (float) $client->monthly_income ? (float) $client->monthly_income : '', 'expenses' => (float) $client->monthly_expenses ? (float) $client->monthly_expenses : '', 'sector' => (string) $client->sector_id,
-        'phone' => $client->phone, 'bank' => trim($client->bank_name.' '.$client->bank_account_no), 'work' => implode(', ', array_filter([$client->occupation, $client->employer])),
+        'phone' => $client->phone, 'photo' => $client->photoUrl(), 'bank' => trim($client->bank_name.' '.$client->bank_account_no), 'work' => implode(', ', array_filter([$client->occupation, $client->employer])),
         'loans' => $running->get($client->id, collect())->map(fn ($open) => ['id' => (string) $open->id, 'label' => $open->loan_no.', TZS '.number_format((float) $open->owed).' left'])->values(),
         'groups' => $groups->filter(fn ($group) => $group->members->contains('id', $client->id))->pluck('id')->map(fn ($id) => (string) $id)->values(),
     ]]);
@@ -27,7 +27,9 @@
     @if($lead)<input type="hidden" name="lead_id" value="{{ $lead->id }}">@endif
 
     <div class="lg:col-span-2 space-y-4 min-w-0">
+        <x-steps top :save="$isNew ? 'Submit application' : 'Save changes'" :saveIcon="$isNew ? 'ph-paper-plane-tilt' : 'ph-floppy-disk'" :drafts="$isNew" :filled="! $isNew">
         <x-section icon="ph-user" title="Borrower">
+            <x-photo-field name="photo" label="Photo of the borrower" hint="Kept with the borrower, and shown wherever their name is." class="mb-5" x-show="form.client_id" x-bind:data-url="client.photo ?? ''" />
             <div class="grid sm:grid-cols-2 gap-4">
                 <div class="sm:col-span-2">
                     <x-field label="Client" name="client_id" required :error="$errors->first('client_id')">
@@ -142,6 +144,8 @@
             </div>
         </x-section>
 
+        </x-steps>
+
         <section class="card" x-show="schedule" x-cloak>
             <div class="card-header"><h2 class="font-semibold">Repayment schedule</h2></div>
             <div class="overflow-auto max-h-80 [&_td]:whitespace-nowrap">
@@ -178,7 +182,6 @@
                         </template>
                     </div>
                 </template>
-                <button type="submit" class="kade-btn kade-btn-primary w-full justify-center !mt-5"><i class="ph ph-paper-plane-tilt"></i> {{ $isNew ? 'Submit application' : 'Save changes' }}</button>
             </div>
         </section>
 
@@ -193,7 +196,7 @@
                         <p x-text="score.recommendation"></p>
                         <template x-for="flag in score.flags ?? []" :key="flag"><p class="rounded-lg px-3 py-2 bg-red-50 text-red-800" x-text="flag"></p></template>
                         <template x-for="factor in score.factors" :key="factor.key">
-                            <div><div class="flex justify-between gap-3"><span x-text="factor.label"></span><span class="tabular-nums text-gray-600" x-text="factor.points + '/' + factor.max"></span></div><div class="progress mt-1"><div class="progress-fill" :style="`width:${factor.max ? factor.points / factor.max * 100 : 0}%;background:#6E72A8`"></div></div></div>
+                            <div><div class="flex justify-between gap-3"><span x-text="factor.label"></span><span class="tabular-nums text-gray-600" x-text="factor.points === null ? 'Not known' : factor.points + '/' + factor.max"></span></div><div class="progress mt-1"><div class="progress-fill" :style="`width:${factor.max ? factor.points / factor.max * 100 : 0}%;background:#6E72A8`"></div></div></div>
                         </template>
                     </div>
                 </template>

@@ -7,9 +7,11 @@ use App\Models\BranchTransfer;
 use App\Models\ClientMove;
 use App\Models\CollectionCase;
 use App\Models\CrmTask;
+use App\Models\Institution;
 use App\Models\Insurance\Claim;
 use App\Models\Insurance\Policy;
 use App\Models\Lead;
+use App\Models\Letter;
 use App\Models\Loan;
 use App\Models\LoanSalesCheck;
 use App\Models\PayrollEmployee;
@@ -202,6 +204,37 @@ class Alerts
         $owners = User::where('is_active', true)->with('roles')->get()->filter(fn (User $user) => $user->isSuperAdmin());
 
         $this->send($owners, new Alert('New institution', "{$name} has registered.", $this->path('saas.institutions'), 'ph-bank'));
+    }
+
+    /** Emails came to the mailbox of the institution. */
+    public function mailCame(int $institutionId, int $count): void
+    {
+        $this->send($this->staff($institutionId, 'messages.manage'), new Alert($count === 1 ? 'New email' : 'New emails', $count === 1 ? 'One message came to your mailbox.' : "{$count} messages came to your mailbox.", $this->path('campaigns.mailings'), 'ph-envelope-simple'));
+    }
+
+    /** Somebody wrote a letter that waits for this signature. */
+    public function letterWaits(Letter $letter): void
+    {
+        $this->send(User::whereKey($letter->signer_id)->where('is_active', true)->get(), new Alert('Letter to sign', "{$letter->letter_no} to {$letter->receiver()}: {$letter->subject}", $this->path('letters.open', $letter), 'ph-signature'));
+    }
+
+    /** The writer hears what became of it. */
+    public function letterDecided(Letter $letter): void
+    {
+        $isSigned = $letter->isSigned();
+        $this->send(User::whereKey($letter->created_by)->where('is_active', true)->get(), new Alert($isSigned ? 'Letter signed' : 'Letter sent back', "{$letter->letter_no} to {$letter->receiver()}".($isSigned ? ' can be printed and sent.' : ': '.$letter->note), $this->path('letters.open', $letter), $isSigned ? 'ph-seal-check' : 'ph-arrow-u-up-left'));
+    }
+
+    /** An institution asks us to connect its mail server. */
+    public function mailAsked(Institution $institution, string $address): void
+    {
+        $owners = User::where('is_active', true)->with('roles')->get()->filter(fn (User $user) => $user->isSuperAdmin());
+        $this->send($owners, new Alert('Connect a mail server', "{$institution->name} asks for {$address}.", $this->path('saas.institution.show', $institution), 'ph-plugs-connected'));
+    }
+
+    public function mailConnected(int $institutionId): void
+    {
+        $this->send($this->staff($institutionId, 'messages.manage'), new Alert('Your mail is connected', 'Emails now leave from your own address.', $this->path('campaigns.mailings'), 'ph-plugs-connected'));
     }
 
     /**

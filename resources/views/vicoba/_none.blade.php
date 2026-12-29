@@ -1,0 +1,1 @@
+<section class="card"><x-empty icon="ph-users-four" title="No group yet" subtitle="Start your group first, then everything about it opens here."><x-slot:action><a href="{{ route('vicoba.create') }}" class="kade-btn kade-btn-primary"><i class="ph ph-plus"></i> Start a group</a></x-slot:action></x-empty></section>

@@ -14,7 +14,7 @@ class YearClosingController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        abort_unless(Tenant::currentId() !== null, 404);
+        Tenant::require();
         $data = $request->validate(['year' => ['required', 'integer', 'between:2000,2100'], 'reserve' => ['nullable', 'numeric', 'between:0,100']]);
         try {
             $closing = $this->years->close(Tenant::institution(), (int) $data['year'], (float) ($data['reserve'] ?? 0), $request->user()->id);

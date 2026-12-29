@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Mail\Auth\WelcomeEmail;
 use App\Models\District;
+use App\Models\Group;
 use App\Models\Institution;
 use App\Models\Plan;
 use App\Models\Region;
@@ -215,5 +216,28 @@ class RegistrationTest extends TestCase
 
         $this->actingAs($user);
         $this->get(route('app.store.index'))->assertOk();
+    }
+
+    public function test_a_vicoba_finds_its_group_ready_after_registering(): void
+    {
+        Mail::fake();
+
+        $response = $this->post(route('register.post'), $this->validPayload(['institution_type' => 'VICOBA', 'apps' => ['vicoba', 'accounting']]));
+
+        $institution = Institution::where('code', 'KIL')->sole();
+        $group = Group::sole();
+        $response->assertRedirect(route('vicoba.edit', $group));
+        $this->assertSame([$institution->id, 'Kilimanjaro Savings', true, 'Active'], [$group->institution_id, $group->name, $group->is_vicoba, $group->cycle_status]);
+        $this->assertFalse($institution->appInstalled('payroll'));
+        $this->get(route('vicoba.edit', $group))->assertOk()->assertSee('Add members');
+        $this->get(route('vicoba.members'))->assertOk()->assertSee('Constitution &amp; Papers', false)->assertSee('Quarterly Report');
+    }
+
+    public function test_only_a_vicoba_gets_a_group_of_its_own(): void
+    {
+        Mail::fake();
+
+        $this->post(route('register.post'), $this->validPayload(['institution_type' => 'Tier 3']))->assertRedirect(route('home'));
+        $this->assertSame(0, Group::count());
     }
 }

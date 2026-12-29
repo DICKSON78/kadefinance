@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\InstitutionSetting;
 use App\Models\NotificationLog;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -172,6 +173,7 @@ class SmsService
             'related_type' => $related ? get_class($related) : null,
             'related_id' => $related?->id,
             'sent_at' => now(),
+            'created_by' => Auth::id(),
         ]);
     }
 }

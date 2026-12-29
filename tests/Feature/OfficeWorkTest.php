@@ -128,6 +128,9 @@ class OfficeWorkTest extends TestCase
 
         $template->update(['body' => 'Other']);
         $this->assertSame('Dear <b>Bob</b>, pay.', $letter->fresh()->body);
+        $this->post(route('letters.email', $letter))->assertSessionHasErrors('general');
+        auth()->user()->forceFill(['signature_path' => 'signatures/x.png'])->save();
+        $this->post(route('letters.sign', $letter), ['seen' => $letter->fresh()->fingerprint()])->assertSessionHasNoErrors();
         $this->post(route('letters.email', $letter))->assertSessionHasNoErrors();
         $this->assertNotNull($letter->fresh()->emailed_at);
         $this->get(route('loans.show', $loan))->assertOk()->assertSee('LTR-000001');

@@ -30,7 +30,7 @@ class PaymentFileController extends Controller
 
     public function store(Request $request, PaymentFiles $files): RedirectResponse
     {
-        abort_unless(Tenant::currentId() !== null, 404);
+        Tenant::require();
         $file = $request->validate(['file' => ['required', 'file', 'extensions:csv,txt', 'max:2048']])['file'];
         try {
             $result = $files->record($file->getRealPath(), $file->getClientOriginalName(), Tenant::currentId(), $request->user()->id);

@@ -31,7 +31,7 @@ class ImportController extends Controller
 
     public function store(Request $request, OpeningData $data, OfficeData $office): RedirectResponse
     {
-        abort_unless(Tenant::currentId(), 403, 'Choose an institution first.');
+        Tenant::require();
         $input = $request->validate([
             'type' => ['required', Rule::in(array_keys(OpeningData::COLUMNS + OfficeData::COLUMNS))],
             'as_of' => ['nullable', 'required_if:type,loans,savings', 'date', 'before_or_equal:today'],

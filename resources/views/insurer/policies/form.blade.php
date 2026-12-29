@@ -20,7 +20,7 @@
     x-data="quoteForm(@js($catalogue), @js((string) $value('product_id')), @js(array_values($items)), @js(array_values($people ?: [])), @js((int) $value('months')), @js((int) $value('instalments')), @js((string) $value('fac_reinsurer_id')))">
     @csrf
     @if($policy->exists) @method('PUT') @endif
-    <div class="space-y-4 min-w-0">
+    <x-steps top save="Save quotation" :drafts="! $policy->exists" :filled="$policy->exists">
         <x-section icon="ph-user" title="Customer and cover">
             <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <x-field label="Customer" name="customer_id" required>
@@ -77,7 +77,7 @@
         </x-section>
 
         <x-section icon="ph-note" title="Notes"><x-form.textarea name="notes" rows="3" maxlength="1000" aria-label="Notes">{{ $value('notes') }}</x-form.textarea></x-section>
-    </div>
+    </x-steps>
 
     <aside class="card p-5 xl:sticky xl:top-20" aria-live="polite">
         <h2 class="font-semibold">Premium</h2>
@@ -90,8 +90,6 @@
             <div class="flex justify-between"><dt class="text-gray-600">Levy and stamp duty</dt><dd class="tabular-nums" x-text="money(levy + (product?.stamp ?? 0))"></dd></div>
         </dl>
         <p class="notice notice-info mt-4 !text-sm" x-show="needsDirector" x-cloak>A director has to approve this: the sum insured is above the limit or a rate is below the product rate.</p>
-        <button type="submit" class="kade-btn kade-btn-primary w-full mt-4">Save quotation</button>
-        <a href="{{ $back }}" class="kade-btn kade-btn-outline w-full mt-2">Cancel</a>
     </aside>
 </form>
 @endsection

@@ -13,6 +13,7 @@
 <form method="POST" action="{{ $customer->exists ? route('ins.customers.update', $customer) : route('ins.customers.store') }}" class="space-y-4" x-data="{ kind: @js($value('kind')) }">
     @csrf
     @if($customer->exists) @method('PUT') @endif
+    <x-steps save="Save customer" :drafts="! $customer->exists" :filled="$customer->exists">
     <x-section icon="ph-identification-card" title="Who they are">
         <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <x-field label="Kind" name="kind" required :error="$errors->first('kind')"><x-form.select id="kind" name="kind" x-model="kind" required><option value="Individual">Person</option><option value="Company">Company</option></x-form.select></x-field>
@@ -35,6 +36,6 @@
             <x-field label="House or postal address" name="address" :error="$errors->first('address')"><x-form.input id="address" name="address" :value="$value('address')" /></x-field>
         </div>
     </x-section>
-    <div class="flex justify-end gap-3"><a href="{{ $back }}" class="kade-btn kade-btn-outline">Cancel</a><button type="submit" class="kade-btn kade-btn-primary">Save customer</button></div>
+    </x-steps>
 </form>
 @endsection

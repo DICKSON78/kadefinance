@@ -21,7 +21,7 @@ class DecisionController extends Controller
 {
     public function index(): View
     {
-        abort_unless(Tenant::currentId() !== null, 404);
+        Tenant::require();
 
         return view('loans.decisions', [
             'rules' => DecisionRule::with('product')->orderByDesc('is_active')->orderBy('id')->get(), 'products' => LoanProduct::where('is_active', true)->orderBy('name')->get(['id', 'name']),
@@ -55,7 +55,7 @@ class DecisionController extends Controller
 
     public function settings(Request $request, DecisionRules $rules): RedirectResponse
     {
-        abort_unless(Tenant::currentId() !== null, 404);
+        Tenant::require();
         $data = $request->validate([
             'check_days' => ['required', 'array:'.implode(',', array_keys(ClientCheck::RISKS))], 'check_days.*' => ['required', 'integer', 'between:1,3650'],
             'weights' => ['required', 'array:'.implode(',', array_keys(CreditScoringService::WEIGHTS))], 'weights.*' => ['required', 'integer', 'between:0,100'],
@@ -71,7 +71,7 @@ class DecisionController extends Controller
 
     public function bureau(Request $request, CreditBureau $bureau): RedirectResponse
     {
-        abort_unless(Tenant::currentId() !== null, 404);
+        Tenant::require();
         $field = ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9_.\-]+$/'];
         $data = $request->validate([
             'name' => ['nullable', 'string', 'max:255'], 'url' => ['nullable', 'url', 'max:500'], 'header' => ['nullable', 'string', 'max:60', 'regex:/^[A-Za-z0-9-]+$/'], 'token' => ['nullable', 'string', 'max:2000'],

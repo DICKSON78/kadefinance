@@ -3,9 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
-use App\Models\LoanProduct;
 use App\Models\Mailing;
-use App\Models\SavedReport;
 use App\Services\Mailings;
 use App\Support\MessageText;
 use App\Support\Tenant;
@@ -13,22 +11,16 @@ use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Illuminate\View\View;
 
 /** Reports to the staff and statements to the clients that go out by themselves. */
 class MailingController extends Controller
 {
-    public function index(): View
-    {
-        return view('campaigns.mailings', ['mailings' => Mailing::with('report', 'product')->latest('id')->get(), 'reports' => SavedReport::orderBy('name')->get(['id', 'name']), 'products' => LoanProduct::orderBy('name')->get(['id', 'name'])]);
-    }
-
     public function store(Request $request): RedirectResponse
     {
         $mailing = Mailing::create([...$this->data($request), 'institution_id' => Tenant::currentId(), 'is_active' => true, 'created_by' => $request->user()->id]);
         AuditLog::record('CREATE', $mailing, $mailing->name, 'Mailing added');
 
-        return back()->with('success', 'Saved. It goes out on '.$mailing->next_on->format('d M Y').' in the morning.');
+        return redirect()->route('campaigns.mailings', ['folder' => 'scheduled', 'm' => $mailing->id])->with('success', 'Saved. It goes out on '.$mailing->next_on->format('d M Y').' in the morning.');
     }
 
     public function update(Request $request, Mailing $mailing): RedirectResponse
@@ -44,7 +36,7 @@ class MailingController extends Controller
         $mailing->delete();
         AuditLog::record('DELETE', $mailing, $mailing->name, 'Mailing removed');
 
-        return back()->with('success', 'Removed.');
+        return redirect()->route('campaigns.mailings', ['folder' => 'scheduled'])->with('success', 'Removed.');
     }
 
     /** A report can be tried at once. Statements go to clients, so they keep to their day. */

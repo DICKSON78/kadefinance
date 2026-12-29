@@ -42,6 +42,14 @@
         @endif
     </section>
 
+    @if($wanted)
+    <section class="card p-6 mt-6" role="status">
+        <h2 class="text-lg font-semibold">Which institution?</h2>
+        <p class="text-gray-600 mt-1">{{ $wanted['app'] ? config("apps.{$wanted['app']}.name") : 'That page' }} is about one institution at a time. Choose it, and the page opens.</p>
+        <div class="flex flex-wrap gap-2 mt-4">@forelse($choices as $choice)<form method="POST" action="{{ route('saas.context.set') }}">@csrf<input type="hidden" name="institution_id" value="{{ $choice->id }}"><button type="submit" class="kade-btn kade-btn-outline"><i class="ph ph-bank"></i> {{ $choice->name }}</button></form>@empty<p class="text-sm">No institution has this app.</p>@endforelse</div>
+    </section>
+    @endif
+
     <h2 class="text-lg font-semibold mt-8 mb-4">Your apps</h2>
     <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
         @foreach($apps as $app)

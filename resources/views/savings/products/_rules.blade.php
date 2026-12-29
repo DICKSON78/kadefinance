@@ -1,5 +1,5 @@
 {{-- What differs between savings accounts and deposits for a set time. --}}
-<div x-show="type !== 'savings'" x-cloak class="space-y-6">
+<div x-show="type !== 'savings'" x-cloak>
     <x-section icon="ph-stairs" title="Interest by time and amount" subtitle="A deposit gets the longest step it reaches, then the largest amount. Without steps it gets the rate above.">
         <div class="space-y-3">
             <template x-for="(step, index) in steps" :key="index">

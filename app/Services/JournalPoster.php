@@ -107,6 +107,8 @@ class JournalPoster
 
     public const VICOBA_SURPLUS = '2720';
 
+    public const VICOBA_BORROWED = '2730';
+
     public const PREMIUMS_PAYABLE = '2800';
 
     public const SHARE_CAPITAL = '3000';
@@ -199,7 +201,7 @@ class JournalPoster
         'expense', 'expense_reversal', 'charge', 'insurer_payment',
         'interest_accrual', 'staff_advance', 'staff_advance_payment', 'asset_purchase', 'asset_depreciation', 'asset_disposal', 'till_difference', 'statutory_payment', 'client_move', 'branch_transfer_out', 'branch_transfer_in', 'branch_transfer_back',
         'supplier_bill', 'supplier_bill_reversal', 'supplier_payment', 'opening_loan', 'opening_savings',
-        'vicoba_meeting', 'vicoba_meeting_reversal', 'vicoba_social_payout', 'vicoba_adjustment', 'vicoba_shareout',
+        'vicoba_meeting', 'vicoba_meeting_reversal', 'vicoba_social_payout', 'vicoba_adjustment', 'vicoba_shareout', 'vicoba_opening', 'vicoba_loan_payment', 'vicoba_fine_payment', 'vicoba_share_withdrawal', 'vicoba_shares_used', 'vicoba_loan_write_off', 'vicoba_transfer',
         'ins_premium', 'ins_treaty', 'ins_receipt', 'ins_receipt_reversal', 'ins_claim', 'ins_settlement', 'ins_closing',
     ];
 
@@ -982,14 +984,27 @@ class JournalPoster
             $this->credit(self::VICOBA_LOANS, $principalRepaid, 'Group loans repaid'),
             $this->credit(self::VICOBA_SURPLUS, $totals['repay'] - $principalRepaid, 'Interest for the group'),
             $this->credit(self::VICOBA_SHARES, $totals['shares'], 'Shares bought'),
-            $this->credit(self::VICOBA_SOCIAL_FUND, $totals['social'] + $totals['fine'], 'Social fund and fines'),
+            $this->credit(self::VICOBA_SOCIAL_FUND, $totals['social'] + ($meeting->fines_to === 'loan_fund' ? 0 : $totals['fine']), 'Social fund and fines'),
+            $this->credit(self::VICOBA_SURPLUS, $meeting->fines_to === 'loan_fund' ? $totals['fine'] : 0, 'Fines for the group'),
         ]);
+    }
+
+    /**
+     * Any other movement of a group's money.
+     *
+     * @param  array<string, float>  $accounts  Account code => amount; above zero is a debit, below zero a credit.
+     * @return Draft
+     */
+    public function vicobaMoney(string $type, int $id, Group $group, string $date, string $description, array $accounts, ?int $createdBy): array
+    {
+        return $this->vicobaDraft($group, $type, $id, $date, $description, $createdBy, collect($accounts)
+            ->map(fn (float $amount, string $account) => $amount >= 0 ? $this->debit($account, $amount, $description) : $this->credit($account, -$amount, $description))->values()->all());
     }
 
     /** @return Draft */
     public function vicobaSocialPayout(VicobaFundLedger $entry, Group $group, ?int $createdBy): array
     {
-        return $this->vicobaDraft($group, 'vicoba_social_payout', $entry->id, today()->toDateString(), 'VICOBA social fund payout', $createdBy, [
+        return $this->vicobaDraft($group, 'vicoba_social_payout', $entry->id, ($entry->happened_on ?? today())->toDateString(), 'VICOBA social fund payout', $createdBy, [
             $this->debit(self::VICOBA_SOCIAL_FUND, (float) $entry->amount, 'Social fund paid out'),
             $this->credit(self::CASH, (float) $entry->amount, 'Cash paid out'),
         ]);
@@ -998,10 +1013,14 @@ class JournalPoster
     /** @return Draft */
     public function vicobaAdjustment(VicobaFundLedger $entry, Group $group, string $fund, ?int $createdBy): array
     {
-        $account = $fund === 'social_fund' ? self::VICOBA_SOCIAL_FUND : self::VICOBA_SURPLUS;
+        $account = match (true) {
+            in_array($entry->category, VicobaMoney::BORROWING, true) => self::VICOBA_BORROWED,
+            $fund === 'social_fund' => self::VICOBA_SOCIAL_FUND,
+            default => self::VICOBA_SURPLUS,
+        };
         $amount = (float) $entry->amount;
 
-        return $this->vicobaDraft($group, 'vicoba_adjustment', $entry->id, today()->toDateString(), 'VICOBA fund adjustment', $createdBy, $entry->direction === 'in'
+        return $this->vicobaDraft($group, 'vicoba_adjustment', $entry->id, ($entry->happened_on ?? today())->toDateString(), 'VICOBA fund adjustment', $createdBy, $entry->direction === 'in'
             ? [$this->debit(self::CASH, $amount, $entry->note), $this->credit($account, $amount, $entry->note)]
             : [$this->debit($account, $amount, $entry->note), $this->credit(self::CASH, $amount, $entry->note)]);
     }
@@ -1011,7 +1030,8 @@ class JournalPoster
     {
         return $this->vicobaDraft($group, 'vicoba_shareout', $entry->id, today()->toDateString(), "VICOBA share-out, cycle {$group->cycle_number}", $createdBy, [
             $this->debit(self::VICOBA_SHARES, $shares, 'Shares returned to members'),
-            $this->debit(self::VICOBA_SURPLUS, $surplus, 'Surplus shared out'),
+            // After a loss the members get back less than they saved.
+            $surplus >= 0 ? $this->debit(self::VICOBA_SURPLUS, $surplus, 'Surplus shared out') : $this->credit(self::VICOBA_SURPLUS, -$surplus, 'Loss carried by the members'),
             $this->credit(self::CASH, $shares + $surplus, 'Cash paid out'),
         ]);
     }

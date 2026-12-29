@@ -8,7 +8,10 @@
     $items = $member->meetingItems->sortByDesc(fn ($i) => $i->meeting->meeting_date);
     $disb = $member->meetingItems->sum('loan_disbursed');
     $repay = $member->meetingItems->sum('loan_repayment');
-    $sharesCount = (int) ($member->meetingItems->sum('shares'));
+    $shareValue = (float) $group->config['share_value'];
+    $sharesCount = $shareValue > 0 ? rtrim(rtrim(number_format((float) $member->share_capital / $shareValue, 1), '0'), '.') : 0;
+    $fines = $member->fines()->latest('fined_on')->get();
+    $moves = \App\Models\VicobaShareMove::where('member_id', $member->id)->orWhere('to_member_id', $member->id)->with(['member.client', 'receiver.client'])->latest('id')->get();
     $sharesTotal = $member->meetingItems->sum('share_amount');
 @endphp
 @include('partials.module-tabs', ['module' => 'vicoba', 'vicobaGroup' => $group, 'vicobaMember' => $member])
@@ -32,7 +35,7 @@
     <x-stat-card icon="ph-coins" label="Total Shares" value="{{ $sharesCount }} shares" />
     <x-stat-card icon="ph-piggy-bank" label="Share Capital" value="TZS {{ number_format($member->share_capital, 2) }}" />
     <x-stat-card icon="ph-first-aid-kit" label="Social Fund Paid" value="TZS {{ number_format($member->social_fund, 2) }}" />
-    <x-stat-card icon="ph-file-text" label="Internal Loan Balance" value="TZS {{ number_format(max(0, $disb - $repay), 2) }}" />
+    <x-stat-card icon="ph-file-text" label="Internal Loan Balance" value="TZS {{ number_format($member->loanBalance, 2) }}" />
 </div>
 
 <div class="card mb-6">
@@ -77,6 +80,13 @@
         </table>
     </div>
 </div>
+
+@if($moves->isNotEmpty() || $fines->isNotEmpty())
+<div class="grid lg:grid-cols-2 gap-6 mb-6">
+    <section class="card p-5"><h3 class="font-semibold mb-3">Shares moved between meetings</h3><ul class="space-y-2 text-sm">@forelse($moves as $move)<li class="soft-row"><span>{{ match (true) { $move->type === 'Withdrawn' => 'Paid back', $move->type === 'Used' => 'Used for debts', $move->member_id === $member->id => 'Given to '.$move->receiver?->name, default => 'Received from '.$move->member?->name } }}<span class="block text-xs font-normal text-gray-500">{{ $move->moved_on->format('d M Y') }}</span></span><span class="tabular-nums">{{ $move->to_member_id === $member->id ? '+' : '-' }}{{ number_format($move->amount) }}</span></li>@empty<li class="text-gray-500">None.</li>@endforelse</ul></section>
+    <section class="card p-5"><h3 class="font-semibold mb-3">Fines</h3><ul class="space-y-2 text-sm">@forelse($fines as $fine)<li class="soft-row"><span>{{ $fine->reason }}<span class="block text-xs font-normal text-gray-500">{{ $fine->fined_on->format('d M Y') }}, TZS {{ number_format($fine->amount) }}</span></span><span>{{ $fine->status === 'Open' ? 'Owes '.number_format($fine->owed()) : ($fine->status === 'Paid' ? 'Paid' : 'Let go') }}</span></li>@empty<li class="text-gray-500">None.</li>@endforelse</ul></section>
+</div>
+@endif
 
 <div class="card">
     <div class="print-header no-print">

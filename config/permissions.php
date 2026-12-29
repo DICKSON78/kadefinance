@@ -52,6 +52,9 @@ return [
     // Everybody's tasks and leads, the stages and the targets.
     'crm.manage' => ['director'],
     'messages.manage' => ['director'],
+    'letters.write' => ['director', 'loan_officer', 'accountant'],
+    // Their signature makes a letter official.
+    'letters.sign' => ['director'],
     'surveys.manage' => ['director'],
     'reports.cash_ahead' => ['director', 'accountant'],
     'reports.branches' => ['director', 'accountant'],

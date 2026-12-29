@@ -53,7 +53,7 @@ class FundingPartnerController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        abort_unless(Tenant::currentId() !== null, 404);
+        Tenant::require();
         $partner = FundingPartner::create($this->validated($request) + ['created_by' => $request->user()->id]);
         AuditLog::record('CREATE', $partner, $partner->name, "Added the lending partner {$partner->name}");
 

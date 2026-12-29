@@ -154,13 +154,11 @@ class VicobaLoanManagementTest extends TestCase
 
         $r->assertStatus(302);
 
-        $this->assertDatabaseHas('vicoba_fund_ledger', [
-            'group_id' => $group->id, 'member_id' => $absentId, 'type' => 'Fine', 'amount' => '500.00',
-        ]);
-        $this->assertDatabaseHas('vicoba_meeting_items', [
-            'member_id' => $absentId, 'fine' => '500.00',
-        ]);
-        $this->assertEquals(500 + 1000 + 500, (float) $group->fresh()->social_fund + 0);
+        $this->assertDatabaseHas('vicoba_fines', ['group_id' => $group->id, 'member_id' => $absentId, 'amount' => '500.00', 'paid' => 0, 'status' => 'Open']);
+        $this->assertDatabaseHas('vicoba_attendances', ['member_id' => $absentId, 'status' => 'Absent']);
+        // A fine is owed, not received: no money came in for it.
+        $this->assertDatabaseMissing('vicoba_fund_ledger', ['group_id' => $group->id, 'type' => 'Fine']);
+        $this->assertEquals(500 + 1000, (float) $group->fresh()->social_fund);
     }
 
     public function test_fund_adjustment_in_and_out_updates_ledger_and_balance(): void
@@ -207,7 +205,7 @@ class VicobaLoanManagementTest extends TestCase
 
     public function test_group_settings_update_saves_new_rules(): void
     {
-        $group = $this->makeGroup([4000, 2000]);
+        $group = $this->makeGroup([0, 0]);
 
         $this->put(route('vicoba.update', $group->id), [
             'name' => $group->name, 'description' => 'new desc', 'branch_id' => '', 'center_id' => '',
@@ -220,6 +218,14 @@ class VicobaLoanManagementTest extends TestCase
         $this->assertEquals(26, $config['cycle_weeks']);
         $this->assertEquals(12, $config['interest_rate']);
         $this->assertEquals(4, $config['max_loan_multiple']);
+    }
+
+    public function test_the_value_of_a_share_stays_while_members_hold_shares(): void
+    {
+        $group = $this->makeGroup([4000, 2000]);
+
+        $this->put(route('vicoba.update', $group), ['name' => $group->name, 'share_value' => 1500, 'social_fund_amount' => 500])->assertSessionHasErrors('share_value');
+        $this->assertEquals(1000, $group->fresh()->config['share_value']);
     }
 
     public function test_cycle_report_renders_and_pdf_available(): void

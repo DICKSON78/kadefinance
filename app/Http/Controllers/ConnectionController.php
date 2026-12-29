@@ -89,6 +89,6 @@ class ConnectionController extends Controller
 
     private function institutionId(): int
     {
-        return Tenant::currentId() ?? abort(404);
+        return Tenant::require();
     }
 }

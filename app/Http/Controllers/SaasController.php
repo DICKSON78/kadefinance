@@ -16,6 +16,7 @@ use App\Models\RepaymentSchedule;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Support\AppRegistry;
+use App\Support\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 
@@ -349,7 +350,13 @@ class SaasController extends Controller
         $institution = Institution::withoutGlobalScopes()->findOrFail($request->institution_id);
         session(['hq_tenant_id' => $institution->id]);
 
-        return redirect()->route('home')
+        if ($request->input('to') === 'mail') {
+            return redirect()->to(route('settings.index').'#email');
+        }
+        $wanted = Tenant::wanted();
+        session()->forget(Tenant::WANTED);
+
+        return ($wanted ? redirect()->to($wanted['url']) : redirect()->route('home'))
             ->with('success', 'HQ context: now operating '.$institution->name.'.');
     }
 

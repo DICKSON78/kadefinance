@@ -6,6 +6,7 @@ use App\Models\FixedDeposit;
 use App\Models\RecurringDeposit;
 use App\Models\SavingsProduct;
 use App\Support\DepositInterest;
+use App\Support\Tenant;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -93,7 +94,7 @@ class SavingsProductController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'code' => ['nullable', 'string', 'max:50'],
+            'code' => ['nullable', 'string', 'max:50', Tenant::unique('savings_products')->ignore($request->route('product'))],
             'type' => ['nullable', 'in:savings,fixed_deposit,recurring_deposit'],
             'interest_rate' => ['required', 'numeric', 'min:0'],
             'interest_frequency' => ['nullable', 'in:monthly,daily,annually'],

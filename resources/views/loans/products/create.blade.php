@@ -12,8 +12,7 @@
 <form method="POST" action="{{ isset($editing) ? route('loans.products.update', $product) : route('loans.products.store') }}">
     @csrf
     @if(isset($editing)) @method('PUT') @endif
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        <div class="space-y-6">
+    <x-steps save="Save product" :drafts="! isset($editing)" :filled="isset($editing)">
         <x-section icon="ph-info" title="Basic Details" subtitle="Name, method and interest terms of the product">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div class="md:col-span-2">
@@ -58,11 +57,8 @@
                 </x-field>
             </div>
         </x-section>
-        @include('loans.products._lending_rules')
-        </div>
 
-        <div class="space-y-6">
-            <x-section icon="ph-sliders-horizontal" title="Standards" subtitle="Amount, tenure and fees">
+            <x-section icon="ph-sliders-horizontal" title="Amounts and fees" subtitle="How much, for how long and what it costs">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                     <x-field label="Minimum Amount (TZS)" name="min_amount" required>
                         <x-form.input type="number" name="min_amount" value="{{ old('min_amount', $product->min_amount ?? 50000) }}" required/>
@@ -119,11 +115,7 @@
                 </div>
             </x-section>
             @include('loans.products._payment_rules')
-            <button type="submit" class="kade-btn kade-btn-primary w-full justify-center py-3 text-base">
-                <i class="ph ph-floppy-disk"></i>
-                <span>Save Product</span>
-            </button>
-        </div>
-    </div>
+            @include('loans.products._lending_rules')
+    </x-steps>
 </form>
 @endsection

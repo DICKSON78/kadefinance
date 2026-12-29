@@ -1,7 +1,9 @@
 <?php
 
+use App\Models\MailFile;
 use App\Models\PayrollEmployee;
 use App\Services\Campaigns;
+use App\Services\Mailbox;
 use App\Services\Mailings;
 use App\Services\StaffExit;
 use App\Services\Webhooks;
@@ -38,6 +40,8 @@ Schedule::command('payments:confirm', ['--quiet' => true])
 Schedule::call(fn () => app(Webhooks::class)->send())->name('webhooks:send')->everyMinute()->withoutOverlapping(15);
 
 Schedule::call(function (): void {
+    // Files that were attached to a message nobody kept.
+    MailFile::withoutGlobalScopes()->whereNull('mail_draft_id')->whereNull('notification_log_id')->where('created_at', '<', now()->subDays(2))->lazyById()->each->delete();
     DB::table('api_replies')->where('created_at', '<', now()->subDays(7))->delete();
     DB::table('webhook_deliveries')->where('status', '!=', 'Waiting')->where('created_at', '<', now()->subDays(30))->delete();
 })->name('connections:clean')->dailyAt('04:00');
@@ -54,6 +58,10 @@ Schedule::command('notifications:repayment-reminders', ['--quiet' => true])
 Schedule::call(fn () => app(Campaigns::class)->send())->name('campaigns:send')->everyMinute()->withoutOverlapping(15);
 
 Schedule::call(fn () => app(Mailings::class)->sendDue())->name('mailings:send')->dailyAt('07:30')->timezone('Africa/Dar_es_Salaam')->withoutOverlapping(120);
+
+// Emails written for a later time, and the new mail of each institution.
+Schedule::call(fn () => app(Mailbox::class)->sendDue())->name('mail:send-later')->everyMinute()->withoutOverlapping(15);
+Schedule::command('mail:fetch', ['--quiet' => true])->everyTwoMinutes()->withoutOverlapping(15)->runInBackground();
 
 Schedule::command('collections:remind', ['--quiet' => true])
     ->dailyAt('09:00')

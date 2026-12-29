@@ -57,7 +57,7 @@ class CenterController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'code' => ['required', 'string', 'max:50', 'unique:centers,code'],
+            'code' => ['required', 'string', 'max:50', Tenant::unique('centers')],
             'name' => ['required', 'string', 'max:255'],
             'meeting_frequency' => ['nullable', 'in:Weekly,Biweekly,Monthly'],
             'meeting_day' => ['nullable', 'integer', 'between:1,7'],
@@ -93,7 +93,7 @@ class CenterController extends Controller
     public function update(Request $request, Center $center)
     {
         $data = $request->validate([
-            'code' => ['required', 'string', 'max:50', 'unique:centers,code,'.$center->id],
+            'code' => ['required', 'string', 'max:50', Tenant::unique('centers')->ignore($center)],
             'name' => ['required', 'string', 'max:255'],
             'meeting_frequency' => ['nullable', 'in:Weekly,Biweekly,Monthly'],
             'meeting_day' => ['nullable', 'integer', 'between:1,7'],

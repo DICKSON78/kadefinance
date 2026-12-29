@@ -16,7 +16,7 @@ class LendingLimitController extends Controller
 {
     public function index(): View
     {
-        abort_unless(Tenant::currentId() !== null, 404);
+        Tenant::require();
 
         return view('loans.limits', [
             'settings' => LendingLimits::settings(Tenant::currentId()), 'types' => CollateralType::where('is_active', true)->orderBy('name')->get(),
@@ -26,7 +26,7 @@ class LendingLimitController extends Controller
 
     public function update(Request $request, LendingLimits $limits): RedirectResponse
     {
-        abort_unless(Tenant::currentId() !== null, 404);
+        Tenant::require();
         $data = $request->validate([
             'client_limit' => ['nullable', 'numeric', 'min:1000'], 'cure_days' => ['required', 'integer', 'between:0,365'],
             'types' => ['nullable', 'array'], 'types.*.share' => ['nullable', 'numeric', 'between:0,100'], 'types.*.days' => ['nullable', 'integer', 'between:0,3650'],

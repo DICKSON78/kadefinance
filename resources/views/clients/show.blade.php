@@ -27,7 +27,7 @@
 <!-- Status hero -->
 <div class="hero-card mb-6">
     <div class="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-        <div class="hero-avatar">{{ strtoupper(mb_substr($client->first_name, 0, 1)) }}{{ strtoupper(mb_substr($client->last_name, 0, 1)) }}</div>
+        <div class="hero-avatar !w-20 !h-20">@if($client->photoUrl())<img src="{{ $client->photoUrl() }}" alt="{{ $client->full_name }}">@else{{ strtoupper(mb_substr($client->first_name, 0, 1)) }}{{ strtoupper(mb_substr($client->last_name, 0, 1)) }}@endif</div>
         <div class="flex-1">
             <p class="hero-subtitle mb-1">{{ strtoupper($client->occupation ?? 'CLIENT') }}</p>
             <h2 class="hero-title">{{ $client->full_name }}</h2>
