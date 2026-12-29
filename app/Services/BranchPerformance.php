@@ -268,6 +268,7 @@ class BranchPerformance
             ->join('journal_entry_lines', 'journal_entry_lines.journal_id', '=', 'journal_entries.id')
             ->join('coas', 'coas.id', '=', 'journal_entry_lines.coa_id')
             ->where('journal_entries.status', 'Posted')->where('coas.type', $type)
+            ->where(fn ($kind) => $kind->whereNull('journal_entries.reference_type')->orWhereNotIn('journal_entries.reference_type', YearEnd::TYPES))
             ->whereDate('journal_entries.entry_date', '>=', $start)->whereDate('journal_entries.entry_date', '<=', $end)
             ->selectRaw("COALESCE(journal_entries.branch_id, 0) as branch, SUM({$sum}) as value");
     }

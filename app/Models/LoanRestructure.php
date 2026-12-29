@@ -9,7 +9,7 @@ class LoanRestructure extends Model
     protected $fillable = [
         'loan_id', 'type', 'reason', 'old_tenor', 'new_tenor',
         'old_interest_rate', 'new_interest_rate', 'old_outstanding',
-        'new_principal', 'arrears_forgiven', 'status',
+        'new_principal', 'arrears_forgiven', 'fee', 'status',
         'approved_by', 'approved_at', 'institution_id', 'branch_id', 'created_by',
     ];
 
@@ -17,6 +17,6 @@ class LoanRestructure extends Model
 
     public function loan()
     {
-        return $this->belongsTo(\App\Models\Loan::class);
+        return $this->belongsTo(Loan::class);
     }
 }

@@ -53,6 +53,19 @@
     </div>
 </section>
 
+@if($years->isNotEmpty())
+@php $lastClosed = $years->whereNotNull('closing')->max('year'); @endphp
+<section class="card mt-4"><div class="card-header"><div><h2 class="font-semibold">Years</h2><p class="text-sm text-gray-600">Closing a year moves its profit to kept earnings, from where dividends are paid. Nothing can be posted into it after that.</p></div></div>
+    <div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table"><thead><tr><th>Year</th><th class="text-right">Profit or loss (TZS)</th><th>Status</th><th></th></tr></thead><tbody>
+        @foreach($years as $row)<tr><td class="font-medium">{{ $row['year'] }}</td><td class="text-right tabular-nums {{ $row['profit'] < 0 ? 'text-red-700' : '' }}">{{ number_format($row['profit']) }}</td>
+            <td>@if($row['closing'])<span class="badge badge-gray">Closed</span> <span class="text-sm text-gray-600">{{ $row['closing']->created_at->format('d M Y') }}, {{ $row['closing']->author?->name }}{{ $row['closing']->to_reserve > 0 ? ', TZS '.number_format($row['closing']->to_reserve).' to the reserve' : '' }}</span>@elseif($lastClosed && $row['year'] < $lastClosed)<span class="badge badge-gray">Closed with {{ $lastClosed }}</span>@else<span class="badge badge-{{ $row['year'] === today()->year ? 'green' : 'amber' }}">{{ $row['year'] === today()->year ? 'Running' : 'Not closed' }}</span>@endif</td>
+            <td class="text-right">@if($row['closing'] && $row['year'] === $lastClosed)<button type="button" class="kade-btn kade-btn-outline kade-btn-xs" onclick="document.querySelector('#reopenYear form').action = @js(route('accounting.years.reopen', $row['closing'])); openModal('reopenYear')">Open again</button>@elseif(! $row['closing'] && $row['year'] < today()->year && $row['year'] > (int) $lastClosed)<button type="button" class="kade-btn kade-btn-outline kade-btn-xs" onclick="document.getElementById('close_year').value = {{ $row['year'] }}; document.getElementById('close_year_name').textContent = {{ $row['year'] }}; openModal('closeYear')">Close the year</button>@endif</td></tr>@endforeach
+    </tbody></table></div></section>
+<x-modal id="closeYear" icon="ph-lock-key" title="Close the year"><form method="POST" action="{{ route('accounting.years.close') }}" class="space-y-4">@csrf<input type="hidden" id="close_year" name="year"><p class="text-sm">Income and expenses up to the end of <strong id="close_year_name"></strong> go back to zero, and the difference goes to kept earnings. Years before it that were not closed go along.</p>
+    <x-field label="Part of the profit for the reserve (%)" name="reserve" hint="As your rules or your regulator ask. 0 when there is none."><x-form.input type="number" id="reserve" name="reserve" min="0" max="100" step="any" value="0" /></x-field>@include('insurer._buttons', ['modal' => 'closeYear', 'label' => 'Close the year'])</form></x-modal>
+<x-modal id="reopenYear" icon="ph-lock-key-open" title="Open the year again"><form method="POST" action="" class="space-y-4">@csrf<x-field label="Reason" name="reopen_reason" required><x-form.input id="reopen_reason" name="reason" maxlength="255" required /></x-field>@include('insurer._buttons', ['modal' => 'reopenYear', 'label' => 'Open again'])</form></x-modal>
+@endif
+
 <x-modal id="periodModal" icon="ph-calendar-plus" title="New period">
     <form method="POST" action="{{ route('accounting.periods.store') }}" class="space-y-4">
         @csrf

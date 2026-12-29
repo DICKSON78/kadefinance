@@ -16,6 +16,7 @@ use App\Services\ClientSignIn;
 use App\Services\ClientStatement;
 use App\Services\GatewayPayments;
 use App\Services\RepaymentService;
+use App\Services\SkipRequests;
 use App\Support\Tenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -109,7 +110,7 @@ class PortalController extends Controller
         $isRunning = in_array($loan->status, ['Disbursed', 'Active'], true);
 
         return view('portal.loan', ['loan' => $loan, 'isRunning' => $isRunning, 'payoff' => $isRunning ? app(RepaymentService::class)->payoffAmount($loan, today()) : 0.0,
-            'dueNow' => $isRunning ? (float) $loan->schedules->filter(fn ($row) => $row->due_date?->lte(today()))->sum('balance') : 0.0, 'canPay' => $isRunning && app(ClickpesaService::class)->isConfigured($loan->institution_id)]);
+            'dueNow' => $isRunning ? (float) $loan->schedules->filter(fn ($row) => $row->due_date?->lte(today()))->sum('balance') : 0.0, 'maySkip' => $isRunning && app(SkipRequests::class)->whyNot($loan) === null, 'skips' => $loan->skipRequests, 'canPay' => $isRunning && app(ClickpesaService::class)->isConfigured($loan->institution_id)]);
     }
 
     /** Sends a request to the client's own phone. The payment counts when the gateway says it was made. */
@@ -127,6 +128,20 @@ class PortalController extends Controller
         }
 
         return back()->with('success', $sent['processed'] ? __('Your payment has arrived. Thank you.') : __('Look at your phone and confirm the payment.'));
+    }
+
+    /** Asks the office to move the next installment on by one period. */
+    public function skip(Request $request, string $code, int $loan, SkipRequests $requests): RedirectResponse
+    {
+        $loan = $this->client($request)->loans()->whereIn('status', ['Disbursed', 'Active'])->findOrFail($loan);
+        $reason = $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'];
+        try {
+            $requests->ask($loan, $reason, true, null);
+        } catch (\DomainException) {
+            throw ValidationException::withMessages(['reason' => __('This cannot be asked for now. Talk to our office.')]);
+        }
+
+        return back()->with('success', __('We have received it. We will answer soon.'));
     }
 
     public function statement(Request $request, string $code, ClientStatement $statements): Response

@@ -29,6 +29,7 @@ use App\Http\Controllers\ChargeController;
 use App\Http\Controllers\ClickpesaWebhookController;
 use App\Http\Controllers\ClientCheckController;
 use App\Http\Controllers\ClientController;
+use App\Http\Controllers\ClientFeeController;
 use App\Http\Controllers\ClientMoveController;
 use App\Http\Controllers\ClientRefundController;
 use App\Http\Controllers\CoBorrowerController;
@@ -74,6 +75,7 @@ use App\Http\Controllers\InterestTaxController;
 use App\Http\Controllers\LateLoanController;
 use App\Http\Controllers\LeadController;
 use App\Http\Controllers\LendingLimitController;
+use App\Http\Controllers\LetterController;
 use App\Http\Controllers\LoanCategoryController;
 use App\Http\Controllers\LoanChangeController;
 use App\Http\Controllers\LoanChequeController;
@@ -87,6 +89,7 @@ use App\Http\Controllers\MailingController;
 use App\Http\Controllers\NotificationLogController;
 use App\Http\Controllers\OriginatorController;
 use App\Http\Controllers\OwnReportController;
+use App\Http\Controllers\PaymentFileController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\PayrollReportController;
 use App\Http\Controllers\PortalController;
@@ -95,12 +98,14 @@ use App\Http\Controllers\RecordController;
 use App\Http\Controllers\RecoveryController;
 use App\Http\Controllers\RecurringDepositController;
 use App\Http\Controllers\ReportsController;
+use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SaasController;
 use App\Http\Controllers\SavingsAccountController;
 use App\Http\Controllers\SavingsProductController;
 use App\Http\Controllers\SecurityController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\ShareController;
+use App\Http\Controllers\SkipRequestController;
 use App\Http\Controllers\StandingOrderController;
 use App\Http\Controllers\SupplierBillController;
 use App\Http\Controllers\SurveyController;
@@ -109,6 +114,7 @@ use App\Http\Controllers\TillController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VicobaController;
 use App\Http\Controllers\WorkingDayController;
+use App\Http\Controllers\YearClosingController;
 use App\Models\Plan;
 use App\Models\User;
 use App\Support\AppRegistry;
@@ -170,6 +176,7 @@ Route::controller(PortalController::class)->prefix('my/{code}')->name('portal.')
     Route::middleware('client.pages:portal,client')->group(function () {
         Route::get('/home', 'home')->name('home');
         Route::get('/loans/{loan}', 'loan')->name('loan')->whereNumber('loan');
+        Route::post('/loans/{loan}/skip', 'skip')->name('skip')->whereNumber('loan')->middleware('throttle:apply');
         Route::post('/loans/{loan}/pay', 'pay')->name('pay')->whereNumber('loan')->middleware('throttle:client-pay');
         Route::get('/statement', 'statement')->name('statement')->middleware('throttle:20,1');
         Route::get('/ask', 'askForm')->name('ask');
@@ -352,6 +359,35 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
     Route::post('/loans/credit-lines/{line}/limit', [CreditLineController::class, 'change'])->name('loans.credit_lines.change')->middleware(['can:loans.approve', 'second']);
     Route::post('/loans/credit-lines/{line}/close', [CreditLineController::class, 'close'])->name('loans.credit_lines.close')->middleware('can:loans.approve');
     Route::post('/loans/credit-lines/{line}/draw', [CreditLineController::class, 'draw'])->name('loans.credit_lines.draw')->middleware('can:loans.apply');
+    Route::controller(PaymentFileController::class)->prefix('loans/payment-files')->name('loans.payment_files')->middleware('can:loans.repay')->group(function () {
+        Route::get('/', 'index');
+        Route::get('/template', 'template')->name('.template');
+        Route::post('/', 'store')->name('.store')->middleware('second');
+        Route::get('/{file}', 'show')->name('.show')->whereNumber('file');
+    });
+    Route::controller(SkipRequestController::class)->group(function () {
+        Route::post('/loans/{loan}/skips', 'store')->name('loans.skips.store')->middleware('can:loans.follow_up');
+        Route::post('/loans/skips/{skip}/decide', 'decide')->name('loans.skips.decide')->middleware('can:loans.restructure');
+    });
+    Route::controller(LetterController::class)->prefix('letters')->name('letters.')->group(function () {
+        Route::middleware('can:messages.manage')->group(function () {
+            Route::get('/templates', 'templates')->name('templates');
+            Route::post('/templates', 'storeTemplate')->name('templates.store');
+            Route::post('/templates/examples', 'examples')->name('examples');
+            Route::put('/templates/{template}', 'updateTemplate')->name('templates.update');
+        });
+        Route::middleware('can:loans.follow_up')->group(function () {
+            Route::get('/new', 'create')->name('create');
+            Route::post('/', 'store')->name('store');
+            Route::post('/{letter}/email', 'email')->name('email')->middleware('throttle:20,1');
+        });
+        Route::get('/{letter}', 'show')->name('show')->whereNumber('letter');
+    });
+    Route::controller(ClientFeeController::class)->prefix('clients')->name('clients.fees.')->group(function () {
+        Route::post('/{client}/fees', 'store')->name('store')->middleware('till');
+        Route::post('/fees/{fee}/pay', 'pay')->name('pay')->middleware(['can:loans.repay', 'till']);
+        Route::post('/fees/{fee}/waive', 'waive')->name('waive')->middleware('can:loans.writeoff');
+    });
     Route::controller(LoanCategoryController::class)->prefix('loans/categories')->name('loans.categories')->middleware('can:loans.products')->group(function () {
         Route::get('/', 'index');
         Route::post('/', 'store')->name('.store');
@@ -643,6 +679,8 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::get('/accounting/periods', [AccountingPeriodController::class, 'index'])->name('accounting.periods');
         Route::post('/accounting/periods', [AccountingPeriodController::class, 'create'])->name('accounting.periods.store');
         Route::post('/accounting/periods/current', [AccountingPeriodController::class, 'current'])->name('accounting.periods.current');
+        Route::post('/accounting/years', [YearClosingController::class, 'store'])->name('accounting.years.close')->middleware('second');
+        Route::post('/accounting/years/{closing}/reopen', [YearClosingController::class, 'reopen'])->name('accounting.years.reopen')->middleware('second');
         Route::post('/accounting/periods/{period}/close', [AccountingPeriodController::class, 'close'])->name('accounting.periods.close');
         Route::post('/accounting/periods/{period}/lock', [AccountingPeriodController::class, 'lock'])->name('accounting.periods.lock');
         Route::post('/accounting/periods/{period}/open', [AccountingPeriodController::class, 'open'])->name('accounting.periods.open');
@@ -861,6 +899,14 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
     Route::post('/admin/import', [ImportController::class, 'store'])->name('admin.import.store')->middleware('can:settings.manage');
 
     Route::get('/users', [UserController::class, 'index'])->name('users.index')->middleware('can:users.manage');
+    Route::controller(RoleController::class)->prefix('users/roles')->name('users.roles')->middleware('can:users.manage')->group(function () {
+        Route::get('/', 'index');
+        Route::get('/new', 'create')->name('.create');
+        Route::post('/', 'store')->name('.store');
+        Route::get('/{role}/edit', 'edit')->name('.edit');
+        Route::put('/{role}', 'update')->name('.update');
+        Route::delete('/{role}', 'destroy')->name('.destroy');
+    });
     Route::get('/users/create', [UserController::class, 'create'])->name('users.create')->middleware('can:users.manage');
     Route::post('/users', [UserController::class, 'store'])->name('users.store')->middleware('can:users.manage');
     Route::get('/users/{user}/edit', [UserController::class, 'edit'])->name('users.edit')->middleware('can:users.manage');

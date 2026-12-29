@@ -65,6 +65,8 @@ use App\Models\InterestTaxPayment;
 use App\Models\JournalEntry;
 use App\Models\JournalRule;
 use App\Models\Lead;
+use App\Models\Letter;
+use App\Models\LetterTemplate;
 use App\Models\Loan;
 use App\Models\LoanAdjustment;
 use App\Models\LoanCategory;
@@ -89,6 +91,7 @@ use App\Models\OutgoingMessage;
 use App\Models\PartnerClaim;
 use App\Models\PartnerPayment;
 use App\Models\PayeBand;
+use App\Models\PaymentFile;
 use App\Models\PayrollEmployee;
 use App\Models\PayrollEmployeePayhead;
 use App\Models\PayrollExtra;
@@ -110,6 +113,7 @@ use App\Models\Security;
 use App\Models\ShareAccount;
 use App\Models\ShareMovement;
 use App\Models\ShareProduct;
+use App\Models\SkipRequest;
 use App\Models\StaffAdvance;
 use App\Models\StaffAdvancePayment;
 use App\Models\StaffAttendance;
@@ -133,9 +137,11 @@ use App\Models\VicobaMeetingItem;
 use App\Models\VicobaMember;
 use App\Models\WebhookDelivery;
 use App\Models\WebhookEndpoint;
+use App\Models\YearClosing;
 use App\Services\Approvals;
 use App\Services\Messenger;
 use App\Services\SmsService;
+use App\Support\Abilities;
 use App\Support\AppRegistry;
 use App\Support\Tenant;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -174,6 +180,8 @@ class AppServiceProvider extends ServiceProvider
         ClientRefund::class => 'loan',
         CollateralShortfall::class => 'loan',
         CreditLine::class => 'branch_id',
+        Letter::class => 'client',
+        SkipRequest::class => 'loan',
         PartnerClaim::class => 'loan',
         BureauReport::class => 'client',
         ClientCheck::class => 'client',
@@ -212,6 +220,11 @@ class AppServiceProvider extends ServiceProvider
         Collateral::class,
         Security::class,
         CreditLine::class,
+        PaymentFile::class,
+        LetterTemplate::class,
+        Letter::class,
+        SkipRequest::class,
+        YearClosing::class,
         LoanCategory::class,
         PartnerClaim::class,
         DecisionRule::class,
@@ -425,8 +438,8 @@ class AppServiceProvider extends ServiceProvider
     {
         Gate::before(fn (User $user): ?bool => $user->isSuperAdmin() ? true : null);
 
-        foreach (config('permissions') as $ability => $roles) {
-            Gate::define($ability, fn (User $user): bool => array_intersect($user->roleCodes(), $roles) !== []);
+        foreach (array_keys(config('permissions')) as $ability) {
+            Gate::define($ability, fn (User $user): bool => in_array($ability, Abilities::of($user), true));
         }
 
         // Everyone on the staff list has a page of their own, whatever their role is.
@@ -441,7 +454,7 @@ class AppServiceProvider extends ServiceProvider
                 return true;
             }
 
-            return array_intersect($roles, config('permissions')['loans.approve']) !== []
+            return in_array('loans.approve', Abilities::of($user), true)
                 && ($loan === null || $loan->created_by !== $user->id);
         });
     }

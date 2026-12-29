@@ -8,10 +8,16 @@
         'clients' => ['Clients', 'ph-users-three', 'Start here. Loans and savings find their owner by client number, phone or ID number.'],
         'loans' => ['Running loans', 'ph-money-wavy', 'One line for each loan still being paid, with what is left on it. A late loan keeps its old due date.'],
         'savings' => ['Savings balances', 'ph-piggy-bank', 'One line for each account, with the balance on the day you start.'],
+        'groups' => ['Teams', 'ph-stack', 'One line for each team or group of borrowers.'],
+        'group_members' => ['Members of teams', 'ph-users', 'After clients and teams: who belongs to which team.'],
+        'guarantors' => ['Guarantors', 'ph-handshake', 'People who stand behind loans.'],
+        'staff' => ['Staff', 'ph-identification-badge', 'Employees with their salary. Tax and social security are added for each of them.'],
+        'accounts' => ['Accounts of the books', 'ph-tree-structure', 'Only accounts that are not in the chart yet.'],
+        'journals' => ['Journals', 'ph-notebook', 'Lines with the same reference make one journal. They come in as drafts, and somebody posts them.'],
     ];
     $problems = session('problems', []);
 @endphp
-<x-page-head title="Bring in data" subtitle="Move clients, running loans and savings here from Excel or another system" />
+<x-page-head title="Bring in data" subtitle="Move clients, loans, savings, staff and books here from Excel or another system" />
 
 @if($problems)
 <section class="card mb-4">

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\Budget;
 use App\Models\Coa;
+use App\Services\YearEnd;
 use App\Support\Csv;
 use App\Support\Tenant;
 use Carbon\CarbonImmutable;
@@ -27,7 +28,7 @@ class BudgetController extends Controller
         $elapsed = $start->isFuture() ? 0.0 : ($start->diffInDays($end->startOfDay()) + 1) / $start->daysInYear;
 
         $budgets = Budget::where('year', $year)->pluck('amount', 'coa_id');
-        $lines = fn ($query) => $query->whereHas('journal', fn ($journal) => $journal->where('status', 'Posted')->whereDate('entry_date', '>=', $start)->whereDate('entry_date', '<=', $start->endOfYear()));
+        $lines = fn ($query) => $query->whereHas('journal', fn ($journal) => $journal->where('status', 'Posted')->where(fn ($kind) => $kind->whereNull('reference_type')->orWhereNotIn('reference_type', YearEnd::TYPES))->whereDate('entry_date', '>=', $start)->whereDate('entry_date', '<=', $start->endOfYear()));
         $rows = Coa::whereIn('type', ['Income', 'Expense'])
             ->withSum(['journalLines as debits' => $lines], 'debit')->withSum(['journalLines as credits' => $lines], 'credit')->orderBy('code')->get()
             ->filter(fn (Coa $account) => $account->is_active || $account->debits || $account->credits)

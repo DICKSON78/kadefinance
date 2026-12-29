@@ -54,7 +54,7 @@ class ChargeController extends Controller
             'income_account_id' => ['nullable', Tenant::exists('coas')],
             'is_penalty' => ['nullable', 'boolean'],
             'is_active' => ['nullable', 'boolean'],
-            'module' => ['nullable', 'in:loan,savings,both'],
+            'module' => ['nullable', 'in:loan,savings,both,client'],
             'product_id' => ['nullable', Tenant::exists('loan_products')],
             'savings_product_id' => ['nullable', Tenant::exists('savings_products')],
             'due_day' => ['nullable', 'integer', 'between:1,31'],
@@ -62,6 +62,9 @@ class ChargeController extends Controller
             'description' => ['nullable', 'string'],
         ]);
 
+        if (($data['module'] ?? null) === 'client' && $data['charge_type'] === 'percentage') {
+            throw ValidationException::withMessages(['charge_type' => 'A fee of a client is an amount: there is nothing to take a percentage of.']);
+        }
         $institution = Tenant::institution();
 
         $payload = [
@@ -125,6 +128,9 @@ class ChargeController extends Controller
     /** Savings accounts have no payout, and loans have no withdrawals: what does not fit is added by staff. */
     private function when(string $module, string $wanted): string
     {
+        if ($module === 'client') {
+            return Charge::ON_REQUEST;
+        }
         $fits = $module === 'loan' ? in_array($wanted, [Charge::AT_PAYOUT, Charge::ON_REQUEST], true) : $module === 'both' || $wanted !== Charge::AT_PAYOUT;
 
         return $fits ? $wanted : Charge::ON_REQUEST;

@@ -15,7 +15,14 @@ class Loan extends Model
 {
     use HasFactory;
 
+    /** Why an application was refused, in words that go into the letter to the applicant. */
+    public const REFUSALS = [
+        'income' => 'The income does not cover the installments', 'debts' => 'Too much is owed already', 'late' => 'Earlier loans were paid late', 'security' => 'There is too little collateral or no suitable guarantor', 'papers' => 'Papers are missing or do not agree',
+        'identity' => 'The identity could not be proved', 'purpose' => 'We do not lend for this purpose', 'rules' => 'The application does not meet the terms of the product', 'withdrawn' => 'The applicant took the application back', 'other' => 'Another reason',
+    ];
+
     protected $fillable = [
+        'refusal_reason',
         'loan_no', 'product_id', 'client_id', 'client_type',
         'applied_amount', 'approved_amount', 'disbursed_amount',
         'tenor', 'tenor_unit', 'interest_rate', 'purpose',
@@ -227,6 +234,16 @@ class Loan extends Model
     public function recoveries()
     {
         return $this->hasMany(LoanRecovery::class);
+    }
+
+    public function skipRequests(): HasMany
+    {
+        return $this->hasMany(SkipRequest::class)->latest('id');
+    }
+
+    public function letters(): HasMany
+    {
+        return $this->hasMany(Letter::class)->latest('id');
     }
 
     public function pauses()

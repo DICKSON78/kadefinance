@@ -30,6 +30,24 @@ class PayrollEmployee extends Model
         'basic_salary' => 'decimal:2',
     ];
 
+    public static function nextNumber(): string
+    {
+        $number = self::count();
+        do {
+            $code = 'EMP-'.str_pad((string) ++$number, 3, '0', STR_PAD_LEFT);
+        } while (self::where('emp_no', $code)->exists());
+
+        return $code;
+    }
+
+    /** Tax and social security apply to every employee from the first salary. */
+    public function addStatutoryPayheads(int $userId): void
+    {
+        PayrollPayhead::where('category', 'like', 'stat-%')->where('status', 'Active')->get()->each(fn (PayrollPayhead $payhead) => PayrollEmployeePayhead::create([
+            'employee_id' => $this->id, 'payhead_id' => $payhead->id, 'amount' => 0, 'effective_from' => $this->joining_date ?? today(), 'is_active' => true, 'created_by' => $userId,
+        ]));
+    }
+
     public function getFullNameAttribute()
     {
         return implode(' ', array_filter([$this->first_name, $this->middle_name, $this->last_name]));

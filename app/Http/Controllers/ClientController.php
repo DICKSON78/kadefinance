@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
+use App\Models\Charge;
 use App\Models\Client;
 use App\Models\Lead;
+use App\Models\LetterTemplate;
 use App\Models\Survey;
 use App\Services\Campaigns;
 use App\Services\ClientStatement;
@@ -105,7 +107,7 @@ class ClientController extends Controller
     public function show(Client $client)
     {
         $client->load([
-            'sharedLoans.client', 'checks.author', 'bureauReports',
+            'sharedLoans.client', 'checks.author', 'bureauReports', 'letters.author', 'fees.charge',
             'loans' => fn ($q) => $q->with('nextInstallment')->orderByDesc('id'),
             'savingsAccounts',
             'groups',
@@ -123,7 +125,7 @@ class ClientController extends Controller
 
         $surveys = Survey::where('is_active', true)->orderBy('name')->get()->filter(fn (Survey $survey) => $survey->isOpen());
 
-        return view('clients.show', compact('client', 'totalLoans', 'outstanding', 'surveys') + ['bureauConnected' => CreditBureau::isConnected((int) $client->institution_id)]);
+        return view('clients.show', compact('client', 'totalLoans', 'outstanding', 'surveys') + ['letterTemplates' => LetterTemplate::where('is_active', true)->where('about', 'client')->orderBy('name')->get(['id', 'name']), 'clientCharges' => Charge::where('is_active', true)->where('module', 'client')->orderBy('name')->get(), 'bureauConnected' => CreditBureau::isConnected((int) $client->institution_id)]);
     }
 
     /** Every movement between two dates, on the screen or as a PDF. */

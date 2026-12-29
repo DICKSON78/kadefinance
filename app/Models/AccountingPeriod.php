@@ -22,6 +22,10 @@ class AccountingPeriod extends Model
             ->whereDate('end_date', '>=', $date->format('Y-m-d'))
             ->first();
 
+        $year = YearClosing::withoutGlobalScopes()->where('institution_id', $institutionId)->whereNull('reopened_at')->max('year');
+        if ($year && (int) $date->format('Y') <= $year) {
+            throw new ClosedPeriodException("The books of {$year} are closed. Use a later date.");
+        }
         if ($period) {
             throw new ClosedPeriodException("The accounting period \"{$period->name}\" is closed. Use a date in an open period.");
         }

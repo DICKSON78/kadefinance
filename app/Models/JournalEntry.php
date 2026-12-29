@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\YearEnd;
 use App\Support\Tenant;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -28,6 +29,11 @@ class JournalEntry extends Model
     {
         static::saving(function (self $entry): void {
             if ($entry->exists && ! $entry->isDirty(['status', 'entry_date'])) {
+                return;
+            }
+
+            // Closing a year comes after its months were closed.
+            if (in_array($entry->reference_type, YearEnd::TYPES, true)) {
                 return;
             }
 

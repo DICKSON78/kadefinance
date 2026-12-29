@@ -20,7 +20,7 @@ class RequireOpenTill
         $cash = in_array($request->input('payment_method') ?: 'Cash', ['Cash'], true);
         $institution = Tenant::institution();
 
-        if ($cash && $institution?->appInstalled('accounting') && in_array('cashier', $user->roleCodes(), true)
+        if ($cash && $institution?->appInstalled('accounting') && $user->can('till.use') && ! $user->isAdministrator()
             && InstitutionSetting::getValue($institution->id, self::SETTING) && ! TillSession::openFor($user)) {
             return back()->withErrors(['general' => 'Open your till before you handle cash: Accounting, Cashier Till.'])->withInput();
         }

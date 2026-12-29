@@ -92,6 +92,10 @@
                                 <label class="kade-label" for="res_arrears">Principal forgiven (TZS)</label>
                                 <x-form.input type="number" step="0.01" name="arrears_forgiven" id="res_arrears" value="0" min="0" placeholder="Optional principal forgiveness"/>
                             </div>
+                            <div class="sm:col-span-2">
+                                <label class="kade-label" for="res_fee">Fee for the new terms (TZS)</label>
+                                <x-form.input type="number" step="0.01" name="fee" id="res_fee" min="0" placeholder="Paid with the first new installment"/>
+                            </div>
                         </div>
                         <div class="flex items-center justify-end gap-3 mt-5">
                             <a href="{{ route('loans.show', $loan) }}" class="kade-btn kade-btn-outline">Cancel</a>

@@ -10,6 +10,7 @@ use App\Models\Coa;
 use App\Models\JournalEntry;
 use App\Models\JournalEntryLine;
 use App\Services\JournalPoster;
+use App\Services\YearEnd;
 use App\Support\Csv;
 use App\Support\ReportPeriod;
 use App\Support\Tenant;
@@ -208,10 +209,10 @@ class JournalController extends Controller
     }
 
     /** @return Collection<int, Coa> Income and expense accounts by id, each with its result for the dates. */
-    private function results(string $from, string $to): Collection
+    private function results(string $from, string $to, bool $withClosing = false): Collection
     {
         // Net of both sides, so a reversed payment also takes its income back.
-        return $this->movements($from, $to)->whereIn('type', ['Income', 'Expense'])->get()
+        return $this->movements($from, $to, without: $withClosing ? [] : YearEnd::TYPES)->whereIn('type', ['Income', 'Expense'])->get()
             ->each(function (Coa $account): void {
                 $net = round($account->credits - $account->debits, 2);
                 $account->balance = $account->type === 'Income' ? $net : -$net;
@@ -252,8 +253,8 @@ class JournalController extends Controller
         // Profit not yet closed to retained earnings belongs to equity.
         $earnings = $accounts->where('type', 'Income')->sum('balance') - $accounts->where('type', 'Expense')->sum('balance');
 
-        // Each new year starts from zero and the profit of the years before is kept earnings, so no closing entry is needed.
-        $thisYear = $this->results($date->startOfYear()->toDateString(), $date->toDateString());
+        // Each new year starts from zero, and the profit of years that were not closed yet is shown as kept earnings.
+        $thisYear = $this->results($date->startOfYear()->toDateString(), $date->toDateString(), withClosing: true);
         $thisYear = $thisYear->where('type', 'Income')->sum('balance') - $thisYear->where('type', 'Expense')->sum('balance');
 
         return [
@@ -509,10 +510,14 @@ class JournalController extends Controller
         return view('accounting.journal_totals', ['period' => $period, 'rows' => $rows, 'branch' => $branch, 'branches' => Branch::orderBy('name')->get(['id', 'name']), 'byMonth' => $byMonth]);
     }
 
-    /** Accounts with what was posted to each side between the dates, as `debits` and `credits`. */
-    private function movements(?string $from, ?string $to, ?int $branchId = null): Builder
+    /**
+     * Accounts with what was posted to each side between the dates, as `debits` and `credits`.
+     *
+     * @param  list<string>  $without  Kinds of journals to leave out.
+     */
+    private function movements(?string $from, ?string $to, ?int $branchId = null, array $without = []): Builder
     {
-        $lines = fn ($query) => $query->whereHas('journal', fn ($journal) => $this->posted($journal, $from, $to)->when($branchId, fn ($journal) => $journal->where('branch_id', $branchId)));
+        $lines = fn ($query) => $query->whereHas('journal', fn ($journal) => $this->posted($journal, $from, $to)->when($without, fn ($journal) => $journal->where(fn ($kind) => $kind->whereNull('reference_type')->orWhereNotIn('reference_type', $without)))->when($branchId, fn ($journal) => $journal->where('branch_id', $branchId)));
 
         return Coa::withSum(['journalLines as debits' => $lines], 'debit')->withSum(['journalLines as credits' => $lines], 'credit');
     }

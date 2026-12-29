@@ -95,6 +95,7 @@
         @if($shortfall)
             <div class="notice notice-danger mb-4"><span><strong>The collateral is worth too little.</strong> TZS {{ number_format($shortfall->amount) }} is missing, to be made good by {{ $shortfall->cure_by->format('d M Y') }}.</span></div>
         @endif
+        @includeWhen($loan->skipRequests->contains('status', 'Waiting') || $maySkip, 'loans._skips', ['skips' => $loan->skipRequests])
         @foreach($notes as $note)
             <div class="notice notice-info mb-2"><span>{{ $note }}</span></div>
         @endforeach
@@ -296,6 +297,7 @@
     </div>
 
     <div role="tabpanel" id="panel-documents" aria-labelledby="tab-documents" x-show="tab === 'documents'" x-cloak>
+        @include('letters._list', ['letters' => $loan->letters, 'templates' => $letterTemplates, 'client' => $loan->client])
         <x-extra-forms kind="loan" :record="$loan" />
         @include('partials.documents', ['kind' => 'loan', 'owner' => $loan, 'types' => \App\Models\Document::LOAN_TYPES, 'canAdd' => auth()->user()->can('loans.apply'), 'canDelete' => $loan->status === 'Pending' && auth()->user()->can('loans.apply')])
     </div>
@@ -464,8 +466,12 @@
     <form action="{{ route('loans.reject', $loan) }}" method="POST" class="space-y-4">
         @csrf
         <div>
-            <label class="form-label">Reason</label>
-            <x-form.textarea name="notes" rows="3" required></x-form.textarea>
+            <label class="form-label" for="refusal_reason">Reason <span class="req">*</span></label>
+            <x-form.select id="refusal_reason" name="refusal_reason" required><option value="">Choose</option>@foreach(\App\Models\Loan::REFUSALS as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-form.select>
+        </div>
+        <div>
+            <label class="form-label" for="refusal_notes">More about it</label>
+            <x-form.textarea id="refusal_notes" name="notes" rows="3"></x-form.textarea>
         </div>
         <div class="flex items-center justify-end gap-3">
             <button type="button" onclick="closeModal('rejectModal')" class="kade-btn kade-btn-outline">Cancel</button>

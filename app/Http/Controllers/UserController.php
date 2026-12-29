@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\RecordKeeper;
 use App\Services\SubscriptionService;
 use App\Services\TwoFactor;
+use App\Support\Abilities;
 use App\Support\Tenant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -182,6 +183,8 @@ class UserController extends Controller
         $tenantId = Tenant::currentId();
 
         abort_if($tenantId && $user->institution_id !== $tenantId, 404);
+        // Changing somebody's password or role would be a way to borrow what they may do.
+        abort_unless(Abilities::covers(Auth::user(), $user), 403, 'This colleague may do more than you, so only a director can change them.');
     }
 
     /** Only the platform owner may hand out the platform owner role. */
@@ -189,12 +192,16 @@ class UserController extends Controller
     {
         return Role::query()
             ->where('is_active', true)
-            ->when(Tenant::institution(), fn (Builder $query, Institution $institution) => $query->whereNotIn('code', $institution->isInsurer() ? ['loan_officer'] : ['underwriter', 'claims_officer']))
-            ->when(! Auth::user()->isSuperAdmin(), fn (Builder $query) => $query->where('code', '!=', 'super_admin'));
+            ->visibleTo(Tenant::currentId())
+            ->when(Tenant::institution(), fn (Builder $query, Institution $institution) => $query->whereNotIn('code', Abilities::hiddenRoles($institution)))
+            ->when(! Auth::user()->isSuperAdmin(), fn (Builder $query) => $query->where('code', '!=', 'super_admin'))
+            // Nobody makes a colleague who may do more than they may.
+            ->whereIn('id', Role::visibleTo(Tenant::currentId())->with('permissions')->get()->filter(fn (Role $role) => Abilities::covers(Auth::user(), $role))->modelKeys());
     }
 
     private function accountType(Role $role): string
     {
-        return $role->code === 'super_admin' ? 'Super' : $role->name;
+        // The name of an own role is free text and must never mean anything here.
+        return $role->institution_id ? 'Staff' : ($role->code === 'super_admin' ? 'Super' : $role->name);
     }
 }

@@ -12,6 +12,7 @@ use App\Models\Lead;
 use App\Models\Loan;
 use App\Models\LoanSalesCheck;
 use App\Models\PayrollEmployee;
+use App\Models\SkipRequest;
 use App\Models\User;
 use App\Notifications\Alert;
 use App\Support\Tenant;
@@ -74,6 +75,11 @@ class Alerts
         $this->send($this->staff($institutionId, 'loans.approve'), new Alert(
             'Collateral is worth too little', $count === 1 ? '1 more loan is not covered.' : "{$count} more loans are not covered.", $this->path('loans.collaterals'), 'ph-shield-warning',
         ));
+    }
+
+    public function skipAsked(SkipRequest $request): void
+    {
+        $this->send($this->staff($request->institution_id, 'loans.restructure'), new Alert('Somebody asks to skip an installment', $request->loan->loan_no.', '.$request->loan->client?->full_name.', due '.$request->due_on->format('d M Y').': '.$request->reason, $this->path('loans.show', $request->loan), 'ph-skip-forward'));
     }
 
     public function leadCame(Lead $lead): void
@@ -214,10 +220,12 @@ class Alerts
 
         $decisions = $user->can('loans.approve') ? Loan::where('status', 'Pending')->get(['id', 'created_by'])->filter(fn (Loan $loan) => $user->can('loans.approve', $loan)) : collect();
         $leads = $user->can('clients.manage') ? Lead::open()->where(fn ($query) => $query->whereNull('assigned_to')->orWhere('assigned_to', $user->id))->where(fn ($query) => $query->where('status', 'New')->orWhereDate('follow_up_on', '<=', today()))->get(['id']) : collect();
+        $skips = $user->can('loans.restructure') ? Loan::whereIn('id', SkipRequest::where('status', SkipRequest::WAITING)->select('loan_id'))->get(['id']) : collect();
         $payouts = $user->can('loans.disburse') ? Loan::where('status', 'Approved')->get(['id']) : collect();
 
         return array_values(array_filter([
             $this->waiting($decisions, 'application', 'Waiting for a decision', 'ph-tray', $this->path('loans.applications')),
+            $this->waiting($skips, 'request', 'Borrowers who ask to skip an installment', 'ph-skip-forward', $this->path('loans.index')),
             $this->waiting($leads, 'lead', 'People to call about a loan', 'ph-user-focus', $this->path('leads.index'), 'leads.show'),
             $this->waiting($payouts, 'approved loan', 'Ready to be paid out', 'ph-hand-deposit', $this->path('loans.index', ['status' => 'Approved'])),
             ...$this->secondPerson($user),

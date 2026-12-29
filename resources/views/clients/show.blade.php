@@ -248,6 +248,8 @@
         @if($surveys->isNotEmpty() || $client->surveyReplies->isNotEmpty())<section class="card p-5">
             <div class="flex flex-wrap items-center justify-between gap-3 mb-4"><h2 class="font-semibold">Surveys</h2>@can('clients.manage')<div class="flex flex-wrap gap-2">@foreach($surveys as $survey)<a href="{{ route('surveys.ask', [$survey, $client]) }}" class="kade-btn kade-btn-outline kade-btn-sm">{{ $survey->name }}</a>@endforeach</div>@endcan</div>
             <ul class="space-y-2 text-sm">@forelse($client->surveyReplies->sortByDesc('taken_on')->take(10) as $reply)<li class="flex flex-wrap justify-between gap-x-4"><span>{{ $reply->taken_on->format('d M Y') }}, {{ $reply->survey?->name }}</span><span class="font-medium">{{ $reply->score }} points{{ $reply->band ? ', '.$reply->band : '' }}{{ $reply->likelihood !== null ? ' ('.round($reply->likelihood, 1).'%)' : '' }}</span></li>@empty<li class="text-gray-600">Not asked yet.</li>@endforelse</ul></section>@endif
+        @include('clients._fees', ['fees' => $client->fees])
+        @include('letters._list', ['letters' => $client->letters, 'templates' => $letterTemplates, 'loan' => null])
         <x-extra-forms kind="client" :record="$client" />
         @include('partials.documents', ['kind' => 'client', 'owner' => $client, 'types' => \App\Models\Document::LOAN_TYPES, 'canAdd' => auth()->user()->can('clients.manage'), 'canDelete' => auth()->user()->can('clients.manage')])
     </div>

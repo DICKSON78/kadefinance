@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AssetDepreciation;
 use App\Models\BranchTransfer;
 use App\Models\ChargeApplication;
+use App\Models\Client;
 use App\Models\ClientMove;
 use App\Models\ClientRefund;
 use App\Models\Coa;
@@ -45,6 +46,7 @@ use App\Models\SupplierPayment;
 use App\Models\TillSession;
 use App\Models\VicobaFundLedger;
 use App\Models\VicobaMeeting;
+use App\Models\YearClosing;
 use App\Support\ChartOfAccounts;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -161,6 +163,8 @@ class JournalPoster
 
     public const RETAINED_EARNINGS = '3100';
 
+    public const STATUTORY_RESERVE = '3200';
+
     public const DIVIDENDS_OWED = '2660';
 
     public const OVERDRAFT_INCOME = '4050';
@@ -185,6 +189,7 @@ class JournalPoster
         'loan_disbursement', 'loan_disbursement_reversal', 'loan_adjustment', 'loan_adjustment_reversal', 'loan_repayment', 'loan_repayment_reversal', 'loan_repayment_adjustment', 'loan_write_off', 'loan_write_off_reversal', 'loan_restructure',
         'loan_recovery', 'loan_recovery_reversal', 'collateral_sale', 'collateral_sale_reversal', 'client_refund', 'client_refund_reversal', 'partner_payment', 'partner_payment_reversal',
         'partner_claim', 'partner_claim_used', 'partner_claim_used_reversal', 'partner_claim_returned',
+        'year_close', 'year_close_reversal',
         'originator_commission', 'originator_commission_reversal', 'originator_payment', 'originator_payment_reversal',
         'savings_deposit', 'savings_withdrawal', 'savings_interest', 'savings_reversal', 'savings_transfer', 'savings_tax', 'savings_overdraft_interest', 'savings_unclaimed', 'savings_unclaimed_return', 'savings_overdrafts', 'interest_tax_payment',
         'fixed_deposit_interest', 'fixed_deposit_open', 'fixed_deposit_close', 'fixed_deposit_renewal',
@@ -498,6 +503,24 @@ class JournalPoster
 
         return $this->loanDraft($claim->loan()->withoutGlobalScopes()->first(), $type, $claim->id, $claim->ended_on->toDateString(), $isUsed ? 'Loss cover used for a write-off' : 'Loss cover given back', null, [
             $this->debit(self::LOSS_COVER_HELD, $claim->amount, 'No longer held'), $this->credit($isUsed ? self::LOAN_LOSS_PROVISION : self::PARTNERS_PAYABLE, $claim->amount, $isUsed ? 'Part of the loss carried by the partner' : 'Given back to the partner'),
+        ]);
+    }
+
+    /**
+     * Brings every income and expense account back to zero. The balances are credit less debit, by account.
+     *
+     * @param  Collection<int, float>  $balances
+     * @return Draft
+     */
+    public function yearClose(YearClosing $closing, Collection $balances, string $date): array
+    {
+        $codes = Coa::withoutGlobalScopes()->whereKey($balances->keys())->pluck('code', 'id');
+        $kept = round($closing->profit - $closing->to_reserve, 2);
+
+        return $this->draft('year_close', $closing->id, $closing->institution_id, null, $date, 'Result of '.$closing->year, $closing->created_by, [
+            ...$balances->map(fn (float $net, int $id): array => $net > 0 ? $this->debit($codes[$id], $net, 'Closed for the year', $id) : $this->credit($codes[$id], -$net, 'Closed for the year', $id))->values()->all(),
+            $kept >= 0 ? $this->credit(self::RETAINED_EARNINGS, $kept, 'Profit kept') : $this->debit(self::RETAINED_EARNINGS, -$kept, 'Loss of the year'),
+            $this->credit(self::STATUTORY_RESERVE, $closing->to_reserve, 'Put into the reserve'),
         ]);
     }
 
@@ -1063,18 +1086,22 @@ class JournalPoster
      *
      * @return Draft
      */
-    public function charge(ChargeApplication $application, Loan|SavingsAccount $on): array
+    public function charge(ChargeApplication $application, Loan|SavingsAccount|Client $on): array
     {
-        $from = $on instanceof Loan
+        $from = ! $on instanceof SavingsAccount
             ? $this->debit($this->cashAccount($application->payment_method), (float) $application->amount, 'Charge received')
             : $this->debit(self::CLIENT_SAVINGS, (float) $application->amount, 'Charge taken from savings', $on->product?->coa_liability);
 
         return [
-            ...$this->draft('charge', $application->id, $on->institution_id, $on->branch_id, $application->collected_at->toDateString(), $application->charge->name.' - '.($on instanceof Loan ? $on->loan_no : $on->account_no), $application->created_by, [
+            ...$this->draft('charge', $application->id, $on->institution_id, $on->branch_id, $application->collected_at->toDateString(), $application->charge->name.' - '.match (true) {
+                $on instanceof Loan => $on->loan_no,
+                $on instanceof Client => $on->client_no,
+                default => $on->account_no,
+            }, $application->created_by, [
                 $from, $this->chargeIncome($application),
             ]),
             'loan_id' => $on instanceof Loan ? $on->id : null,
-            'client_id' => $on->client_id,
+            'client_id' => $on instanceof Client ? $on->id : $on->client_id,
         ];
     }
 

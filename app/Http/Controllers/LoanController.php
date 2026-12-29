@@ -15,6 +15,7 @@ use App\Models\FundingPartner;
 use App\Models\Group;
 use App\Models\Guarantor;
 use App\Models\Lead;
+use App\Models\LetterTemplate;
 use App\Models\Loan;
 use App\Models\LoanProduct;
 use App\Models\LoanRepayment;
@@ -42,6 +43,7 @@ use App\Services\RecordKeeper;
 use App\Services\Recoveries;
 use App\Services\RepaymentService;
 use App\Services\SalesLoans;
+use App\Services\SkipRequests;
 use App\Services\Webhooks;
 use App\Support\Tenant;
 use Dompdf\Dompdf;
@@ -412,7 +414,7 @@ class LoanController extends Controller
     {
         $loan->load(['client', 'product', 'schedules' => fn ($q) => $q->orderBy('installment_no'),
             'repayments' => fn ($q) => $q->withoutGlobalScope('not_reversed')->orderByDesc('id'),
-            'collaterals.type', 'creditLine', 'originator', 'coBorrowers', 'sales', 'salesChecks', 'loanOfficer', 'guarantor1', 'guarantor2', 'insurer', 'charges.charge', 'claims', 'followUps.officer', 'group', 'sector', 'branch', 'documents', 'refinances', 'pauses', 'adjustments', 'payouts', 'cheques', 'standingOrders.account', 'fundingPartner', 'guarantees.account.client', 'collateralSales.collateral', 'refunds', 'recoveries' => fn ($q) => $q->orderByDesc('id')]);
+            'collaterals.type', 'letters.author', 'skipRequests', 'creditLine', 'originator', 'coBorrowers', 'sales', 'salesChecks', 'loanOfficer', 'guarantor1', 'guarantor2', 'insurer', 'charges.charge', 'claims', 'followUps.officer', 'group', 'sector', 'branch', 'documents', 'refinances', 'pauses', 'adjustments', 'payouts', 'cheques', 'standingOrders.account', 'fundingPartner', 'guarantees.account.client', 'collateralSales.collateral', 'refunds', 'recoveries' => fn ($q) => $q->orderByDesc('id')]);
 
         $payoff = $loan->status === 'Written_Off' ? app(Recoveries::class)->left($loan) : app(RepaymentService::class)->payoffAmount($loan, now());
         $partners = $loan->status === 'Approved' ? FundingPartner::where('is_active', true)->orderBy('name')->get() : collect();
@@ -552,6 +554,7 @@ class LoanController extends Controller
             'savers' => $isRunning || $isWaiting ? SavingsAccount::with('client')->where('status', 'Active')->where('balance', '>', 0)->orderByRaw('client_id = ? desc', [$loan->client_id])->orderBy('account_no')->limit(500)->get() : collect(),
             'toReturn' => app(ClientRefunds::class)->owed($loan), 'depositDue' => app(ClientRefunds::class)->depositDue($loan), 'deposit' => app(LoanCare::class)->deposit($loan), 'mayUseDeposit' => app(LoanCare::class)->mayUse($loan),
             'people' => $isWaiting ? Client::where('is_active', true)->whereKeyNot($loan->client_id)->orderBy('first_name')->get(['id', 'first_name', 'middle_name', 'last_name', 'client_no']) : collect(),
+            'letterTemplates' => LetterTemplate::where('is_active', true)->where('about', 'loan')->orderBy('name')->get(['id', 'name']), 'maySkip' => $isRunning && app(SkipRequests::class)->whyNot($loan) === null,
             'salesDue' => (float) $loan->sales_share > 0 ? app(SalesLoans::class)->due($loan) : 0.0,
             'ownSavings' => SavingsAccount::where('client_id', $loan->client_id)->where('status', 'Active')->get(['id', 'account_no']),
         ];
@@ -573,11 +576,13 @@ class LoanController extends Controller
     {
         abort_unless(in_array($loan->status, ['Pending', 'Approved_Level1', 'Approved']), 403, 'Only loans that have not been disbursed can be rejected.');
         // The applicant must be told why within seven days (GN 679 of 2019, reg. 40).
-        $request->validate(['notes' => ['required', 'string', 'max:500']]);
+        $request->validate(['refusal_reason' => ['nullable', Rule::in(array_keys(Loan::REFUSALS))], 'notes' => ['nullable', 'required_without:refusal_reason', 'required_if:refusal_reason,other', 'string', 'max:500']], ['notes.*' => 'Write the reason.']);
+        $reason = implode('. ', array_filter([$request->refusal_reason === 'other' ? null : (Loan::REFUSALS[$request->refusal_reason] ?? null), $request->notes]));
 
         $loan->update([
             'status' => 'Rejected',
-            'notes' => trim($loan->notes.' | Rejected: '.$request->notes, ' |'),
+            'refusal_reason' => $request->refusal_reason,
+            'notes' => trim($loan->notes.' | Rejected: '.$reason, ' |'),
         ]);
 
         AuditLog::create([
@@ -587,11 +592,11 @@ class LoanController extends Controller
             'entity_type' => 'Loan',
             'entity_id' => $loan->id,
             'entity_code' => $loan->loan_no,
-            'summary' => 'Loan rejected: '.$request->notes,
+            'summary' => 'Loan rejected: '.$reason,
             'institution_id' => $loan->institution_id,
         ]);
 
-        app(Webhooks::class)->loan('loan.rejected', $loan, ['reason' => $request->notes]);
+        app(Webhooks::class)->loan('loan.rejected', $loan, ['reason' => $reason]);
         app(Alerts::class)->loanRejected($loan);
 
         return back()->with('info', 'Loan rejected.');
@@ -798,6 +803,7 @@ class LoanController extends Controller
             'new_interest_rate' => ['required', 'numeric', 'min:0', 'max:100'],
             // Forgiving everything is a write-off, not a restructure.
             'arrears_forgiven' => ['nullable', 'numeric', 'min:0', 'lt:'.$loan->outstandingPrincipal],
+            'fee' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
             'holiday_installments' => ['required_if:type,repayment_holiday', 'nullable', 'integer', 'min:1', 'lt:new_tenor'],
         ]);
 
@@ -819,6 +825,7 @@ class LoanController extends Controller
                 'old_outstanding' => $loan->outstandingBalance,
                 'new_principal' => $newPrincipal,
                 'arrears_forgiven' => $data['arrears_forgiven'] ?? 0,
+                'fee' => $data['fee'] ?? 0,
                 'status' => 'Approved',
                 'approved_by' => Auth::id(),
                 'approved_at' => now(),
@@ -842,6 +849,11 @@ class LoanController extends Controller
 
             app(LoanSchedules::class)->close($loan);
             app(LoanSchedules::class)->build($loan, $newPrincipal, today());
+            if (($data['fee'] ?? 0) > 0) {
+                // Paid with the first new installment, and income when it is paid.
+                $first = $loan->schedules()->where('balance', '>', 0)->orderBy('installment_no')->first();
+                $first->update(['fees' => $first->fees + $data['fee'], 'total' => $first->total + $data['fee'], 'balance' => $first->balance + $data['fee']]);
+            }
 
             $journals = app(JournalPoster::class);
             $journals->post($journals->forgiveness($loan, $restructure));

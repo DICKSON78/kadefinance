@@ -1,0 +1,8 @@
+@php $id = $template?->id ?? 'new'; $was = fn (string $field, mixed $start = null) => $template ? $template->$field : old($field, $start); @endphp
+<div class="space-y-4" x-data="{ about: @js((string) $was('about', 'loan')), put(name) { const box = this.$refs.body; box.setRangeText('{' + name + '}', box.selectionStart, box.selectionEnd, 'end'); box.focus(); } }">
+    <div class="grid sm:grid-cols-2 gap-4"><x-field label="Name" :name="'name_'.$id" required><x-form.input :id="'name_'.$id" name="name" maxlength="255" :value="$was('name')" required /></x-field>
+        <x-field label="About" :name="'about_'.$id" required><x-form.select :id="'about_'.$id" name="about" x-model="about">@foreach(\App\Models\LetterTemplate::ABOUT as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-form.select></x-field></div>
+    <x-field label="Subject" :name="'subject_'.$id" required><x-form.input :id="'subject_'.$id" name="subject" maxlength="255" :value="$was('subject')" required /></x-field>
+    <x-field label="Words" :name="'body_'.$id" required><x-form.textarea :id="'body_'.$id" name="body" rows="10" maxlength="10000" x-ref="body" required>{{ $was('body') }}</x-form.textarea></x-field>
+    <div><p class="form-label">Click to put in what changes from letter to letter</p><div class="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">@foreach(\App\Services\Letters::fields('loan') as $field => $label)<button type="button" class="rounded-md px-2 py-1 bg-gray-100 text-xs" @click="put('{{ $field }}')" @if(! isset(\App\Services\Letters::CLIENT[$field])) x-show="about === 'loan'" @endif>{{ $label }}</button>@endforeach</div></div>
+</div>

@@ -9,7 +9,6 @@ use App\Models\PayrollEmployee;
 use App\Models\PayrollEmployeePayhead;
 use App\Models\PayrollExtra;
 use App\Models\PayrollLeave;
-use App\Models\PayrollPayhead;
 use App\Models\StaffAdvance;
 use App\Models\StaffAttendance;
 use App\Models\StaffRecord;
@@ -81,19 +80,14 @@ class StaffController extends Controller
         $employee = DB::transaction(function () use ($request, $data): PayrollEmployee {
             $employee = PayrollEmployee::create([
                 ...$data,
-                'emp_no' => $data['emp_no'] ?? $this->nextNumber(),
+                'emp_no' => $data['emp_no'] ?? PayrollEmployee::nextNumber(),
                 'basic_salary' => $data['basic_salary'] ?? 0,
                 'status' => 'Active',
                 'institution_id' => Tenant::currentId(),
                 'created_by' => $request->user()->id,
             ]);
 
-            // Tax and social security apply to every employee from the first salary.
-            PayrollPayhead::where('category', 'like', 'stat-%')->where('status', 'Active')->get()
-                ->each(fn (PayrollPayhead $payhead) => PayrollEmployeePayhead::create([
-                    'employee_id' => $employee->id, 'payhead_id' => $payhead->id, 'amount' => 0,
-                    'effective_from' => $employee->joining_date ?? today(), 'is_active' => true, 'created_by' => $request->user()->id,
-                ]));
+            $employee->addStatutoryPayheads($request->user()->id);
             AuditLog::record('CREATE', $employee, $employee->emp_no, 'Added employee '.$employee->full_name);
 
             return $employee;
@@ -229,17 +223,6 @@ class StaffController extends Controller
     private function departments(): array
     {
         return PayrollEmployee::whereNotNull('department')->where('department', '!=', '')->distinct()->orderBy('department')->pluck('department')->all();
-    }
-
-    private function nextNumber(): string
-    {
-        $number = PayrollEmployee::count();
-
-        do {
-            $code = 'EMP-'.str_pad((string) ++$number, 3, '0', STR_PAD_LEFT);
-        } while (PayrollEmployee::where('emp_no', $code)->exists());
-
-        return $code;
     }
 
     /** @return array<string, mixed> */

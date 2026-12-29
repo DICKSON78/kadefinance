@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AccountingPeriod;
+use App\Services\YearEnd;
 use App\Support\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -19,7 +20,7 @@ class AccountingPeriodController extends Controller
             ->where('end_date', '>=', today()->startOfMonth()->toDateString())
             ->first();
 
-        return view('accounting.periods', compact('periods', 'currentMonth', 'currentPeriod'));
+        return view('accounting.periods', compact('periods', 'currentMonth', 'currentPeriod') + ['years' => Tenant::currentId() ? app(YearEnd::class)->years(Tenant::currentId()) : collect()]);
     }
 
     public function create(Request $request)

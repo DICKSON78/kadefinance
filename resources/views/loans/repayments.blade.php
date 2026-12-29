@@ -1,6 +1,7 @@
 @extends('layouts.app')
 @section('title', 'Loan Repayments - FedhaDesk')
 @section('content')
+@can('loans.repay')<div class="flex justify-end mb-2 no-print"><a href="{{ route('loans.payment_files') }}" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-file-csv"></i> Payments from a file</a></div>@endcan
 
 @include('partials.module-tabs', ['module' => 'loans'])
 

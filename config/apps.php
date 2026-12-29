@@ -301,9 +301,10 @@ return [
         'install' => 'side',
         'feature' => null,
         'menu-order' => 30,
-        'routes' => ['campaigns.*', 'surveys.*'],
+        'routes' => ['letters.*', 'campaigns.*', 'surveys.*'],
         'menu' => [
             ['route' => 'campaigns.index', 'label' => 'Campaigns', 'icon' => 'ph-megaphone'],
+            ['route' => 'letters.templates', 'label' => 'Letters', 'icon' => 'ph-envelope-open', 'can' => 'messages.manage'],
             ['route' => 'campaigns.mailings', 'label' => 'Reports & Statements', 'icon' => 'ph-envelope-simple'],
             ['route' => 'surveys.index', 'label' => 'Surveys', 'icon' => 'ph-clipboard-text'],
         ],
@@ -350,6 +351,7 @@ return [
         'routes' => ['admin.*', 'approvals.*', 'connections.*', 'fields.*', 'users.*', 'settings.*', 'notifications.*', 'billing.*', 'app.store.*'],
         'menu' => [
             ['route' => 'users.index',          'label' => 'Users',            'icon' => 'ph-user-gear'],
+            ['route' => 'users.roles', 'label' => 'Roles', 'icon' => 'ph-key', 'can' => 'users.manage'],
             ['route' => 'admin.branches',       'label' => 'Branches',         'icon' => 'ph-buildings'],
             ['route' => 'admin.institutions',   'label' => 'Institutions',     'icon' => 'ph-bank'],
             ['route' => 'approvals.index', 'label' => 'Approvals', 'icon' => 'ph-check-square-offset', 'can' => 'approvals.decide'],

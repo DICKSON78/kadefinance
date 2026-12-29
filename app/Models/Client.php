@@ -130,6 +130,17 @@ class Client extends Model
         return $this->hasMany(BureauReport::class)->latest('reported_on')->latest('id');
     }
 
+    public function letters(): HasMany
+    {
+        return $this->hasMany(Letter::class)->latest('id');
+    }
+
+    /** Fees that belong to no loan and no account. */
+    public function fees(): HasMany
+    {
+        return $this->hasMany(ChargeApplication::class, 'reference_id')->where('reference_type', 'client')->latest('id');
+    }
+
     public function surveyReplies()
     {
         return $this->hasMany(SurveyReply::class)->latest('taken_on')->latest('id');
