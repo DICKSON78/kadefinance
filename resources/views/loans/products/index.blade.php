@@ -24,7 +24,7 @@
             <x-product-card
                 :name="$product->name" :href="route('loans.products.show', $product)" :code="$product->code" icon="ph-money-wavy" :color="$product->interest_method === 'flat' ? '#6E72A8' : '#C2542D'" :active="$product->is_active"
                 :rate="(float) $product->interest_rate.'%'"
-                :rate-note="($product->rate_frequency === 'annually' ? 'a year' : 'a month').', '.($product->interest_method === 'flat' ? 'flat' : 'declining balance')"
+                :rate-note="(\App\Models\LoanProduct::RATE_PERIODS[$product->rate_frequency] ?? 'per month').', '.($product->interest_method === 'flat' ? 'flat' : 'declining balance')"
                 :terms="[
                     'Smallest loan' => 'TZS '.number_format($product->min_amount),
                     'Largest loan' => 'TZS '.number_format($product->max_amount),

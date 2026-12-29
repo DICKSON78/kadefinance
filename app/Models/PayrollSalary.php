@@ -11,7 +11,7 @@ class PayrollSalary extends Model
 
     protected $fillable = [
         'employee_id', 'payroll_month', 'payroll_run_id', 'basic_salary', 'total_earnings',
-        'total_deductions', 'gross_pay', 'net_pay', 'working_days', 'present_days', 'lop_days',
+        'total_deductions', 'gross_pay', 'taxable_pay', 'net_pay', 'working_days', 'present_days', 'lop_days',
         'paid_leaves', 'status', 'payment_date', 'payment_mode', 'notes', 'journal_id',
         'approved_by', 'approved_at',
     ];
@@ -24,6 +24,7 @@ class PayrollSalary extends Model
         'total_deductions' => 'decimal:2',
         'gross_pay' => 'decimal:2',
         'net_pay' => 'decimal:2',
+        'taxable_pay' => 'decimal:2',
         'working_days' => 'float',
         'present_days' => 'float',
         'lop_days' => 'float',

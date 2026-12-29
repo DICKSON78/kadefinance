@@ -5,6 +5,7 @@
 @section('content')
 <x-page-head icon="ph-user-circle" title="{{ $client->full_name }}" subtitle="{{ $client->client_no }} · <a href='{{ route('clients.index') }}' class='hover:underline' style='color:#4E5186;'>Clients</a>">
     <x-slot:actions>
+        <a href="{{ route('clients.statement', $client) }}" class="kade-btn kade-btn-outline"><i class="ph ph-file-text"></i><span>Statement</span></a>
         @can('loans.apply')
         <a href="{{ route('loans.create', ['client_id' => $client->id]) }}" class="kade-btn kade-btn-primary">
             <i class="ph ph-money-wavy"></i>
@@ -16,6 +17,7 @@
             <i class="ph ph-pencil-simple"></i>
             <span>Edit</span>
         </a>
+        @can('clients.move')<a href="{{ route('clients.moves', ['client' => $client->id]) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrows-left-right"></i><span>Move</span></a>@endcan
         <x-record-actions kind="client" :record="$client" labels />
         @endcan
     </x-slot:actions>
@@ -62,6 +64,8 @@
             <x-show-row icon="ph-buildings" tone="gray" label="Branch" value="{{ $client->branch?->name ?? '—' }}" />
         </x-section>
 
+        @include('clients._checks')
+
         <x-section icon="ph-briefcase" title="Work, bank and next of kin">
             @foreach([
                 ['ph-briefcase', 'blue', 'Employer', [$client->employer, $client->work_station]],
@@ -82,6 +86,8 @@
             <x-show-row icon="ph-list-bullets" tone="purple" label="Other Loans" value="{{ $client->other_loan_details ?? '—' }}" />
             <x-show-row icon="ph-eye" tone="{{ $client->is_pep ? 'red' : 'gray' }}" label="PEP Status" value="{{ $client->is_pep ? 'PEP — enhanced due diligence' : 'Not a PEP' }}" />
             <x-show-row icon="ph-signature" tone="{{ $client->consent_shared ? 'green' : 'gray' }}" label="Data-Sharing Consent" value="{{ $client->consent_shared ? 'Consented ' . ($client->consent_date?->format('d M Y') ?? '') : 'Not consented' }}" />
+            <x-show-row icon="ph-megaphone" tone="{{ $client->no_campaigns ? 'gray' : 'green' }}" label="Campaign messages" value="{{ $client->no_campaigns ? 'Does not want them' : 'Gets them' }}" />
+            @can('clients.manage')<form method="POST" action="{{ route('clients.messages', $client) }}" class="pt-3">@csrf<input type="hidden" name="no_campaigns" value="{{ $client->no_campaigns ? 0 : 1 }}"><button class="kade-btn kade-btn-outline kade-btn-sm">{{ $client->no_campaigns ? 'Send campaign messages again' : 'Stop campaign messages' }}</button></form>@endcan
         </x-section>
 
         <x-section icon="ph-users-three" title="Groups & Centers" subtitle="Memberships held by this client">
@@ -157,6 +163,14 @@
             </table>
         </x-data-card>
 
+        @if($client->sharedLoans->isNotEmpty())
+        <x-data-card title="Loans owed together with others" :count="$client->sharedLoans->count()">
+            <table class="kade-table"><thead><tr><th>Number</th><th>Borrower</th><th class="text-right">Owed</th><th>Status</th></tr></thead><tbody>
+                @foreach($client->sharedLoans as $shared)<tr><td><a class="font-semibold hover:underline" href="{{ route('loans.show', $shared) }}">{{ $shared->loan_no }}</a></td><td>{{ $shared->client?->full_name }}</td><td class="text-right tabular-nums">{{ number_format(in_array($shared->status, ['Disbursed', 'Active'], true) ? $shared->outstanding_balance : 0) }}</td><td><span class="badge badge-gray">{{ str_replace('_', ' ', $shared->status) }}</span></td></tr>@endforeach
+            </tbody></table>
+        </x-data-card>
+        @endif
+
         <!-- Savings accounts -->
         <x-data-card title="Savings Accounts" :count="$client->savingsAccounts->count()">
             <table class="kade-table">
@@ -231,6 +245,10 @@
             </x-section>
         </div>
 
+        @if($surveys->isNotEmpty() || $client->surveyReplies->isNotEmpty())<section class="card p-5">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4"><h2 class="font-semibold">Surveys</h2>@can('clients.manage')<div class="flex flex-wrap gap-2">@foreach($surveys as $survey)<a href="{{ route('surveys.ask', [$survey, $client]) }}" class="kade-btn kade-btn-outline kade-btn-sm">{{ $survey->name }}</a>@endforeach</div>@endcan</div>
+            <ul class="space-y-2 text-sm">@forelse($client->surveyReplies->sortByDesc('taken_on')->take(10) as $reply)<li class="flex flex-wrap justify-between gap-x-4"><span>{{ $reply->taken_on->format('d M Y') }}, {{ $reply->survey?->name }}</span><span class="font-medium">{{ $reply->score }} points{{ $reply->band ? ', '.$reply->band : '' }}{{ $reply->likelihood !== null ? ' ('.round($reply->likelihood, 1).'%)' : '' }}</span></li>@empty<li class="text-gray-600">Not asked yet.</li>@endforelse</ul></section>@endif
+        <x-extra-forms kind="client" :record="$client" />
         @include('partials.documents', ['kind' => 'client', 'owner' => $client, 'types' => \App\Models\Document::LOAN_TYPES, 'canAdd' => auth()->user()->can('clients.manage'), 'canDelete' => auth()->user()->can('clients.manage')])
     </div>
 </div>

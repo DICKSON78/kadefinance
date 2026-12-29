@@ -33,6 +33,7 @@ class Claim extends Model
         'loss_on' => 'date', 'notified_on' => 'date', 'acknowledged_on' => 'date', 'documents_on' => 'date', 'assessor_on' => 'date', 'report_on' => 'date',
         'decided_on' => 'date', 'voucher_on' => 'date', 'signed_on' => 'date', 'closed_on' => 'date',
         'estimate' => 'decimal:2', 'assessed_amount' => 'decimal:2', 'excess' => 'decimal:2', 'approved_amount' => 'decimal:2',
+        'screening' => 'array', 'screened_at' => 'datetime',
     ];
 
     public function policy(): BelongsTo

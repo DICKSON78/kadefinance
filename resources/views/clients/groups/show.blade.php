@@ -137,4 +137,5 @@
         </x-section>
     </div>
 </div>
+<div class="mt-6"><x-extra-forms kind="group" :record="$group" /></div>
 @endsection

@@ -1,0 +1,56 @@
+<?php
+
+/*
+|--------------------------------------------------------------------------
+| Work that can need a second person
+|--------------------------------------------------------------------------
+| Route name => what it is called. An institution chooses which of these it
+| wants checked, and above what amount (see App\Services\Approvals). The route
+| must carry the `second` middleware, after its `can:`.
+|
+| amount  the form field that holds the money; without it, every use is checked.
+| for     'lenders' or 'insurers', when only that kind of institution has it.
+*/
+
+return [
+    'loans.writeoff' => ['label' => 'Write off a loan', 'for' => 'lenders'],
+    'loans.restructure.store' => ['label' => 'Restructure a loan', 'for' => 'lenders'],
+    'loans.waive' => ['label' => 'Waive interest, charges or part of a loan', 'amount' => 'amount', 'for' => 'lenders'],
+    'loans.respread' => ['label' => 'Give late amounts new dates', 'for' => 'lenders'],
+    'loans.correct' => ['label' => 'Add missing principal to a loan', 'amount' => 'amount', 'for' => 'lenders'],
+    'loans.chargeback' => ['label' => 'Record a payment the bank took back', 'amount' => 'amount', 'for' => 'lenders'],
+    'loans.adjustments.cancel' => ['label' => 'Take a change of a loan back', 'for' => 'lenders'],
+    'loans.undo_payout' => ['label' => 'Take the payout of a loan back', 'for' => 'lenders'],
+    'loans.undo_write_off' => ['label' => 'Take a write-off back', 'for' => 'lenders'],
+    'loans.pause.store' => ['label' => 'Pause the payments of a loan', 'for' => 'lenders'],
+    'loans.pauses.store' => ['label' => 'Pause the payments of many loans', 'for' => 'lenders'],
+    'loans.recoveries.reverse' => ['label' => 'Reverse money recovered on a written-off loan', 'for' => 'lenders'],
+    'loans.collaterals.sell' => ['label' => 'Sell collateral', 'amount' => 'price', 'for' => 'lenders'],
+    'loans.collateral_sales.reverse' => ['label' => 'Reverse a sale of collateral', 'for' => 'lenders'],
+    'loans.credit_lines.change' => ['label' => 'Change the limit of a credit line', 'amount' => 'limit_amount', 'for' => 'lenders'],
+    'loans.originators.pay' => ['label' => 'Pay commission to whoever brought loans', 'amount' => 'amount', 'for' => 'lenders'],
+    'loans.originators.reverse' => ['label' => 'Reverse a commission payment', 'for' => 'lenders'],
+    'loans.guarantees.take' => ['label' => 'Take held savings to pay a loan', 'amount' => 'amount', 'for' => 'lenders'],
+    'loans.refunds.store' => ['label' => 'Give money back to a borrower', 'amount' => 'amount', 'for' => 'lenders'],
+    'loans.refunds.reverse' => ['label' => 'Reverse money given back to a borrower', 'for' => 'lenders'],
+    'accounting.partners.claim' => ['label' => 'Claim loss cover from a lending partner', 'for' => 'lenders'],
+    'accounting.partners.pay' => ['label' => 'Record money of a lending partner', 'amount' => 'amount', 'for' => 'lenders'],
+    'loans.repayments.reverse' => ['label' => 'Reverse a repayment', 'for' => 'lenders'],
+    'savings.withdraw' => ['label' => 'Savings withdrawal', 'amount' => 'amount', 'for' => 'lenders'],
+    'savings.transfer.post' => ['label' => 'Transfer between savings accounts', 'amount' => 'amount', 'for' => 'lenders'],
+    'savings.overdraft' => ['label' => 'Overdraft on a savings account', 'amount' => 'overdraft_limit', 'for' => 'lenders'],
+    'savings.reverse' => ['label' => 'Reverse a savings movement', 'for' => 'lenders'],
+    'savings.shares.sell' => ['label' => 'Give shares back', 'for' => 'lenders'],
+    'savings.shares.reverse' => ['label' => 'Reverse a share movement', 'for' => 'lenders'],
+    'savings.dividends.approve' => ['label' => 'Approve a dividend', 'for' => 'lenders'],
+    'accounting.loan_fund.withdraw' => ['label' => 'Take money out of the loan fund', 'amount' => 'amount', 'for' => 'lenders'],
+    'ins.receipts.reverse' => ['label' => 'Reverse a premium receipt', 'for' => 'insurers'],
+    'accounting.expenses.store' => ['label' => 'Record an expense', 'amount' => 'amount'],
+    'accounting.expenses.reverse' => ['label' => 'Reverse an expense'],
+    'accounting.bills.pay' => ['label' => 'Pay a supplier', 'amount' => 'amount'],
+    'accounting.branch_cash.store' => ['label' => 'Send cash to another branch', 'amount' => 'amount'],
+    'accounting.journals.post' => ['label' => 'Post a journal written by hand'],
+    'accounting.journals.void' => ['label' => 'Cancel a journal'],
+    'payroll.approve_all' => ['label' => 'Approve the salaries of a month'],
+    'payroll.salary.approve' => ['label' => 'Approve one salary'],
+];

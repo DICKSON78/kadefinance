@@ -80,6 +80,7 @@
                 None
             @endforelse
         </td></tr>
+        @if($loan->coBorrowers->isNotEmpty())<tr><th>Borrowing Together</th><td>{{ $loan->coBorrowers->pluck('full_name')->implode(', ') }}. Each of them owes the whole loan.</td></tr>@endif
         <tr><th>Purpose of Loan</th><td>{{ $loan->purpose ?? '—' }}</td></tr>
     </table>
 
@@ -141,6 +142,12 @@
             <div class="sign-line">Borrower Signature &amp; Date</div>
             <p class="muted">{{ $loan->client?->full_name }}</p>
         </div>
+        @foreach($loan->coBorrowers as $person)
+        <div class="sign-box" style="margin-left:4%">
+            <div class="sign-line">Co-borrower Signature &amp; Date</div>
+            <p class="muted">{{ $person->full_name }}</p>
+        </div>
+        @endforeach
         <div class="sign-box" style="margin-left:4%">
             <div class="sign-line">Guarantor Signature &amp; Date</div>
             <p class="muted">{{ $loan->guarantor1?->full_name ?? 'N/A' }}</p>

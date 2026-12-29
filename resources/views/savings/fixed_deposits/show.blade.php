@@ -73,7 +73,10 @@
             <x-show-row icon="ph-flag-checkered" tone="red" label="Closed" value="{{ $deposit->closed_date?->format('d M Y') ?? '—' }}" />
             <x-show-row icon="ph-warning" tone="red" label="Early Close Penalty" value="{{ (float) $deposit->early_close_penalty ? 'TZS ' . number_format($deposit->early_close_penalty) : '—' }}" />
             <x-show-row icon="ph-coins" tone="green" label="Interest Paid" value="{{ (float) $deposit->interest_paid ? 'TZS ' . number_format($deposit->interest_paid) : '—' }}" />
-            <x-show-row icon="ph-arrow-clockwise" tone="gray" label="Auto Renewal" value="{{ $deposit->auto_renewal ? 'Yes' : 'No' }}" />
+            <x-show-row icon="ph-scales" tone="gold" label="Tax kept back" value="{{ (float) $deposit->tax_withheld ? 'TZS '.number_format($deposit->tax_withheld) : '—' }}" />
+            <x-show-row icon="ph-coins" tone="blue" label="Interest is paid" value="{{ \App\Models\FixedDeposit::INTEREST_EVERY[$deposit->interest_every ?? 'end'] }}{{ (float) $deposit->interest_paid_out ? ', TZS '.number_format($deposit->interest_paid_out).' so far' : '' }}" />
+            <x-show-row icon="ph-piggy-bank" tone="brand" label="Savings account" value="{{ $deposit->savingsAccount?->account_no ?? '—' }}" />
+            <x-show-row icon="ph-arrow-clockwise" tone="gray" label="On the last day" value="{{ \App\Models\FixedDeposit::AT_MATURITY[$deposit->at_maturity ?? 'wait'] }}" />
         </x-section>
     </div>
 
@@ -120,20 +123,11 @@
 </div>
 
 @if(in_array($deposit->status, ['Active', 'Matured']) && auth()->user()->can('savings.transact'))
-<x-modal id="closeDepositModal" icon="ph-x" title="Close Deposit" subtitle="Principal TZS {{ number_format($deposit->principal_amount) }}, interest earned to date TZS {{ number_format($earned) }}">
-    <form action="{{ route('savings.fixed_deposits.close', $deposit) }}" method="POST" class="space-y-4">
-        @csrf
-        @if($isEarly)
-        <div>
-            <label class="form-label">Early closing penalty (TZS, taken from the interest)</label>
-            <x-form.input type="number" name="early_close_penalty" min="0" max="{{ $earned }}" value="0"/>
-        </div>
-        @endif
-        <div class="flex items-center justify-end gap-3">
-            <button type="button" onclick="closeModal('closeDepositModal')" class="kade-btn kade-btn-outline">Cancel</button>
-            <button type="submit" class="kade-btn kade-btn-danger">Close and Pay Out</button>
-        </div>
-    </form>
-</x-modal>
+    @php
+        $now = $deposit->interestIfClosedOn(today());
+        $lines = array_filter(['Amount put in' => (float) $deposit->principal_amount, 'Interest to today' => $earned, 'Less for ending early' => $now - $earned, 'Interest already paid' => -(float) $deposit->interest_paid_out, 'Tax on interest' => -$tax])
+            + ['Client gets' => $deposit->principal_amount + $now - (float) $deposit->interest_paid_out - $tax];
+    @endphp
+    @include('savings._deposit_close', ['action' => route('savings.fixed_deposits.close', $deposit)] + ($isEarly && $deposit->early_cut === null ? ['typed' => $earned] : []))
 @endif
 @endsection

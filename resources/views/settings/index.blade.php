@@ -158,17 +158,18 @@
                         <label for="sms_gateway" class="form-label">SMS Gateway</label>
                         <x-form.select name="sms_gateway" id="sms_gateway">
                             <option value="log" {{ old('sms_gateway', $settings['sms_gateway'] ?? 'log') === 'log' ? 'selected' : '' }}>Log only (no real send)</option>
+                            <option value="macksms" @selected(old('sms_gateway', $settings['sms_gateway'] ?? '') === 'macksms')>MackSMS (Tanzania)</option>
                             <option value="africastalking" {{ old('sms_gateway', $settings['sms_gateway'] ?? '') === 'africastalking' ? 'selected' : '' }}>Africa's Talking</option>
                             <option value="twilio" {{ old('sms_gateway', $settings['sms_gateway'] ?? '') === 'twilio' ? 'selected' : '' }}>Twilio</option>
                         </x-form.select>
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div>
-                            <label for="sms_username" class="form-label">Username / Account SID</label>
+                            <label for="sms_username" class="form-label">Username / Account SID / Secret key</label>
                             <x-form.input type="text" name="sms_username" id="sms_username" value="{{ old('sms_username', $settings['sms_username'] ?? '') }}" />
                         </div>
                         <div>
-                            <label for="sms_api_key" class="form-label">API Key / Auth Token</label>
+                            <label for="sms_api_key" class="form-label">API Key / Auth Token / Secret code</label>
                             <x-form.input type="password" name="sms_api_key" id="sms_api_key" autocomplete="new-password" placeholder="{{ ($storedSecrets['sms_api_key'] ?? false) ? 'Saved — leave blank to keep' : '' }}" />
                         </div>
                         <div>
@@ -183,12 +184,14 @@
                     </div>
                 </div>
 
-                <div class="flex items-center justify-end mt-6">
+                <div class="flex flex-wrap items-center justify-end gap-3 mt-6">
+                    @if(($settings['sms_gateway'] ?? '') === 'macksms')<button type="submit" form="checkSms" class="kade-btn kade-btn-outline">Check the account</button>@endif
                     <button type="submit" class="kade-btn kade-btn-primary">
                         Save SMS Settings
                     </button>
                 </div>
             </form>
+            <form id="checkSms" method="POST" action="{{ route('settings.sms') }}">@csrf</form>
         </div>
     </div>
 
@@ -223,6 +226,20 @@
     </div>
     @endunless
 
+    @unless($institution->isInsurer())
+    <div class="card">
+        <div class="card-header"><h2 class="text-lg font-semibold text-gray-900">Pages for your clients</h2></div>
+        <div class="card-body">
+            <form method="POST" action="{{ route('settings.save') }}" class="space-y-4">@csrf
+                @foreach(['apply_on' => ['Anybody can ask for a loan on the web', 'It becomes a lead for your staff to call.', route('apply', $institution->code)], 'portal_on' => ['Clients can see their own loans and savings', 'They sign in with a code sent by SMS, so an SMS account must be set up above.', route('portal.sign_in', $institution->code)]] as $key => [$label, $hint, $link])
+                    <div><label class="flex items-start gap-2"><input type="hidden" name="{{ $key }}" value="0"><input type="checkbox" name="{{ $key }}" value="1" @checked(($settings[$key] ?? '0') === '1') class="mt-0.5 rounded border-gray-300"><span class="text-sm text-gray-700">{{ $label }}<span class="block text-xs text-gray-600">{{ $hint }}</span></span></label>
+                        @if(($settings[$key] ?? '0') === '1')<p class="text-sm mt-1 ml-6 break-all"><a href="{{ $link }}" target="_blank" rel="noopener" class="font-medium hover:underline">{{ $link }}</a></p>@endif</div>
+                @endforeach
+                <div class="flex justify-end"><button type="submit" class="kade-btn kade-btn-primary">Save</button></div>
+            </form>
+        </div>
+    </div>
+    @endunless
     <div class="card">
         <div class="card-header">
             <h2 class="text-lg font-semibold text-gray-900">Security</h2>

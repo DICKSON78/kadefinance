@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\InstitutionSetting;
 use App\Models\SystemSetting;
+use App\Services\SmsService;
 use App\Support\Tenant;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class SettingsController extends Controller
@@ -18,7 +20,7 @@ class SettingsController extends Controller
     ];
 
     /** Only an institution has these; the platform's gateway account is in its environment file. */
-    private const OWN_KEYS = ['clickpesa_enabled', 'clickpesa_client_id', 'clickpesa_api_key', 'clickpesa_webhook_secret', 'require_two_factor'];
+    private const OWN_KEYS = ['clickpesa_enabled', 'clickpesa_client_id', 'clickpesa_api_key', 'clickpesa_webhook_secret', 'require_two_factor', 'apply_on', 'portal_on'];
 
     private const SECRETS = ['smtp_password', 'sms_api_key', 'clickpesa_api_key', 'clickpesa_webhook_secret'];
 
@@ -44,6 +46,27 @@ class SettingsController extends Controller
         return view('settings.index', compact('settings', 'institution', 'storedSecrets'));
     }
 
+    /** Asks the SMS account whether the keys work, what is left and which names it may send as. Sends nothing. */
+    public function sms(SmsService $sms): RedirectResponse
+    {
+        $id = Tenant::institution()?->id;
+        try {
+            $account = $sms->account($id);
+        } catch (\RuntimeException $problem) {
+            return back()->withErrors(['general' => $problem->getMessage()]);
+        }
+        if (! $account) {
+            return back()->withErrors(['general' => 'Only a MackSMS account can be checked. Choose it, save, and check again.']);
+        }
+        $name = InstitutionSetting::group($id, 'sms_gateway', ['sms_sender_id'])['sms_sender_id'];
+        $problems = array_filter([
+            $account['balance'] <= 0 ? 'The keys work, but no SMS are left. Buy some first.' : null,
+            $account['senders'] === [] ? 'The account has no sender ID yet. Ask MackSMS for one.' : (in_array($name, $account['senders'], true) ? null : 'The sender ID must be one of these: '.implode(', ', $account['senders']).'.'),
+        ]);
+
+        return $problems ? back()->withErrors($problems) : back()->with('success', number_format($account['balance']).' SMS are left. They go out as '.$name.'.');
+    }
+
     public function save(Request $request)
     {
         $institution = Tenant::institution();
@@ -64,7 +87,7 @@ class SettingsController extends Controller
             'smtp_password' => ['nullable', 'string', 'max:255'],
             'smtp_from_address' => ['nullable', 'email'],
             'smtp_from_name' => ['nullable', 'string', 'max:100'],
-            'sms_gateway' => ['nullable', 'string', 'max:100'],
+            'sms_gateway' => ['nullable', 'in:log,macksms,africastalking,twilio'],
             'sms_username' => ['nullable', 'string', 'max:100'],
             'sms_api_key' => ['nullable', 'string', 'max:255'],
             'sms_sender_id' => ['nullable', 'string', 'max:50'],
@@ -74,6 +97,8 @@ class SettingsController extends Controller
             'clickpesa_api_key' => ['nullable', 'string', 'max:255'],
             'clickpesa_webhook_secret' => ['nullable', 'string', 'max:255'],
             'require_two_factor' => ['nullable', 'boolean'],
+            'apply_on' => ['nullable', 'boolean'],
+            'portal_on' => ['nullable', 'boolean'],
         ], ['clickpesa_client_id.required_if_accepted' => 'Enter the client ID from your Clickpesa account.']);
 
         foreach ($request->only($institution ? [...self::KEYS, ...self::OWN_KEYS] : self::KEYS) as $key => $value) {

@@ -31,6 +31,56 @@ class GatewayPayments
 
     public function __construct(private ClickpesaService $gateway) {}
 
+    /**
+     * Ask the borrower's phone to pay a loan. The money goes to the institution's own gateway account.
+     *
+     * @return array{transaction: ClickpesaTransaction, processed: bool}
+     *
+     * @throws \DomainException when nothing could be asked
+     */
+    public function requestLoan(Loan $loan, float $amount, ?int $userId): array
+    {
+        if (! $this->gateway->isConfigured($loan->institution_id)) {
+            throw new \DomainException('Clickpesa mobile payment gateway is not configured for this institution.');
+        }
+        $phone = ClickpesaService::normalizePhone($loan->client?->phone);
+        if (! $phone) {
+            throw new \DomainException('This client has no valid phone number for a mobile money request.');
+        }
+        $open = $this->unfinished()->where('loan_id', $loan->id)->latest('id')->first();
+        if ($open && ! $this->hasEnded($open)) {
+            throw new \DomainException('A payment request is already waiting on '.$open->phone.'. Try again in a few minutes.');
+        }
+
+        try {
+            $transaction = ClickpesaTransaction::create([
+                'institution_id' => $loan->institution_id, 'loan_id' => $loan->id, 'client_id' => $loan->client_id, 'order_reference' => $this->loanReference($loan),
+                'amount' => $amount, 'currency' => 'TZS', 'phone' => $phone, 'status' => 'Pending', 'initiated_by' => $userId,
+            ]);
+            $result = $this->gateway->initiateUssdPush($loan->institution_id, ['amount' => (string) $amount, 'currency' => 'TZS', 'orderReference' => $transaction->order_reference, 'phoneNumber' => $phone]);
+            $recorded = $this->apply($transaction, $result);
+        } catch (\Throwable $e) {
+            Log::error('Clickpesa USSD push failed', ['loan' => $loan->loan_no, 'error' => $e->getMessage()]);
+
+            throw new \DomainException('Mobile payment request failed: '.$e->getMessage(), previous: $e);
+        }
+        if ($transaction->refresh()->status === 'Failed') {
+            throw new \DomainException('Mobile payment request failed: '.($result['message'] ?? 'Unknown error'));
+        }
+
+        return ['transaction' => $transaction, 'processed' => $recorded['processed']];
+    }
+
+    /** Clickpesa takes letters and figures only, 20 at most. */
+    private function loanReference(Loan $loan): string
+    {
+        do {
+            $reference = 'C'.substr((string) preg_replace('/[^A-Za-z0-9]/', '', $loan->loan_no), 0, 10).random_int(1000, 9999);
+        } while (ClickpesaTransaction::withoutGlobalScopes()->where('order_reference', $reference)->exists());
+
+        return $reference;
+    }
+
     /** Ask a phone to pay an invoice of the platform. */
     public function requestInvoice(BillingInvoice $invoice, string $phone, ?int $userId): ClickpesaTransaction
     {
@@ -208,6 +258,13 @@ class GatewayPayments
     private function settleLoan(ClickpesaTransaction $transaction, float $amount): ?string
     {
         $loan = Loan::find($transaction->loan_id);
+
+        // Written off while the customer was paying: the money is still welcome.
+        if ($loan?->status === 'Written_Off' && $amount <= app(Recoveries::class)->left($loan)) {
+            app(Recoveries::class)->record($loan, $amount, today(), 'Clickpesa', 'Via Clickpesa '.$transaction->order_reference, null);
+
+            return null;
+        }
 
         if (! $loan || ! in_array($loan->status, ['Disbursed', 'Active'], true)) {
             return 'Received, but the loan is not open. Refund it or record it by hand.';

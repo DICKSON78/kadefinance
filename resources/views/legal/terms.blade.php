@@ -64,4 +64,8 @@
 
 <h2>12. Contact</h2>
 <p>Questions about these terms can be directed to <a href="mailto:{{ config("app.support_email") }}">{{ config("app.support_email") }}</a>.</p>
+
+<h2 id="photo-credits">13. Photo Credits</h2>
+<p>Photo on the sign-in and registration pages, cropped and tinted: <a href="https://commons.wikimedia.org/wiki/File:TanzaniaTraditional_Market_02.jpg" target="_blank" rel="noopener">Tanzania Traditional Market 02</a>
+   by Dieglop, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener license">CC BY-SA 4.0</a>.</p>
 @endsection

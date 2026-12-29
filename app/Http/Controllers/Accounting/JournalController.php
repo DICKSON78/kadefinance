@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Accounting;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\BankReconciliation;
+use App\Models\Branch;
 use App\Models\Coa;
 use App\Models\JournalEntry;
 use App\Models\JournalEntryLine;
 use App\Services\JournalPoster;
+use App\Support\Csv;
 use App\Support\ReportPeriod;
 use App\Support\Tenant;
 use Carbon\CarbonImmutable;
@@ -50,7 +52,7 @@ class JournalController extends Controller
 
     public function create(): View
     {
-        return view('accounting.journals.create', ['coas' => Coa::where('is_active', true)->orderBy('code')->get(), 'journal' => new JournalEntry]);
+        return view('accounting.journals.create', ['coas' => Coa::where('is_active', true)->orderBy('code')->get(), 'branches' => Branch::orderBy('name')->get(['id', 'name']), 'journal' => new JournalEntry]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -67,6 +69,7 @@ class JournalController extends Controller
 
         return view('accounting.journals.create', [
             'journal' => $journal->load('lines'),
+            'branches' => Branch::orderBy('name')->get(['id', 'name']),
             'coas' => Coa::where('is_active', true)->orWhereIn('id', $journal->lines->pluck('coa_id'))->orderBy('code')->get(),
         ]);
     }
@@ -91,6 +94,7 @@ class JournalController extends Controller
         $data = $request->validate([
             'entry_date' => ['required', 'date'],
             'description' => ['required', 'string', 'max:255'],
+            'branch_id' => ['nullable', Tenant::exists('branches')],
             'lines' => ['required', 'array', 'min:2'],
             'lines.*.coa_id' => ['required', Tenant::exists('coas')],
             'lines.*.debit' => ['nullable', 'numeric', 'min:0'],
@@ -120,7 +124,7 @@ class JournalController extends Controller
             } else {
                 $journal->journal_no = 'JE-'.date('Y').'-'.str_pad((JournalEntry::withoutGlobalScopes()->max('id') ?? 0) + 1, 5, '0', STR_PAD_LEFT);
             }
-            $journal->fill(['entry_date' => $data['entry_date'], 'description' => $data['description']])->save();
+            $journal->fill(['entry_date' => $data['entry_date'], 'description' => $data['description'], 'branch_id' => $data['branch_id'] ?? null])->save();
             $lines->each(fn (array $line) => JournalEntryLine::create(['journal_id' => $journal->id, ...$line]));
         });
     }
@@ -168,7 +172,8 @@ class JournalController extends Controller
         [$from, $to] = $this->dates($request);
 
         // The dates limit the movements that are added up, not only which accounts are listed.
-        $accounts = $this->movements($from, $to)->orderBy('code')->get()
+        $branch = $this->branch($request);
+        $accounts = $this->movements($from, $to, $branch?->id)->orderBy('code')->get()
             ->filter(fn (Coa $account) => $account->debits > 0 || $account->credits > 0)
             ->values();
 
@@ -176,6 +181,8 @@ class JournalController extends Controller
             'accounts' => $accounts,
             'totalDebit' => (float) $accounts->sum('debits'),
             'totalCredit' => (float) $accounts->sum('credits'),
+            'branch' => $branch,
+            'branches' => Branch::orderBy('name')->get(['id', 'name']),
             'from' => $from,
             'to' => $to,
         ]);
@@ -474,10 +481,38 @@ class JournalController extends Controller
             ->when($to, fn ($query) => $query->whereDate('entry_date', '<=', $to));
     }
 
-    /** Accounts with what was posted to each side between the dates, as `debits` and `credits`. */
-    private function movements(?string $from, ?string $to): Builder
+    private function branch(Request $request): ?Branch
     {
-        $lines = fn ($query) => $query->whereHas('journal', fn ($journal) => $this->posted($journal, $from, $to));
+        return $request->filled('branch') ? Branch::findOrFail($request->integer('branch')) : null;
+    }
+
+    /** What was posted to each account on each day or in each month, for a larger ledger elsewhere. */
+    public function totals(Request $request): View|StreamedResponse
+    {
+        $period = ReportPeriod::fromRequest($request);
+        $branch = $this->branch($request);
+        $byMonth = $request->query('by') === 'month';
+        $rows = JournalEntryLine::query()->whereHas('coa')->toBase()
+            ->join('journal_entries', 'journal_entries.id', '=', 'journal_entry_lines.journal_id')->join('coas', 'coas.id', '=', 'journal_entry_lines.coa_id')->leftJoin('branches', 'branches.id', '=', 'journal_entries.branch_id')
+            ->where('journal_entries.status', 'Posted')->whereDate('journal_entries.entry_date', '>=', $period->start)->whereDate('journal_entries.entry_date', '<=', $period->end)
+            ->when($branch, fn ($query) => $query->where('journal_entries.branch_id', $branch->id))
+            ->groupBy('journal_entries.entry_date', 'branches.name', 'coas.code', 'coas.name')
+            ->selectRaw('journal_entries.entry_date as day, branches.name as branch, coas.code, coas.name, SUM(debit) as debit, SUM(credit) as credit, COUNT(*) as entries')->get()
+            ->groupBy(fn ($row) => substr((string) $row->day, 0, $byMonth ? 7 : 10).'|'.$row->branch.'|'.$row->code)
+            ->map(fn (Collection $same, string $key) => ['when' => strtok($key, '|'), 'branch' => $same[0]->branch ?? '', 'code' => $same[0]->code, 'name' => $same[0]->name, 'debit' => round((float) $same->sum('debit'), 2), 'credit' => round((float) $same->sum('credit'), 2), 'entries' => (int) $same->sum('entries')])
+            ->sortBy([['when', 'asc'], ['branch', 'asc'], ['code', 'asc']])->values();
+
+        if ($request->query('export') === 'csv') {
+            return Csv::download('journal-totals-'.$period->end->toDateString().'.csv', [['When', 'Branch', 'Code', 'Account', 'Debit', 'Credit', 'Lines'], ...$rows->map(fn (array $row) => array_values($row))]);
+        }
+
+        return view('accounting.journal_totals', ['period' => $period, 'rows' => $rows, 'branch' => $branch, 'branches' => Branch::orderBy('name')->get(['id', 'name']), 'byMonth' => $byMonth]);
+    }
+
+    /** Accounts with what was posted to each side between the dates, as `debits` and `credits`. */
+    private function movements(?string $from, ?string $to, ?int $branchId = null): Builder
+    {
+        $lines = fn ($query) => $query->whereHas('journal', fn ($journal) => $this->posted($journal, $from, $to)->when($branchId, fn ($journal) => $journal->where('branch_id', $branchId)));
 
         return Coa::withSum(['journalLines as debits' => $lines], 'debit')->withSum(['journalLines as credits' => $lines], 'credit');
     }

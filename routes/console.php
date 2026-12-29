@@ -1,7 +1,13 @@
 <?php
 
+use App\Models\PayrollEmployee;
+use App\Services\Campaigns;
+use App\Services\Mailings;
+use App\Services\StaffExit;
+use App\Services\Webhooks;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
@@ -28,6 +34,14 @@ Schedule::command('payments:confirm', ['--quiet' => true])
     ->everyFiveMinutes()
     ->withoutOverlapping(10);
 
+// Messages for other systems leave within a minute of the work they tell of.
+Schedule::call(fn () => app(Webhooks::class)->send())->name('webhooks:send')->everyMinute()->withoutOverlapping(15);
+
+Schedule::call(function (): void {
+    DB::table('api_replies')->where('created_at', '<', now()->subDays(7))->delete();
+    DB::table('webhook_deliveries')->where('status', '!=', 'Waiting')->where('created_at', '<', now()->subDays(30))->delete();
+})->name('connections:clean')->dailyAt('04:00');
+
 Schedule::command('portfolio:maintenance', ['--quiet' => true])
     ->dailyAt('01:00')
     ->timezone('Africa/Dar_es_Salaam');
@@ -36,6 +50,16 @@ Schedule::command('notifications:repayment-reminders', ['--quiet' => true])
     ->dailyAt('07:00')
     ->timezone('Africa/Dar_es_Salaam');
 
+// Campaigns whose time has come, and messages that wait to leave.
+Schedule::call(fn () => app(Campaigns::class)->send())->name('campaigns:send')->everyMinute()->withoutOverlapping(15);
+
+Schedule::call(fn () => app(Mailings::class)->sendDue())->name('mailings:send')->dailyAt('07:30')->timezone('Africa/Dar_es_Salaam')->withoutOverlapping(120);
+
+Schedule::command('collections:remind', ['--quiet' => true])
+    ->dailyAt('09:00')
+    ->timezone('Africa/Dar_es_Salaam')
+    ->withoutOverlapping(60);
+
 Schedule::command('saas:renew', ['--quiet' => true])
     ->dailyAt('00:30')
     ->timezone('Africa/Dar_es_Salaam');
@@ -43,3 +67,9 @@ Schedule::command('saas:renew', ['--quiet' => true])
 Schedule::command('insurance:reminders', ['--quiet' => true])
     ->dailyAt('08:00')
     ->timezone('Africa/Dar_es_Salaam');
+
+// Someone whose last day was yesterday leaves the active staff and can no longer sign in.
+Schedule::call(function (): void {
+    PayrollEmployee::where('status', 'Active')->whereNotNull('exit_kind')->whereDate('exit_date', '<', today())->with('user')->get()
+        ->each(fn (PayrollEmployee $employee) => app(StaffExit::class)->finish($employee));
+})->name('staff:left')->dailyAt('00:10');

@@ -37,11 +37,8 @@
                     @endforeach
                 </div>
             </div>
-            <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-[#D3E3E1]">
-                <p class="text-sm">Built for Tanzanian microfinance institutions</p>
-                {{-- The licence of the photo asks for this line. --}}
-                <p class="text-xs">Photo, cropped: <a class="underline" href="https://commons.wikimedia.org/wiki/File:TanzaniaTraditional_Market_02.jpg" target="_blank" rel="noopener">Dieglop</a>, <a class="underline" href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener license">CC BY-SA 4.0</a></p>
-            </div>
+            {{-- The licence of the photo asks for a credit; it is at the end of the terms page. --}}
+            <p class="text-sm text-[#D3E3E1]">Built for Tanzanian microfinance institutions</p>
         </aside>
 
         <main class="auth-main flex items-center justify-center px-4 sm:px-6 py-10 min-h-screen">

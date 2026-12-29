@@ -7,14 +7,18 @@ use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\PayrollEmployee;
 use App\Models\PayrollEmployeePayhead;
+use App\Models\PayrollExtra;
 use App\Models\PayrollLeave;
 use App\Models\PayrollPayhead;
 use App\Models\StaffAdvance;
 use App\Models\StaffAttendance;
 use App\Models\StaffRecord;
 use App\Models\User;
+use App\Services\Payroll;
+use App\Services\StaffExit;
 use App\Support\LeaveRules;
 use App\Support\Tenant;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -108,7 +112,8 @@ class StaffController extends Controller
         return view('hr.staff.show', [
             'employee' => $employee,
             'balances' => LeaveRules::balances($employee),
-            'payheads' => $employee->payheads()->with('payhead')->where('is_active', true)->get(),
+            'payheads' => PayrollEmployeePayhead::inForce($employee, today(), today()),
+            'loans' => $employee->staffLoans()->latest('id')->get(),
             'salaries' => $employee->salaries()->latest('payroll_month')->take(12)->get(),
             'attendance' => $employee->attendances()->latest('day')->take(31)->get(),
         ]);
@@ -125,24 +130,73 @@ class StaffController extends Controller
         $salary = (float) $employee->basic_salary;
         $employee->update([...$data, 'emp_no' => $data['emp_no'] ?? $employee->emp_no, 'basic_salary' => $data['basic_salary'] ?? 0]);
 
+        app(Payroll::class)->refreshDrafts(null, $employee->id);
+
         AuditLog::record('UPDATE', $employee, $employee->emp_no, 'Updated employee '.$employee->full_name
             .($salary !== (float) $employee->basic_salary ? ', basic salary from TZS '.number_format($salary).' to TZS '.number_format((float) $employee->basic_salary) : ''));
 
         return redirect()->route('hr.staff.show', $employee)->with('success', "{$employee->full_name} updated.");
     }
 
-    public function toggle(PayrollEmployee $employee): RedirectResponse
+    /** Final dues worked out from the choices in the address, for the office to check and correct. */
+    public function leaving(Request $request, PayrollEmployee $employee, StaffExit $exit): View|RedirectResponse
     {
-        $employee->update(['status' => $employee->status === 'Active' ? 'Inactive' : 'Active']);
-        AuditLog::record('UPDATE', $employee, $employee->emp_no, "{$employee->full_name} is now ".strtolower($employee->status));
+        if (! $employee->joining_date) {
+            return redirect()->route('hr.staff.edit', $employee)->with('error', 'Fill in the day the employee started; final dues depend on it.');
+        }
+        $data = [...['last_day' => ($employee->exit_date ?? today())->toDateString(), 'kind' => $employee->exit_kind ?? 'Resigned', 'notice' => 'worked', 'days' => 5], ...$request->validate(self::leavingRules($employee, 'sometimes'))];
 
-        return back()->with('success', "{$employee->full_name} is now ".strtolower($employee->status).'.');
+        return view('hr.staff.leaving', [
+            'employee' => $employee, 'chosen' => $data, 'dues' => $exit->propose($employee, CarbonImmutable::parse($data['last_day']), $data['kind'], $data['notice'], (int) $data['days']),
+            'advances' => $employee->advances()->where('status', 'Active')->get()->sum(fn (StaffAdvance $advance) => $advance->balance()),
+            'assets' => $employee->assets()->get(),
+        ]);
+    }
+
+    public function leave(Request $request, PayrollEmployee $employee, StaffExit $exit): RedirectResponse
+    {
+        abort_unless($employee->joining_date !== null, 422);
+        $data = $request->validate([
+            ...self::leavingRules($employee, 'required'), 'reason' => ['nullable', 'string', 'max:255'],
+            'amounts' => ['array'], ...collect(PayrollExtra::LEAVING)->mapWithKeys(fn ($rule, string $kind) => ["amounts.{$kind}" => ['nullable', 'numeric', 'min:0']])->all(),
+        ]);
+        $exit->record($employee, CarbonImmutable::parse($data['last_day']), $data['kind'], $data['reason'] ?? null, array_map('floatval', $data['amounts'] ?? []));
+        AuditLog::record('UPDATE', $employee, $employee->emp_no, "{$employee->full_name} leaves after {$data['last_day']}: {$data['kind']}");
+
+        return redirect()->route('hr.staff.show', $employee)->with('success', 'Saved. The final dues are paid with the salary of '.substr($data['last_day'], 0, 7).'.');
+    }
+
+    public function comeBack(PayrollEmployee $employee, StaffExit $exit): RedirectResponse
+    {
+        $exit->undo($employee);
+        AuditLog::record('UPDATE', $employee, $employee->emp_no, "{$employee->full_name} is back at work");
+
+        return back()->with('success', "{$employee->full_name} is back at work.");
+    }
+
+    /** Every employee who leaves is given one (section 44 of the Act). */
+    public function certificate(PayrollEmployee $employee): View
+    {
+        abort_unless($employee->exit_date !== null, 404);
+
+        return view('hr.staff.certificate', ['employee' => $employee->load('branch')]);
+    }
+
+    /** @return array<string, list<mixed>> */
+    private static function leavingRules(PayrollEmployee $employee, string $need): array
+    {
+        return [
+            'last_day' => [$need, 'date_format:Y-m-d', 'after_or_equal:'.$employee->joining_date->toDateString()],
+            'kind' => [$need, Rule::in(array_keys(StaffExit::KINDS))],
+            'notice' => [$need, Rule::in(array_keys(StaffExit::NOTICE))],
+            'days' => [$need, 'integer', 'in:5,6'],
+        ];
     }
 
     /** The written particulars every employee must be given (section 15 of the Act). */
     public function particulars(PayrollEmployee $employee): View
     {
-        return view('hr.staff.particulars', ['employee' => $employee->load('branch'), 'allowances' => $employee->activePayheads()->with('payhead')->get()
+        return view('hr.staff.particulars', ['employee' => $employee->load('branch'), 'allowances' => PayrollEmployeePayhead::inForce($employee, today(), today())
             ->filter(fn ($item) => $item->payhead?->type === 'Earning' && $item->payhead->code !== 'BASIC')]);
     }
 
@@ -221,8 +275,6 @@ class StaffController extends Controller
             'place_of_recruitment' => ['nullable', 'string', 'max:255'],
             'weekly_hours' => ['nullable', 'numeric', 'min:1', 'max:45'],
             'job_description' => ['nullable', 'string', 'max:5000'],
-            'exit_date' => ['nullable', 'date', 'after_or_equal:joining_date'],
-            'exit_reason' => ['nullable', 'string', 'max:255'],
             'basic_salary' => ['nullable', 'numeric', 'min:0'],
             'bank_name' => ['nullable', 'string', 'max:120'],
             'bank_branch' => ['nullable', 'string', 'max:120'],

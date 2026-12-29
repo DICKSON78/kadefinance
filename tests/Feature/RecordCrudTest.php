@@ -115,7 +115,7 @@ class RecordCrudTest extends TestCase
             'center meeting' => ['center-meeting', ['notes' => 'Moved to the school']],
             'collateral' => ['collateral', ['description' => 'Toyota Hilux']],
             'follow-up' => ['follow-up', ['last_action_note' => 'Will pay on Friday']],
-            'fixed deposit' => ['fixed-deposit', ['auto_renewal' => 1]],
+            'fixed deposit' => ['fixed-deposit', ['at_maturity' => 'renew']],
             'recurring deposit' => ['recurring-deposit', ['installment_amount' => 25000]],
             'supplier bill' => ['supplier-bill', ['bill_no' => 'B2']],
             'loan fund account' => ['loan-fund-account', ['name' => 'Owners fund']],

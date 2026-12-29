@@ -8,7 +8,7 @@ class RecurringDepositInstallment extends Model
 {
     protected $fillable = [
         'recurring_deposit_id', 'installment_no', 'amount',
-        'due_date', 'paid_date', 'status',
+        'due_date', 'paid_date', 'status', 'payment_method',
     ];
 
     protected $casts = [

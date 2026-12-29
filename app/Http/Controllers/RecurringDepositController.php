@@ -2,19 +2,24 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AuditLog;
 use App\Models\Client;
 use App\Models\RecurringDeposit;
-use App\Services\JournalPoster;
+use App\Models\SavingsAccount;
+use App\Models\SavingsProduct;
+use App\Services\InterestTaxes;
+use App\Services\TermDeposits;
 use App\Support\Tenant;
 use Carbon\Carbon;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class RecurringDepositController extends Controller
 {
+    public function __construct(private readonly TermDeposits $deposits, private readonly InterestTaxes $taxes) {}
+
     public function index(Request $request)
     {
         $query = RecurringDeposit::with(['client']);
@@ -35,148 +40,85 @@ class RecurringDepositController extends Controller
         return view('savings.recurring_deposits.index', compact('deposits', 'stats'));
     }
 
-    public function create()
+    public function create(): View
     {
-        $clients = Client::where('is_active', true)->orderBy('first_name')->get();
-
-        return view('savings.recurring_deposits.create', compact('clients'))->with('deposit', new RecurringDeposit);
+        return view('savings.recurring_deposits.create', [
+            'deposit' => new RecurringDeposit, 'clients' => Client::where('is_active', true)->orderBy('first_name')->get(),
+            'products' => SavingsProduct::with('rateSteps')->where('is_active', true)->where('type', 'recurring_deposit')->orderBy('name')->get(),
+            'accounts' => SavingsAccount::where('status', 'Active')->orderBy('account_no')->get(['id', 'account_no', 'client_id', 'balance']),
+        ]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
             'client_id' => ['required', Tenant::exists('clients')],
+            'product_id' => ['nullable', Tenant::exists('savings_products')],
             'installment_amount' => ['required', 'numeric', 'min:1000'],
-            'total_installments' => ['required', 'integer', 'min:3'],
-            'interest_rate' => ['required', 'numeric', 'min:0'],
+            'total_installments' => ['required', 'integer', 'min:3', 'max:520'],
+            'installment_frequency' => ['nullable', Rule::in(array_keys(RecurringDeposit::EVERY))],
+            'interest_rate' => ['nullable', 'required_without:product_id', 'numeric', 'min:0', 'max:100'],
             'start_date' => ['nullable', 'date'],
+            'savings_account_id' => ['nullable', Tenant::exists('savings_accounts')],
+            'auto_pay' => ['nullable', 'boolean'],
+            'at_maturity' => ['nullable', 'in:wait,savings'],
         ]);
 
-        $institution = Tenant::institution();
-        $start = Carbon::parse($data['start_date'] ?? now());
+        try {
+            $product = SavingsProduct::where('type', 'recurring_deposit')->find($data['product_id'] ?? null);
+            $every = $data['installment_frequency'] ?? 'monthly';
+            $start = Carbon::parse($data['start_date'] ?? today());
+            $days = (int) $start->diffInDays(RecurringDeposit::dueOn($start, (int) $data['total_installments'], $every));
+            $agreed = isset($data['interest_rate']) && (! $product || $request->user()->can('savings.products')) ? (float) $data['interest_rate'] : null;
+            // The rate goes by what the client will have put in at the end.
+            $deposit = $this->deposits->openRecurring([
+                ...$this->deposits->terms($product, (float) $data['installment_amount'] * $data['total_installments'], $days, $agreed),
+                'client_id' => (int) $data['client_id'], 'installment_amount' => $data['installment_amount'], 'total_installments' => (int) $data['total_installments'], 'installment_frequency' => $every,
+                'start_date' => $start->toDateString(), 'savings_account_id' => $data['savings_account_id'] ?? null, 'auto_pay' => $request->boolean('auto_pay'), 'at_maturity' => $data['at_maturity'] ?? 'wait',
+                'institution_id' => Tenant::institution()?->id, 'branch_id' => $request->user()->branch_id,
+            ], $request->user()->id);
+        } catch (\DomainException $e) {
+            return back()->withErrors(['general' => $e->getMessage()])->withInput();
+        }
 
-        $deposit = DB::transaction(function () use ($data, $institution, $start) {
-            $deposit = RecurringDeposit::create([
-                'deposit_no' => 'RD-'.str_pad((RecurringDeposit::withoutGlobalScopes()->max('id') ?? 0) + 1, 5, '0', STR_PAD_LEFT),
-                'client_id' => $data['client_id'],
-                'installment_amount' => $data['installment_amount'],
-                'interest_rate' => $data['interest_rate'],
-                'installment_frequency' => 'monthly',
-                'total_installments' => $data['total_installments'],
-                'paid_installments' => 0,
-                'balance' => 0,
-                'start_date' => $start->toDateString(),
-                'maturity_date' => $start->copy()->addMonthsNoOverflow((int) $data['total_installments'])->toDateString(),
-                'status' => 'Active',
-                'institution_id' => $institution?->id,
-                'created_by' => Auth::id(),
-            ]);
-
-            // The first contribution is due on opening, the rest monthly after it.
-            for ($i = 0; $i < $data['total_installments']; $i++) {
-                $deposit->installments()->create([
-                    'installment_no' => $i + 1,
-                    'amount' => $data['installment_amount'],
-                    'due_date' => $start->copy()->addMonthsNoOverflow($i)->toDateString(),
-                    'status' => 'Pending',
-                ]);
-            }
-
-            return $deposit;
-        });
-
-        AuditLog::create([
-            'user_id' => Auth::id(),
-            'username' => auth()->user()->username,
-            'action' => 'CREATE',
-            'entity_type' => 'RecurringDeposit',
-            'entity_id' => $deposit->id,
-            'entity_code' => $deposit->deposit_no,
-            'summary' => 'Opened recurring deposit',
-            'institution_id' => $institution?->id,
-        ]);
-
-        return redirect()->route('savings.recurring_deposits.show', $deposit)
-            ->with('success', 'Recurring deposit opened: '.$deposit->deposit_no);
+        return redirect()->route('savings.recurring_deposits.show', $deposit)->with('success', 'Recurring deposit opened: '.$deposit->deposit_no);
     }
 
-    public function show(RecurringDeposit $deposit)
+    public function show(RecurringDeposit $deposit): View
     {
-        $deposit->load(['client', 'installments' => fn ($q) => $q->orderBy('installment_no')]);
+        $deposit->load(['client', 'product.rateSteps', 'savingsAccount', 'installments' => fn ($q) => $q->orderBy('installment_no')]);
+        $interest = $deposit->interestIfClosedOn(today());
 
-        return view('savings.recurring_deposits.show', compact('deposit'));
+        return view('savings.recurring_deposits.show', ['deposit' => $deposit, 'interest' => $interest, 'tax' => $this->taxes->on($deposit->client, $interest)]);
     }
 
     /** Receive the next unpaid contributions. */
-    public function pay(Request $request, RecurringDeposit $deposit)
+    public function pay(Request $request, RecurringDeposit $deposit): RedirectResponse
     {
-        $data = $request->validate(['installments' => ['nullable', 'integer', 'min:1']]);
-        $count = (int) ($data['installments'] ?? 1);
+        abort_unless($deposit->status === 'Active', 403, 'This deposit is not active.');
+        $data = $request->validate(['installments' => ['nullable', 'integer', 'min:1'], 'payment_method' => ['nullable', 'in:Cash,Bank,Mobile_Money,Savings']]);
 
-        $received = DB::transaction(function () use ($deposit, $count) {
-            $deposit = RecurringDeposit::whereKey($deposit->id)->lockForUpdate()->firstOrFail();
-            abort_unless($deposit->status === 'Active', 403, 'This deposit is not active.');
-
-            $unpaid = $deposit->installments()->where('status', '!=', 'Paid')->orderBy('installment_no')->limit($count)->get();
-            if ($unpaid->count() < $count) {
-                throw ValidationException::withMessages(['installments' => 'Only '.$unpaid->count().' installment(s) remain unpaid.']);
-            }
-
-            $journals = app(JournalPoster::class);
-            foreach ($unpaid as $installment) {
-                $installment->update(['status' => 'Paid', 'paid_date' => today()->toDateString()]);
-                $journals->post($journals->recurringDepositPayment($deposit, $installment, Auth::id()));
-            }
-
-            $amount = (float) $unpaid->sum('amount');
-            $deposit->update([
-                'paid_installments' => $deposit->paid_installments + $count,
-                'balance' => $deposit->balance + $amount,
-            ]);
-            $this->audit($deposit, 'DEPOSIT', "Received {$count} installment(s), TZS ".number_format($amount, 2));
-
-            return $amount;
-        });
+        try {
+            $received = $this->deposits->contribute($deposit, (int) ($data['installments'] ?? 1), $data['payment_method'] ?? 'Cash', $request->user()->id);
+        } catch (\DomainException $e) {
+            throw ValidationException::withMessages(['installments' => $e->getMessage()]);
+        }
 
         return back()->with('success', 'Received TZS '.number_format($received).'.');
     }
 
     /** Return the contributions with the interest earned so far. */
-    public function close(RecurringDeposit $deposit)
+    public function close(Request $request, RecurringDeposit $deposit): RedirectResponse
     {
-        $paidOut = DB::transaction(function () use ($deposit) {
-            $deposit = RecurringDeposit::whereKey($deposit->id)->lockForUpdate()->firstOrFail();
-            abort_unless(in_array($deposit->status, ['Active', 'Matured']), 403, 'This deposit is already closed.');
+        abort_unless(in_array($deposit->status, ['Active', 'Matured'], true), 403, 'This deposit is already closed.');
+        $data = $request->validate(['payment_method' => ['nullable', 'in:Cash,Bank,Mobile_Money,Savings']]);
 
-            $principal = (float) $deposit->balance;
-            $deposit->update([
-                'status' => 'Closed',
-                'closed_date' => today()->toDateString(),
-                'interest_paid' => $deposit->interestEarnedBy(today()),
-                'balance' => 0,
-            ]);
+        try {
+            $pays = $this->deposits->closeRecurring($deposit, $data['payment_method'] ?? 'Cash', $request->user()->id);
+        } catch (\DomainException $e) {
+            return back()->withErrors(['general' => $e->getMessage()]);
+        }
 
-            $journals = app(JournalPoster::class);
-            $journals->post($journals->recurringDepositClosed($deposit, $principal, Auth::id()));
-            $this->audit($deposit, 'CLOSE', 'Closed recurring deposit, interest paid TZS '.number_format((float) $deposit->interest_paid, 2));
-
-            return $principal + $deposit->interest_paid;
-        });
-
-        return back()->with('success', 'Deposit closed. Pay the client TZS '.number_format($paidOut).'.');
-    }
-
-    private function audit(RecurringDeposit $deposit, string $action, string $summary): void
-    {
-        AuditLog::create([
-            'user_id' => Auth::id(),
-            'username' => Auth::user()->username,
-            'action' => $action,
-            'entity_type' => 'RecurringDeposit',
-            'entity_id' => $deposit->id,
-            'entity_code' => $deposit->deposit_no,
-            'summary' => $summary,
-            'institution_id' => $deposit->institution_id,
-        ]);
+        return back()->with('success', ($data['payment_method'] ?? 'Cash') === 'Savings' ? 'Deposit closed. TZS '.number_format($pays).' is in the savings.' : 'Deposit closed. Pay the client TZS '.number_format($pays).'.');
     }
 }

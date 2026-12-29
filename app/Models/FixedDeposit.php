@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Support\DepositInterest;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class FixedDeposit extends Model
 {
@@ -14,7 +16,8 @@ class FixedDeposit extends Model
         'deposit_no', 'client_id', 'product_id', 'principal_amount', 'interest_rate',
         'tenor_days', 'start_date', 'maturity_date', 'expected_interest', 'maturity_amount',
         'auto_renewal', 'status', 'closed_date', 'early_close_penalty',
-        'interest_paid', 'renewed_from_id',
+        'interest_paid', 'renewed_from_id', 'savings_account_id', 'at_maturity', 'compounding', 'early_cut', 'early_rate',
+        'tax_withheld', 'paid_into', 'payment_method', 'interest_every', 'interest_paid_out', 'interest_paid_until',
         'institution_id', 'branch_id', 'created_by',
     ];
 
@@ -23,14 +26,43 @@ class FixedDeposit extends Model
         'maturity_date' => 'date',
         'closed_date' => 'date',
         'auto_renewal' => 'boolean',
+        'interest_paid_until' => 'date',
     ];
 
-    /** Simple interest for the days held, up to maturity. */
+    /** What happens by itself on the last day. */
+    public const AT_MATURITY = [
+        'wait' => 'Wait for the client', 'renew' => 'Start again with the interest added', 'renew_principal' => 'Start again, interest to savings', 'savings' => 'Everything to savings',
+    ];
+
+    public const INTEREST_EVERY = ['end' => 'At the end', 'month' => 'Every month', 'quarter' => 'Every three months'];
+
+    /** Interest for the days held, up to maturity. */
     public function interestEarnedBy(Carbon $date): float
     {
-        $days = max(0, (int) $this->start_date->diffInDays($date->copy()->startOfDay()->min($this->maturity_date)));
+        return $this->interestAt((float) $this->interest_rate, $date);
+    }
 
-        return round($this->principal_amount * $this->interest_rate / 100 * $days / 365);
+    /** Interest when the deposit is closed on a day. Before the last day the product may give less. */
+    public function interestIfClosedOn(Carbon $date): float
+    {
+        if ($this->early_cut === null || $date->copy()->startOfDay()->gte($this->maturity_date)) {
+            return $this->interestEarnedBy($date);
+        }
+        $days = max(0, (int) $this->start_date->diffInDays($date->copy()->startOfDay()));
+        $rate = $this->early_rate === 'held' && $this->product ? min((float) $this->interest_rate, $this->product->rateFor((float) $this->principal_amount, $days)) : (float) $this->interest_rate;
+
+        return $this->interestAt(max(0, $rate - (float) $this->early_cut), $date);
+    }
+
+    private function interestAt(float $rate, Carbon $date): float
+    {
+        return round(DepositInterest::earned((float) $this->principal_amount, $rate, $this->start_date, $date->copy()->startOfDay()->min($this->maturity_date), $this->compounding ?? 'none'));
+    }
+
+    /** @return BelongsTo<SavingsAccount, $this> Where interest, or the whole deposit, goes. */
+    public function savingsAccount(): BelongsTo
+    {
+        return $this->belongsTo(SavingsAccount::class);
     }
 
     public function client()

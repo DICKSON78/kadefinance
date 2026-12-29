@@ -25,7 +25,7 @@
                         <option value="{{ $product->id }}" {{ request('product_id') == $product->id ? 'selected' : '' }}
                             data-rate="{{ $product->interest_rate }}" data-method="{{ $product->interest_method }}"
                             data-pfee="{{ $product->processing_fee_pct ?? 0 }}" data-ifee="{{ $product->insurance_pct ?? 0 }}">
-                            {{ $product->name }} ({{ (float) $product->interest_rate }}%/{{ $product->rate_frequency === 'annually' ? 'yr' : 'mo' }}, {{ $product->duration_unit ?? 'months' }} - {{ $product->interest_method }})
+                            {{ $product->name }} ({{ (float) $product->interest_rate }}% {{ \App\Models\LoanProduct::RATE_PERIODS[$product->rate_frequency] ?? 'per month' }}, {{ $product->duration_unit ?? 'months' }} - {{ $product->interest_method }})
                         </option>
                     @endforeach
                 </x-form.select>
@@ -65,6 +65,7 @@
                         <th>#</th>
                         <th class="text-right">Principal</th>
                         <th class="text-right">Interest</th>
+                        @if(array_sum(array_column($rows, 'fees')) > 0)<th class="text-right">Fees</th>@endif
                         <th class="text-right">Total Due</th>
                         <th class="text-right">Outstanding Balance</th>
                     </tr>
@@ -75,6 +76,7 @@
                         <td>{{ $row['no'] }}</td>
                         <td class="text-right tabular-nums">TZS {{ number_format($row['principal']) }}</td>
                         <td class="text-right tabular-nums">TZS {{ number_format($row['interest']) }}</td>
+                        @if(array_sum(array_column($rows, 'fees')) > 0)<td class="text-right tabular-nums">TZS {{ number_format($row['fees']) }}</td>@endif
                         <td class="text-right tabular-nums font-semibold">TZS {{ number_format($row['total']) }}</td>
                         <td class="text-right tabular-nums">TZS {{ number_format($row['balance']) }}</td>
                     </tr>

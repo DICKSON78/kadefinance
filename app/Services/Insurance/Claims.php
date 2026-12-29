@@ -4,6 +4,7 @@ namespace App\Services\Insurance;
 
 use App\Models\Insurance\Claim;
 use App\Models\Insurance\ClaimMovement;
+use App\Models\Insurance\ClaimRule;
 use App\Models\Insurance\Policy;
 use App\Models\Insurance\PolicyItem;
 use Illuminate\Support\Facades\Auth;
@@ -16,7 +17,7 @@ class Claims
     /** Steps an officer dates, each only after the one before it. */
     public const DATED_STEPS = ['acknowledged_on', 'documents_on', 'assessor_on', 'report_on', 'voucher_on', 'signed_on'];
 
-    public function __construct(private Reinsurance $reinsurance, private Books $books) {}
+    public function __construct(private Reinsurance $reinsurance, private Books $books, private ClaimScreening $screening) {}
 
     /** @param  array<string, mixed>  $data */
     public function register(Policy $policy, array $data): Claim
@@ -34,6 +35,7 @@ class Claims
             ]);
             $this->reinsurance->attach($claim);
             $this->move($claim, 'Reserve', (float) $data['estimate'], ['note' => 'First estimate']);
+            $this->screening->run($claim);
 
             return $claim;
         });
@@ -61,6 +63,7 @@ class Claims
             if ($step === 'report_on') {
                 $claim->update(['excess' => $claim->policy->product->excessOn((float) $claim->assessed_amount)]);
                 $this->reserveTo($claim, max(0, (float) $claim->assessed_amount - (float) $claim->excess - $claim->total('Payment')), 'Assessor report');
+                $this->screening->run($claim);
             }
         });
     }
@@ -84,6 +87,11 @@ class Claims
             $this->must($claim->report_on !== null, 'The assessor report has to come first.');
             $limit = min((float) $claim->assessed_amount, $this->limit($claim->policy, $claim->item_id, $claim->loss_on->toDateString()));
             $this->must($amount <= $limit, 'The amount is above TZS '.number_format($limit).', the assessed loss or the sum insured.', 'amount');
+
+            $found = collect($this->screening->run($claim));
+            $stop = $found->firstWhere('action', ClaimRule::STOP);
+            $this->must($stop === null, 'A claim check stops this approval: '.($stop['text'] ?? ''));
+            $this->must($found->isEmpty() || filled($note), 'The claim checks found something. Write why the claim is still approved.', 'note');
 
             $claim->update(['status' => 'Approved', 'approved_amount' => $amount, 'decided_on' => today(), 'decided_by' => Auth::id(), 'decision_note' => $note]);
             $this->reserveTo($claim, max(0, $this->payable($claim)), 'Approved amount');

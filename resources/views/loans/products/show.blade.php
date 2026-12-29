@@ -35,6 +35,10 @@
         'Paid' => $product->duration_unit === 'weeks' ? 'Weekly' : 'Monthly',
         'Principal grace' => $grace($terms->grace_period_principal),
         'Interest grace' => $grace($terms->grace_period_interest),
+        'Days of interest' => \App\Models\LoanProduct::DAY_COUNTS[$product->day_count ?? 'periods'],
+        'Rounded to' => $product->round_to ? 'TZS '.number_format($product->round_to) : 'Not rounded',
+        'Down payment' => $percent($product->down_payment_pct),
+        'Settled first' => \App\Models\LoanProduct::payOrders()[$product->pay_order] ?? 'Interest, fees, late charges, principal',
     ]" />
     <x-terms title="Amount and term" :items="[
         'Smallest loan' => 'TZS '.number_format($product->min_amount),
@@ -42,6 +46,10 @@
         'Term' => $product->min_duration.' to '.$product->max_duration.' '.$product->duration_unit,
         'Collateral' => $product->requires_collateral ? 'Required' : 'Not required',
         'Guarantors' => $product->requires_guarantors ?: 'Not required',
+        'Collateral cover' => (float) $product->min_cover > 0 ? (float) $product->min_cover.'% of the principal' : 'Not checked',
+        'Savings held' => (float) $product->guaranteed_pct > 0 || (float) $product->own_savings_pct > 0 ? max((float) $product->guaranteed_pct, (float) $product->own_savings_pct).'% of the loan, '.(float) $product->own_savings_pct.'% of it the borrower\'s' : 'None',
+        'Between two loans' => $product->cooling_days ? $product->cooling_days.' days' : 'No wait',
+        'Loan steps' => $product->cycle_limits ? collect($product->cycle_limits)->map(fn ($step) => number_format($step))->implode(', then ') : 'None',
         'Largest installment' => $product->max_installment_share ? (float) $product->max_installment_share.'% of what the client keeps' : 'No limit',
     ]" />
     <x-terms title="Fees and penalty" :items="[
@@ -49,6 +57,9 @@
         'Insurance fee' => $percent($product->insurance_pct),
         'Insurer' => $product->insurer?->name ?? 'Own cover',
         'Late penalty' => $terms->penalty_description,
+        'Before a late charge' => $product->penalty_grace_days ? $product->penalty_grace_days.' days' : 'No extra days',
+        'Clearing early' => $percent($product->prepay_pct),
+        'Deposit kept' => $percent($product->deposit_pct),
     ]" />
 </div>
 

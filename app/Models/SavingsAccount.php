@@ -5,6 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 class SavingsAccount extends Model
@@ -17,6 +19,7 @@ class SavingsAccount extends Model
         'auto_renewal', 'auto_renewal_count', 'status',
         'opened_at', 'closed_at', 'institution_id', 'branch_id', 'created_by',
         'is_dormant', 'dormant_date', 'held_amount', 'held_reason',
+        'overdraft_limit', 'interest_to_id', 'unclaimed_amount', 'unclaimed_on',
     ];
 
     protected $casts = [
@@ -26,6 +29,7 @@ class SavingsAccount extends Model
         'auto_renewal' => 'boolean',
         'is_dormant' => 'boolean',
         'dormant_date' => 'date',
+        'unclaimed_on' => 'date',
     ];
 
     /**
@@ -39,6 +43,36 @@ class SavingsAccount extends Model
             ->where(fn (Builder $opened) => $opened->whereNull('opened_at')->orWhere('opened_at', '<', $date))
             ->whereDoesntHave('transactions', fn (Builder $transactions) => $transactions->withoutGlobalScopes()
                 ->whereIn('type', SavingsTransaction::BY_CLIENT)->where('created_at', '>=', $date));
+    }
+
+    /** Savings of this account that stand behind loans today. */
+    public function guaranteed(): float
+    {
+        return round(LoanGuarantee::withoutGlobalScopes()->where('savings_account_id', $this->id)->standing()->get()->sum(fn (LoanGuarantee $guarantee) => $guarantee->left()), 2);
+    }
+
+    /** What can still be promised or held. */
+    public function freeToHold(): float
+    {
+        return round(max(0, (float) $this->balance - (float) $this->held_amount - $this->guaranteed()), 2);
+    }
+
+    /** What the bank side may still take or pay out: the balance and the overdraft, less what is held. */
+    public function freeToSpend(): float
+    {
+        return round((float) $this->balance + (float) $this->overdraft_limit - (float) $this->held_amount - $this->guaranteed(), 2);
+    }
+
+    /** @return HasMany<ChargeApplication, $this> Charges whose day came but that are not paid yet. */
+    public function chargesDue(): HasMany
+    {
+        return $this->hasMany(ChargeApplication::class, 'reference_id')->where('reference_type', 'savings_account')->where('status', ChargeApplication::DUE)->orderBy('due_on')->orderBy('id');
+    }
+
+    /** @return BelongsTo<SavingsAccount, $this> The account that gets the interest of this one. */
+    public function interestTo(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'interest_to_id');
     }
 
     /** The last day of the product's lock-in, or null once the money is free. */

@@ -63,6 +63,7 @@ class BranchPerformanceController extends Controller
             $id = $request->integer('branch');
 
             return view('reports.branches.show', $view + [
+                'branch' => Branch::find($id),
                 'row' => $rows->firstWhere('id', $id),
                 'previousTrend' => $performance->trend(previous: true),
                 'methods' => $performance->collectedByMethod($id),

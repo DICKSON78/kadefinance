@@ -114,4 +114,5 @@
         </div>
     </section>
 </div>
+@if($branch)<div class="mt-4 no-print"><x-extra-forms kind="branch" :record="$branch" /></div>@endif
 @endsection

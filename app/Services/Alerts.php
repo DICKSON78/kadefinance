@@ -2,9 +2,15 @@
 
 namespace App\Services;
 
+use App\Models\ApprovalRequest;
+use App\Models\BranchTransfer;
+use App\Models\ClientMove;
+use App\Models\CollectionCase;
 use App\Models\Insurance\Claim;
 use App\Models\Insurance\Policy;
+use App\Models\Lead;
 use App\Models\Loan;
+use App\Models\LoanSalesCheck;
 use App\Models\PayrollEmployee;
 use App\Models\User;
 use App\Notifications\Alert;
@@ -63,6 +69,51 @@ class Alerts
         ));
     }
 
+    public function collateralShort(int $institutionId, int $count): void
+    {
+        $this->send($this->staff($institutionId, 'loans.approve'), new Alert(
+            'Collateral is worth too little', $count === 1 ? '1 more loan is not covered.' : "{$count} more loans are not covered.", $this->path('loans.collaterals'), 'ph-shield-warning',
+        ));
+    }
+
+    public function leadCame(Lead $lead): void
+    {
+        $staff = $lead->officer ? collect([$lead->officer]) : $this->staff($lead->institution_id, 'clients.manage')->filter(fn (User $user) => ! $user->branch_id || ! $lead->branch_id || $user->branch_id === $lead->branch_id);
+        $this->send($staff, new Alert('Somebody wants a loan', $lead->full_name.($lead->amount ? ', TZS '.number_format($lead->amount) : '').'. Call '.$lead->phone.'.', $this->path('leads.show', $lead), 'ph-user-focus'));
+    }
+
+    /** A business sells less than its loan was built on. */
+    public function salesShort(LoanSalesCheck $check): void
+    {
+        $this->send($this->owners($check->loan), new Alert(
+            $check->result === 'Breach' ? 'Sales repay too little' : 'Sales bring less than expected', $this->describe($check->loan, (float) $check->received).' came in of TZS '.number_format((float) $check->expected).' expected.', $this->path('loans.show', $check->loan), 'ph-chart-line-down',
+        ));
+    }
+
+    public function clientMoveAsked(ClientMove $move): void
+    {
+        $staff = User::where('institution_id', $move->institution_id)->where('is_active', true)->with('roles')->get()->filter(fn (User $user) => Gate::forUser($user)->allows('clients.move') && app(ClientMoves::class)->mayAnswer($move, $user));
+        $this->send($staff->toBase(), new Alert('A client wants to move', $move->client->full_name.' should go to '.$move->toBranch->name.'.', $this->path('clients.moves'), 'ph-arrows-left-right'));
+    }
+
+    public function clientMoveAnswered(ClientMove $move): void
+    {
+        $this->send(User::whereKey(array_filter([$move->asked_by, $move->to_officer_id]))->where('is_active', true)->get()->toBase(), new Alert(
+            $move->status === 'Accepted' ? 'The client moved' : 'The client stays', $move->client->full_name.($move->status === 'Accepted' ? ' is now at '.$move->toBranch->name.'.' : ': '.($move->decision_note ?: 'the other branch did not agree').'.'), $this->path('clients.moves'), 'ph-arrows-left-right',
+        ));
+    }
+
+    public function branchCashSent(BranchTransfer $transfer): void
+    {
+        $staff = $this->staff($transfer->institution_id, 'till.open')->filter(fn (User $user) => ! $user->branch_id || $user->branch_id === $transfer->to_branch_id);
+        $this->send($staff, new Alert('Cash is on the way', 'TZS '.number_format($transfer->amount).' from '.$transfer->fromBranch->name.'. Count it when it comes.', $this->path('accounting.branch_cash'), 'ph-truck'));
+    }
+
+    public function caseNeedsWork(CollectionCase $case, string $text): void
+    {
+        $this->send(User::whereKey($case->assigned_to)->where('is_active', true)->get()->toBase(), new Alert('A late loan needs you', $text, $this->path('loans.cases.show', $case), 'ph-phone-call'));
+    }
+
     /** An employee asked for something, or the office wrote it down for them. */
     public function staffRequest(PayrollEmployee $employee, string $what, string $route): void
     {
@@ -117,6 +168,21 @@ class Alerts
         ));
     }
 
+    public function approvalAsked(ApprovalRequest $held): void
+    {
+        $this->send($this->staff($held->institution_id, 'approvals.decide')->where('id', '!==', $held->made_by), new Alert(
+            'A second person is needed', $held->describe().'. Asked by '.$held->maker->name.'.', $this->path('approvals.index', ['open' => $held->id]), 'ph-check-square-offset',
+        ));
+    }
+
+    public function approvalDecided(ApprovalRequest $held): void
+    {
+        $agreed = $held->status === 'Agreed';
+        $this->send(User::whereKey($held->made_by)->where('is_active', true)->get()->toBase(), new Alert(
+            $agreed ? 'Agreed and done' : 'Refused', $held->describe().($held->note ? ': '.$held->note : '.'), $this->path('approvals.index', ['open' => $held->id]), $agreed ? 'ph-check-circle' : 'ph-x-circle',
+        ));
+    }
+
     public function invoiceIssued(int $institutionId, string $invoiceNo, float $amount): void
     {
         $this->send($this->staff($institutionId, 'billing.manage'), new Alert(
@@ -143,16 +209,30 @@ class Alerts
         }
 
         if (Tenant::institution()?->isInsurer()) {
-            return $this->insuranceWaiting($user);
+            return [...$this->insuranceWaiting($user), ...$this->secondPerson($user)];
         }
 
         $decisions = $user->can('loans.approve') ? Loan::where('status', 'Pending')->get(['id', 'created_by'])->filter(fn (Loan $loan) => $user->can('loans.approve', $loan)) : collect();
+        $leads = $user->can('clients.manage') ? Lead::open()->where(fn ($query) => $query->whereNull('assigned_to')->orWhere('assigned_to', $user->id))->where(fn ($query) => $query->where('status', 'New')->orWhereDate('follow_up_on', '<=', today()))->get(['id']) : collect();
         $payouts = $user->can('loans.disburse') ? Loan::where('status', 'Approved')->get(['id']) : collect();
 
         return array_values(array_filter([
             $this->waiting($decisions, 'application', 'Waiting for a decision', 'ph-tray', $this->path('loans.applications')),
+            $this->waiting($leads, 'lead', 'People to call about a loan', 'ph-user-focus', $this->path('leads.index'), 'leads.show'),
             $this->waiting($payouts, 'approved loan', 'Ready to be paid out', 'ph-hand-deposit', $this->path('loans.index', ['status' => 'Approved'])),
+            ...$this->secondPerson($user),
         ]));
+    }
+
+    /** @return list<array{title: string, body: string, icon: string, url: string, loans: list<string>}> */
+    private function secondPerson(User $user): array
+    {
+        $held = $user->can('approvals.decide') ? ApprovalRequest::where('status', ApprovalRequest::WAITING)->where('made_by', '!=', $user->id)->pluck('id') : collect();
+
+        return $held->isEmpty() ? [] : [[
+            'title' => $held->count().' to agree to', 'body' => 'A colleague needs a second person', 'icon' => 'ph-check-square-offset', 'url' => $this->path('approvals.index'),
+            'loans' => $held->map(fn (int $id) => $this->path('approvals.index', ['open' => $id]))->all(),
+        ]];
     }
 
     /** @return list<array{title: string, body: string, icon: string, url: string, loans: list<string>}> */
@@ -197,7 +277,7 @@ class Alerts
             'body' => $body,
             'icon' => $icon,
             'url' => $url,
-            'loans' => $loans->map(fn (Loan|Policy|Claim $row) => $this->path($route, $row))->values()->all(),
+            'loans' => $loans->map(fn (Loan|Policy|Claim|Lead $row) => $this->path($route, $row))->values()->all(),
         ];
     }
 

@@ -8,6 +8,7 @@ use App\Models\JournalEntry;
 use App\Models\JournalEntryLine;
 use App\Models\LoanProduct;
 use App\Models\SavingsProduct;
+use App\Models\TillMovement;
 use App\Models\TillSession;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -22,6 +23,14 @@ class Till
     /** Reversal journals and what they undo. */
     private const REVERSALS = [
         'loan_repayment_reversal' => ['loan_repayment'],
+        'branch_transfer_back' => ['branch_transfer_out'],
+        'loan_recovery_reversal' => ['loan_recovery'],
+        'collateral_sale_reversal' => ['collateral_sale'],
+        'client_refund_reversal' => ['client_refund'],
+        'loan_disbursement_reversal' => ['loan_disbursement'],
+        'loan_adjustment_reversal' => ['loan_adjustment'],
+        'originator_payment_reversal' => ['originator_payment'],
+        'share_movement_reversal' => ['share_movement'],
         'savings_reversal' => ['savings_deposit', 'savings_withdrawal'],
         'expense_reversal' => ['expense'],
         'vicoba_meeting_reversal' => ['vicoba_meeting'],
@@ -74,11 +83,32 @@ class Till
         });
     }
 
+    /**
+     * More cash from the safe into an open drawer (above zero), or back to the safe (below zero).
+     * Both are cash in hand of the branch, so the books do not change.
+     */
+    public function moveCash(TillSession $session, float $amount, ?string $note, User $by): TillMovement
+    {
+        return DB::transaction(function () use ($session, $amount, $note, $by): TillMovement {
+            $session = TillSession::whereKey($session->id)->lockForUpdate()->firstOrFail();
+            if ($session->closed_at) {
+                throw new \DomainException('This till is already closed.');
+            }
+            if ($amount < 0 && -$amount > $this->expected($session)) {
+                throw new \DomainException('The till holds only TZS '.number_format($this->expected($session)).'.');
+            }
+            $movement = $session->safeMovements()->create(['institution_id' => $session->institution_id, 'amount' => $amount, 'note' => $note, 'created_by' => $by->id]);
+            AuditLog::record('UPDATE', $session, $session->user->name, 'TZS '.number_format(abs($amount)).($amount > 0 ? ' from the safe to the till' : ' from the till to the safe'));
+
+            return $movement;
+        });
+    }
+
     public function expected(TillSession $session): float
     {
         $sum = $this->movements($session)->toBase()->selectRaw('COALESCE(SUM(debit), 0) - COALESCE(SUM(credit), 0) as cash')->value('cash');
 
-        return round($session->opening_amount + (float) $sum, 2);
+        return round($session->opening_amount + (float) $sum + (float) $session->safeMovements()->sum('amount'), 2);
     }
 
     /** @return Builder<JournalEntryLine> Every line that put cash in or took it out. */
@@ -105,7 +135,7 @@ class Till
     }
 
     /** @return list<int> Cash in hand, and the cash accounts some products have of their own. */
-    private function cashAccounts(int $institutionId): array
+    public function cashAccounts(int $institutionId): array
     {
         $own = LoanProduct::withoutGlobalScopes()->where('institution_id', $institutionId)->whereNotNull('coa_cash_account')->pluck('coa_cash_account')
             ->merge(SavingsProduct::withoutGlobalScopes()->where('institution_id', $institutionId)->whereNotNull('coa_cash_account')->pluck('coa_cash_account'));

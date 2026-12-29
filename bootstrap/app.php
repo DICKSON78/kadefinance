@@ -1,10 +1,13 @@
 <?php
 
 use App\Http\Middleware\CheckTrialStatus;
+use App\Http\Middleware\ClientPages;
 use App\Http\Middleware\EnsureAppInstalled;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\LogActivity;
+use App\Http\Middleware\NeedsSecondPerson;
 use App\Http\Middleware\RequireOpenTill;
+use App\Http\Middleware\SaveFormOnce;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\TenantMiddleware;
 use App\Support\ErrorAlert;
@@ -16,6 +19,7 @@ use Illuminate\Http\Request;
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
+        api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
@@ -23,6 +27,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'log.activity' => LogActivity::class,
             'app' => EnsureAppInstalled::class,
+            'client.pages' => ClientPages::class,
+            'second' => NeedsSecondPerson::class,
             'super.admin' => EnsureSuperAdmin::class,
             'till' => RequireOpenTill::class,
             'trial' => CheckTrialStatus::class,
@@ -32,6 +38,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->appendToGroup('web', [
             TenantMiddleware::class,
+            SaveFormOnce::class,
         ]);
 
         // Clickpesa sends unsigned webhook POSTs from its servers.

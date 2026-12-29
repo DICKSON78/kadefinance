@@ -5,7 +5,7 @@
             @forelse($transactions as $transaction)
                 <tr>
                     <td>{{ $transaction->created_at?->format('d M Y') }}</td>
-                    <td class="!whitespace-normal min-w-48"><span class="font-medium">{{ str_replace('_', ' ', $transaction->type) }}</span><span class="block text-xs text-gray-600">{{ $transaction->description }}</span></td>
+                    <td class="!whitespace-normal min-w-48"><span class="font-medium">{{ $transaction->name() }}</span><span class="block text-xs text-gray-600">{{ $transaction->description }}</span></td>
                     <td>{{ $transaction->reference }}
                         @if($transaction->reversed_at)<span class="badge badge-gray" title="{{ $transaction->reversal_reason }}">Reversed</span>
                         @elseif(in_array($transaction->type, ['Deposit', 'Withdrawal']) && $account->status === 'Active' && auth()->user()->can('savings.reverse'))

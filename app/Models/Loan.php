@@ -2,8 +2,12 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
@@ -15,6 +19,7 @@ class Loan extends Model
         'loan_no', 'product_id', 'client_id', 'client_type',
         'applied_amount', 'approved_amount', 'disbursed_amount',
         'tenor', 'tenor_unit', 'interest_rate', 'purpose',
+        'base_rate_id', 'rate_margin', 'installment_fee', 'installment_fee_pct',
         'rate_frequency', 'interest_method', 'amortization_type',
         'grace_period_principal', 'grace_period_interest', 'penalty_rate', 'penalty_type',
         'status', 'application_date', 'approval_date', 'approved_by',
@@ -29,6 +34,9 @@ class Loan extends Model
         'is_restructured', 'restructured_at', 'restructure_count',
         'group_id', 'repayment_source', 'monthly_income', 'monthly_expenses', 'other_installments', 'payout_method', 'payout_account',
         'approval_note', 'refinances_loan_id', 'refinanced_amount',
+        'funding_partner_id', 'partner_share', 'partner_interest_share', 'min_cover', 'credit_line_id', 'originator_id', 'originator_commission', 'sales_share', 'expected_sales', 'sales_near_pct', 'sales_breach_pct',
+        'pay_order', 'pay_order_late', 'pays_oldest_first', 'penalty_grace_days', 'round_to', 'day_count', 'broken_interest', 'prepay_pct', 'down_payment_pct', 'deposit_pct',
+        'security_deposit', 'first_due_on', 'frozen_on', 'freeze_reason',
     ];
 
     protected $casts = [
@@ -41,6 +49,10 @@ class Loan extends Model
         'dormant_date' => 'date',
         'written_off_at' => 'date',
         'restructured_at' => 'date',
+        'first_due_on' => 'date',
+        'frozen_on' => 'date',
+        'pays_oldest_first' => 'boolean',
+        'broken_interest' => 'boolean',
         'is_non_accrual' => 'boolean',
         'is_dormant' => 'boolean',
         'is_restructured' => 'boolean',
@@ -71,7 +83,24 @@ class Loan extends Model
     {
         return $this->monthly_income === null
             ? null
-            : (float) $this->monthly_income - (float) $this->monthly_expenses - (float) $this->other_installments;
+            : (float) $this->monthly_income - (float) $this->monthly_expenses - (float) $this->other_installments + $this->coBorrowersCapacity();
+    }
+
+    /** What the people who borrow together with the client keep each month. */
+    public function coBorrowersCapacity(): float
+    {
+        return round((float) $this->coBorrowers->sum(fn (Client $person) => max(0, (float) $person->monthly_income - (float) $person->monthly_expenses)), 2);
+    }
+
+    /** Others who owe this loan with the client, each for all of it. */
+    public function coBorrowers(): BelongsToMany
+    {
+        return $this->belongsToMany(Client::class, 'loan_co_borrowers')->withPivot('relationship')->withTimestamps();
+    }
+
+    public function originator(): BelongsTo
+    {
+        return $this->belongsTo(Originator::class);
     }
 
     /** The largest installment, brought to a month whatever the tenor unit is. */
@@ -107,7 +136,24 @@ class Loan extends Model
     /** Everything kept back when the loan is paid out. */
     public function deductions(): float
     {
-        return (float) $this->processing_fee + (float) $this->insurance_fee + (float) $this->other_fees + (float) $this->refinanced_amount;
+        return (float) $this->processing_fee + (float) $this->insurance_fee + (float) $this->other_fees + (float) $this->refinanced_amount + (float) $this->security_deposit;
+    }
+
+    public function fundingPartner()
+    {
+        return $this->belongsTo(FundingPartner::class);
+    }
+
+    /** The part of a principal that a lending partner put up; the rest is ours. */
+    public function partnerPrincipal(float $principal): float
+    {
+        return round($principal * (float) $this->partner_share / 100, 2);
+    }
+
+    /** The part of an interest the partner earns: its share, less what we keep for looking after the loan. */
+    public function partnerInterest(float $interest): float
+    {
+        return round($interest * (float) $this->partner_share / 100 * (float) $this->partner_interest_share / 100, 2);
     }
 
     public function charges()
@@ -119,6 +165,16 @@ class Loan extends Model
     public function followUps()
     {
         return $this->hasMany(Collection::class)->latest('last_action_date')->latest('id');
+    }
+
+    public function collectionCase(): HasOne
+    {
+        return $this->hasOne(CollectionCase::class)->whereNull('closed_on')->latestOfMany();
+    }
+
+    public function officerChanges(): HasMany
+    {
+        return $this->hasMany(LoanOfficerChange::class)->latest('id');
     }
 
     public function client()
@@ -167,9 +223,71 @@ class Loan extends Model
         return $this->hasMany(LoanRepayment::class);
     }
 
+    /** Money received after the loan was written off. */
+    public function recoveries()
+    {
+        return $this->hasMany(LoanRecovery::class);
+    }
+
+    public function pauses()
+    {
+        return $this->hasMany(LoanPause::class);
+    }
+
+    /** Waivers, shared-out arrears, further payouts and other changes that are not payments. */
+    public function adjustments(): HasMany
+    {
+        return $this->hasMany(LoanAdjustment::class);
+    }
+
+    public function payouts(): HasMany
+    {
+        return $this->hasMany(LoanPayout::class)->orderBy('planned_on')->orderBy('id');
+    }
+
+    public function cheques(): HasMany
+    {
+        return $this->hasMany(LoanCheque::class)->orderBy('dated');
+    }
+
+    public function standingOrders(): HasMany
+    {
+        return $this->hasMany(StandingOrder::class);
+    }
+
+    public function creditLine(): BelongsTo
+    {
+        return $this->belongsTo(CreditLine::class);
+    }
+
+    public function sales(): HasMany
+    {
+        return $this->hasMany(LoanSale::class)->latest('ends_on');
+    }
+
+    public function salesChecks(): HasMany
+    {
+        return $this->hasMany(LoanSalesCheck::class)->latest('ends_on');
+    }
+
     public function collaterals()
     {
         return $this->hasMany(Collateral::class);
+    }
+
+    public function guarantees(): HasMany
+    {
+        return $this->hasMany(LoanGuarantee::class);
+    }
+
+    public function collateralSales(): HasMany
+    {
+        return $this->hasMany(CollateralSale::class);
+    }
+
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(ClientRefund::class);
     }
 
     public function provisions()
@@ -192,14 +310,20 @@ class Loan extends Model
         return $this->only([
             'interest_rate', 'rate_frequency', 'interest_method', 'amortization_type',
             'tenor', 'tenor_unit', 'grace_period_principal', 'grace_period_interest',
+            'round_to', 'day_count', 'broken_interest', 'down_payment_pct', 'first_due_on', 'installment_fee', 'installment_fee_pct',
         ]);
+    }
+
+    public function baseRate(): BelongsTo
+    {
+        return $this->belongsTo(BaseRate::class);
     }
 
     /** e.g. "24.00% per year, declining balance" */
     public function getRateDescriptionAttribute(): string
     {
-        return number_format((float) $this->interest_rate, 2).'% per '.($this->rate_frequency === 'annually' ? 'year' : 'month')
-            .', '.($this->interest_method === 'flat' ? 'flat' : 'declining balance');
+        return number_format((float) $this->interest_rate, 2).'% '.(LoanProduct::RATE_PERIODS[$this->rate_frequency] ?? 'per month')
+            .', '.($this->interest_method === 'flat' ? 'flat' : 'declining balance').($this->base_rate_id ? ', follows '.($this->baseRate?->name ?? 'a base rate') : '');
     }
 
     public function getPenaltyDescriptionAttribute(): string
@@ -295,16 +419,16 @@ class Loan extends Model
             ->exists();
     }
 
-    public function daysOverdue()
+    public function daysOverdue(?\DateTimeInterface $on = null): int
     {
         if (! $this->isActive()) {
             return 0;
         }
         $earliest = $this->schedules()
             ->whereIn('status', ['Pending', 'Partially_Paid'])
-            ->where('due_date', '<', now()->toDateString())
+            ->where('due_date', '<', ($on = Carbon::parse($on ?? today())->startOfDay())->toDateString())
             ->min('due_date');
 
-        return $earliest ? max(0, abs(now()->startOfDay()->diffInDays($earliest))) : 0;
+        return $earliest ? (int) abs($on->diffInDays($earliest)) : 0;
     }
 }

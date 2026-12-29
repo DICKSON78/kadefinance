@@ -3,25 +3,40 @@
 namespace App\Services;
 
 use App\Models\AssetDepreciation;
+use App\Models\BranchTransfer;
 use App\Models\ChargeApplication;
+use App\Models\ClientMove;
+use App\Models\ClientRefund;
 use App\Models\Coa;
+use App\Models\CollateralSale;
+use App\Models\Dividend;
+use App\Models\DividendLine;
 use App\Models\Expense;
 use App\Models\FixedAsset;
 use App\Models\FixedDeposit;
 use App\Models\Group;
 use App\Models\InsurerPayment;
+use App\Models\InterestTaxPayment;
 use App\Models\JournalEntry;
 use App\Models\JournalEntryLine;
 use App\Models\Loan;
+use App\Models\LoanAdjustment;
 use App\Models\LoanFundTransaction;
+use App\Models\LoanRecovery;
 use App\Models\LoanRepayment;
 use App\Models\LoanRestructure;
+use App\Models\OriginatorPayment;
+use App\Models\PartnerClaim;
+use App\Models\PartnerPayment;
 use App\Models\PayrollPayhead;
 use App\Models\PayrollSalary;
 use App\Models\RecurringDeposit;
 use App\Models\RecurringDepositInstallment;
 use App\Models\SavingsAccount;
+use App\Models\SavingsProduct;
 use App\Models\SavingsTransaction;
+use App\Models\ShareAccount;
+use App\Models\ShareMovement;
 use App\Models\StaffAdvance;
 use App\Models\StaffAdvancePayment;
 use App\Models\StatutoryPayment;
@@ -76,6 +91,14 @@ class JournalPoster
 
     public const BANK_LOANS = '2600';
 
+    public const PARTNERS_PAYABLE = '2650';
+
+    public const COMMISSIONS_OWED = '2670';
+
+    public const LOSS_COVER_HELD = '2680';
+
+    public const LOAN_COMMISSIONS = '5750';
+
     public const VICOBA_SOCIAL_FUND = '2700';
 
     public const VICOBA_SHARES = '2710';
@@ -110,6 +133,8 @@ class JournalPoster
 
     public const STAFF_ADVANCES = '1950';
 
+    public const RECOVERIES = '4650';
+
     public const DISPOSAL_GAIN = '4700';
 
     public const DEPRECIATION = '5600';
@@ -117,6 +142,34 @@ class JournalPoster
     public const DISPOSAL_LOSS = '6800';
 
     public const CASH_DIFFERENCES = '6850';
+
+    public const INTEREST_DUE = '1540';
+
+    public const INTEREST_IN_ADVANCE = '2450';
+
+    public const SECURITY_DEPOSITS = '2380';
+
+    public const LOAN_CORRECTIONS = '6860';
+
+    public const OVERDRAFTS = '1530';
+
+    public const UNCLAIMED = '2390';
+
+    public const BETWEEN_BRANCHES = '1990';
+
+    public const INTEREST_TAX = '2510';
+
+    public const RETAINED_EARNINGS = '3100';
+
+    public const DIVIDENDS_OWED = '2660';
+
+    public const OVERDRAFT_INCOME = '4050';
+
+    /** Payment method of a loan paid out of the deposit the borrower left with us. */
+    public const FROM_DEPOSIT = 'Deposit';
+
+    /** Payment method of a part of a loan the institution itself gives the borrower. */
+    public const GOODWILL = 'Goodwill';
 
     /** Payment method of a loan settled by the institution's own insurance cover. */
     public const OWN_COVER = 'Insurance';
@@ -129,13 +182,17 @@ class JournalPoster
 
     /** Journals that mirror a movement. They are corrected through that movement, never by hand. */
     public const AUTOMATIC_TYPES = [
-        'loan_disbursement', 'loan_repayment', 'loan_repayment_reversal', 'loan_write_off', 'loan_restructure',
-        'savings_deposit', 'savings_withdrawal', 'savings_interest', 'savings_reversal',
-        'fixed_deposit_open', 'fixed_deposit_close', 'fixed_deposit_renewal',
+        'loan_disbursement', 'loan_disbursement_reversal', 'loan_adjustment', 'loan_adjustment_reversal', 'loan_repayment', 'loan_repayment_reversal', 'loan_repayment_adjustment', 'loan_write_off', 'loan_write_off_reversal', 'loan_restructure',
+        'loan_recovery', 'loan_recovery_reversal', 'collateral_sale', 'collateral_sale_reversal', 'client_refund', 'client_refund_reversal', 'partner_payment', 'partner_payment_reversal',
+        'partner_claim', 'partner_claim_used', 'partner_claim_used_reversal', 'partner_claim_returned',
+        'originator_commission', 'originator_commission_reversal', 'originator_payment', 'originator_payment_reversal',
+        'savings_deposit', 'savings_withdrawal', 'savings_interest', 'savings_reversal', 'savings_transfer', 'savings_tax', 'savings_overdraft_interest', 'savings_unclaimed', 'savings_unclaimed_return', 'savings_overdrafts', 'interest_tax_payment',
+        'fixed_deposit_interest', 'fixed_deposit_open', 'fixed_deposit_close', 'fixed_deposit_renewal',
         'recurring_deposit_payment', 'recurring_deposit_close',
         'payroll_salary', 'payroll_payment', 'loan_fund',
+        'share_movement', 'share_movement_reversal', 'dividend', 'dividend_payment',
         'expense', 'expense_reversal', 'charge', 'insurer_payment',
-        'staff_advance', 'staff_advance_payment', 'asset_purchase', 'asset_depreciation', 'asset_disposal', 'till_difference', 'statutory_payment',
+        'interest_accrual', 'staff_advance', 'staff_advance_payment', 'asset_purchase', 'asset_depreciation', 'asset_disposal', 'till_difference', 'statutory_payment', 'client_move', 'branch_transfer_out', 'branch_transfer_in', 'branch_transfer_back',
         'supplier_bill', 'supplier_bill_reversal', 'supplier_payment', 'opening_loan', 'opening_savings',
         'vicoba_meeting', 'vicoba_meeting_reversal', 'vicoba_social_payout', 'vicoba_adjustment', 'vicoba_shareout',
         'ins_premium', 'ins_treaty', 'ins_receipt', 'ins_receipt_reversal', 'ins_claim', 'ins_settlement', 'ins_closing',
@@ -145,8 +202,9 @@ class JournalPoster
      * Post a draft. Posting the same movement twice returns the first journal.
      *
      * @param  Draft  $draft
+     * @param  bool  $again  For a journal that brings an account up to date, posted as often as it changes.
      */
-    public function post(array $draft): ?JournalEntry
+    public function post(array $draft, bool $again = false): ?JournalEntry
     {
         $lines = $this->nonZeroLines($draft);
 
@@ -162,8 +220,8 @@ class JournalPoster
             throw new \RuntimeException("Cannot post {$draft['type']} #{$draft['id']}: debits and credits do not match.");
         }
 
-        return DB::transaction(function () use ($draft, $lines) {
-            $existing = $this->existing($draft['type'], $draft['id']);
+        return DB::transaction(function () use ($draft, $lines, $again) {
+            $existing = $again ? null : $this->existing($draft['type'], $draft['id']);
             if ($existing) {
                 return $existing;
             }
@@ -229,9 +287,11 @@ class JournalPoster
         $charges = $loan->charges()->with('charge')->get();
 
         return $this->loanDraft($loan, 'loan_disbursement', $loan->id, $loan->disbursement_date->toDateString(), 'Loan disbursement '.$loan->loan_no, $loan->disbursed_by, [
-            $this->debit(self::LOANS_PORTFOLIO, $gross, 'Loan principal disbursed', $product?->coa_loan_receivable),
+            $this->debit(self::LOANS_PORTFOLIO, $gross - $loan->partnerPrincipal($gross), 'Loan principal disbursed', $product?->coa_loan_receivable),
+            $this->debit(self::PARTNERS_PAYABLE, $loan->partnerPrincipal($gross), 'Part lent by the partner'),
             $this->credit($this->cashAccount($method), $gross - $loan->deductions(), 'Net amount paid to client', $this->ownCash($method, $product?->coa_cash_account)),
             $this->credit(self::ACCOUNTS_PAYABLE, (float) $loan->refinanced_amount, 'Kept to clear '.$loan->refinances?->loan_no),
+            $this->credit(self::SECURITY_DEPOSITS, (float) $loan->security_deposit, 'Deposit kept for the borrower'),
             $this->credit(self::PROCESSING_FEE_INCOME, $processing, 'Processing fee', $product?->coa_fee_income),
             $this->credit(self::PREMIUMS_PAYABLE, (float) $loan->insurance_premium, 'Premium owed to the insurer'),
             $this->credit(self::INSURANCE_FEE_INCOME, $insurance - (float) $loan->insurance_premium, 'Insurance fee'),
@@ -246,23 +306,232 @@ class JournalPoster
     public function repayment(Loan $loan, LoanRepayment $repayment, float $excess = 0): array
     {
         $product = $loan->product;
+        $partner = (float) $repayment->partner_principal + (float) $repayment->partner_interest;
+        $interest = (float) $repayment->interest - (float) $repayment->partner_interest;
 
         return $this->loanDraft($loan, 'loan_repayment', $repayment->id, $repayment->payment_date->toDateString(), 'Loan repayment '.$repayment->payment_no.' - '.$loan->loan_no, $repayment->created_by, [
             // Under the institution's own cover no money comes in: the claim is its expense.
             match ($repayment->payment_method) {
                 self::OWN_COVER => $this->debit(self::INSURANCE_CLAIMS, (float) $repayment->amount, 'Claim under own cover'),
                 self::FROM_SAVINGS => $this->debit(self::CLIENT_SAVINGS, (float) $repayment->amount, 'Paid from savings', $repayment->savingsTransaction?->account?->product?->coa_liability),
+                self::FROM_DEPOSIT => $this->debit(self::SECURITY_DEPOSITS, (float) $repayment->amount, 'Paid from the deposit'),
+                self::GOODWILL => $this->debit(self::LOAN_CORRECTIONS, (float) $repayment->amount, 'Given to the borrower'),
                 self::TOP_UP => $this->debit(self::ACCOUNTS_PAYABLE, (float) $repayment->amount, 'Cleared by a new loan'),
                 default => $this->debit($this->cashAccount($repayment->payment_method), (float) $repayment->amount, 'Repayment received', $this->ownCash($repayment->payment_method, $product?->coa_cash_account)),
             },
-            $this->credit(self::LOANS_PORTFOLIO, (float) $repayment->principal, 'Principal repaid', $product?->coa_loan_receivable),
+            $this->credit(self::LOANS_PORTFOLIO, (float) $repayment->principal - (float) $repayment->partner_principal, 'Principal repaid', $product?->coa_loan_receivable),
             // Closing a loan early can hand back interest that was paid in advance.
-            $repayment->interest < 0
-                ? $this->debit(self::INTEREST_INCOME, -(float) $repayment->interest, 'Unearned interest returned', $product?->coa_interest_income)
-                : $this->credit(self::INTEREST_INCOME, (float) $repayment->interest, 'Interest received', $product?->coa_interest_income),
+            $interest < 0
+                ? $this->debit(self::INTEREST_INCOME, -$interest, 'Unearned interest returned', $product?->coa_interest_income)
+                : $this->credit(self::INTEREST_INCOME, $interest, 'Interest received', $product?->coa_interest_income),
+            $partner < 0 ? $this->debit(self::PARTNERS_PAYABLE, -$partner, 'Returned by the partner') : $this->credit(self::PARTNERS_PAYABLE, $partner, 'Part of the lending partner'),
             $this->credit(self::PENALTY_INCOME, (float) $repayment->penalty, 'Penalty received', $product?->coa_penalty_income),
             $this->credit(self::PROCESSING_FEE_INCOME, (float) $repayment->fees, 'Fees received', $product?->coa_fee_income),
             $this->credit(self::ACCOUNTS_PAYABLE, $excess, 'Overpayment owed to client'),
+        ]);
+    }
+
+    /**
+     * What the books must still move after a payment was split again: the difference between what
+     * was posted for it and what it should be now. The money itself did not change, so cash stays out of it.
+     *
+     * @return Draft|null Null when nothing was ever posted for the payment.
+     */
+    public function repaymentChanged(Loan $loan, LoanRepayment $repayment, float $excess, ?int $userId): ?array
+    {
+        $posted = $this->posted(['loan_repayment', 'loan_repayment_adjustment'], $repayment->id);
+        if ($posted->isEmpty()) {
+            return null;
+        }
+        $change = $posted->map(fn (float $amount) => -$amount)->all();
+        foreach ($this->nonZeroLines($this->repayment($loan, $repayment, $excess)) as $line) {
+            $account = $this->accountId($loan->institution_id, $line['account'], $line['override'] ?? null);
+            $change[$account] = ($change[$account] ?? 0) + $line['debit'] - $line['credit'];
+        }
+
+        return $this->loanDraft($loan, 'loan_repayment_adjustment', $repayment->id, today()->toDateString(), 'Repayment '.$repayment->payment_no.' split again - '.$loan->loan_no, $userId, $this->linesOf($change, 'Split again'));
+    }
+
+    /**
+     * Takes back everything that was posted for a payment.
+     *
+     * @return Draft|null
+     */
+    public function repaymentReversed(Loan $loan, LoanRepayment $repayment, string $reason, ?int $userId): ?array
+    {
+        $posted = $this->posted(['loan_repayment', 'loan_repayment_adjustment'], $repayment->id);
+
+        return $posted->isEmpty() ? null : $this->loanDraft($loan, 'loan_repayment_reversal', $repayment->id, today()->toDateString(), 'Reversal of '.$repayment->payment_no.' - '.$reason, $userId,
+            $this->linesOf($posted->map(fn (float $amount) => -$amount)->all(), 'Reversal: '.$repayment->payment_no));
+    }
+
+    /**
+     * Debit less credit on each account over all the journals of one movement.
+     *
+     * @param  list<string>  $types
+     * @return Collection<int, float>
+     */
+    private function posted(array $types, int $id): Collection
+    {
+        return JournalEntryLine::withoutGlobalScopes()->toBase()->join('journal_entries', 'journal_entries.id', '=', 'journal_entry_lines.journal_id')
+            ->whereIn('journal_entries.reference_type', $types)->where('journal_entries.reference_id', $id)->where('journal_entries.status', 'Posted')
+            ->groupBy('journal_entry_lines.coa_id')->selectRaw('journal_entry_lines.coa_id, SUM(journal_entry_lines.debit - journal_entry_lines.credit) as amount')
+            ->pluck('amount', 'coa_id')->map(fn ($amount) => round((float) $amount, 2));
+    }
+
+    /**
+     * @param  array<int, float>  $amounts  Account id => debit less credit.
+     * @return list<Line>
+     */
+    private function linesOf(array $amounts, string $memo): array
+    {
+        return collect($amounts)->map(fn (float $amount) => round($amount, 2))->filter()
+            ->map(fn (float $amount, int $account) => $amount > 0 ? $this->debit('', $amount, $memo, $account) : $this->credit('', -$amount, $memo, $account))->values()->all();
+    }
+
+    /**
+     * Money received on a loan that was written off. The loan left the books, so it is income.
+     *
+     * @return Draft
+     */
+    public function recovery(Loan $loan, LoanRecovery $recovery): array
+    {
+        return $this->loanDraft($loan, 'loan_recovery', $recovery->id, $recovery->paid_on->toDateString(), 'Recovered on written-off loan '.$loan->loan_no.' - '.$recovery->receipt_no, $recovery->created_by, [
+            match ($recovery->payment_method) {
+                self::FROM_SAVINGS => $this->debit(self::CLIENT_SAVINGS, (float) $recovery->amount, 'Paid from savings held', $recovery->savingsTransaction?->account?->product?->coa_liability),
+                self::FROM_DEPOSIT => $this->debit(self::SECURITY_DEPOSITS, (float) $recovery->amount, 'Paid from the deposit'),
+                default => $this->debit($this->cashAccount($recovery->payment_method), (float) $recovery->amount, 'Money recovered', $this->ownCash($recovery->payment_method, $loan->product?->coa_cash_account)),
+            },
+            $this->credit(self::RECOVERIES, (float) $recovery->amount - (float) $recovery->partner_amount, 'Recovered from a written-off loan'),
+            $this->credit(self::PARTNERS_PAYABLE, (float) $recovery->partner_amount, 'Part of the lending partner'),
+        ]);
+    }
+
+    /**
+     * What a sale of collateral left after its costs and the loan. The part that paid the loan is booked with that payment.
+     *
+     * @return Draft
+     */
+    public function collateralSurplus(Loan $loan, CollateralSale $sale): array
+    {
+        return $this->loanDraft($loan, 'collateral_sale', $sale->id, $sale->sold_on->toDateString(), 'Left from the sale of collateral of '.$loan->loan_no, $sale->created_by, [
+            $this->debit($this->cashAccount($sale->payment_method), (float) $sale->surplus, 'Money of the sale', $this->ownCash($sale->payment_method, $loan->product?->coa_cash_account)),
+            $this->credit(self::ACCOUNTS_PAYABLE, (float) $sale->surplus, 'Belongs to the borrower'),
+        ]);
+    }
+
+    /**
+     * Principal that came onto a running loan: a further payout, a payment the bank took back, or a correction.
+     * Waivers and moved installments change no account, for interest and charges are income only when paid.
+     *
+     * @return Draft
+     */
+    public function loanAdjustment(Loan $loan, LoanAdjustment $change): array
+    {
+        $amount = (float) $change->principal_change;
+        $own = $this->ownCash($change->payment_method, $loan->product?->coa_cash_account);
+
+        return $this->loanDraft($loan, 'loan_adjustment', $change->id, $change->happened_on->toDateString(), LoanAdjustment::NAMES[$change->kind].' - '.$loan->loan_no, $change->created_by, [
+            $this->debit(self::LOANS_PORTFOLIO, $amount - $loan->partnerPrincipal($amount), 'Principal added', $loan->product?->coa_loan_receivable),
+            $this->debit(self::PARTNERS_PAYABLE, $loan->partnerPrincipal($amount), 'Part of the lending partner'),
+            $change->kind === LoanAdjustment::CORRECTION
+                ? $this->credit(self::LOAN_CORRECTIONS, $amount, 'Correction of the principal')
+                : $this->credit($this->cashAccount($change->payment_method), $amount, $change->kind === LoanAdjustment::PAYOUT ? 'Paid to the borrower' : 'Taken back by the bank', $own),
+        ]);
+    }
+
+    /** Whether the last journal of a movement was taken back, so that the movement may be booked once more. */
+    public function isUndone(string $type, int $id): bool
+    {
+        $count = fn (string $which): int => JournalEntry::withoutGlobalScopes()->where('reference_type', $which)->where('reference_id', $id)->count();
+
+        return ($done = $count($type)) > 0 && $done === $count($type.'_reversal');
+    }
+
+    /** Takes back the last journal of a movement that can be done, undone and done again. */
+    public function undo(string $type, int $id, string $reason, ?int $userId): void
+    {
+        $last = JournalEntry::withoutGlobalScopes()->where('reference_type', $type)->where('reference_id', $id)->latest('id')->first();
+        if ($last && ! $this->isUndone($type, $id)) {
+            $this->post($this->reversal($last, $type.'_reversal', $id, $reason, $userId), again: true);
+        }
+    }
+
+    /** @return Draft */
+    public function clientRefund(Loan $loan, ClientRefund $refund): array
+    {
+        return $this->loanDraft($loan, 'client_refund', $refund->id, $refund->paid_on->toDateString(), 'Given back to the borrower of '.$loan->loan_no, $refund->created_by, [
+            $refund->from_deposit ? $this->debit(self::SECURITY_DEPOSITS, (float) $refund->amount, 'Deposit of the borrower') : $this->debit(self::ACCOUNTS_PAYABLE, (float) $refund->amount, 'Paid above what was owed'),
+            $refund->payment_method === self::FROM_SAVINGS
+                ? $this->credit(self::CLIENT_SAVINGS, (float) $refund->amount, 'Put into savings', $refund->savingsTransaction?->account?->product?->coa_liability)
+                : $this->credit($this->cashAccount($refund->payment_method), (float) $refund->amount, 'Given back', $this->ownCash($refund->payment_method, $loan->product?->coa_cash_account)),
+        ]);
+    }
+
+    /** @return Draft */
+    public function partnerPayment(PartnerPayment $payment): array
+    {
+        $amount = (float) $payment->amount;
+        $cash = $this->cashAccount($payment->payment_method);
+
+        return $this->draft('partner_payment', $payment->id, $payment->institution_id, null, $payment->paid_on->toDateString(), ($payment->direction === 'in' ? 'Received from ' : 'Paid to ').$payment->partner->name, $payment->created_by, $payment->direction === 'in'
+            ? [$this->debit($cash, $amount, 'Money received'), $this->credit(self::PARTNERS_PAYABLE, $amount, 'Money of the lending partner')]
+            : [$this->debit(self::PARTNERS_PAYABLE, $amount, 'Paid to the lending partner'), $this->credit($cash, $amount, 'Money paid out')]);
+    }
+
+    /** @return Draft */
+    public function partnerClaim(PartnerClaim $claim): array
+    {
+        return $this->loanDraft($claim->loan, 'partner_claim', $claim->id, $claim->claimed_on->toDateString(), 'Loss cover of '.$claim->partner->name.' for '.$claim->loan->loan_no, $claim->created_by, [
+            $this->debit(self::PARTNERS_PAYABLE, $claim->amount, 'Owed by the partner'), $this->credit(self::LOSS_COVER_HELD, $claim->amount, 'Held until the loan ends'),
+        ]);
+    }
+
+    /**
+     * What is held pays for the loss, on the account the write-off was charged to, or goes back to the partner.
+     *
+     * @return Draft
+     */
+    public function partnerClaimEnd(PartnerClaim $claim, string $type): array
+    {
+        $isUsed = $type === 'partner_claim_used';
+
+        return $this->loanDraft($claim->loan()->withoutGlobalScopes()->first(), $type, $claim->id, $claim->ended_on->toDateString(), $isUsed ? 'Loss cover used for a write-off' : 'Loss cover given back', null, [
+            $this->debit(self::LOSS_COVER_HELD, $claim->amount, 'No longer held'), $this->credit($isUsed ? self::LOAN_LOSS_PROVISION : self::PARTNERS_PAYABLE, $claim->amount, $isUsed ? 'Part of the loss carried by the partner' : 'Given back to the partner'),
+        ]);
+    }
+
+    /** @return Draft */
+    public function originatorCommission(Loan $loan): array
+    {
+        return $this->loanDraft($loan, 'originator_commission', $loan->id, $loan->disbursement_date->toDateString(), 'Commission of '.$loan->originator->name.' for '.$loan->loan_no, $loan->disbursed_by, [
+            $this->debit(self::LOAN_COMMISSIONS, (float) $loan->originator_commission, 'Commission for the loan'), $this->credit(self::COMMISSIONS_OWED, (float) $loan->originator_commission, 'Owed to '.$loan->originator->name),
+        ]);
+    }
+
+    /** @return Draft */
+    public function originatorPayment(OriginatorPayment $payment): array
+    {
+        $amount = (float) $payment->amount;
+
+        return $this->draft('originator_payment', $payment->id, $payment->institution_id, null, $payment->paid_on->toDateString(), 'Commission paid to '.$payment->originator->name, $payment->created_by, [
+            $this->debit(self::COMMISSIONS_OWED, $amount, 'Commission paid'), $this->credit($this->cashAccount($payment->payment_method), $amount, 'Money paid out'),
+        ]);
+    }
+
+    /**
+     * The change in interest earned but not received, and in interest received before it was earned.
+     *
+     * @return Draft
+     */
+    public function interestEarned(int $institutionId, ?int $branchId, int $incomeAccount, float $due, float $advance, string $date, ?int $createdBy): array
+    {
+        $move = fn (string $account, float $amount, string $memo, ?int $own = null): array => $amount >= 0 ? $this->debit($account, $amount, $memo, $own) : $this->credit($account, -$amount, $memo, $own);
+
+        return $this->draft('interest_accrual', $incomeAccount, $institutionId, $branchId, $date, 'Interest earned on loans up to '.$date, $createdBy, [
+            $move(self::INTEREST_DUE, $due, 'Earned, not received yet'),
+            $move(self::INTEREST_IN_ADVANCE, -$advance, 'Received before it was earned'),
+            $move(self::INTEREST_INCOME, $advance - $due, 'Interest earned', $incomeAccount),
         ]);
     }
 
@@ -295,6 +564,9 @@ class JournalPoster
     /** @return Draft */
     public function writeOff(Loan $loan, float $principal, ?int $createdBy): array
     {
+        // The partner carries the loss on its own part, which was never ours.
+        $principal = round($principal - $loan->partnerPrincipal($principal), 2);
+
         return $this->loanDraft($loan, 'loan_write_off', $loan->id, ($loan->written_off_at ?? now())->toDateString(), 'Write-off '.$loan->loan_no.' - '.$loan->write_off_reason, $createdBy, [
             $this->debit(self::LOAN_LOSS_PROVISION, $principal, 'Write-off charged to loan loss provision'),
             $this->credit(self::LOANS_PORTFOLIO, $principal, 'Loans portfolio reduced by write-off', $loan->product?->coa_loan_receivable),
@@ -304,11 +576,27 @@ class JournalPoster
     /** @return Draft */
     public function forgiveness(Loan $loan, LoanRestructure $restructure): array
     {
-        $amount = (float) $restructure->arrears_forgiven;
+        $amount = round((float) $restructure->arrears_forgiven - $loan->partnerPrincipal((float) $restructure->arrears_forgiven), 2);
 
         return $this->loanDraft($loan, 'loan_restructure', $restructure->id, $restructure->approved_at->toDateString(), 'Principal forgiven on restructure '.$loan->loan_no, $restructure->created_by, [
             $this->debit(self::LOAN_LOSS_PROVISION, $amount, 'Principal forgiven'),
             $this->credit(self::LOANS_PORTFOLIO, $amount, 'Loans portfolio reduced by forgiveness', $loan->product?->coa_loan_receivable),
+        ]);
+    }
+
+    /**
+     * Savings of one product becoming savings of another. Nothing to book when both are kept on the same account.
+     *
+     * @return Draft
+     */
+    public function savingsTransfer(SavingsTransaction $out, SavingsTransaction $in): array
+    {
+        [$from, $to] = [$out->account->product?->coa_liability, $in->account->product?->coa_liability];
+        $amount = $from == $to ? 0.0 : (float) $out->amount;
+
+        return $this->draft('savings_transfer', $out->id, $out->account->institution_id, $out->account->branch_id, today()->toDateString(), 'Savings moved from '.$out->account->account_no.' to '.$in->account->account_no, $out->created_by, [
+            $this->debit(self::CLIENT_SAVINGS, $amount, 'Left '.$out->account->account_no, $from),
+            $this->credit(self::CLIENT_SAVINGS, $amount, 'Came to '.$in->account->account_no, $to),
         ]);
     }
 
@@ -342,6 +630,13 @@ class JournalPoster
                 $this->debit(self::INTEREST_ON_DEPOSITS, $amount, 'Savings interest - '.$account->account_no, $product?->coa_interest_expense),
                 $this->credit(self::CLIENT_SAVINGS, $amount, 'Savings interest accrued - '.$account->account_no, $product?->coa_liability),
             ]],
+            'Tax' => ['savings_tax', $this->fromSavings($amount, $product, self::INTEREST_TAX, 'Tax kept back from interest')],
+            'Overdraft_Interest' => ['savings_overdraft_interest', $this->fromSavings($amount, $product, self::OVERDRAFT_INCOME, 'Interest on the overdraft')],
+            'Unclaimed' => ['savings_unclaimed', $this->fromSavings($amount, $product, self::UNCLAIMED, 'Nobody claimed these savings')],
+            'Unclaimed_Return' => ['savings_unclaimed_return', [
+                $this->debit(self::UNCLAIMED, $amount, 'The owner came back'),
+                $this->credit(self::CLIENT_SAVINGS, $amount, 'Client savings', $product?->coa_liability),
+            ]],
         };
 
         return [
@@ -350,12 +645,107 @@ class JournalPoster
             'institution_id' => $account->institution_id,
             'branch_id' => $account->branch_id,
             'date' => $date ?? $transaction->created_at->toDateString(),
-            'description' => 'Savings '.strtolower($transaction->type).' '.$transaction->reference.' - '.$account->account_no,
+            'description' => 'Savings '.strtolower($transaction->name()).' '.$transaction->reference.' - '.$account->account_no,
             'created_by' => $transaction->created_by,
             'loan_id' => null,
             'client_id' => $account->client_id,
             'lines' => $lines,
         ];
+    }
+
+    /** @return list<Line> */
+    private function fromSavings(float $amount, ?SavingsProduct $product, string $to, string $memo): array
+    {
+        return [$this->debit(self::CLIENT_SAVINGS, $amount, 'Client savings', $product?->coa_liability), $this->credit($to, $amount, $memo)];
+    }
+
+    /** @return Draft Moves what accounts are below zero between savings and overdrafts. */
+    public function overdrafts(int $institutionId, ?int $branchId, int $savingsAccountId, float $change, string $date): array
+    {
+        return $this->draft('savings_overdrafts', $savingsAccountId, $institutionId, $branchId, $date, 'Accounts below zero', null, $change >= 0
+            ? [$this->debit(self::OVERDRAFTS, $change, 'Lent as overdrafts'), $this->credit(self::CLIENT_SAVINGS, $change, 'Accounts below zero', $savingsAccountId)]
+            : [$this->debit(self::CLIENT_SAVINGS, -$change, 'Accounts below zero', $savingsAccountId), $this->credit(self::OVERDRAFTS, -$change, 'Overdrafts repaid')]);
+    }
+
+    /** @return Draft */
+    public function interestTaxPaid(InterestTaxPayment $payment): array
+    {
+        return $this->draft('interest_tax_payment', $payment->id, $payment->institution_id, null, $payment->paid_on->toDateString(), 'Tax on interest of '.$payment->month, $payment->created_by, [
+            $this->debit(self::INTEREST_TAX, (float) $payment->amount, 'Withholding tax handed over'),
+            $this->credit($this->cashAccount($payment->payment_method), (float) $payment->amount, 'Paid to the revenue authority'),
+        ]);
+    }
+
+    /**
+     * The side of a deposit where money comes in or goes out: cash, a bank, a phone, or the client's own savings.
+     *
+     * @return Line
+     */
+    private function moneySide(FixedDeposit|RecurringDeposit $deposit, ?string $method, float $amount, bool $in): array
+    {
+        [$code, $own] = $method === self::FROM_SAVINGS ? [self::CLIENT_SAVINGS, SavingsAccount::withoutGlobalScopes()->find($deposit->savings_account_id)?->product?->coa_liability] : [$this->cashAccount($method), null];
+
+        return $in ? $this->debit($code, $amount, 'Money received', $own) : $this->credit($code, $amount, 'Money paid out', $own);
+    }
+
+    /** @return Line The same for shares and dividends. */
+    private function memberSide(ShareAccount $account, string $method, float $amount, bool $in): array
+    {
+        [$code, $own] = $method === self::FROM_SAVINGS ? [self::CLIENT_SAVINGS, $account->savingsAccount?->product?->coa_liability] : [$this->cashAccount($method), null];
+
+        return $in ? $this->debit($code, $amount, 'Money received', $own) : $this->credit($code, $amount, 'Money paid out', $own);
+    }
+
+    /** @return Draft Shares given back above or below what was paid for them change the earnings kept by the institution. */
+    public function shareMovement(ShareMovement $movement): array
+    {
+        $account = $movement->account;
+        [$amount, $capital, $fee] = [(float) $movement->amount, (float) $movement->capital, (float) $movement->fee];
+        $memo = $movement->shares.' shares, '.$account->account_no;
+        $gap = round($capital - $amount, 2);
+
+        return ['client_id' => $account->client_id] + $this->draft('share_movement', $movement->id, $account->institution_id, $account->branch_id, $movement->moved_on->toDateString(), 'Shares '.strtolower($movement->type).' '.$account->account_no, $movement->created_by, $movement->type === ShareMovement::BUY ? [
+            $this->memberSide($account, $movement->payment_method, $amount + $fee, true), $this->credit(self::SHARE_CAPITAL, $capital, $memo), $this->credit(self::PROCESSING_FEE_INCOME, $fee, 'Fee on shares'),
+        ] : [
+            $this->debit(self::SHARE_CAPITAL, $capital, $memo),
+            $gap >= 0 ? $this->credit(self::RETAINED_EARNINGS, $gap, 'Given back below what was paid') : $this->debit(self::RETAINED_EARNINGS, -$gap, 'Given back above what was paid'),
+            $this->credit(self::PROCESSING_FEE_INCOME, $fee, 'Fee on shares'), $this->memberSide($account, $movement->payment_method, $amount - $fee, false),
+        ]);
+    }
+
+    /** @return Draft */
+    public function dividend(Dividend $dividend): array
+    {
+        return $this->draft('dividend', $dividend->id, $dividend->institution_id, null, $dividend->approved_on->toDateString(), 'Dividend on '.$dividend->product->name.' to '.$dividend->ends_on->format('d M Y'), $dividend->approved_by, [
+            $this->debit(self::RETAINED_EARNINGS, (float) $dividend->amount, 'Profit shared out'), $this->credit(self::DIVIDENDS_OWED, (float) $dividend->amount, 'Owed to members'),
+        ]);
+    }
+
+    /** @return Draft */
+    public function dividendPayment(DividendLine $line): array
+    {
+        $account = $line->account;
+
+        return ['client_id' => $account->client_id] + $this->draft('dividend_payment', $line->id, $account->institution_id, $account->branch_id, $line->paid_on->toDateString(), 'Dividend of '.$account->account_no, $line->paid_by, [
+            $this->debit(self::DIVIDENDS_OWED, (float) $line->amount, 'Dividend'), $this->credit(self::INTEREST_TAX, (float) $line->tax, 'Tax kept back from the dividend'), $this->memberSide($account, $line->payment_method, $line->net(), false),
+        ]);
+    }
+
+    /** @return list<Line> Interest given, or taken back when an early end allows less than was paid on the way. */
+    private function depositInterest(float $interest, float $tax): array
+    {
+        return [
+            $interest >= 0 ? $this->debit(self::INTEREST_ON_DEPOSITS, $interest, 'Interest on deposit') : $this->credit(self::INTEREST_ON_DEPOSITS, -$interest, 'Interest taken back'),
+            $this->credit(self::INTEREST_TAX, $tax, 'Tax kept back from interest'),
+        ];
+    }
+
+    /** @return Draft Interest of a deposit paid into savings on the way. */
+    public function fixedDepositInterest(FixedDeposit $deposit, int $transactionId, float $interest, float $tax, string $date): array
+    {
+        return $this->depositDraft($deposit, 'fixed_deposit_interest', $transactionId, $date, 'Interest of fixed deposit '.$deposit->deposit_no, $deposit->created_by, [
+            ...$this->depositInterest($interest, $tax), $this->moneySide($deposit, self::FROM_SAVINGS, $interest - $tax, false),
+        ]);
     }
 
     /** @return Draft */
@@ -364,35 +754,36 @@ class JournalPoster
         $amount = (float) $deposit->principal_amount;
 
         return $this->fixedDepositDraft($deposit, 'fixed_deposit_open', $deposit->start_date->toDateString(), 'Fixed deposit opened ', [
-            $this->debit(self::CASH, $amount, 'Cash received'),
+            $this->moneySide($deposit, $deposit->payment_method, $amount, true),
             $this->credit(self::FIXED_DEPOSITS, $amount, 'Fixed deposit principal'),
         ]);
     }
 
     /** @return Draft */
-    public function fixedDepositClosed(FixedDeposit $deposit): array
+    public function fixedDepositClosed(FixedDeposit $deposit, ?float $interest = null, float $tax = 0): array
     {
         $amount = (float) $deposit->principal_amount;
+        $interest ??= (float) $deposit->interest_paid;
 
         return $this->fixedDepositDraft($deposit, 'fixed_deposit_close', ($deposit->closed_date ?? now())->toDateString(), 'Fixed deposit closed ', [
             $this->debit(self::FIXED_DEPOSITS, $amount, 'Fixed deposit principal returned'),
-            $this->debit(self::INTEREST_ON_DEPOSITS, (float) $deposit->interest_paid, 'Interest paid on fixed deposit'),
-            $this->credit(self::CASH, $amount + (float) $deposit->interest_paid, 'Cash paid out'),
+            ...$this->depositInterest($interest, $tax),
+            $this->moneySide($deposit, $deposit->paid_into, $amount + $interest - $tax, false),
         ]);
     }
 
     /**
-     * Interest added to the principal when a matured deposit rolls over.
+     * Interest added to the principal, or paid into savings, when a matured deposit rolls over.
      *
      * @return Draft
      */
-    public function fixedDepositRenewed(FixedDeposit $deposit): array
+    public function fixedDepositRenewed(FixedDeposit $deposit, ?float $interest = null, float $tax = 0, bool $toSavings = false): array
     {
-        $interest = (float) $deposit->interest_paid;
+        $interest ??= (float) $deposit->interest_paid;
 
         return $this->fixedDepositDraft($deposit, 'fixed_deposit_renewal', $deposit->closed_date->toDateString(), 'Fixed deposit renewed ', [
-            $this->debit(self::INTEREST_ON_DEPOSITS, $interest, 'Interest on matured fixed deposit'),
-            $this->credit(self::FIXED_DEPOSITS, $interest, 'Interest added to principal'),
+            ...$this->depositInterest($interest, $tax),
+            $toSavings ? $this->moneySide($deposit, self::FROM_SAVINGS, $interest - $tax, false) : $this->credit(self::FIXED_DEPOSITS, $interest - $tax, 'Interest added to principal'),
         ]);
     }
 
@@ -402,7 +793,7 @@ class JournalPoster
         $amount = (float) $installment->amount;
 
         return $this->depositDraft($deposit, 'recurring_deposit_payment', $installment->id, $installment->paid_date->toDateString(), 'Recurring deposit '.$deposit->deposit_no.' installment '.$installment->installment_no, $createdBy, [
-            $this->debit(self::CASH, $amount, 'Cash received'),
+            $this->moneySide($deposit, $installment->payment_method, $amount, true),
             $this->credit(self::RECURRING_DEPOSITS, $amount, 'Recurring deposit contribution'),
         ]);
     }
@@ -414,8 +805,8 @@ class JournalPoster
 
         return $this->depositDraft($deposit, 'recurring_deposit_close', $deposit->id, $deposit->closed_date->toDateString(), 'Recurring deposit closed '.$deposit->deposit_no, $createdBy, [
             $this->debit(self::RECURRING_DEPOSITS, $principal, 'Contributions returned'),
-            $this->debit(self::INTEREST_ON_DEPOSITS, $interest, 'Interest paid on recurring deposit'),
-            $this->credit(self::CASH, $principal + $interest, 'Cash paid out'),
+            ...$this->depositInterest($interest, (float) $deposit->tax_withheld),
+            $this->moneySide($deposit, $deposit->paid_into, $principal + $interest - (float) $deposit->tax_withheld, false),
         ]);
     }
 
@@ -429,7 +820,12 @@ class JournalPoster
     {
         $items = $salary->breakdowns()->with('payhead')->get();
         $owed = $items->whereIn('type', ['Deduction', 'Statutory'])->map(fn ($item) => $this->credit(
-            $item->advance_id !== null ? self::STAFF_ADVANCES : $this->withheldFor($item->payhead?->category),
+            match (true) {
+                $item->advance_id !== null => self::STAFF_ADVANCES,
+                // Taken back by the employer itself, so the salary cost less.
+                $item->payhead_id === null && $item->staff_loan_id === null => self::SALARIES,
+                default => $this->withheldFor($item->payhead?->category),
+            },
             (float) $item->amount, $item->payhead_name, $item->payhead?->coa_id,
         ));
 
@@ -473,6 +869,44 @@ class JournalPoster
         return $this->draft('till_difference', $session->id, $session->institution_id, $session->branch_id, $session->closed_at->toDateString(), ($over < 0 ? 'Cash short' : 'Cash over').' in the till of '.$session->user->name, $session->user_id, $over < 0
             ? [$this->debit(self::CASH_DIFFERENCES, -$over, 'Cash short'), $this->credit(self::CASH, -$over, 'Cash short')]
             : [$this->debit(self::CASH, $over, 'Cash over'), $this->credit(self::CASH_DIFFERENCES, $over, 'Cash over')]);
+    }
+
+    /**
+     * What a client owes and is owed leaves the books of one branch, and enters those of another.
+     *
+     * @param  array<int, float>  $balances  Account id => debit less credit in the old branch.
+     * @return Draft
+     */
+    public function clientMoved(ClientMove $move, ?int $branchId, ?int $loanId, array $balances, bool $arrives): array
+    {
+        $sign = $arrives ? 1 : -1;
+        $total = $sign * array_sum($balances);
+        $memo = $arrives ? 'Came from another branch' : 'Went to another branch';
+
+        return [...$this->draft('client_move', $move->id, $move->institution_id, $branchId, today()->toDateString(), $move->client->full_name.' moved to '.$move->toBranch->name, $move->decided_by, [
+            ...$this->linesOf(array_map(fn (float $amount) => $sign * $amount, $balances), $memo),
+            $total > 0 ? $this->credit(self::BETWEEN_BRANCHES, $total, $memo) : $this->debit(self::BETWEEN_BRANCHES, -$total, $memo),
+        ]), 'client_id' => $move->client_id, 'loan_id' => $loanId];
+    }
+
+    /**
+     * Cash between branches: `out` when it is sent, `in` when the other branch has counted it, `back` when it never went.
+     *
+     * @return Draft
+     */
+    public function branchTransfer(BranchTransfer $transfer, string $way, ?int $userId): array
+    {
+        $amount = (float) $transfer->amount;
+        [$branch, $date, $place] = match ($way) {
+            'in' => [$transfer->to_branch_id, $transfer->received_on, $transfer->received_into],
+            'back' => [$transfer->from_branch_id, today(), $transfer->sent_from],
+            default => [$transfer->from_branch_id, $transfer->sent_on, $transfer->sent_from],
+        };
+        $memo = $transfer->fromBranch->name.' to '.$transfer->toBranch->name;
+
+        return $this->draft('branch_transfer_'.$way, $transfer->id, $transfer->institution_id, $branch, $date->toDateString(), 'Cash between branches '.$transfer->transfer_no, $userId, $way === 'out'
+            ? [$this->debit(self::BETWEEN_BRANCHES, $amount, $memo), $this->credit($this->cashAccount($place), $amount, $memo)]
+            : [$this->debit($this->cashAccount($place), $amount, $memo), $this->credit(self::BETWEEN_BRANCHES, $amount, $memo)]);
     }
 
     /** @return Draft */

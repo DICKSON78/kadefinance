@@ -1,0 +1,16 @@
+@php $key = $mailing?->id ?? 'new'; @endphp
+<div x-data="{ kind: @js($mailing?->kind ?? 'statements') }" class="space-y-4">
+    <div class="grid sm:grid-cols-2 gap-4">
+        <x-field label="Name" :name="'mail_name_'.$key" required><x-form.input :id="'mail_name_'.$key" name="name" value="{{ $mailing?->name }}" placeholder="e.g. Monthly statements" maxlength="100" required /></x-field>
+        <x-field label="What" :name="'mail_kind_'.$key" required><select id="mail_kind_{{ $key }}" name="kind" class="kade-input" x-model="kind"><option value="statements">Statements to clients</option><option value="report">A report to staff</option></select></x-field>
+        <x-field label="How often" :name="'mail_repeats_'.$key" required><select id="mail_repeats_{{ $key }}" name="repeats" class="kade-input">@foreach(\App\Models\Mailing::REPEATS as $value => $label)<option value="{{ $value }}" @selected(($mailing?->repeats ?? 'monthly') === $value)>{{ $label }}</option>@endforeach</select></x-field>
+        <x-field :label="$mailing ? 'Next day' : 'First day'" :name="'mail_next_'.$key" required><x-form.input type="date" :id="'mail_next_'.$key" name="next_on" min="{{ today()->addDay()->toDateString() }}" value="{{ ($mailing?->next_on?->isFuture() ? $mailing->next_on : today()->addMonthNoOverflow()->startOfMonth())->toDateString() }}" required /></x-field>
+    </div>
+    <div x-show="kind === 'statements'"><x-field label="Only borrowers of" :name="'mail_product_'.$key" hint="A PDF of the period goes to every client who has an email address"><select id="mail_product_{{ $key }}" name="loan_product_id" class="kade-input"><option value="">All borrowers and savers</option>@foreach($products as $product)<option value="{{ $product->id }}" @selected($mailing?->loan_product_id === $product->id)>{{ $product->name }}</option>@endforeach</select></x-field></div>
+    <div x-show="kind === 'report'" class="space-y-4">
+        <x-field label="Report" :name="'mail_report_'.$key" required :hint="$reports->isEmpty() ? 'Make one in Reports, Own Reports first' : null"><select id="mail_report_{{ $key }}" name="saved_report_id" class="kade-input" :required="kind === 'report'"><option value="">Choose</option>@foreach($reports as $report)<option value="{{ $report->id }}" @selected($mailing?->saved_report_id === $report->id)>{{ $report->name }}</option>@endforeach</select></x-field>
+        <x-field label="Email addresses" :name="'mail_emails_'.$key" required hint="With a comma between them"><textarea id="mail_emails_{{ $key }}" name="emails" rows="2" class="kade-input" :required="kind === 'report'">{{ implode(', ', $mailing?->emails ?? []) }}</textarea></x-field>
+    </div>
+    <x-field label="Subject" :name="'mail_subject_'.$key" required><x-form.input :id="'mail_subject_'.$key" name="subject" value="{{ $mailing?->subject ?? 'Your statement' }}" maxlength="150" required /></x-field>
+    <x-field label="Text of the email" :name="'mail_message_'.$key" required hint="In statements, {name} and {institution} are filled in"><textarea id="mail_message_{{ $key }}" name="message" rows="4" maxlength="1000" class="kade-input" required>{{ $mailing?->message ?? "Dear {name},\n\nYour statement is attached.\n\n{institution}" }}</textarea></x-field>
+</div>

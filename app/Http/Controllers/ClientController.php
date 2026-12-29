@@ -4,13 +4,25 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\Client;
+use App\Models\Lead;
+use App\Models\Survey;
+use App\Services\Campaigns;
+use App\Services\ClientStatement;
+use App\Services\CreditBureau;
+use App\Services\Mailings;
 use App\Services\RecordKeeper;
 use App\Services\SubscriptionService;
+use App\Services\Webhooks;
+use App\Support\ApiShape;
+use App\Support\ClientFields;
 use App\Support\Locations;
+use App\Support\ReportPeriod;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\View\View;
 
 class ClientController extends Controller
 {
@@ -46,9 +58,11 @@ class ClientController extends Controller
         return view('clients.index', compact('clients', 'stats'));
     }
 
-    public function create()
+    public function create(Request $request)
     {
-        return view('clients.create', ['client' => new Client]);
+        $lead = Lead::open()->whereNull('client_id')->find($request->integer('lead'));
+
+        return view('clients.create', ['client' => new Client($lead?->only(['first_name', 'last_name', 'phone', 'email', 'branch_id']) ?? []), 'lead' => $lead]);
     }
 
     public function store(Request $request)
@@ -58,10 +72,8 @@ class ClientController extends Controller
         $data = $this->applyConsent($data);
 
         // Generate client number
-        $lastId = Client::withoutGlobalScopes()->max('id') ?? 0;
         $institution = Tenant::institution();
-        $institutionCode = $institution?->code ?? 'KADE';
-        $data['client_no'] = 'CUS-'.$institutionCode.'-'.str_pad($lastId + 1, 5, '0', STR_PAD_LEFT);
+        $data['client_no'] = Client::nextNumber($institution);
         $data['institution_id'] = $institution?->id;
         $data['created_by'] = Auth::id();
 
@@ -77,6 +89,14 @@ class ClientController extends Controller
             'summary' => 'Created client '.$client->full_name,
             'institution_id' => $institution?->id,
         ]);
+        app(Campaigns::class)->happened('client.created', $client);
+        app(Webhooks::class)->tell((int) $institution?->id, 'client.created', fn (): array => ['client' => ApiShape::client($client)]);
+
+        if ($lead = Lead::open()->whereNull('client_id')->find($request->integer('lead_id'))) {
+            $lead->update(['client_id' => $client->id]);
+
+            return redirect()->route('leads.show', $lead)->with('success', $client->full_name.' is a client now.');
+        }
 
         return redirect()->route('clients.show', $client)
             ->with('success', 'Client '.$client->full_name.' registered successfully.');
@@ -85,6 +105,7 @@ class ClientController extends Controller
     public function show(Client $client)
     {
         $client->load([
+            'sharedLoans.client', 'checks.author', 'bureauReports',
             'loans' => fn ($q) => $q->with('nextInstallment')->orderByDesc('id'),
             'savingsAccounts',
             'groups',
@@ -92,6 +113,7 @@ class ClientController extends Controller
             'fixedDeposits',
             'recurringDeposits',
             'documents',
+            'surveyReplies.survey',
         ]);
 
         $totalLoans = $client->loans->sum('applied_amount');
@@ -99,7 +121,32 @@ class ClientController extends Controller
             ->whereIn('status', ['Disbursed', 'Active'])
             ->sum(fn ($l) => $l->outstanding_balance);
 
-        return view('clients.show', compact('client', 'totalLoans', 'outstanding'));
+        $surveys = Survey::where('is_active', true)->orderBy('name')->get()->filter(fn (Survey $survey) => $survey->isOpen());
+
+        return view('clients.show', compact('client', 'totalLoans', 'outstanding', 'surveys') + ['bureauConnected' => CreditBureau::isConnected((int) $client->institution_id)]);
+    }
+
+    /** Every movement between two dates, on the screen or as a PDF. */
+    public function statement(Request $request, Client $client, ClientStatement $statements): View|Response
+    {
+        $period = ReportPeriod::fromRequest($request, 'year');
+        if ($request->boolean('pdf')) {
+            return response($statements->pdf($client, $period->start, $period->end), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="statement-'.$client->client_no.'.pdf"']);
+        }
+
+        return view('clients.statement', ['period' => $period, ...$statements->of($client, $period->start, $period->end)]);
+    }
+
+    public function emailStatement(Request $request, Client $client, Mailings $mailings): RedirectResponse
+    {
+        if (blank($client->email)) {
+            return back()->withErrors(['general' => 'This client has no email address.']);
+        }
+        $period = ReportPeriod::fromRequest($request, 'year');
+        $sent = $mailings->statement($client, $period->start, $period->end, 'Your statement', "Dear {name},\n\nYour statement from ".$period->label()." is attached.\n\n{institution}");
+        AuditLog::record('SEND', $client, $client->client_no, 'Statement sent by email');
+
+        return $sent ? back()->with('success', 'Sent to '.$client->email.'.') : back()->withErrors(['general' => 'The email could not be sent. Look at the email account in Settings.']);
     }
 
     public function edit(Client $client)
@@ -111,6 +158,9 @@ class ClientController extends Controller
     {
         $data = $this->validated($request);
         $data = $this->applyConsent($data);
+        if ($request->user()->can('settings.manage')) {
+            $data += $request->validate(['loan_limit' => ['nullable', 'numeric', 'min:0']]) + ['is_tax_exempt' => $request->boolean('is_tax_exempt')];
+        }
         $client->update($data);
 
         AuditLog::create([
@@ -137,7 +187,7 @@ class ClientController extends Controller
 
     private function validated(Request $request)
     {
-        return $request->validate([
+        $data = $request->validate(ClientFields::apply([
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
             'gender' => ['required', 'in:Male,Female'],
@@ -173,7 +223,15 @@ class ClientController extends Controller
             'is_pep' => ['nullable', 'boolean'],
             'consent_shared' => ['nullable', 'boolean'],
             'consent_date' => ['nullable', 'date'],
-        ]);
+        ]));
+        // An amount left empty is nothing, and the table keeps it as 0.
+        foreach (['dependents', 'monthly_income', 'monthly_expenses', 'estimated_assets', 'is_pep', 'consent_shared'] as $field) {
+            if (array_key_exists($field, $data)) {
+                $data[$field] ??= 0;
+            }
+        }
+
+        return $data;
     }
 
     private function applyConsent(array $data): array

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Institution;
 use App\Models\Insurance\Claim;
+use App\Models\Insurance\ClaimRule;
 use App\Models\Insurance\Intermediary;
 use App\Models\Insurance\Policy;
 use App\Models\User;
@@ -355,5 +356,62 @@ class InsuranceEngineTest extends TestCase
         $this->assertRefused('already has a renewal', fn () => app(Underwriting::class)->renew($policy));
         app(Underwriting::class)->issue($renewal);
         $this->assertSame('Renewal', $renewal->transactions()->sole()->type);
+    }
+
+    private function rule(string $check, ?float $value, string $action = ClaimRule::FLAG, array $more = []): ClaimRule
+    {
+        return ClaimRule::create(['institution_id' => $this->insurer->id, 'check' => $check, 'value' => $value, 'action' => $action, 'is_active' => true, ...$more]);
+    }
+
+    public function test_a_claim_that_looks_odd_is_approved_only_with_a_reason(): void
+    {
+        $this->rule('early', 30);
+        $claim = $this->claim($this->issuePolicy($this->insurer), 5000000);
+        $this->assertSame(['early'], array_column($claim->fresh()->screening, 'check'));
+
+        $this->assertRefused('Write why', fn () => $this->approved($claim, 5000000));
+        app(Claims::class)->approve($claim->refresh(), 5000000, 'Police report seen');
+        $this->assertSame('Approved', $claim->fresh()->status);
+    }
+
+    public function test_a_stop_keeps_a_claim_from_being_approved_until_the_check_passes(): void
+    {
+        $rule = $this->rule('documents', 1, ClaimRule::STOP);
+        $claim = $this->claim($this->issuePolicy($this->insurer), 5000000);
+
+        $this->assertRefused('check stops this approval', fn () => $this->approved($claim, 5000000));
+        $rule->update(['is_active' => false]);
+        app(Claims::class)->approve($claim->refresh(), 5000000, null);
+        $this->assertNull($claim->fresh()->screening);
+    }
+
+    public function test_each_claim_check_finds_only_what_it_asks_for(): void
+    {
+        $policy = $this->issuePolicy($this->insurer);
+        $this->rule('amount', 10000000);
+        $this->rule('share_insured', 90);
+        $this->rule('repeat', 2);
+        $this->rule('twin', 3);
+        $this->rule('late_report', 7);
+        $this->rule('early', 30, more: ['product_id' => $this->createInsuranceProduct($this->insurer, ['code' => 'OTHER'])->id]);
+        $found = fn (Claim $claim): array => collect($claim->fresh()->screening)->pluck('check')->sort()->values()->all();
+
+        $this->travelTo('2027-03-01');
+        $this->assertSame([], $found($this->claim($policy, 1000000, '2027-03-01')));
+        $this->assertSame(['amount', 'late_report'], $found($this->claim($policy, 10000000, '2027-02-20')));
+        $this->assertSame(['repeat', 'twin'], $found($this->claim($policy, 1000000, '2027-03-01')));
+    }
+
+    public function test_claim_checks_are_set_by_those_who_approve_claims(): void
+    {
+        $this->actingAs($this->createInsuranceStaff($this->insurer));
+        $this->post(route('ins.claim_rules.store'), ['usual' => 1])->assertSessionHasNoErrors();
+        $this->get(route('ins.claim_rules'))->assertOk()->assertSee('The loss was reported late');
+        $claim = $this->claim($this->issuePolicy($this->insurer), 5000000);
+        $this->get(route('ins.claims.show', $claim))->assertOk()->assertSee('The loss came 0 days after the policy started.');
+        $this->get(route('ins.claims.index', ['status' => 'flagged']))->assertOk()->assertSee($claim->claim_no);
+        $this->post(route('ins.claims.screen', $claim))->assertSessionHasNoErrors();
+
+        $this->actingAs($this->createInsuranceStaff($this->insurer, 'Claims Officer'))->post(route('ins.claim_rules.store'), ['usual' => 1])->assertForbidden();
     }
 }

@@ -165,16 +165,61 @@ class RepaymentRulesTest extends TestCase
         $this->assertSame(0.0, (float) $balances->map(fn ($net) => abs($net))->sum());
     }
 
-    public function test_only_the_latest_payment_can_be_reversed(): void
+    public function test_reversing_an_older_payment_counts_the_later_ones_again(): void
     {
         $loan = $this->loan();
-        $first = $this->service->record($loan, 10000, today(), 'Cash');
-        $this->service->record($loan, 10000, today(), 'Cash');
+        $first = $this->service->record($loan, 30000, today(), 'Cash');
+        $second = $this->service->record($loan, 50000, today(), 'Bank');
+        $this->assertSame(50000.0, (float) $second->principal);
+
+        $this->actingAs($this->createStaff($this->institution, 'Director'))
+            ->post(route('loans.repayments.reverse', $first), ['reason' => 'Mistake'])->assertSessionHasNoErrors();
+
+        // The second payment is now the first one, so it settles the interest.
+        $this->assertSame(['interest' => 30000.0, 'fees' => 0.0, 'penalty' => 0.0, 'principal' => 20000.0], $this->split($second->fresh()));
+        $this->assertSame(50000.0, (float) $loan->fresh()->totalPaid);
+        $this->assertJournal(['1500' => 30000, '4000' => -30000], 'loan_repayment_adjustment', $second->id);
+        $this->assertSame([-30000.0, -20000.0, 0.0, 50000.0], array_map(fn (string $code) => $this->balance($code), ['4000', '1500', '1000', '1100']));
+
+        // Undoing the second as well leaves nothing behind, though its journal was corrected in between.
+        $this->service->reverse($second->fresh(), 'Mistake too', $loan->created_by ?? $this->createStaff($this->institution, 'Director')->id);
+        $this->assertSame([0.0, 0.0, 0.0, 0.0], array_map(fn (string $code) => $this->balance($code), ['4000', '1500', '1000', '1100']));
+    }
+
+    public function test_money_of_an_earlier_day_is_counted_on_its_own_day(): void
+    {
+        $terms = ['penalty_rate' => 30];
+        $inOrder = $this->loan($terms);
+        $late = $this->createDisbursedLoan($this->institution, ['product_id' => $inOrder->product_id]);
+        $this->travelTo('2026-08-01');
+
+        foreach ([[$inOrder, ['2026-07-01', '2026-07-31']], [$late, ['2026-07-31', '2026-07-01']]] as [$loan, $days]) {
+            foreach ($days as $day) {
+                $this->service->record($loan, $day === '2026-07-01' ? 130000 : 20000, $day, 'Cash');
+            }
+        }
+
+        $state = fn (Loan $loan) => $loan->schedules()->orderBy('installment_no')->get()->map(fn ($row) => array_map('floatval', $row->only(['paid_principal', 'paid_interest', 'penalty', 'balance'])))->all();
+        $this->assertSame($state($inOrder), $state($late));
+        $this->assertSame(0.0, (float) $late->schedules()->sum('penalty'));
+    }
+
+    public function test_a_payment_before_a_restructure_cannot_be_reversed(): void
+    {
+        $loan = $this->loan();
+        $first = $this->service->record($loan, 30000, today(), 'Cash');
+        $loan->update(['restructure_count' => 1]);
 
         $this->actingAs($this->createStaff($this->institution, 'Director'))
             ->post(route('loans.repayments.reverse', $first), ['reason' => 'Mistake'])->assertSessionHasErrors('general');
-
         $this->assertNull($first->fresh()->reversed_at);
+    }
+
+    /** Debit less credit on an account. */
+    private function balance(string $code): float
+    {
+        return round((float) JournalEntryLine::query()->join('coas', 'coas.id', '=', 'journal_entry_lines.coa_id')->where('coas.institution_id', $this->institution->id)->where('coas.code', $code)
+            ->selectRaw('COALESCE(SUM(debit - credit), 0) as net')->value('net'), 2);
     }
 
     public function test_cashier_cannot_reverse_a_payment(): void

@@ -7,19 +7,18 @@ use App\Models\Coa;
 use App\Models\Institution;
 use App\Models\JournalEntry;
 use App\Models\JournalEntryLine;
-use App\Models\PayeBand;
 use App\Models\PayrollEmployee;
 use App\Models\PayrollEmployeePayhead;
+use App\Models\PayrollExtra;
 use App\Models\PayrollPayhead;
 use App\Models\PayrollRun;
 use App\Models\PayrollSalary;
 use App\Models\PayrollSalaryBreakdown;
+use App\Models\StaffLoan;
 use App\Models\StatutoryPayment;
 use App\Services\JournalPoster;
-use App\Support\AppSetup;
-use App\Support\PayDays;
+use App\Services\Payroll;
 use App\Support\Tenant;
-use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,7 +30,7 @@ class PayrollController extends Controller
 {
     /** Payhead category => what the payslip calls it. */
     private const STATUTORY = [
-        'stat-paye' => 'PAYE', 'stat-nssf-emp' => 'NSSF employee', 'stat-emp-nssf' => 'NSSF employer', 'stat-emp-sdl' => 'SDL', 'stat-emp-wcf' => 'WCF',
+        'stat-paye' => 'PAYE', 'stat-nssf-emp' => 'NSSF employee', 'stat-emp-nssf' => 'NSSF employer', 'stat-emp-sdl' => 'SDL', 'stat-emp-wcf' => 'WCF', 'heslb' => 'HESLB', 'lender' => 'Other lenders',
     ];
 
     /** Who each contribution is paid to. */
@@ -39,9 +38,11 @@ class PayrollController extends Controller
         'tra' => ['PAYE and SDL to TRA', ['stat-paye', 'stat-emp-sdl']],
         'nssf' => ['NSSF, both shares', ['stat-nssf-emp', 'stat-emp-nssf']],
         'wcf' => ['WCF', ['stat-emp-wcf']],
+        'heslb' => ['HESLB loans', ['heslb']],
+        'lenders' => ['Other lenders', ['lender']],
     ];
 
-    public function index(Request $request)
+    public function index(Request $request, Payroll $payroll): View
     {
         $month = $request->input('month', PayrollSalary::query()->max('payroll_month') ?? now()->format('Y-m'));
 
@@ -54,6 +55,8 @@ class PayrollController extends Controller
         return view('payroll.index', [
             'departments' => $counted->groupBy(fn (PayrollSalary $salary) => $salary->employee?->department ?: 'No department')->sortKeys(),
             'month' => $month,
+            'extras' => PayrollExtra::with('employee')->where('payroll_month', $month)->latest('id')->get(),
+            'employees' => $payroll->employees($month)->sortBy('first_name'),
             'salaries' => $salaries,
             'runs' => PayrollRun::latest('id')->take(10)->get(),
             'stats' => [
@@ -142,12 +145,11 @@ class PayrollController extends Controller
         $month = $request->query('month') ?? now()->format('Y-m');
 
         $rows = PayrollSalary::where('payroll_month', $month)->whereIn('status', ['Approved', 'Paid'])
-            ->with(['employee', 'breakdowns.payhead'])->get()
+            ->with(['employee', 'breakdowns.payhead', 'breakdowns.staffLoan'])->get()
             ->map(fn (PayrollSalary $salary): array => [
                 'employee' => $salary->employee,
                 'gross' => (float) $salary->gross_pay,
-                'amounts' => $salary->breakdowns->filter(fn ($item) => str_starts_with((string) $item->payhead?->category, 'stat-'))
-                    ->groupBy(fn ($item) => $item->payhead->category)->map(fn ($items) => (float) $items->sum('amount')),
+                'amounts' => $salary->breakdowns->filter(fn ($item) => $item->dueTo() !== null)->groupBy(fn ($item) => $item->dueTo())->map(fn ($items) => (float) $items->sum('amount')),
             ]);
 
         return view('payroll.statutory', [
@@ -157,7 +159,7 @@ class PayrollController extends Controller
         ]);
     }
 
-    /** Hand over to TRA, NSSF or WCF what is still due for the month. */
+    /** Hand over to TRA, the funds or a lender what is still due for the month. */
     public function statutoryPay(Request $request, JournalPoster $journals): RedirectResponse
     {
         $data = $request->validate([
@@ -193,8 +195,7 @@ class PayrollController extends Controller
     private function statutoryDue(string $month): array
     {
         $owed = PayrollSalaryBreakdown::whereHas('salary', fn ($salary) => $salary->where('payroll_month', $month)->whereIn('status', ['Approved', 'Paid']))
-            ->whereHas('payhead', fn ($payhead) => $payhead->whereIn('category', array_keys(self::STATUTORY)))
-            ->with('payhead')->get()->groupBy(fn ($item) => $item->payhead->category)->map(fn ($items) => (float) $items->sum('amount'));
+            ->with(['payhead', 'staffLoan'])->get()->filter(fn ($item) => $item->dueTo() !== null)->groupBy(fn ($item) => $item->dueTo())->map(fn ($items) => (float) $items->sum('amount'));
         $paid = StatutoryPayment::where('payroll_month', $month)->get()->pluck('amounts');
 
         return collect(self::STATUTORY)->map(fn ($label, string $category) => round($owed->get($category, 0) - $paid->sum(fn (array $amounts) => $amounts[$category] ?? 0), 2))->all();
@@ -227,6 +228,8 @@ class PayrollController extends Controller
         ]);
 
         $isNew = empty($request->input('id'));
+        // An empty box is not sent at all, so its absence is the answer.
+        $data = [...$data, 'is_taxable' => $request->boolean('is_taxable'), 'is_pf_applicable' => $request->boolean('is_pf_applicable')];
 
         $payhead = $isNew
             ? PayrollPayhead::create(array_merge($data, [
@@ -278,254 +281,95 @@ class PayrollController extends Controller
     {
         $data = $request->validate([
             'payhead_id' => ['required', Tenant::exists('payroll_payheads')],
-            'amount' => ['required', 'numeric', 'min:0'],
+            'amount' => ['nullable', 'numeric', 'min:0'],
             'effective_from' => ['nullable', 'date'],
+            'effective_to' => ['nullable', 'date', 'after_or_equal:effective_from'],
         ]);
 
-        PayrollEmployeePayhead::where('employee_id', $employee->id)
-            ->where('payhead_id', $data['payhead_id'])
-            ->update(['is_active' => false, 'effective_to' => $data['effective_from'] ?? today()]);
-
-        PayrollEmployeePayhead::create([
-            'employee_id' => $employee->id,
-            'payhead_id' => $data['payhead_id'],
-            'amount' => $data['amount'],
-            'effective_from' => $data['effective_from'] ?? today(),
-            'is_active' => true,
-            'created_by' => $request->user()?->id,
-        ]);
+        $from = CarbonImmutable::parse($data['effective_from'] ?? today());
+        DB::transaction(function () use ($employee, $data, $from, $request): void {
+            // The old amount goes on until the day before the new one starts.
+            PayrollEmployeePayhead::where('employee_id', $employee->id)->where('payhead_id', $data['payhead_id'])->where('is_active', true)
+                ->where(fn ($query) => $query->whereNull('effective_from')->orWhereDate('effective_from', '<', $from))
+                ->where(fn ($query) => $query->whereNull('effective_to')->orWhereDate('effective_to', '>=', $from))
+                ->update(['effective_to' => $from->subDay()]);
+            $same = PayrollEmployeePayhead::where('employee_id', $employee->id)->where('payhead_id', $data['payhead_id'])->whereDate('effective_from', $from)->first() ?? new PayrollEmployeePayhead;
+            $same->fill(['employee_id' => $employee->id, 'payhead_id' => $data['payhead_id'], 'effective_from' => $from, 'effective_to' => $data['effective_to'] ?? null, 'amount' => $data['amount'] ?? 0, 'is_active' => true, 'created_by' => $request->user()->id])->save();
+            app(Payroll::class)->refreshDrafts(null, $employee->id);
+        });
 
         return redirect()->route('payroll.pay_structure', $employee)
             ->with('success', 'Pay structure updated.');
     }
 
-    public function process(Request $request)
+    /** The last day an employee gets a payhead. */
+    public function payStructureStop(Request $request, PayrollEmployee $employee, PayrollEmployeePayhead $assign): RedirectResponse
     {
-        $request->validate(['payroll_month' => ['required', 'regex:/^\d{4}-\d{2}$/']]);
-        $month = $request->input('payroll_month');
+        abort_unless($assign->employee_id === $employee->id, 404);
+        $assign->update($request->validate(['effective_to' => ['required', 'date']]));
+        app(Payroll::class)->refreshDrafts(null, $employee->id);
+        AuditLog::record('UPDATE', $assign, $employee->emp_no, "{$assign->payhead->name} of {$employee->full_name} stops after ".$assign->effective_to->format('d M Y'));
 
-        $monthStart = Carbon::parse($month.'-01')->startOfMonth();
-        $monthEnd = $monthStart->copy()->endOfMonth();
+        return back()->with('success', $assign->payhead->name.' stops after '.$assign->effective_to->format('d M Y').'.');
+    }
 
-        $employees = PayrollEmployee::with(['activePayheads.payhead', 'leaves'])
-            ->where('status', 'Active')
-            ->where(function ($q) use ($monthEnd) {
-                $q->whereNull('joining_date')->orWhere('joining_date', '<=', $monthEnd);
-            })
-            ->where(function ($q) use ($monthStart) {
-                $q->whereNull('exit_date')->orWhere('exit_date', '>=', $monthStart);
-            })
-            ->get();
-
-        if ($employees->isEmpty()) {
+    public function process(Request $request, Payroll $payroll): RedirectResponse
+    {
+        $month = $request->validate(['payroll_month' => ['required', 'date_format:Y-m']])['payroll_month'];
+        if ($payroll->employees($month)->isEmpty()) {
             return back()->withErrors(['general' => 'No active employees for '.$month]);
         }
-
-        $existingIds = PayrollSalary::where('payroll_month', $month)->where('status', '!=', 'Cancelled')->pluck('employee_id')->all();
-
-        $totals = ['employees' => 0, 'gross' => 0.0, 'ded' => 0.0, 'net' => 0.0];
-        $created = 0;
-
-        DB::beginTransaction();
-        try {
-            // A cancelled draft was never posted, so running the month again replaces it.
-            PayrollSalary::where('payroll_month', $month)->where('status', 'Cancelled')->get()->each->delete();
-
-            foreach ($employees as $employee) {
-                if (in_array($employee->id, $existingIds)) {
-                    continue;
-                }
-
-                $days = PayDays::of($employee, CarbonImmutable::parse($monthStart));
-                $pay = $this->computePay($employee, $days->working, $days->paid(), $month);
-                $earnings = $pay['earnings'];
-                $deductions = $pay['deductions'];
-                $statutory = $pay['statutory'];
-
-                $gross = round(array_sum($earnings['amounts']), 2);
-                $ded = round(array_sum($deductions['amounts']), 2);
-                $net = round($gross - $ded, 2);
-
-                $salary = PayrollSalary::create([
-                    'employee_id' => $employee->id,
-                    'payroll_month' => $month,
-                    'basic_salary' => $employee->basic_salary,
-                    'total_earnings' => $gross,
-                    'total_deductions' => $ded,
-                    'gross_pay' => $gross,
-                    'net_pay' => $net,
-                    'working_days' => $days->working,
-                    'present_days' => $days->paid(),
-                    'lop_days' => $days->unpaid,
-                    'paid_leaves' => $days->leave,
-                    'status' => 'Draft',
-                ]);
-
-                foreach (['earnings' => $earnings['items'], 'deductions' => $deductions['items']] as $type => $items) {
-                    foreach ($items as $item) {
-                        PayrollSalaryBreakdown::create([
-                            'salary_id' => $salary->id,
-                            'payhead_id' => $item['payhead_id'],
-                            'payhead_name' => $item['name'],
-                            'type' => $type === 'earnings' ? 'Earning' : 'Deduction',
-                            'amount' => $item['amount'],
-                            'advance_id' => $item['advance_id'] ?? null,
-                        ]);
-                    }
-                }
-
-                foreach ($statutory as $item) {
-                    PayrollSalaryBreakdown::create([
-                        'salary_id' => $salary->id,
-                        'payhead_id' => $item['payhead_id'],
-                        'payhead_name' => $item['name'],
-                        'type' => 'Statutory',
-                        'amount' => $item['amount'],
-                    ]);
-                }
-
-                $totals['employees']++;
-                $totals['gross'] += $gross;
-                $totals['ded'] += $ded;
-                $totals['net'] += $net;
-                $created++;
-            }
-
-            if ($created > 0) {
-                $run = PayrollRun::create([
-                    'run_no' => 'PAY-'.str_replace('-', '', $month).'-'.str_pad((PayrollRun::withoutGlobalScopes()->max('id') ?? 0) + 1, 3, '0', STR_PAD_LEFT),
-                    'payroll_month' => $month,
-                    'total_employees' => $totals['employees'],
-                    'total_gross' => $totals['gross'],
-                    'total_deductions' => $totals['ded'],
-                    'total_net' => $totals['net'],
-                    'status' => 'Completed',
-                    'processed_by' => $request->user()?->id,
-                    'processed_at' => now(),
-                ]);
-
-                PayrollSalary::where('payroll_month', $month)->whereNull('payroll_run_id')
-                    ->update(['payroll_run_id' => $run->id]);
-            }
-
-            DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-            throw $e;
-        }
+        $created = $payroll->run($month);
 
         return redirect()->route('payroll.index', ['month' => $month])
-            ->with('success', 'Payroll processed for '.$month.': '.$created.' salary/s created.');
+            ->with($created ? 'success' : 'info', $created ? "Payroll processed for {$month}: {$created} ".str('salary')->plural($created).' created.' : "Everyone already has a salary for {$month}.");
     }
 
-    protected function computePay(PayrollEmployee $employee, int $workingDays, float $presentDays, string $month): array
+    /** After a change to a salary, an allowance or attendance. */
+    public function recalculate(Request $request, Payroll $payroll): RedirectResponse
     {
-        $ratio = $workingDays > 0 && $presentDays < $workingDays ? $presentDays / $workingDays : 1;
-        $assigned = $employee->activePayheads->filter(fn ($assign) => $assign->payhead?->status === 'Active' && $assign->payhead->code !== 'BASIC');
-        $isStatutory = fn ($assign) => str_starts_with((string) $assign->payhead->category, 'stat-');
-        $item = fn ($payhead, string $name, float $amount) => ['payhead_id' => $payhead?->id, 'name' => $name, 'amount' => round($amount, 2)];
+        $month = $request->validate(['month' => ['required', 'date_format:Y-m']])['month'];
+        $count = $payroll->refreshDrafts($month);
 
-        $basic = (float) $employee->basic_salary;
-        $basicPayhead = PayrollPayhead::where('code', 'BASIC')->where('type', 'Earning')->first();
-        $earnById = $basicPayhead ? [$basicPayhead->id => $basic] : [];
-        $earnings = $basic > 0 ? [$item($basicPayhead, 'Basic Salary', $basic * $ratio)] : [];
-        $deductions = [];
-        $statutory = [];
-
-        foreach ($assigned->reject($isStatutory)->sortBy(fn ($assign) => $assign->payhead->type === 'Deduction') as $assign) {
-            $payhead = $assign->payhead;
-            $amount = $this->payheadAmount($payhead, $assign, $basic, $earnById);
-
-            if ($amount <= 0) {
-                continue;
-            }
-            if ($payhead->type === 'Deduction') {
-                $deductions[] = $item($payhead, $payhead->name, $amount * $ratio);
-            } else {
-                $earnById[$payhead->id] = $amount;
-                $earnings[] = $item($payhead, $payhead->name, $amount * $ratio);
-            }
-        }
-
-        // Contributions and tax follow what was actually earned, allowances included.
-        $gross = round(array_sum(array_column($earnings, 'amount')), 2);
-        $pension = 0.0;
-        $byCategory = $assigned->toBase()->filter($isStatutory)->keyBy(fn ($assign) => $assign->payhead->category);
-
-        foreach ($byCategory->except('stat-paye') as $category => $assign) {
-            if ($category === 'stat-emp-sdl' && PayrollEmployee::where('status', 'Active')->count() < AppSetup::SDL_MIN_EMPLOYEES) {
-                continue;
-            }
-
-            $line = $item($assign->payhead, $assign->payhead->name, $this->payheadAmount($assign->payhead, $assign, $basic, $earnById, $gross));
-            if ($line['amount'] <= 0) {
-                continue;
-            }
-            if (str_starts_with($category, 'stat-emp-')) {
-                $statutory[] = $line;
-            } else {
-                $deductions[] = $line;
-                $pension += $line['amount'];
-            }
-        }
-
-        if ($paye = $byCategory->get('stat-paye')) {
-            $tax = $this->payeLiability(max(0, $gross - $pension));
-            if ($tax > 0) {
-                $deductions[] = $item($paye->payhead, $paye->payhead->name, $tax);
-            }
-        }
-
-        // Advances come last and never take more than what is left to pay out.
-        $net = $gross - array_sum(array_column($deductions, 'amount'));
-        foreach ($employee->advances()->where('status', 'Active')->where('first_month', '<=', $month)->oldest('id')->get() as $advance) {
-            $amount = round(min($advance->installment(), $advance->notYetTaken(), max(0, $net)), 2);
-
-            if ($amount > 0) {
-                $deductions[] = $item(null, 'Salary advance', $amount) + ['advance_id' => $advance->id];
-                $net -= $amount;
-            }
-        }
-
-        return [
-            'earnings' => ['items' => $earnings, 'amounts' => array_column($earnings, 'amount')],
-            'deductions' => ['items' => $deductions, 'amounts' => array_column($deductions, 'amount')],
-            'statutory' => $statutory,
-        ];
+        return redirect()->route('payroll.index', ['month' => $month])->with('success', $count.' drafts worked out again.');
     }
 
-    protected function payeLiability(float $taxable): float
+    /** Overtime, bonuses and other amounts of one month. Left without a name, everyone gets it. */
+    public function extraStore(Request $request, Payroll $payroll): RedirectResponse
     {
-        $bands = PayeBand::orderBy('band_from')->get();
-        $tax = 0.0;
+        $byHour = PayrollExtra::byTheHour((string) $request->input('kind'));
+        $data = $request->validate([
+            'payroll_month' => ['required', 'date_format:Y-m'],
+            'employee_id' => [$byHour ? 'required' : 'nullable', Tenant::exists('payroll_employees')],
+            'kind' => ['required', Rule::in(array_keys(PayrollExtra::KINDS))],
+            'hours' => [$byHour ? 'required' : 'exclude', 'numeric', 'min:0.25', 'max:200'],
+            'amount' => [$byHour ? 'exclude' : 'required', 'numeric', 'min:1'],
+            'note' => ['nullable', 'string', 'max:255'],
+        ], [], ['employee_id' => 'employee']);
+        $employees = isset($data['employee_id']) ? collect([PayrollEmployee::findOrFail($data['employee_id'])]) : $payroll->employees($data['payroll_month']);
 
-        foreach ($bands as $band) {
-            $from = (float) $band->band_from;
-            $to = $band->band_to !== null ? (float) $band->band_to : null;
-
-            if ($taxable <= $from) {
-                continue;
+        DB::transaction(function () use ($employees, $data, $payroll, $byHour, $request): void {
+            foreach ($employees as $employee) {
+                $payroll->ensureOpen($employee, $data['payroll_month']);
+                PayrollExtra::ensureHoursAllowed($employee, $data['payroll_month'], $data['kind'], (float) ($data['hours'] ?? 0));
+                $extra = PayrollExtra::create([
+                    ...$data, 'employee_id' => $employee->id, 'institution_id' => $employee->institution_id, 'created_by' => $request->user()->id,
+                    'amount' => $byHour ? PayrollExtra::price($employee, $data['kind'], (float) $data['hours']) : $data['amount'],
+                ]);
+                AuditLog::record('CREATE', $extra, $employee->emp_no, "{$extra->kind} of TZS ".number_format((float) $extra->amount)." for {$employee->full_name}, {$extra->payroll_month}");
             }
+        });
 
-            $inBand = min($taxable, $to ?? PHP_FLOAT_MAX) - $from;
-            $tax += $inBand * (float) $band->rate_pct / 100;
-        }
-
-        return round($tax, 2);
+        return redirect()->to(route('payroll.index', ['month' => $data['payroll_month']]).'#extras')->with('success', $data['kind'].' added for '.($employees->count() === 1 ? $employees->first()->full_name : $employees->count().' employees').'.');
     }
 
-    protected function payheadAmount($ph, $assign, float $basic, array $earnById, ?float $gross = null): float
+    public function loanStore(Request $request, PayrollEmployee $employee): RedirectResponse
     {
-        if (! $ph->is_percentage) {
-            return (float) $assign->amount > 0 ? (float) $assign->amount : (float) $ph->default_amount;
-        }
+        $data = $request->validate(StaffLoan::rules());
+        $loan = StaffLoan::create([...$data, 'employee_id' => $employee->id, 'institution_id' => $employee->institution_id, 'status' => 'Active', 'created_by' => $request->user()->id]);
+        AuditLog::record('CREATE', $loan, $employee->emp_no, "{$loan->lender} loan of {$employee->full_name} is taken from the salary");
 
-        // Statutory contributions are charged on gross pay.
-        $base = str_starts_with((string) $ph->category, 'stat-')
-            ? $gross ?? $basic
-            : ($earnById[$ph->percentage_of] ?? $basic);
-
-        return $base * (float) $ph->percentage_value / 100;
+        return redirect()->to(route('hr.staff.show', $employee).'#pay')->with('success', $loan->lender.' loan added.');
     }
 
     public function salaryApprove(Request $request, PayrollSalary $salary)

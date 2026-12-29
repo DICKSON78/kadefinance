@@ -1,0 +1,1 @@
+<span class="badge badge-{{ ['Draft' => 'gray', 'Active' => 'green', 'Paused' => 'amber', 'Done' => 'blue'][$campaign->status] ?? 'gray' }}">{{ ['Active' => 'Running', 'Done' => 'Over'][$campaign->status] ?? $campaign->status }}</span>

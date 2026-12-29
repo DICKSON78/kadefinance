@@ -1,4 +1,5 @@
 @php
+    \Illuminate\Support\Facades\View::share('clientFields', \App\Support\ClientFields::rules());
     $branches = \App\Models\Branch::where('is_active', true)->get();
     $sectors = \App\Models\Sector::orderBy('name')->get();
 @endphp
@@ -136,6 +137,12 @@
         <x-field label="Monthly Expenses (TZS)" name="monthly_expenses">
             <x-form.input icon="ph-receipt" type="number" name="monthly_expenses" value="{{ old('monthly_expenses', $client->monthly_expenses) }}" min="0" step="0.01" placeholder="e.g. 900,000" />
         </x-field>
+        @if($client->exists && auth()->user()->can('settings.manage'))
+        <x-field label="The most this borrower may owe (TZS)" name="loan_limit" hint="Empty follows the limit of the institution" :error="$errors->first('loan_limit')">
+            <x-form.input icon="ph-gauge" type="number" name="loan_limit" value="{{ old('loan_limit', $client->loan_limit) }}" min="0" step="any" />
+        </x-field>
+        <label class="flex items-center gap-3 text-sm text-gray-600 cursor-pointer"><input type="checkbox" name="is_tax_exempt" value="1" class="rounded" @checked(old('is_tax_exempt', $client->is_tax_exempt))> No tax is kept back from this client's interest</label>
+        @endif
         <x-field label="Estimated Assets (TZS)" name="estimated_assets">
             <x-form.input icon="ph-warehouse" type="number" name="estimated_assets" value="{{ old('estimated_assets', $client->estimated_assets) }}" min="0" step="0.01" placeholder="e.g. 8,000,000" />
         </x-field>
@@ -209,3 +216,4 @@
         <x-form.input icon="ph-calendar-dots" type="date" name="consent_date" id="consent_date" value="{{ old('consent_date', $client->consent_date?->format('Y-m-d')) }}" />
     </div>
 </div>
+@php \Illuminate\Support\Facades\View::share('clientFields', []); @endphp

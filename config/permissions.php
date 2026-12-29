@@ -13,6 +13,11 @@
 return [
     'clients.manage' => ['director', 'loan_officer'],
 
+    // Ask to take a client to another branch. That branch, or a director, says yes.
+    'clients.move' => ['director', 'loan_officer'],
+    'loans.reassign' => ['director'],
+    'loans.dunning' => ['director'],
+
     'loans.apply' => ['director', 'loan_officer'],
     // A loan officer may not decide an application they prepared (see AppServiceProvider).
     'loans.approve' => ['director', 'loan_officer'],
@@ -22,12 +27,19 @@ return [
     'loans.restructure' => ['director'],
     'loans.writeoff' => ['director'],
     'loans.products' => ['director'],
+    'decisions.manage' => ['director'],
+    'originators.manage' => ['director'],
+    'originators.pay' => ['director', 'accountant'],
+    'securities.manage' => ['director', 'accountant'],
 
     'savings.view' => ['director', 'loan_officer', 'cashier'],
     'savings.transact' => ['director', 'cashier'],
     'savings.reverse' => ['director', 'accountant'],
     'savings.hold' => ['director'],
+    'savings.overdraft' => ['director'],
+    'savings.waive' => ['director'],
     'savings.products' => ['director'],
+    'shares.setup' => ['director'],
     'savings.interest' => ['director', 'accountant'],
 
     'loans.follow_up' => ['director', 'loan_officer'],
@@ -35,6 +47,10 @@ return [
     'insurance.manage' => ['director', 'accountant'],
     'insurance.view' => ['director', 'loan_officer', 'accountant'],
 
+    'reports.build' => ['director', 'accountant'],
+    'messages.manage' => ['director'],
+    'surveys.manage' => ['director'],
+    'reports.cash_ahead' => ['director', 'accountant'],
     'reports.branches' => ['director', 'accountant'],
 
     'till.use' => ['director', 'cashier'],
@@ -55,6 +71,9 @@ return [
     'ins.cash' => ['director', 'cashier', 'accountant'],
     'ins.setup' => ['director'],
     'ins.books' => ['director', 'accountant'],
+
+    // Agree to, or refuse, what a colleague did (config/approvals.php).
+    'approvals.decide' => ['director', 'accountant'],
 
     'users.manage' => ['director'],
     'branches.manage' => ['director'],

@@ -1,0 +1,29 @@
+@extends('layouts.app')
+@section('title', $account->account_no.' - FedhaDesk')
+@section('content')
+@php $canMove = auth()->user()->can('savings.transact'); $newest = $movements->firstWhere('reversed_at', null); @endphp
+<x-page-head :title="e($account->client?->full_name)" :subtitle="e($account->account_no.', '.$account->product->name)" back="1" :backUrl="route('savings.shares')"><x-slot:actions>
+    <a href="{{ route('clients.show', $account->client_id) }}" class="kade-btn kade-btn-outline"><i class="ph ph-user"></i> Client</a>
+    @if($canMove)<button type="button" class="kade-btn kade-btn-outline" onclick="openModal('dividendsTo')"><i class="ph ph-piggy-bank"></i> Dividends to</button>@if($account->shares)<button type="button" class="kade-btn kade-btn-outline" onclick="openModal('sell')"><i class="ph ph-arrow-u-up-left"></i> Give back</button>@endif
+    <a href="{{ route('savings.shares', ['client' => $account->client_id]) }}" class="kade-btn kade-btn-primary"><i class="ph ph-shopping-cart"></i> Sell more</a>@endif
+</x-slot:actions></x-page-head>
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <x-stat-card icon="ph-chart-pie-slice" label="Shares" :value="number_format($account->shares)" :hint2="number_format($free).' can be given back'" />
+    <x-stat-card icon="ph-coins" label="Paid in" :value="'TZS '.number_format($account->paid_in)" />
+    <x-stat-card icon="ph-trend-up" label="Worth today" :value="$price === null ? 'No price' : 'TZS '.number_format($account->shares * $price)" />
+    <x-stat-card icon="ph-hand-coins" label="Dividends so far" :value="'TZS '.number_format($account->dividendLines->whereNotNull('paid_on')->sum('amount'))" />
+</div>
+<section class="card mb-6"><div class="p-5"><h2 class="font-semibold">Movements</h2></div><div class="overflow-x-auto"><table class="kade-table"><thead><tr><th>Date</th><th>What</th><th class="text-right">Shares</th><th class="text-right">Price</th><th class="text-right">Amount</th><th class="text-right">Fee</th><th>With</th><th>By</th><th></th></tr></thead><tbody>
+    @forelse($movements as $movement)<tr @class(['opacity-60' => $movement->reversed_at])><td class="whitespace-nowrap">{{ $movement->moved_on->format('d M Y') }}</td><td>{{ $movement->type === 'Sold' ? 'Given back' : 'Bought' }}@if($movement->reversed_at)<span class="block text-gray-600">Reversed: {{ $movement->reversal_reason }}</span>@endif</td><td class="text-right tabular-nums">{{ number_format($movement->shares) }}</td><td class="text-right tabular-nums">{{ number_format($movement->price) }}</td><td class="text-right tabular-nums">{{ number_format($movement->amount) }}</td><td class="text-right tabular-nums">{{ number_format($movement->fee) }}</td><td>{{ \App\Http\Controllers\ShareController::METHODS[$movement->payment_method] }}</td><td>{{ $movement->author?->name ?? '—' }}</td>
+        <td class="text-right">@if($movement->is($newest))@can('savings.reverse')<button type="button" class="kade-btn kade-btn-outline kade-btn-xs" onclick="openModal('undo')">Reverse</button>@endcan @endif</td></tr>
+    @empty<tr><td colspan="9"><x-empty icon="ph-chart-pie-slice" title="No movements" /></td></tr>@endforelse
+</tbody></table></div></section>
+@if($account->dividendLines->isNotEmpty())<section class="card"><div class="p-5"><h2 class="font-semibold">Dividends</h2></div><div class="overflow-x-auto"><table class="kade-table"><thead><tr><th>Up to</th><th class="text-right">Dividend</th><th class="text-right">Tax</th><th>Paid</th></tr></thead><tbody>@foreach($account->dividendLines->sortByDesc('id') as $line)<tr><td>{{ $line->dividend->ends_on->format('d M Y') }}</td><td class="text-right tabular-nums">{{ number_format($line->amount) }}</td><td class="text-right tabular-nums">{{ number_format($line->tax) }}</td><td>{{ $line->paid_on?->format('d M Y') ?? 'Not yet' }}</td></tr>@endforeach</tbody></table></div></section>@endif
+@if($canMove)
+    <x-modal id="sell" icon="ph-arrow-u-up-left" title="Give shares back" subtitle="{{ $price === null ? 'No price' : 'TZS '.number_format($price).' for one' }}"><form method="POST" action="{{ route('savings.shares.sell', $account) }}" class="space-y-4">@csrf
+        <x-field label="How many" name="sell_shares" required :hint="'At most '.number_format($free)"><x-form.input type="number" id="sell_shares" name="shares" min="1" max="{{ $free }}" required /></x-field>
+        <x-field label="Pay the member with" name="sell_method" required><select id="sell_method" name="payment_method" class="kade-input">@foreach(\App\Http\Controllers\ShareController::METHODS as $value => $label)@if($value !== 'Savings' || $account->savingsAccount)<option value="{{ $value }}">{{ $label }}</option>@endif @endforeach</select></x-field>@include('insurer._buttons', ['modal' => 'sell', 'label' => 'Give back'])</form></x-modal>
+    <x-modal id="dividendsTo" icon="ph-piggy-bank" title="Where dividends go"><form method="POST" action="{{ route('savings.shares.savings', $account) }}" class="space-y-4">@csrf<x-field label="Savings account" name="div_savings"><select id="div_savings" name="savings_account_id" class="kade-input"><option value="">Paid by hand</option>@foreach($savings as $row)<option value="{{ $row->id }}" @selected($account->savings_account_id === $row->id)>{{ $row->account_no }}</option>@endforeach</select></x-field>@include('insurer._buttons', ['modal' => 'dividendsTo', 'label' => 'Save'])</form></x-modal>
+@endif
+@if($newest)@can('savings.reverse')<x-modal id="undo" icon="ph-arrow-counter-clockwise" title="Reverse the newest movement"><form method="POST" action="{{ route('savings.shares.reverse', $newest) }}" class="space-y-4">@csrf<x-field label="Reason" name="undo_reason" required><x-form.input id="undo_reason" name="reason" minlength="5" maxlength="255" required /></x-field>@include('insurer._buttons', ['modal' => 'undo', 'label' => 'Reverse'])</form></x-modal>@endcan @endif
+@endsection

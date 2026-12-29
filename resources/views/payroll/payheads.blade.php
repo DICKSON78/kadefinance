@@ -50,12 +50,15 @@
             <label class="form-label">Default Amount (TZS)</label>
             <x-form.input type="number" step="0.01" min="0" name="default_amount" id="ph_amount"/>
         </div>
-        <div class="flex items-end gap-3">
+        <div class="flex flex-wrap items-end gap-x-4 gap-y-1">
             <label class="flex items-center gap-2 text-sm text-gray-600">
                 <input type="checkbox" name="is_percentage" id="ph_pct" value="1" onchange="togglePct()"> Percentage
             </label>
             <label class="flex items-center gap-2 text-sm text-gray-600">
-                <input type="checkbox" name="is_taxable" id="ph_taxable" value="1"> Taxable
+                <input type="checkbox" name="is_taxable" id="ph_taxable" value="1" checked> Taxable
+            </label>
+            <label class="flex items-center gap-2 text-sm text-gray-600">
+                <input type="checkbox" name="is_pf_applicable" id="ph_pension" value="1" checked> Counts for NSSF
             </label>
         </div>
         <div id="pct_block" class="hidden">
@@ -81,7 +84,7 @@
             </x-form.select>
         </div>
         <div class="md:col-span-4 flex items-center justify-end gap-2">
-            <span class="text-xs text-gray-400 mr-auto">Earnings post to 5100 (Salaries &amp; Wages); deduction credits are the selected GL (default 2000).</span>
+            <span class="text-xs text-gray-400 mr-auto">Allowances are taxed unless the law leaves them out, for example money that only repays costs. Earnings post to 5100, deductions to the chosen account or 2300.</span>
             <button type="button" class="kade-btn kade-btn-outline" onclick="document.getElementById('payheadForm').classList.add('hidden')">Cancel</button>
             <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Save Payhead</button>
         </div>
@@ -106,7 +109,7 @@
                 @forelse($payheads as $payhead)
                 <tr>
                     <td class="font-mono text-xs">{{ $payhead->code }}</td>
-                    <td class="font-semibold text-gray-900">{{ $payhead->name }}</td>
+                    <td class="font-semibold text-gray-900">{{ $payhead->name }}@if($payhead->type === 'Earning' && ! $payhead->is_taxable)<span class="block text-xs font-normal text-gray-600">Not taxed</span>@endif</td>
                     <td><span class="badge badge-{{ $payhead->type === 'Earning' ? 'green' : 'amber' }}">{{ $payhead->type }}</span></td>
                     <td class="text-gray-600 text-sm">{{ $payhead->category ?? '—' }}</td>
                     <td class="text-right">{{ $payhead->default_amount ? 'TZS ' . number_format($payhead->default_amount) : '—' }}</td>
@@ -120,7 +123,7 @@
                                 data-type="{{ $payhead->type }}" data-category="{{ $payhead->category ?? '' }}"
                                 data-amount="{{ $payhead->default_amount }}" data-pct="{{ $payhead->is_percentage ? 1 : 0 }}"
                                 data-pctval="{{ $payhead->percentage_value }}" data-pctof="{{ $payhead->percentage_of ?? '' }}"
-                                data-coa="{{ $payhead->coa_id ?? '' }}">
+                                data-coa="{{ $payhead->coa_id ?? '' }}" data-taxable="{{ (int) $payhead->is_taxable }}" data-pension="{{ (int) $payhead->is_pf_applicable }}">
                                 <i class="ph ph-pencil-simple-line"></i>
                             </button>
                             <form method="POST" action="{{ route('payroll.payheads.toggle', $payhead) }}" class="inline" data-confirm="Toggle status?">
@@ -164,6 +167,8 @@ function editPh(btn) {
     document.getElementById('ph_pct_value').value = d.pctval;
     document.getElementById('ph_pct_of').value = d.pctof || '';
     document.getElementById('ph_coa').value = d.coa || '';
+    document.getElementById('ph_taxable').checked = d.taxable == 1;
+    document.getElementById('ph_pension').checked = d.pension == 1;
     togglePct();
     toggleType();
     showForm();

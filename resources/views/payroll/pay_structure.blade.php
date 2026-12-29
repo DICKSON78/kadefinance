@@ -22,18 +22,24 @@
         <div class="overflow-x-auto">
             <table class="kade-table">
                 <thead>
-                    <tr><th>Payhead</th><th>Type</th><th class="text-right">Amount</th><th>Effective</th><th>Status</th></tr>
+                    <tr><th>Payhead</th><th class="text-right">Amount</th><th>From</th><th>To</th><th></th></tr>
                 </thead>
                 <tbody>
                     @forelse($assigns as $assign)
                     <tr>
                         <td class="font-semibold text-gray-900">{{ $assign->payhead?->name }}
-                            <span class="block text-xs text-gray-400 font-normal">{{ $assign->payhead?->code }}</span>
+                            <span class="block text-xs text-gray-600 font-normal">{{ $assign->payhead?->type }}</span>
                         </td>
-                        <td><span class="badge badge-{{ $assign->payhead?->type === 'Earning' ? 'green' : 'amber' }}">{{ $assign->payhead?->type }}</span></td>
-                        <td class="text-right">TZS {{ number_format($assign->amount) }}</td>
-                        <td class="text-sm text-gray-500">{{ $assign->effective_from?->format('d M Y') }}</td>
-                        <td><span class="badge badge-{{ $assign->is_active ? 'green' : 'gray' }}">{{ $assign->is_active ? 'Active' : 'Inactive' }}</span></td>
+                        <td class="text-right whitespace-nowrap">{{ $assign->amount > 0 ? number_format($assign->amount) : 'By its rule' }}</td>
+                        <td class="text-sm text-gray-600 whitespace-nowrap">{{ $assign->effective_from?->format('d M Y') }}</td>
+                        <td class="text-sm text-gray-600 whitespace-nowrap">{{ $assign->effective_to?->format('d M Y') ?? 'Goes on' }}</td>
+                        <td class="text-right">
+                            @if($assign->is_active && ($assign->effective_to === null || $assign->effective_to->gte(today())))
+                                <form method="POST" action="{{ route('payroll.pay_structure.stop', [$employee, $assign]) }}" class="flex justify-end gap-1.5" data-confirm="Stop {{ $assign->payhead?->name }}?">@csrf
+                                    <x-form.input type="date" name="effective_to" value="{{ ($assign->effective_to ?? today()->endOfMonth())->toDateString() }}" class="!py-1 !text-xs w-36" aria-label="Last day of {{ $assign->payhead?->name }}" />
+                                    <button type="submit" class="kade-btn kade-btn-outline kade-btn-xs">Stop</button></form>
+                            @else<span class="badge badge-gray">Ended</span>@endif
+                        </td>
                     </tr>
                     @empty
                     <tr><td colspan="5" class="text-center py-8 text-gray-400">No payheads assigned yet.</td></tr>
@@ -58,16 +64,20 @@
                     </x-form.select>
                 </div>
                 <div>
-                    <label class="form-label">Amount (TZS) *</label>
-                    <x-form.input type="number" step="0.01" min="0" name="amount" placeholder="0.00" required/>
-                    <p class="text-xs text-gray-400 mt-1">For percentage payheads this is the base amount.</p>
+                    <label class="form-label">Amount (TZS)</label>
+                    <x-form.input type="number" step="0.01" min="0" name="amount" placeholder="0.00"/>
+                    <p class="text-xs text-gray-400 mt-1">Leave empty to use the payhead’s own amount or percentage.</p>
                 </div>
                 <div>
                     <label class="form-label">Effective From</label>
                     <x-form.input type="date" name="effective_from" value="{{ old('effective_from', today()->format('Y-m-d')) }}"/>
                 </div>
+                <div>
+                    <label class="form-label">Until, if it ends</label>
+                    <x-form.input type="date" name="effective_to" value="{{ old('effective_to') }}"/>
+                </div>
             </div>
-            <div class="card-footer">
+            <div class="px-5 pb-5">
                 <button type="submit" class="kade-btn kade-btn-primary w-full"><i class="ph ph-plus"></i> Assign</button>
             </div>
         </form>

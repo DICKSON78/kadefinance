@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** One cashier's cash from opening the drawer to counting it. */
 class TillSession extends Model
@@ -34,6 +35,12 @@ class TillSession extends Model
     public function reviewer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    /** @return HasMany<TillMovement, $this> */
+    public function safeMovements(): HasMany
+    {
+        return $this->hasMany(TillMovement::class);
     }
 
     public static function openFor(User $user): ?self

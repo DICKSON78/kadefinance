@@ -8,9 +8,12 @@ use Illuminate\Support\Collection as SupportCollection;
 /** One contact with a borrower about late installments, with what they promised. */
 class Collection extends Model
 {
-    public const WAYS = ['Call', 'Visit', 'SMS', 'Letter', 'Meeting'];
+    public const WAYS = ['Call', 'Visit', 'SMS', 'WhatsApp', 'Email', 'Letter', 'Meeting', 'Legal notice'];
+
+    public const OUTCOMES = ['Answered', 'No answer', 'Promised to pay', 'Paid', 'Refused', 'Disputes the amount', 'Number not reachable', 'Asks for help'];
 
     protected $fillable = [
+        'collection_case_id', 'outcome',
         'institution_id', 'loan_id', 'client_id', 'days_overdue', 'aging_bucket', 'total_overdue',
         'collection_officer_id', 'strategy', 'last_action_date', 'last_action_note',
         'promise_date', 'promise_amount', 'promise_kept', 'status',
@@ -40,6 +43,11 @@ class Collection extends Model
             $this->promise_date->lt(today()) => 'broken',
             default => 'waiting',
         };
+    }
+
+    public function case()
+    {
+        return $this->belongsTo(CollectionCase::class, 'collection_case_id');
     }
 
     public function officer()

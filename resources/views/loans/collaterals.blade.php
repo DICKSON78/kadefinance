@@ -6,6 +6,13 @@
 
 <x-page-head icon="ph-warehouse" title="Collateral Register" subtitle="Collateral held to secure loans" />
 
+@if($shortfalls->isNotEmpty())
+<section class="card mb-4">
+    <div class="card-header"><h2 class="font-semibold">Loans that are not covered</h2></div>
+    <div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table"><thead><tr><th>Loan</th><th>Borrower</th><th>Since</th><th>Make good by</th><th class="text-right">Missing</th></tr></thead>
+        <tbody>@foreach($shortfalls as $short)<tr><td><a href="{{ route('loans.show', $short->loan_id) }}#security" class="font-medium text-[#4E5186] hover:underline">{{ $short->loan?->loan_no }}</a></td><td>{{ $short->loan?->client?->full_name }}</td><td>{{ $short->found_on->format('d M Y') }}</td><td class="{{ $short->cure_by->isPast() ? 'text-red-700 font-medium' : '' }}">{{ $short->cure_by->format('d M Y') }}</td><td class="text-right tabular-nums font-semibold">{{ number_format($short->amount) }}</td></tr>@endforeach</tbody></table></div>
+</section>
+@endif
 <div class="filter-bar">
     <form method="GET" class="flex flex-wrap items-end gap-4">
         <div class="flex-1 min-w-[200px]">
@@ -18,6 +25,7 @@
                 <option value="">All</option>
                 <option value="Active" @selected(request('status') === 'Active')>Held</option>
                 <option value="Released" @selected(request('status') === 'Released')>Released</option>
+                <option value="Sold" @selected(request('status') === 'Sold')>Sold</option>
             </x-form.select>
         </div>
         <button type="submit" class="kade-btn kade-btn-gold"><i class="ph ph-magnifying-glass"></i> Search</button>
@@ -48,10 +56,10 @@
                     <td><a href="{{ route('loans.show', $collateral->loan_id) }}" class="text-sm font-semibold hover:underline" style="color:#4E5186;">{{ $collateral->loan?->loan_no }}</a></td>
                     <td>{{ $collateral->loan?->client?->full_name ?? '—' }}</td>
                     <td>{{ $collateral->type?->name }}</td>
-                    <td>{{ $collateral->description }}</td>
+                    <td>{{ $collateral->label() }}</td>
                     <td>{{ $collateral->document_ref ?? '—' }}</td>
                     <td class="text-right tabular-nums font-semibold">TZS {{ number_format($collateral->value) }}</td>
-                    <td class="text-gray-500 text-sm">{{ $collateral->valuation_date?->format('d/m/Y') ?? '—' }}</td>
+                    <td class="text-gray-500 text-sm">{{ $collateral->valuation_date?->format('d M Y') ?? '—' }}@if($collateral->status === 'Active' && $cover->isOutdated($collateral)) <span class="badge badge-red">Too old</span>@endif</td>
                     <td><span class="badge badge-{{ $collateral->status === 'Active' ? 'green' : 'gray' }}">{{ $collateral->status === 'Active' ? 'Held' : $collateral->status }}</span></td>
                     <td>
                         @if($collateral->status === 'Active' && in_array($collateral->loan?->status, ['Paid', 'Rejected', 'Pending']) && auth()->user()->can('loans.approve'))

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\Charge;
+use App\Models\ChargeApplication;
 use App\Models\Client;
 use App\Models\FixedDeposit;
 use App\Models\InterestPosting;
@@ -13,6 +14,7 @@ use App\Models\SavingsAccount;
 use App\Models\SavingsProduct;
 use App\Models\SavingsTransaction;
 use App\Services\JournalPoster;
+use App\Services\SavingsCharges;
 use App\Services\SavingsService;
 use App\Support\ReportPeriod;
 use App\Support\Tenant;
@@ -22,6 +24,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -88,6 +91,8 @@ class SavingsAccountController extends Controller
             'created_by' => Auth::id(),
         ]);
 
+        app(SavingsCharges::class)->opened($account, (int) Auth::id());
+
         AuditLog::create([
             'user_id' => Auth::id(),
             'username' => auth()->user()->username,
@@ -105,13 +110,65 @@ class SavingsAccountController extends Controller
 
     public function show(SavingsAccount $account)
     {
-        $account->load(['client', 'product', 'transactions' => fn ($q) => $q->orderByDesc('id')]);
+        $account->load(['client', 'product', 'interestTo', 'transactions' => fn ($q) => $q->orderByDesc('id')]);
 
-        $charges = Charge::usableOn('savings', Charge::ON_REQUEST)->orderBy('name')->get();
+        $charges = Charge::usableOn('savings', Charge::ON_REQUEST, $account->product_id)->orderBy('name')->get();
 
         $loans = Loan::where('client_id', $account->client_id)->whereIn('status', ['Disbursed', 'Active'])->get();
 
-        return view('savings.show', compact('account', 'charges', 'loans'));
+        return view('savings.show', [
+            'account' => $account, 'charges' => $charges, 'loans' => $loans, 'due' => $account->chargesDue()->with('charge')->get(),
+            'others' => SavingsAccount::where('client_id', $account->client_id)->whereKeyNot($account->id)->where('status', 'Active')->get(['id', 'account_no']),
+        ]);
+    }
+
+    /** How far below zero the account may go. */
+    public function overdraft(Request $request, SavingsAccount $account): RedirectResponse
+    {
+        $data = $request->validate(['overdraft_limit' => ['required', 'numeric', 'min:'.max(0, -(float) $account->balance), 'max:'.(float) $account->product?->overdraft_max]], [
+            'overdraft_limit.max' => 'The product allows at most TZS :max.', 'overdraft_limit.min' => 'The account is already TZS :min below zero.',
+        ]);
+        abort_unless($account->status === 'Active', 409, 'Account is not active.');
+        $account->update($data);
+        AuditLog::record('OVERDRAFT', $account, $account->account_no, 'Overdraft limit set to TZS '.number_format((float) $data['overdraft_limit']));
+
+        return back()->with('success', $data['overdraft_limit'] > 0 ? 'The account may now go TZS '.number_format((float) $data['overdraft_limit']).' below zero.' : 'The account has no overdraft any more.');
+    }
+
+    /** Which account of the client gets the interest of this one. */
+    public function interestTo(Request $request, SavingsAccount $account): RedirectResponse
+    {
+        $data = $request->validate(['interest_to_id' => ['nullable', Rule::exists('savings_accounts', 'id')->where('client_id', $account->client_id)->where('status', 'Active')->whereNot('id', $account->id)]]);
+        $account->update(['interest_to_id' => $data['interest_to_id'] ?? null]);
+        AuditLog::record('UPDATE', $account, $account->account_no, 'Interest goes to '.($account->refresh()->interestTo?->account_no ?? 'the account itself'));
+
+        return back()->with('success', 'Saved.');
+    }
+
+    public function waiveCharge(Request $request, ChargeApplication $application, SavingsCharges $charges): RedirectResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:255']]);
+        abort_unless($application->reference_type === 'savings_account', 404);
+
+        try {
+            $charges->waive($application, $data['reason'], (int) Auth::id());
+        } catch (\DomainException $e) {
+            return back()->withErrors(['general' => $e->getMessage()]);
+        }
+
+        return back()->with('success', 'The charge was waived.');
+    }
+
+    /** The owner of unclaimed savings came back. */
+    public function giveBack(SavingsAccount $account): RedirectResponse
+    {
+        try {
+            $this->savings->giveBack($account, (int) Auth::id());
+        } catch (\DomainException $e) {
+            return back()->withErrors(['general' => $e->getMessage()]);
+        }
+
+        return back()->with('success', 'The account is open again with its money.');
     }
 
     public function deposit(Request $request, SavingsAccount $account): RedirectResponse
@@ -171,7 +228,7 @@ class SavingsAccountController extends Controller
     public function hold(Request $request, SavingsAccount $account): RedirectResponse
     {
         $data = $request->validate([
-            'held_amount' => ['required', 'numeric', 'min:0', 'max:'.(float) $account->balance],
+            'held_amount' => ['required', 'numeric', 'min:0', 'max:'.max(0, (float) $account->balance - $account->guaranteed())],
             'held_reason' => ['nullable', 'required_unless:held_amount,0', 'string', 'max:255'],
         ]);
         $held = round((float) $data['held_amount'], 2);
@@ -212,6 +269,16 @@ class SavingsAccountController extends Controller
 
             if ($account->held_amount > 0) {
                 throw ValidationException::withMessages(['amount' => 'TZS '.number_format($account->held_amount).' is held on this account. Free it first.']);
+            }
+
+            if (($behind = $account->guaranteed()) > 0) {
+                throw ValidationException::withMessages(['amount' => 'TZS '.number_format($behind).' stands behind a loan. The account can be closed when that loan is paid.']);
+            }
+
+            app(SavingsCharges::class)->collect($account, (int) Auth::id());
+            $account->refresh();
+            if ($account->chargesDue()->exists() || $account->balance < 0) {
+                throw ValidationException::withMessages(['amount' => $account->balance < 0 ? 'The account is TZS '.number_format(-$account->balance).' below zero. That must be paid first.' : 'Charges are due on this account. Pay or waive them first.']);
             }
 
             $balance = (float) $account->balance;
@@ -387,55 +454,7 @@ class SavingsAccountController extends Controller
         if ($amount <= 0) {
             return back()->withErrors(['amount' => 'Amount must be greater than zero.']);
         }
-        $reference = $data['reference'] ?? 'Transfer';
-
-        DB::transaction(function () use ($account, $toAccount, $amount, $reference) {
-            // Lock in id order so opposite transfers cannot deadlock.
-            $locked = SavingsAccount::whereKey([$account->id, $toAccount->id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            $account = $locked[$account->id];
-            $toAccount = $locked[$toAccount->id];
-
-            $this->orFail(fn () => $this->savings->ensureMayTakeOut($account, $amount));
-
-            $fromBefore = $account->balance;
-            $toBefore = $toAccount->balance;
-
-            SavingsTransaction::create([
-                'savings_account_id' => $account->id,
-                'type' => 'Transfer_Out',
-                'amount' => $amount,
-                'balance_before' => $fromBefore,
-                'balance_after' => $fromBefore - $amount,
-                'reference' => $reference,
-                'description' => 'Transfer to '.$toAccount->account_no,
-                'created_by' => Auth::id(),
-            ]);
-
-            SavingsTransaction::create([
-                'savings_account_id' => $toAccount->id,
-                'type' => 'Transfer_In',
-                'amount' => $amount,
-                'balance_before' => $toBefore,
-                'balance_after' => $toBefore + $amount,
-                'reference' => $reference,
-                'description' => 'Transfer from '.$account->account_no,
-                'created_by' => Auth::id(),
-            ]);
-
-            $account->update(['balance' => $fromBefore - $amount, 'is_dormant' => false, 'dormant_date' => null]);
-            $toAccount->update(['balance' => $toBefore + $amount, 'is_dormant' => false, 'dormant_date' => null]);
-
-            AuditLog::create([
-                'user_id' => Auth::id(),
-                'username' => auth()->user()->username,
-                'action' => 'TRANSFER',
-                'entity_type' => 'SavingsAccount',
-                'entity_id' => $account->id,
-                'entity_code' => $account->account_no,
-                'summary' => 'Transfer TZS '.number_format($amount, 2).' to '.$toAccount->account_no,
-                'institution_id' => $account->institution_id,
-            ]);
-        });
+        $this->orFail(fn () => $this->savings->transfer($account, $toAccount, $amount, $data['reference'] ?? null, Auth::id()));
 
         return redirect()->route('savings.show', $account)
             ->with('success', 'Transfer of TZS '.number_format($amount).' to '.$toAccount->account_no.' completed successfully.');

@@ -6,7 +6,7 @@
 @php
     use App\Models\Document;
     $isNew = ! $loan->exists;
-    $form = collect(['client_id', 'product_id', 'client_type', 'group_id', 'monthly_income', 'monthly_expenses', 'other_installments', 'sector_id', 'payout_method', 'payout_account', 'tenor', 'refinances_loan_id'])
+    $form = collect(['client_id', 'product_id', 'client_type', 'group_id', 'monthly_income', 'monthly_expenses', 'other_installments', 'sector_id', 'payout_method', 'payout_account', 'tenor', 'refinances_loan_id', 'expected_sales'])
         ->mapWithKeys(fn ($field) => [$field => (string) old($field, $loan->$field)])->put('amount', (string) old('applied_amount', $loan->applied_amount ? (float) $loan->applied_amount : ''));
     $clientFacts = $clients->mapWithKeys(fn ($client) => [$client->id => [
         'income' => (float) $client->monthly_income ? (float) $client->monthly_income : '', 'expenses' => (float) $client->monthly_expenses ? (float) $client->monthly_expenses : '', 'sector' => (string) $client->sector_id,
@@ -16,7 +16,7 @@
     ]]);
     $productFacts = $products->mapWithKeys(fn ($product) => [$product->id => [
         'min' => (float) $product->min_amount, 'max' => (float) $product->max_amount, 'shortest' => max(1, (int) $product->min_duration), 'longest' => (int) $product->max_duration,
-        'unit' => $product->duration_unit ?? 'months', 'guarantors' => (int) $product->requires_guarantors, 'collateral' => (bool) $product->requires_collateral,
+        'unit' => $product->duration_unit ?? 'months', 'guarantors' => (int) $product->requires_guarantors, 'collateral' => (bool) $product->requires_collateral, 'sales' => $product->is_from_sales ? (float) $product->sales_share : 0,
     ]]);
 @endphp
 <x-page-head :title="$isNew ? 'Apply for loan' : 'Edit application'" :subtitle="$isNew ? null : e($loan->loan_no.', '.$loan->client?->full_name)" :backUrl="$isNew ? route('loans.index') : route('loans.show', $loan)" />
@@ -24,6 +24,7 @@
 <form method="POST" action="{{ $isNew ? route('loans.store') : route('loans.update', $loan) }}" enctype="multipart/form-data" x-data="loanApplication()" @submit="checkFiles($event)" class="grid lg:grid-cols-3 gap-4 items-start">
     @csrf
     @unless($isNew) @method('PUT') @endunless
+    @if($lead)<input type="hidden" name="lead_id" value="{{ $lead->id }}">@endif
 
     <div class="lg:col-span-2 space-y-4 min-w-0">
         <x-section icon="ph-user" title="Borrower">
@@ -62,7 +63,8 @@
                     <p class="form-help" x-show="product.unit" x-text="limits()"></p>
                 </div>
                 <x-field label="Amount (TZS)" name="applied_amount" required :error="$errors->first('applied_amount')"><x-form.input type="number" id="applied_amount" name="applied_amount" min="1000" step="any" x-model="form.amount" @input.debounce.400ms="preview()" required /></x-field>
-                <div><label class="form-label" for="tenor">Tenure (<span x-text="product.unit ?? 'months'"></span>) <span class="req">*</span></label><x-form.input type="number" id="tenor" name="tenor" min="1" x-model="form.tenor" @input.debounce.400ms="preview()" required />@error('tenor')<p class="form-error">{{ $message }}</p>@enderror</div>
+                <div x-show="product.sales" x-cloak><x-field label="Sales in a month (TZS)" name="expected_sales" required :error="$errors->first('expected_sales')"><x-form.input type="number" id="expected_sales" name="expected_sales" min="1" step="any" x-model="form.expected_sales" @input.debounce.400ms="preview()" ::required="!! product.sales" ::disabled="! product.sales" /></x-field><p class="form-help" x-text="product.sales + '% of the sales repays the loan' + (schedule ? ', in ' + schedule.rows.length + ' installments.' : '.')"></p></div>
+                <div x-show="! product.sales"><label class="form-label" for="tenor">Tenure (<span x-text="product.unit ?? 'months'"></span>) <span class="req">*</span></label><x-form.input type="number" id="tenor" name="tenor" min="1" x-model="form.tenor" @input.debounce.400ms="preview()" ::required="! product.sales" ::disabled="!! product.sales" />@error('tenor')<p class="form-error">{{ $message }}</p>@enderror</div>
                 <x-field label="Application date" name="application_date" :error="$errors->first('application_date')"><x-form.input type="date" id="application_date" name="application_date" max="{{ today()->toDateString() }}" :value="old('application_date', $loan->application_date?->toDateString())" /></x-field>
                 <x-field label="Sector" name="sector_id"><x-form.select id="sector_id" name="sector_id" x-model="form.sector_id"><option value="">Choose</option>@foreach($sectors as $sector)<option value="{{ $sector->id }}">{{ $sector->name }}</option>@endforeach</x-form.select></x-field>
                 <div class="sm:col-span-2"><x-field label="Purpose" name="purpose" :error="$errors->first('purpose')"><x-form.input id="purpose" name="purpose" maxlength="255" :value="old('purpose', $loan->purpose)" placeholder="Stock for the shop" /></x-field></div>
@@ -135,6 +137,7 @@
                 <div x-show="['Bank', 'Mobile_Money'].includes(form.payout_method)"><label class="form-label" for="payout_account" x-text="form.payout_method === 'Bank' ? 'Bank and account number' : 'Mobile Money number'"></label><x-form.input id="payout_account" name="payout_account" maxlength="255" x-model="form.payout_account" /></div>
                 <x-field label="Loan officer" name="loan_officer_id"><x-form.select id="loan_officer_id" name="loan_officer_id"><option value="">Choose</option>@foreach($officers as $officer)<option value="{{ $officer->id }}" @selected(old('loan_officer_id', $loan->loan_officer_id) == $officer->id)>{{ $officer->name ?? $officer->email }}</option>@endforeach</x-form.select></x-field>
                 <x-field label="Branch" name="branch_id"><x-form.select id="branch_id" name="branch_id"><option value="">Choose</option>@foreach($branches as $branch)<option value="{{ $branch->id }}" @selected(old('branch_id', $loan->branch_id) == $branch->id)>{{ $branch->name }}</option>@endforeach</x-form.select></x-field>
+                @if($originators->isNotEmpty())<x-field label="Brought by" name="originator_id"><x-form.select id="originator_id" name="originator_id"><option value="">Nobody</option>@foreach($originators as $one)<option value="{{ $one->id }}" @selected(old('originator_id', $loan->originator_id) == $one->id)>{{ $one->name }}</option>@endforeach</x-form.select></x-field>@endif
                 <div class="sm:col-span-2"><x-field label="Notes" name="notes"><x-form.textarea id="notes" name="notes" rows="3">{{ old('notes', $loan->notes) }}</x-form.textarea></x-field></div>
             </div>
         </x-section>
@@ -258,9 +261,9 @@
             },
 
             async preview() {
-                if (! this.form.product_id || ! this.form.amount || ! this.form.tenor) { return; }
+                if (! this.form.product_id || ! this.form.amount || ! (this.product.sales ? this.form.expected_sales : this.form.tenor)) { this.schedule = null; return; }
                 try {
-                    const data = await (await fetch('{{ route('loans.schedule-preview') }}?' + new URLSearchParams({ product_id: this.form.product_id, applied_amount: this.form.amount, tenor: this.form.tenor }), { headers: { Accept: 'application/json' } })).json();
+                    const data = await (await fetch('{{ route('loans.schedule-preview') }}?' + new URLSearchParams({ product_id: this.form.product_id, applied_amount: this.form.amount, tenor: this.form.tenor, expected_sales: this.form.expected_sales }), { headers: { Accept: 'application/json' } })).json();
                     this.schedule = data.ok ? data : null;
                     this.problem = data.ok ? null : (data.message ?? null);
                 } catch (error) { console.error(error); }

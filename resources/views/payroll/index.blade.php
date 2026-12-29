@@ -46,6 +46,8 @@
     </div>
 </div>
 
+@include('payroll._extras')
+
 <!-- Salaries -->
 <div class="card mb-6">
     <div class="card-header">
@@ -68,6 +70,10 @@
     @if($drafts->isNotEmpty() || $toPay->isNotEmpty())
     <div class="px-5 py-3 flex flex-wrap items-center gap-3 border-b border-gray-100">
         @if($drafts->isNotEmpty())
+        <form method="POST" action="{{ route('payroll.recalculate') }}">
+            @csrf <input type="hidden" name="month" value="{{ $month }}">
+            <button class="kade-btn kade-btn-outline kade-btn-sm" title="After changing attendance or leave"><i class="ph ph-arrows-clockwise"></i> Work out again</button>
+        </form>
         <form method="POST" action="{{ route('payroll.approve_all') }}" data-confirm="Approve {{ $drafts->count() }} salaries, TZS {{ number_format($drafts->sum('net_pay')) }} net, and post them to accounting?">
             @csrf <input type="hidden" name="month" value="{{ $month }}">
             <button class="kade-btn kade-btn-primary kade-btn-sm"><i class="ph ph-checks"></i> Approve all {{ $drafts->count() }} drafts</button>

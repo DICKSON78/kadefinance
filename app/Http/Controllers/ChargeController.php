@@ -9,7 +9,9 @@ use App\Models\Coa;
 use App\Models\Loan;
 use App\Models\LoanProduct;
 use App\Models\SavingsAccount;
+use App\Models\SavingsProduct;
 use App\Services\JournalPoster;
+use App\Services\SavingsCharges;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,7 +36,9 @@ class ChargeController extends Controller
             'penalties' => $charges->where('is_penalty', true)->count(),
         ];
 
-        return view('accounting.charges', compact('charges', 'coaAccounts', 'products', 'stats'));
+        $savingsProducts = SavingsProduct::where('is_active', true)->where('type', 'savings')->orderBy('name')->get();
+
+        return view('accounting.charges', compact('charges', 'coaAccounts', 'products', 'savingsProducts', 'stats'));
     }
 
     public function store(Request $request)
@@ -46,12 +50,15 @@ class ChargeController extends Controller
             'charge_type' => ['required', 'in:flat,percentage'],
             'amount' => ['nullable', 'numeric', 'min:0'],
             'percentage' => ['nullable', 'numeric', 'min:0'],
-            'collection_type' => ['nullable', 'in:'.Charge::AT_PAYOUT.','.Charge::ON_REQUEST],
+            'collection_type' => ['nullable', Rule::in(array_keys(Charge::WHEN))],
             'income_account_id' => ['nullable', Tenant::exists('coas')],
             'is_penalty' => ['nullable', 'boolean'],
             'is_active' => ['nullable', 'boolean'],
             'module' => ['nullable', 'in:loan,savings,both'],
             'product_id' => ['nullable', Tenant::exists('loan_products')],
+            'savings_product_id' => ['nullable', Tenant::exists('savings_products')],
+            'due_day' => ['nullable', 'integer', 'between:1,31'],
+            'due_month' => ['nullable', 'integer', 'between:1,12'],
             'description' => ['nullable', 'string'],
         ]);
 
@@ -63,8 +70,10 @@ class ChargeController extends Controller
             'charge_type' => $data['charge_type'],
             'amount' => $data['amount'] ?? 0,
             'percentage' => $data['percentage'] ?? 0,
-            // Savings accounts have no payout, so their charges are always added by staff.
-            'collection_type' => ($data['module'] ?? 'loan') === 'savings' ? Charge::ON_REQUEST : ($data['collection_type'] ?? Charge::AT_PAYOUT),
+            'collection_type' => $this->when($data['module'] ?? 'loan', $data['collection_type'] ?? Charge::AT_PAYOUT),
+            'savings_product_id' => $data['savings_product_id'] ?? null,
+            'due_day' => $data['due_day'] ?? null,
+            'due_month' => $data['due_month'] ?? null,
             'income_account_id' => $data['income_account_id'] ?? null,
             'is_penalty' => $request->boolean('is_penalty'),
             'is_active' => $request->boolean('is_active'),
@@ -113,6 +122,14 @@ class ChargeController extends Controller
         return redirect()->route('accounting.charges')->with('success', 'Charge created.');
     }
 
+    /** Savings accounts have no payout, and loans have no withdrawals: what does not fit is added by staff. */
+    private function when(string $module, string $wanted): string
+    {
+        $fits = $module === 'loan' ? in_array($wanted, [Charge::AT_PAYOUT, Charge::ON_REQUEST], true) : $module === 'both' || $wanted !== Charge::AT_PAYOUT;
+
+        return $fits ? $wanted : Charge::ON_REQUEST;
+    }
+
     public function show(Charge $charge)
     {
         return response()->json($charge);
@@ -130,36 +147,30 @@ class ChargeController extends Controller
         $loan = isset($data['loan_id']) ? Loan::findOrFail($data['loan_id']) : null;
         Gate::authorize($loan ? 'loans.repay' : 'savings.transact');
 
-        $charge = Charge::usableOn($loan ? 'loan' : 'savings', Charge::ON_REQUEST, $loan?->product_id)->findOrFail($data['charge_id']);
+        $charge = Charge::usableOn($loan ? 'loan' : 'savings', Charge::ON_REQUEST, $loan ? $loan->product_id : SavingsAccount::findOrFail($data['savings_account_id'])->product_id)->findOrFail($data['charge_id']);
 
         $amount = DB::transaction(function () use ($charge, $loan, $data, $journals): float {
-            $on = $loan ?? SavingsAccount::whereKey($data['savings_account_id'])->lockForUpdate()->firstOrFail();
-            $amount = $charge->amountOn((float) ($loan?->disbursed_amount ?? $loan?->applied_amount ?? $on->balance));
+            if (! $loan) {
+                try {
+                    return (float) app(SavingsCharges::class)->add(SavingsAccount::findOrFail($data['savings_account_id']), $charge, (int) Auth::id())->amount;
+                } catch (\DomainException $e) {
+                    throw ValidationException::withMessages(['charge_id' => $e->getMessage()]);
+                }
+            }
+            $amount = $charge->amountOn((float) ($loan->disbursed_amount ?? $loan->applied_amount));
 
             if ($amount <= 0) {
                 throw ValidationException::withMessages(['charge_id' => 'This charge comes to zero here.']);
             }
 
             $application = ChargeApplication::create([
-                'charge_id' => $charge->id, 'reference_type' => $loan ? 'loan' : 'savings_account', 'reference_id' => $on->id, 'amount' => $amount,
-                'payment_method' => $loan ? $data['payment_method'] : null, 'status' => 'Collected', 'collected_at' => now(),
-                'institution_id' => $on->institution_id, 'created_by' => Auth::id(),
+                'charge_id' => $charge->id, 'reference_type' => 'loan', 'reference_id' => $loan->id, 'amount' => $amount,
+                'payment_method' => $data['payment_method'], 'status' => 'Collected', 'collected_at' => now(),
+                'institution_id' => $loan->institution_id, 'created_by' => Auth::id(),
             ]);
 
-            if (! $loan) {
-                if ($on->status !== 'Active' || $on->balance < $amount) {
-                    throw ValidationException::withMessages(['charge_id' => 'The account must be active and hold at least TZS '.number_format($amount).'.']);
-                }
-                $before = $on->balance;
-                $on->decrement('balance', $amount);
-                $on->transactions()->create([
-                    'type' => 'Charge', 'amount' => $amount, 'balance_before' => $before, 'balance_after' => $on->balance,
-                    'reference' => 'CHG-'.str_pad((string) $application->id, 6, '0', STR_PAD_LEFT), 'description' => $charge->name, 'created_by' => Auth::id(),
-                ]);
-            }
-
-            $journals->post($journals->charge($application, $on));
-            AuditLog::record('CHARGE', $on, $loan?->loan_no ?? $on->account_no, $charge->name.' TZS '.number_format($amount));
+            $journals->post($journals->charge($application, $loan));
+            AuditLog::record('CHARGE', $loan, $loan->loan_no, $charge->name.' TZS '.number_format($amount));
 
             return $amount;
         });

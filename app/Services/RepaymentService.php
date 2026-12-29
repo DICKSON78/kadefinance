@@ -3,10 +3,14 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
+use App\Models\ClientRefund;
 use App\Models\InsuranceClaim;
 use App\Models\Loan;
+use App\Models\LoanAdjustment;
+use App\Models\LoanPause;
 use App\Models\LoanRepayment;
 use App\Models\RepaymentSchedule;
+use App\Support\ApiShape;
 use Carbon\Carbon;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -32,8 +36,14 @@ class RepaymentService
 
     private const SCHEDULE_STATE = [
         'principal', 'interest', 'fees', 'penalty', 'total', 'paid_principal', 'paid_interest',
-        'paid_fees', 'paid_penalty', 'paid_total', 'balance', 'status', 'paid_at', 'penalty_accrued_to',
+        'paid_fees', 'paid_penalty', 'paid_total', 'balance', 'status', 'paid_at', 'penalty_accrued_to', 'due_date', 'start_date',
     ];
+
+    /** What a payment settles first, as reg. 42 asks. A product may set another order. */
+    public const PARTS = ['interest', 'fees', 'penalty', 'principal'];
+
+    /** From this many days late the order for bad loans applies. */
+    private const BAD_AFTER = 90;
 
     public function __construct(private JournalPoster $journals) {}
 
@@ -49,7 +59,7 @@ class RepaymentService
 
         $schedules->each(fn (RepaymentSchedule $schedule) => $this->accruePenalty($loan, $schedule, $date));
 
-        return ceil(max(0, $this->owedToClose($schedules, $date)));
+        return ceil(max(0, $this->owedToClose($loan, $schedules, $date)));
     }
 
     /**
@@ -80,87 +90,60 @@ class RepaymentService
             Loan::withoutGlobalScopes()->whereKey($loan->id)->lockForUpdate()->first();
             $loan->refresh();
 
-            $schedules = $this->schedules($loan);
-            $before = $this->state($loan, $schedules);
-            $schedules->each(fn (RepaymentSchedule $schedule) => $this->accruePenalty($loan, $schedule, $date));
+            // Money that came in before a payment already recorded is counted on its own day, and the later ones are counted again after it.
+            // A loan cleared by a new one closes with everything already on it.
+            $later = $method === JournalPoster::TOP_UP ? collect() : $this->recordedAhead($loan, $date);
+            $loan = $this->rewind($loan, $later->first());
 
-            $owed = $schedules->isEmpty() ? $loan->outstandingBalance : $this->owedToClose($schedules, $date);
-
-            if (! $allowExcess && $amount > ceil(max(0, $owed))) {
-                throw new \DomainException('Payment exceeds the amount owed (TZS '.number_format(ceil(max(0, $owed))).').');
-            }
-
-            $closes = $amount >= $owed;
-            $paid = ['principal' => 0.0, 'interest' => 0.0, 'fees' => 0.0, 'penalty' => 0.0];
-
-            if ($schedules->isEmpty()) {
-                $paid['principal'] = min($amount, $owed);
-            } elseif ($closes) {
-                $this->settle($schedules, $date, $paid);
-            } else {
-                $this->allocate($schedules, $amount, $date, $excessTo, $paid);
-            }
-
-            $schedules->each(fn (RepaymentSchedule $schedule) => $this->refreshTotals($schedule, $date)->save());
+            $counted = $this->count($loan, $amount, $date, $excessTo, $allowExcess);
 
             $repayment = LoanRepayment::create([
                 'loan_id' => $loan->id,
                 'payment_no' => 'RCP-'.str_pad((LoanRepayment::withoutGlobalScopes()->max('id') ?? 0) + 1, 6, '0', STR_PAD_LEFT),
                 'payment_date' => $date->toDateString(),
                 'amount' => $amount,
-                ...$paid,
+                ...$counted['columns'],
                 'payment_method' => $method,
                 'notes' => $notes,
-                'state_before' => $before,
                 ...$links,
                 'created_by' => $createdBy,
             ]);
 
-            $this->journals->post($this->journals->repayment($loan, $repayment, round($amount - array_sum($paid), 2)));
+            $this->journals->post($this->journals->repayment($loan, $repayment, $counted['excess']));
+            $this->countAgain($loan, $later->sortBy([fn ($a, $b) => $this->happenedOn($a) <=> $this->happenedOn($b), fn ($a, $b) => $a->sequence <=> $b->sequence]), $createdBy);
 
-            if ($closes) {
-                $loan->update(['status' => 'Paid', 'closed_date' => $date->toDateString()]);
-            }
-
-            $this->audit($loan, 'REPAY', 'Repayment '.$repayment->payment_no.' TZS '.number_format($amount, 2), $actor + ['user_id' => $createdBy]);
+            $this->audit($loan, 'REPAY', 'Repayment '.$repayment->payment_no.' TZS '.number_format($amount, 2).$this->recounted($later), $actor + ['user_id' => $createdBy]);
+            app(Webhooks::class)->loan('loan.repaid', $loan, ['payment' => ApiShape::payment($repayment)]);
 
             return $repayment;
         });
     }
 
     /**
-     * Undo a repayment recorded by mistake: the schedule returns to what it was before
-     * it, and a reversing journal is posted today. Later payments must go first, because
-     * their split depends on this one.
+     * Undo a repayment recorded by mistake. The loan goes back to what it was before it, and
+     * whatever was recorded after it is counted again in the same order, so a mistake found
+     * late does not mean undoing the good payments by hand. The idea is Apache Fineract's.
+     *
+     * @param  bool  $withTopUp  The loan that cleared this one is itself being taken back.
      */
-    public function reverse(LoanRepayment $repayment, string $reason, int $userId): void
+    public function reverse(LoanRepayment $repayment, string $reason, int $userId, bool $withTopUp = false): void
     {
-        DB::transaction(function () use ($repayment, $reason, $userId) {
+        DB::transaction(function () use ($repayment, $reason, $userId, $withTopUp) {
             $loan = Loan::withoutGlobalScopes()->whereKey($repayment->loan_id)->lockForUpdate()->firstOrFail();
             $repayment->refresh();
-            $before = $repayment->state_before;
 
             if ($repayment->reversed_at) {
                 throw new \DomainException('This payment has already been reversed.');
             }
-            if ($repayment->payment_method === JournalPoster::TOP_UP) {
-                throw new \DomainException('This loan was cleared by a new loan, so the payment stands as long as that loan does.');
+            if (LoanAdjustment::withoutGlobalScopes()->standing()->where('loan_repayment_id', $repayment->id)->exists()) {
+                throw new \DomainException('The bank already took money of this payment back. Undo that first.');
             }
-            if (! $before) {
-                throw new \DomainException('This payment was recorded before reversals were supported and cannot be undone automatically.');
-            }
-            if ($loan->repayments()->where('id', '>', $repayment->id)->exists()) {
-                throw new \DomainException('Reverse the later payments on this loan first.');
-            }
-            if ($loan->status === 'Written_Off' || (int) $loan->restructure_count !== $before['restructure_count']) {
-                throw new \DomainException('The loan was restructured or written off after this payment, so it cannot be reversed.');
+            $events = $this->events($loan, $repayment->sequence);
+            if ($problem = $this->obstacle($loan, $withTopUp ? $events->reject(fn ($event) => $event->is($repayment)) : $events)) {
+                throw new \DomainException($problem);
             }
 
-            foreach ($before['schedules'] as $id => $values) {
-                RepaymentSchedule::withoutGlobalScopes()->findOrFail($id)->forceFill($values)->save();
-            }
-
-            $loan->update(['status' => $before['status'], 'closed_date' => $before['closed_date']]);
+            $loan = $this->rewind($loan, $repayment);
             $repayment->update(['reversed_at' => now(), 'reversed_by' => $userId, 'reversal_reason' => $reason]);
 
             if ($repayment->savingsTransaction) {
@@ -170,12 +153,372 @@ class RepaymentService
             InsuranceClaim::withoutGlobalScopes()->where('repayment_id', $repayment->id)
                 ->update(['status' => 'Approved', 'repayment_id' => null, 'amount_paid' => null, 'paid_on' => null]);
 
-            if ($journal = $this->journals->existing('loan_repayment', $repayment->id)) {
-                $this->journals->post($this->journals->reversal($journal, 'loan_repayment_reversal', $repayment->id, $reason, $userId));
+            if ($journal = $this->journals->repaymentReversed($loan, $repayment, $reason, $userId)) {
+                $this->journals->post($journal);
+            }
+            $later = $events->reject(fn ($event) => $event->is($repayment));
+            $this->countAgain($loan, $later, $userId);
+            if (app(ClientRefunds::class)->owed($loan) < 0 || ClientRefund::withoutGlobalScopes()->whereNull('reversed_at')->where('loan_id', $loan->id)->where('from_deposit', true)->exists()) {
+                throw new \DomainException('Money was already given back to the borrower of this loan. Reverse that first.');
             }
 
-            $this->audit($loan, 'REVERSE', 'Reversed '.$repayment->payment_no.' TZS '.number_format((float) $repayment->amount, 2).': '.$reason, ['user_id' => $userId]);
+            $this->audit($loan, 'REVERSE', 'Reversed '.$repayment->payment_no.' TZS '.number_format((float) $repayment->amount, 2).': '.$reason.$this->recounted($later), ['user_id' => $userId]);
+            app(Webhooks::class)->loan('loan.payment_reversed', $loan, ['payment' => ApiShape::payment($repayment)]);
         });
+    }
+
+    /** Give the borrower a time with nothing to pay. */
+    public function pause(LoanPause $pause, int $userId): LoanPause
+    {
+        return DB::transaction(function () use ($pause, $userId): LoanPause {
+            $loan = Loan::withoutGlobalScopes()->whereKey($pause->loan_id)->lockForUpdate()->firstOrFail();
+            if (! in_array($loan->status, ['Disbursed', 'Active'], true)) {
+                throw new \DomainException("Loan {$loan->loan_no} is not running.");
+            }
+            $moves = $this->schedules($loan)->contains(fn (RepaymentSchedule $schedule) => $this->isMovedBy($pause, $schedule));
+            if (! $moves) {
+                throw new \DomainException("Loan {$loan->loan_no} has no installment due on or after {$pause->starts_on->format('d M Y')}.");
+            }
+
+            $pause->fill(['institution_id' => $loan->institution_id, 'created_by' => $userId]);
+            $this->applyPause($loan, $pause);
+            $this->audit($loan, 'PAUSE', 'Payments paused for '.$pause->describe().', '.($pause->interest === LoanPause::FREE ? 'no interest for that time' : 'TZS '.number_format((float) $pause->interest_added).' interest for that time').': '.$pause->reason, ['user_id' => $userId]);
+            app(Webhooks::class)->loan('loan.paused', $loan, ['pause' => ['starts_on' => $pause->starts_on->toDateString(), 'ends_on' => $pause->endsOn()->toDateString(), 'interest' => $pause->interest]]);
+
+            return $pause;
+        });
+    }
+
+    /** Take a pause back. Payments made since are counted again on the old dates. */
+    public function cancelPause(LoanPause $pause, int $userId): void
+    {
+        DB::transaction(function () use ($pause, $userId): void {
+            $loan = Loan::withoutGlobalScopes()->whereKey($pause->loan_id)->lockForUpdate()->firstOrFail();
+            $pause->refresh();
+            if ($pause->cancelled_at) {
+                throw new \DomainException('This pause was already taken back.');
+            }
+            $events = $this->events($loan, $pause->sequence);
+            if ($problem = $this->obstacle($loan, $events)) {
+                throw new \DomainException($problem);
+            }
+
+            $loan = $this->rewind($loan, $pause);
+            $pause->update(['cancelled_at' => now(), 'cancelled_by' => $userId]);
+            $later = $events->reject(fn ($event) => $event->is($pause));
+            $this->countAgain($loan, $later, $userId);
+            $this->audit($loan, 'PAUSE_CANCEL', 'Pause taken back: '.$pause->describe().$this->recounted($later), ['user_id' => $userId]);
+        });
+    }
+
+    /** Records a waiver, shared-out arrears, a further payout or another change on a running loan. */
+    public function adjust(Loan $loan, LoanAdjustment $change, int $userId): LoanAdjustment
+    {
+        return DB::transaction(function () use ($loan, $change, $userId): LoanAdjustment {
+            $loan = Loan::withoutGlobalScopes()->whereKey($loan->id)->lockForUpdate()->firstOrFail();
+            $reopens = $change->kind === LoanAdjustment::CHARGEBACK && $loan->status === 'Paid';
+            if (! $reopens && ! in_array($loan->status, ['Disbursed', 'Active'], true)) {
+                throw new \DomainException("Loan {$loan->loan_no} is not running.");
+            }
+            if ($this->schedules($loan)->isEmpty()) {
+                throw new \DomainException('This loan has no installments.');
+            }
+            $last = $this->events($loan)->map(fn ($event) => $this->happenedOn($event))->max();
+            if ($last?->gt($change->happened_on)) {
+                throw new \DomainException('Something was already recorded on this loan on '.$last->format('d M Y').'. Use that day or a later one.');
+            }
+
+            $change->fill(['institution_id' => $loan->institution_id, 'loan_id' => $loan->id, 'created_by' => $userId]);
+            $this->applyChange($loan, $change);
+            $this->journals->post($this->journals->loanAdjustment($loan, $change));
+            $this->audit($loan, 'ADJUST', $change->describe().': '.$change->reason, ['user_id' => $userId]);
+
+            return $change;
+        });
+    }
+
+    /** Takes a change back. Payments made since are counted again as if it never was. */
+    public function cancelAdjustment(LoanAdjustment $change, string $reason, int $userId): void
+    {
+        DB::transaction(function () use ($change, $reason, $userId): void {
+            $loan = Loan::withoutGlobalScopes()->whereKey($change->loan_id)->lockForUpdate()->firstOrFail();
+            $change->refresh();
+            if ($change->cancelled_at) {
+                throw new \DomainException('This was already taken back.');
+            }
+            $events = $this->events($loan, $change->sequence);
+            if ($problem = $this->obstacle($loan, $events)) {
+                throw new \DomainException($problem);
+            }
+
+            $loan = $this->rewind($loan, $change);
+            $change->update(['cancelled_at' => now(), 'cancelled_by' => $userId]);
+            if ($journal = $this->journals->existing('loan_adjustment', $change->id)) {
+                $this->journals->post($this->journals->reversal($journal, 'loan_adjustment_reversal', $change->id, $reason, $userId));
+            }
+            $later = $events->reject(fn ($event) => $event->is($change));
+            $this->countAgain($loan, $later, $userId);
+            $this->audit($loan, 'ADJUST_CANCEL', 'Taken back: '.$change->describe().': '.$reason.$this->recounted($later), ['user_id' => $userId]);
+        });
+    }
+
+    private function applyChange(Loan $loan, LoanAdjustment $change): void
+    {
+        $schedules = $this->schedules($loan);
+        $change->state_before = [...$this->state($loan, $schedules), 'loan' => [
+            ...$loan->only(['is_restructured', 'classification', 'disbursed_amount', 'interest_rate']), 'restructured_at' => $loan->restructured_at?->toDateString(), 'maturity_date' => $loan->maturity_date?->toDateString(),
+        ]];
+        $change->sequence = $this->nextSequence($loan);
+        $date = $change->happened_on->copy()->startOfDay();
+        $schedules->each(fn (RepaymentSchedule $schedule) => $this->accruePenalty($loan, $schedule, $date));
+
+        $schedules = app(LoanAdjustments::class)->apply($loan, $change, $schedules);
+        $schedules->each(fn (RepaymentSchedule $schedule) => $this->refreshTotals($schedule, $date)->save());
+        $change->save();
+
+        $isCleared = $schedules->every(fn (RepaymentSchedule $schedule) => $schedule->isFullyPaid() && $schedule->penalty <= $schedule->paid_penalty);
+        $loan->update([
+            'maturity_date' => $schedules->max('due_date')?->toDateString(),
+            ...($change->kind === LoanAdjustment::PAYOUT ? ['disbursed_amount' => (float) $loan->disbursed_amount + (float) $change->amount] : []),
+            ...($change->kind === LoanAdjustment::RATE ? ['interest_rate' => $change->rate] : []),
+            ...($change->distress ? ['is_restructured' => true, 'restructured_at' => $date->toDateString(), 'classification' => 'Substandard'] : []),
+            ...($isCleared ? ['status' => 'Paid', 'closed_date' => $date->toDateString()] : ['closed_date' => null, 'status' => $loan->status === 'Paid' ? 'Disbursed' : $loan->status]),
+        ]);
+    }
+
+    /**
+     * Counts money on the installments and saves them.
+     *
+     * @return array{columns: array<string, mixed>, excess: float} What belongs on the payment, and money above what was owed.
+     */
+    private function count(Loan $loan, float $amount, Carbon $date, string $excessTo, bool $allowExcess): array
+    {
+        $schedules = $this->schedules($loan);
+        $before = $this->state($loan, $schedules);
+        $schedules->each(fn (RepaymentSchedule $schedule) => $this->accruePenalty($loan, $schedule, $date));
+
+        $owed = $schedules->isEmpty() ? $loan->outstandingBalance : $this->owedToClose($loan, $schedules, $date);
+
+        if (! $allowExcess && $amount > ceil(max(0, $owed))) {
+            throw new \DomainException('Payment exceeds the amount owed (TZS '.number_format(ceil(max(0, $owed))).').');
+        }
+
+        $closes = $amount >= $owed;
+        $paid = ['principal' => 0.0, 'interest' => 0.0, 'fees' => 0.0, 'penalty' => 0.0];
+
+        if ($schedules->isEmpty()) {
+            $paid['principal'] = min($amount, $owed);
+        } elseif ($closes) {
+            $this->settle($loan, $schedules, $date, $paid);
+        } else {
+            $this->allocate($loan, $schedules, $amount, $date, $excessTo, $paid);
+        }
+
+        $schedules->each(fn (RepaymentSchedule $schedule) => $this->refreshTotals($schedule, $date)->save());
+
+        if ($closes) {
+            $loan->update(['status' => 'Paid', 'closed_date' => $date->toDateString()]);
+        }
+
+        return [
+            'columns' => [
+                ...$paid, 'excess_to' => $excessTo, 'state_before' => $before, 'sequence' => $this->nextSequence($loan),
+                'partner_principal' => $loan->partnerPrincipal($paid['principal']), 'partner_interest' => $loan->partnerInterest($paid['interest']),
+            ],
+            'excess' => round($amount - array_sum($paid), 2),
+        ];
+    }
+
+    /** Moves the installments that fall due from the first day of the pause on, and adds its interest to them in equal parts. */
+    private function applyPause(Loan $loan, LoanPause $pause): void
+    {
+        $schedules = $this->schedules($loan);
+        $pause->state_before = [...$this->state($loan, $schedules), 'loan' => $loan->only(['is_restructured', 'classification']) + ['restructured_at' => $loan->restructured_at?->toDateString(), 'maturity_date' => $loan->maturity_date?->toDateString()]];
+        $pause->sequence = $this->nextSequence($loan);
+        $moved = $schedules->filter(fn (RepaymentSchedule $schedule) => $this->isMovedBy($pause, $schedule))->values();
+
+        $pause->interest_added = $pause->interest === LoanPause::CHARGED && $moved->isNotEmpty() ? $this->interestDuring($loan, $pause, $schedules) : 0;
+        $left = (float) $pause->interest_added;
+        foreach ($moved as $index => $schedule) {
+            $part = $index === $moved->count() - 1 ? $left : round($left / ($moved->count() - $index));
+            $left = round($left - $part, 2);
+
+            // An installment whose time had begun keeps its first day; the others start later too.
+            if ($schedule->start_date?->gte($pause->starts_on)) {
+                $schedule->start_date = $pause->move($schedule->start_date);
+            }
+            $schedule->due_date = $pause->move($schedule->due_date);
+            $schedule->interest = (float) $schedule->interest + $part;
+            // Late charges since the pause began were for days that are no longer late.
+            $schedule->penalty = $schedule->paid_penalty;
+            $schedule->penalty_accrued_to = null;
+            $this->refreshTotals($schedule, $pause->starts_on)->save();
+        }
+        $pause->save();
+
+        $loan->update([
+            'maturity_date' => $schedules->max('due_date')?->toDateString(),
+            ...($pause->distress ? ['is_restructured' => true, 'restructured_at' => $pause->starts_on->toDateString(), 'classification' => 'Substandard'] : []),
+        ]);
+    }
+
+    private function isMovedBy(LoanPause $pause, RepaymentSchedule $schedule): bool
+    {
+        return ! $schedule->isFullyPaid() && $schedule->due_date?->gte($pause->starts_on);
+    }
+
+    /** @param  Collection<int, RepaymentSchedule>  $schedules */
+    private function interestDuring(Loan $loan, LoanPause $pause, Collection $schedules): float
+    {
+        $perYear = app(LoanScheduleCalculator::class)->nominalAnnualRate($loan->terms()) / 100;
+        $principal = $schedules->sum(fn (RepaymentSchedule $schedule) => $schedule->principal - $schedule->paid_principal);
+
+        return round($principal * $perYear * $pause->length / ['days' => 365, 'weeks' => 52, 'months' => 12][$pause->unit]);
+    }
+
+    /**
+     * Payments and pauses counted on the loan from one point on, in the order they were counted.
+     *
+     * @return Collection<int, LoanRepayment|LoanPause|LoanAdjustment>
+     */
+    private function events(Loan $loan, int $from = 0): Collection
+    {
+        return LoanRepayment::withoutGlobalScopes()->whereNull('reversed_at')->where('loan_id', $loan->id)->where('sequence', '>=', $from)->get()
+            ->toBase()->merge(LoanPause::withoutGlobalScopes()->standing()->where('loan_id', $loan->id)->where('sequence', '>=', $from)->get())
+            ->merge(LoanAdjustment::withoutGlobalScopes()->standing()->where('loan_id', $loan->id)->where('sequence', '>=', $from)->get())
+            ->sortBy('sequence')->values()->each(fn ($event) => $event instanceof LoanRepayment && ! $event->excess_to && $event->state_before ? $event->excess_to = $this->guessExcess($event) : null);
+    }
+
+    /**
+     * What has to be counted again when money of an earlier day comes in: everything from the first
+     * event of a later day on. Nothing when that can no longer be undone; the money then counts after it.
+     *
+     * @return Collection<int, LoanRepayment|LoanPause|LoanAdjustment>
+     */
+    private function recordedAhead(Loan $loan, Carbon $date): Collection
+    {
+        $events = $this->events($loan);
+        $first = $events->first(fn ($event) => $this->happenedOn($event)->gt($date));
+        $later = $first ? $events->where('sequence', '>=', $first->sequence)->values() : collect();
+
+        return $later->isEmpty() || $this->obstacle($loan, $later) ? collect() : $later;
+    }
+
+    private function happenedOn(LoanRepayment|LoanPause|LoanAdjustment $event): Carbon
+    {
+        return match (true) {
+            $event instanceof LoanPause => $event->starts_on,
+            $event instanceof LoanAdjustment => $event->happened_on,
+            default => $event->payment_date,
+        };
+    }
+
+    /**
+     * Why the loan cannot go back to before the first of these events, if it cannot.
+     *
+     * @param  Collection<int, LoanRepayment|LoanPause|LoanAdjustment>  $events
+     */
+    private function obstacle(Loan $loan, Collection $events): ?string
+    {
+        if ($events->contains(fn ($event) => $event instanceof LoanRepayment && $event->payment_method === JournalPoster::TOP_UP)) {
+            return 'This loan was cleared by a new loan, so its payments stand as long as that loan does.';
+        }
+        if ($events->contains(fn ($event) => ! $event->state_before)) {
+            return 'This payment, or one after it, was recorded before reversals were supported and cannot be undone automatically.';
+        }
+        if ($loan->status === 'Written_Off' || ($events->isNotEmpty() && (int) $loan->restructure_count !== $events->first()->state_before['restructure_count'])) {
+            return 'The loan was restructured or written off after this payment, so it cannot be reversed.';
+        }
+
+        return null;
+    }
+
+    /** Puts the loan back to what it was just before an event. */
+    private function rewind(Loan $loan, LoanRepayment|LoanPause|LoanAdjustment|null $event): Loan
+    {
+        if (! $event) {
+            return $loan;
+        }
+        foreach ($this->events($loan, $event->sequence)->reverse() as $one) {
+            foreach ($one->state_before['schedules'] as $id => $values) {
+                RepaymentSchedule::withoutGlobalScopes()->findOrFail($id)->forceFill($values)->save();
+            }
+            if ($one instanceof LoanAdjustment) {
+                // Installments that this change added.
+                RepaymentSchedule::withoutGlobalScopes()->where('loan_id', $loan->id)->whereNotIn('id', array_keys($one->state_before['schedules']))->delete();
+            }
+            $loan->update([...($one->state_before['loan'] ?? []), 'status' => $one->state_before['status'], 'closed_date' => $one->state_before['closed_date']]);
+        }
+
+        return $loan->refresh();
+    }
+
+    /**
+     * Counts payments and pauses once more on a loan that changed before them. The receipts stay as
+     * they are; only how each payment is split can change, and the books get just that difference.
+     *
+     * @param  iterable<LoanRepayment|LoanPause|LoanAdjustment>  $events
+     */
+    private function countAgain(Loan $loan, iterable $events, ?int $userId): void
+    {
+        foreach ($events as $event) {
+            if ($event instanceof LoanPause) {
+                $this->applyPause($loan, $event);
+
+                continue;
+            }
+            if ($event instanceof LoanAdjustment) {
+                $this->applyAgain($loan, $event);
+
+                continue;
+            }
+
+            // A payment that was more than owed the first time may be so again.
+            $over = (float) $event->amount - $event->principal - $event->interest - $event->fees - $event->penalty >= 1;
+            try {
+                $counted = $this->count($loan, (float) $event->amount, $event->payment_date->copy(), $event->excess_to ?? self::ADVANCE, $over);
+            } catch (\DomainException $e) {
+                throw new \DomainException("Payment {$event->payment_no} of {$event->payment_date->format('d M Y')} would then be more than the loan owes. {$e->getMessage()}");
+            }
+            $event->update($counted['columns']);
+            if ($journal = $this->journals->repaymentChanged($loan, $event, $counted['excess'], $userId)) {
+                $this->journals->post($journal, again: true);
+            }
+        }
+    }
+
+    private function applyAgain(Loan $loan, LoanAdjustment $change): void
+    {
+        try {
+            $this->applyChange($loan, $change);
+        } catch (\DomainException $e) {
+            throw new \DomainException('The change of '.$change->happened_on->format('d M Y').' ('.$change->describe().') would no longer fit. Take it back first. '.$e->getMessage());
+        }
+    }
+
+    /** Older payments did not write down what their extra money did. Coming installments that got smaller, on a loan still open, show it. */
+    private function guessExcess(LoanRepayment $repayment): string
+    {
+        $after = LoanRepayment::withoutGlobalScopes()->where('loan_id', $repayment->loan_id)->where('id', '>', $repayment->id)->orderBy('id')->first()?->state_before['schedules']
+            ?? RepaymentSchedule::withoutGlobalScopes()->where('loan_id', $repayment->loan_id)->get()->keyBy('id')->map->getAttributes()->all();
+        $smaller = collect($repayment->state_before['schedules'])->contains(fn (array $then, int $id) => isset($after[$id]) && $after[$id]['principal'] + $after[$id]['interest'] < $then['principal'] + $then['interest']);
+
+        return $smaller && collect($after)->sum('balance') > 0 ? self::REDUCE_PRINCIPAL : self::ADVANCE;
+    }
+
+    private function nextSequence(Loan $loan): int
+    {
+        return 1 + max((int) LoanRepayment::withoutGlobalScopes()->where('loan_id', $loan->id)->max('sequence'), (int) LoanPause::withoutGlobalScopes()->where('loan_id', $loan->id)->max('sequence'),
+            (int) LoanAdjustment::withoutGlobalScopes()->where('loan_id', $loan->id)->max('sequence'));
+    }
+
+    private function recounted(Collection $later): string
+    {
+        return $later->isEmpty() ? '' : '. Counted again after it: '.$later->map(fn ($event) => match (true) {
+            $event instanceof LoanPause => 'pause',
+            $event instanceof LoanAdjustment => strtolower(LoanAdjustment::NAMES[$event->kind]),
+            default => $event->payment_no,
+        })->implode(', ');
     }
 
     /** @return Collection<int, RepaymentSchedule> */
@@ -191,8 +534,10 @@ class RepaymentService
     private function accruePenalty(Loan $loan, RepaymentSchedule $schedule, Carbon $date): void
     {
         $rate = (float) $loan->penalty_rate;
+        // Nothing is added while a loan is frozen.
+        $date = $loan->frozen_on ? $date->copy()->min($loan->frozen_on) : $date;
 
-        if ($rate <= 0 || $schedule->isFullyPaid() || ! $schedule->due_date?->lt($date)) {
+        if ($rate <= 0 || $schedule->isFullyPaid() || ! $schedule->due_date?->copy()->addDays((int) $loan->penalty_grace_days)->lt($date)) {
             return;
         }
 
@@ -211,17 +556,35 @@ class RepaymentService
     }
 
     /**
-     * Principal, fees and penalties outstanding plus interest up to the date. Negative
-     * when interest paid in advance exceeds everything else.
+     * Principal, fees and penalties outstanding plus interest up to the date, and what the product
+     * asks for clearing early. Negative when interest paid in advance exceeds everything else.
      *
      * @param  Collection<int, RepaymentSchedule>  $schedules
      */
-    private function owedToClose(Collection $schedules, Carbon $date): float
+    private function owedToClose(Loan $loan, Collection $schedules, Carbon $date): float
     {
+        $until = $this->earnsUntil($loan, $date);
+
         return round($schedules->sum(fn (RepaymentSchedule $schedule) => $schedule->principal - $schedule->paid_principal
             + $schedule->fees - $schedule->paid_fees
             + $schedule->penalty - $schedule->paid_penalty
-            + $schedule->interestEarnedBy($date) - $schedule->paid_interest), 2);
+            + $schedule->interestEarnedBy($until) - $schedule->paid_interest) + $this->earlyCharge($loan, $schedules, $date), 2);
+    }
+
+    /** A frozen loan earns nothing after the day it was frozen. */
+    private function earnsUntil(Loan $loan, Carbon $date): Carbon
+    {
+        return $loan->frozen_on ? $date->copy()->min($loan->frozen_on) : $date;
+    }
+
+    /**
+     * What the product asks on principal that is cleared before it is due.
+     *
+     * @param  Collection<int, RepaymentSchedule>  $schedules
+     */
+    private function earlyCharge(Loan $loan, Collection $schedules, Carbon $date): float
+    {
+        return round($schedules->filter(fn (RepaymentSchedule $schedule) => $schedule->due_date?->gt($date))->sum(fn (RepaymentSchedule $schedule) => $schedule->principal - $schedule->paid_principal) * (float) $loan->prepay_pct / 100);
     }
 
     /**
@@ -230,10 +593,13 @@ class RepaymentService
      * @param  Collection<int, RepaymentSchedule>  $schedules
      * @param  array<string, float>  $paid
      */
-    private function settle(Collection $schedules, Carbon $date, array &$paid): void
+    private function settle(Loan $loan, Collection $schedules, Carbon $date, array &$paid): void
     {
+        if (($charge = $this->earlyCharge($loan, $schedules, $date)) > 0) {
+            $schedules->first(fn (RepaymentSchedule $schedule) => $schedule->due_date->gt($date))->fees += $charge;
+        }
         foreach ($schedules as $schedule) {
-            $schedule->interest = $schedule->interestEarnedBy($date);
+            $schedule->interest = $schedule->interestEarnedBy($this->earnsUntil($loan, $date));
 
             foreach (array_keys($paid) as $component) {
                 $paid[$component] = round($paid[$component] + $schedule->{$component} - $schedule->{'paid_'.$component}, 2);
@@ -246,21 +612,30 @@ class RepaymentService
      * @param  Collection<int, RepaymentSchedule>  $schedules
      * @param  array<string, float>  $paid
      */
-    private function allocate(Collection $schedules, float $amount, Carbon $date, string $excessTo, array &$paid): void
+    private function allocate(Loan $loan, Collection $schedules, float $amount, Carbon $date, string $excessTo, array &$paid): void
     {
         [$due, $later] = $schedules->partition(fn (RepaymentSchedule $schedule) => $schedule->due_date === null || $schedule->due_date->lte($date));
         $remaining = $amount;
+        $order = $this->order($loan, $due, $date);
 
-        foreach (['interest', 'fees', 'penalty', 'principal'] as $component) {
-            foreach ($due as $schedule) {
-                $this->pay($schedule, $component, $remaining, $paid);
+        foreach ($loan->pays_oldest_first ? $due->map(fn (RepaymentSchedule $schedule) => [$schedule]) : [$due] as $together) {
+            foreach ($order as $component) {
+                foreach ($together as $schedule) {
+                    $this->pay($schedule, $component, $remaining, $paid);
+                }
             }
         }
 
         if ($excessTo === self::REDUCE_PRINCIPAL) {
             foreach ($later as $schedule) {
-                $earned = max(0, $schedule->interestEarnedBy($date) - $schedule->paid_interest);
+                $earned = max(0, $schedule->interestEarnedBy($this->earnsUntil($loan, $date)) - $schedule->paid_interest);
                 $this->pay($schedule, 'interest', $remaining, $paid, $earned);
+            }
+            if ((float) $loan->prepay_pct > 0 && $remaining > 0 && $later->isNotEmpty()) {
+                $next = $later->first();
+                $charge = round($remaining - $remaining / (1 + $loan->prepay_pct / 100));
+                $next->fees += $charge;
+                $this->pay($next, 'fees', $remaining, $paid, $charge);
             }
             $this->reducePrincipal($later->values(), $remaining, $date, $paid);
 
@@ -268,10 +643,23 @@ class RepaymentService
         }
 
         foreach ($later as $schedule) {
-            foreach (['interest', 'fees', 'penalty', 'principal'] as $component) {
+            foreach ($order as $component) {
                 $this->pay($schedule, $component, $remaining, $paid);
             }
         }
+    }
+
+    /**
+     * @param  Collection<int, RepaymentSchedule>  $due
+     * @return list<string>
+     */
+    private function order(Loan $loan, Collection $due, Carbon $date): array
+    {
+        $oldest = $due->first(fn (RepaymentSchedule $schedule) => ! $schedule->isFullyPaid())?->due_date;
+        $isBad = $oldest && $oldest->diffInDays($date) > self::BAD_AFTER;
+        $order = ($isBad ? $loan->pay_order_late : null) ?? $loan->pay_order;
+
+        return $order ? explode(',', $order) : self::PARTS;
     }
 
     /**

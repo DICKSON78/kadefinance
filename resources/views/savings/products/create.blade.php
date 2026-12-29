@@ -9,10 +9,14 @@
     </x-slot:actions>
 </x-page-head>
 
-<form method="POST" action="{{ isset($editing) ? route('savings.products.update', $product) : route('savings.products.store') }}">
+@php
+    $steps = old('steps', $product->exists ? $product->rateSteps->map->only(['from_days', 'from_amount', 'rate'])->values()->all() : []);
+@endphp
+<form x-data="{ type: @js(old('type', $product->type ?? 'savings')), steps: @js(array_values($steps)) }" method="POST" action="{{ isset($editing) ? route('savings.products.update', $product) : route('savings.products.store') }}">
     @csrf
     @if(isset($editing)) @method('PUT') @endif
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+        <div class="space-y-6">
         <x-section icon="ph-info" title="Basic Information" subtitle="Name, type and interest terms of the product">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div class="md:col-span-2">
@@ -24,7 +28,7 @@
                     <x-form.input type="text" name="code" value="{{ old('code', $product->code) }}" placeholder="SP-001" />
                 </x-field>
                 <x-field label="Product Type" name="type" required>
-                    <x-form.select name="type" required>
+                    <x-form.select name="type" x-model="type" required>
                         <option value="savings" {{ old('type', $product->type ?? 'savings') === 'savings' ? 'selected' : '' }}>Regular Savings</option>
                         <option value="fixed_deposit" {{ old('type', $product->type ?? '') === 'fixed_deposit' ? 'selected' : '' }}>Fixed Deposit</option>
                         <option value="recurring_deposit" {{ old('type', $product->type ?? '') === 'recurring_deposit' ? 'selected' : '' }}>Recurring Deposit</option>
@@ -52,6 +56,9 @@
                 </x-field>
             </div>
         </x-section>
+
+        @include('savings.products._rules')
+        </div>
 
         <div class="space-y-6">
             <x-section icon="ph-sliders-horizontal" title="Limits" subtitle="Deposit, withdrawal and activation limits">

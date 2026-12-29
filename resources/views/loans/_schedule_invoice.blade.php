@@ -66,7 +66,7 @@
                             @if($late($row))
                                 <span class="badge badge-red">Late</span>
                             @else
-                                <span class="badge badge-{{ ['Pending' => 'amber', 'Partially_Paid' => 'blue', 'Paid' => 'green'][$row->status] ?? 'gray' }}">{{ $row->is($next) && $row->status === 'Pending' ? 'Next' : str_replace('_', ' ', $row->status) }}</span>
+                                <span class="badge badge-{{ ['Pending' => 'amber', 'Partially_Paid' => 'blue', 'Paid' => 'green'][$row->status] ?? 'gray' }}">{{ $row->total <= 0 ? 'Moved' : ($row->is($next) && $row->status === 'Pending' ? 'Next' : str_replace('_', ' ', $row->status)) }}</span>
                             @endif
                         </td>
                     </tr>

@@ -56,10 +56,23 @@ class TillController extends Controller
         abort_unless($session->user_id === $request->user()->id || $request->user()->can('till.review'), 404);
 
         return view('accounting.till_show', [
-            'session' => $session->load('user', 'branch', 'reviewer'),
+            'session' => $session->load('user', 'branch', 'reviewer', 'safeMovements.maker'),
             'expected' => $session->expected_amount ?? $this->till->expected($session),
             'lines' => $this->till->movements($session)->with('journal')->orderBy('id')->get(),
         ]);
+    }
+
+    /** Cash from the safe into the drawer, or back. */
+    public function move(Request $request, TillSession $session): RedirectResponse
+    {
+        abort_unless($session->user_id === $request->user()->id || $request->user()->can('till.review'), 404);
+        $data = $request->validate(['way' => ['required', 'in:in,out'], 'amount' => ['required', 'numeric', 'min:1'], 'note' => ['nullable', 'string', 'max:255']]);
+
+        return $this->attempt(function () use ($request, $session, $data): string {
+            $this->till->moveCash($session, $data['way'] === 'in' ? (float) $data['amount'] : -(float) $data['amount'], $data['note'] ?? null, $request->user());
+
+            return 'TZS '.number_format((float) $data['amount']).($data['way'] === 'in' ? ' went into the drawer.' : ' went back to the safe.');
+        });
     }
 
     public function close(Request $request, TillSession $session): RedirectResponse

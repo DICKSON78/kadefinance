@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\NightlyRun;
 use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -53,6 +54,7 @@ class CheckPlatform extends Command
             'Backups leave this server' => [! Str::startsWith((string) config('filesystems.disks.backup.root'), base_path()), 'Set BACKUP_PATH to another drive or a mounted share.'],
             'Backups are locked' => [filled(config('backup.backup.password')), 'Set BACKUP_ARCHIVE_PASSWORD, and keep a copy of it and of APP_KEY away from this server.'],
             'A backup from the last day' => [$this->hasFreshBackup(), 'Run php artisan backup:run once, and add this cron line: * * * * * cd '.base_path().' && php artisan schedule:run'],
+            'Nightly work ran without a fault' => [NightlyRun::where('created_at', '>=', now()->subDay())->exists() && NightlyRun::where('created_at', '>=', now()->subDay())->where('failed', '>', 0)->doesntExist(), 'Run php artisan portfolio:maintenance and read what it says. The cron line above runs it every night.'],
             'Uploads can be written' => [is_writable(storage_path('app/private')) && is_writable(storage_path('logs')), 'Give the web server write access to the storage folder.'],
         ];
     }

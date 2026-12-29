@@ -17,7 +17,12 @@
         <x-slot:actions>
             <span class="badge {{ $employee->status === 'Active' ? 'badge-green' : 'badge-gray' }}">{{ $employee->status === 'Active' ? 'Working' : 'Left' }}</span>
             <a href="{{ route('hr.staff.particulars', $employee) }}" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Particulars</a>
-            <form method="POST" action="{{ route('hr.staff.toggle', $employee) }}" data-confirm="{{ $employee->status === 'Active' ? 'Mark '.$employee->full_name.' as left?' : 'Bring '.$employee->full_name.' back to work?' }}">@csrf<button type="submit" class="kade-btn kade-btn-outline">{{ $employee->status === 'Active' ? 'Mark as left' : 'Bring back' }}</button></form>
+            @if($employee->exit_date)<a href="{{ route('hr.staff.certificate', $employee) }}" class="kade-btn kade-btn-outline"><i class="ph ph-certificate"></i> Certificate</a>@endif
+            @if($employee->status !== 'Active' || $employee->exit_date)
+                <form method="POST" action="{{ route('hr.staff.back', $employee) }}" data-confirm="Bring {{ $employee->full_name }} back to work? Final dues not paid yet are removed.">@csrf<button type="submit" class="kade-btn kade-btn-outline">{{ $employee->status === 'Active' ? 'Cancel leaving' : 'Bring back' }}</button></form>
+            @else
+                <a href="{{ route('hr.staff.leaving', $employee) }}" class="kade-btn kade-btn-outline"><i class="ph ph-sign-out"></i> Leaves work</a>
+            @endif
             <a href="{{ route('hr.staff.edit', $employee) }}" class="kade-btn kade-btn-primary"><i class="ph ph-pencil-simple"></i> Edit</a>
         </x-slot:actions>
     </x-page-head>
@@ -46,7 +51,7 @@
                 <x-show-row icon="ph-hourglass-medium" tone="amber" label="Probation ends" :value="$date($employee->probation_ends_on)" />
                 <x-show-row icon="ph-flag-checkered" tone="red" label="Contract ends" :value="$date($employee->contract_ends_on)" />
                 <x-show-row icon="ph-sign-in" tone="purple" label="System login" :value="$dash($employee->user?->name)" />
-                @if($employee->exit_date)<x-show-row icon="ph-sign-out" tone="gray" label="Last working day" :value="$date($employee->exit_date).($employee->exit_reason ? ', '.e($employee->exit_reason) : '')" />@endif
+                @if($employee->exit_date)<x-show-row icon="ph-sign-out" tone="gray" label="Last working day" :value="$date($employee->exit_date).(($why = implode(': ', array_filter([$employee->exit_kind, $employee->exit_reason]))) ? ', '.e($why) : '')" />@endif
             </x-section>
             <x-section icon="ph-desktop-tower" title="Office property held">
                 @forelse($employee->assets as $asset)
@@ -69,7 +74,9 @@
                 <x-show-row icon="ph-list-plus" tone="gray" :label="$item->payhead?->name" :value="$item->amount > 0 ? number_format($item->amount) : 'By its rule'" />
             @endforeach
         </x-section>
-        <section class="card lg:col-span-2 min-w-0">
+        <div class="lg:col-span-2 min-w-0 space-y-4">
+        @include('payroll._loans')
+        <section class="card min-w-0">
             <div class="card-header"><h2 class="font-semibold">Salaries</h2></div>
             <div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
                 <thead><tr><th>Month</th><th class="text-right">Gross</th><th class="text-right">Deductions</th><th class="text-right">Net</th><th>Status</th><th></th></tr></thead>
@@ -79,6 +86,7 @@
                 @empty<tr><td colspan="6" class="text-center py-8 text-gray-600">No salary yet.</td></tr>@endforelse</tbody>
             </table></div>
         </section>
+        </div>
     </div>
 
     <div x-show="tab === 'time'" x-cloak class="space-y-4">

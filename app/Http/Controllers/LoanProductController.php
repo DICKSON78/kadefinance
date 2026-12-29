@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
+use App\Models\BaseRate;
 use App\Models\Insurer;
 use App\Models\Loan;
+use App\Models\LoanCategory;
 use App\Models\LoanProduct;
 use App\Services\RecordKeeper;
 use App\Support\Tenant;
@@ -13,6 +15,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class LoanProductController extends Controller
 {
@@ -25,7 +29,7 @@ class LoanProductController extends Controller
 
     public function create()
     {
-        return view('loans.products.create', ['product' => new LoanProduct, 'insurers' => $this->insurers()]);
+        return view('loans.products.create', ['baseRates' => BaseRate::orderBy('name')->get(), 'product' => new LoanProduct, 'categories' => $this->categories(), 'insurers' => $this->insurers()]);
     }
 
     public function store(Request $request)
@@ -67,7 +71,7 @@ class LoanProductController extends Controller
 
     public function edit(LoanProduct $product)
     {
-        return view('loans.products.create', ['product' => $product, 'editing' => true, 'insurers' => $this->insurers($product->insurer_id)]);
+        return view('loans.products.create', ['product' => $product, 'editing' => true, 'categories' => $this->categories($product->loan_category_id), 'baseRates' => BaseRate::orderBy('name')->get(), 'insurers' => $this->insurers($product->insurer_id)]);
     }
 
     public function update(Request $request, LoanProduct $product)
@@ -93,6 +97,12 @@ class LoanProductController extends Controller
         return Insurer::where('is_active', true)->orWhere('id', $current)->orderBy('name')->get(['id', 'name']);
     }
 
+    /** @return Collection<int, LoanCategory> */
+    private function categories(?int $current = null): Collection
+    {
+        return LoanCategory::where(fn ($query) => $query->where('is_active', true)->orWhere('id', $current))->orderBy('name')->get(['id', 'name']);
+    }
+
     private function validateData(Request $request)
     {
         $request->mergeIfMissing(['duration_unit' => 'months', 'penalty_type' => 'percentage']);
@@ -103,8 +113,8 @@ class LoanProductController extends Controller
             'description' => ['nullable', 'string'],
             'interest_method' => ['required', 'in:flat,declining_balance'],
             'amortization_type' => ['nullable', 'string', 'in:equal_installments,equal_principal'],
-            'interest_rate' => ['required', 'numeric', 'min:0'],
-            'rate_frequency' => ['nullable', 'in:monthly,annually'],
+            'interest_rate' => ['nullable', 'required_without:base_rate_id', 'numeric', 'min:0'],
+            'rate_frequency' => ['nullable', Rule::in(array_keys(LoanProduct::RATE_PERIODS))],
             'min_amount' => ['required', 'numeric', 'min:0'],
             'max_amount' => ['required', 'numeric', 'gte:min_amount'],
             'min_duration' => ['required', 'integer', 'min:1'],
@@ -120,6 +130,32 @@ class LoanProductController extends Controller
             'grace_period_interest' => ['nullable', 'integer', 'min:0', 'lt:min_duration'],
             'requires_collateral' => ['nullable', 'boolean'],
             'requires_guarantors' => ['nullable', 'integer', 'min:0', 'max:2'],
+            'base_rate_id' => ['nullable', Tenant::exists('base_rates')],
+            'rate_margin' => ['nullable', 'numeric', 'between:-50,100'],
+            'installment_fee' => ['nullable', 'numeric', 'min:0'],
+            'installment_fee_pct' => ['nullable', 'numeric', 'between:0,50'],
+            'day_count' => ['nullable', Rule::in(array_keys(LoanProduct::DAY_COUNTS))],
+            'round_to' => ['nullable', 'integer', 'min:0', 'max:100000'],
+            'down_payment_pct' => ['nullable', 'numeric', 'min:0', 'max:90'],
+            'deposit_pct' => ['nullable', 'numeric', 'min:0', 'max:50'],
+            'prepay_pct' => ['nullable', 'numeric', 'min:0', 'max:20'],
+            'penalty_grace_days' => ['nullable', 'integer', 'min:0', 'max:90'],
+            'pay_order' => ['nullable', Rule::in(array_keys(LoanProduct::payOrders()))],
+            'pay_order_late' => ['nullable', Rule::in(array_keys(LoanProduct::payOrders()))],
+            'min_cover' => ['nullable', 'numeric', 'min:0', 'max:1000'],
+            'own_savings_pct' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'guaranteed_pct' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'cooling_days' => ['nullable', 'integer', 'min:0', 'max:3650'],
+            'is_only_loan' => ['nullable', 'boolean'],
+            'cycle_limits' => ['nullable', 'array', 'max:10'],
+            'cycle_limits.*' => ['nullable', 'numeric', 'min:1000'],
+            'loan_category_id' => ['nullable', Tenant::exists('loan_categories')],
+            'min_score' => ['nullable', 'integer', 'between:1,100'],
+            'bureau_days' => ['nullable', 'integer', 'between:0,3650'],
+            'is_from_sales' => ['nullable', 'boolean'],
+            'sales_share' => ['nullable', 'required_if:is_from_sales,1', 'numeric', 'min:0', 'max:100'],
+            'sales_near_pct' => ['nullable', 'numeric', 'between:0,100'],
+            'sales_breach_pct' => ['nullable', 'numeric', 'between:0,100', 'lte:sales_near_pct'],
             'max_installment_share' => ['nullable', 'numeric', 'min:1', 'max:100'],
             'coa_loan_receivable' => ['nullable', Tenant::exists('coas')],
             'coa_interest_income' => ['nullable', Tenant::exists('coas')],
@@ -127,6 +163,28 @@ class LoanProductController extends Controller
             'coa_penalty_income' => ['nullable', Tenant::exists('coas')],
             'coa_cash_account' => ['nullable', Tenant::exists('coas')],
         ]);
+
+        foreach (['rate_margin', 'installment_fee', 'installment_fee_pct', 'min_cover', 'own_savings_pct', 'guaranteed_pct', 'cooling_days', 'round_to', 'down_payment_pct', 'deposit_pct', 'prepay_pct', 'penalty_grace_days'] as $number) {
+            $data[$number] ??= 0;
+        }
+        if ($base = BaseRate::find($data['base_rate_id'] ?? null)) {
+            $data['interest_rate'] = $base->rateFor(today(), (float) $data['rate_margin'], $data['rate_frequency'] ?? 'monthly') ?? $data['interest_rate'] ?? 0;
+        }
+        $data['day_count'] ??= 'periods';
+        if (($data['rate_frequency'] ?? null) === 'once') {
+            // A charge that does not grow with time cannot follow days, a balance or a base rate.
+            $data = ['interest_method' => 'flat', 'day_count' => 'periods', 'base_rate_id' => null, 'rate_margin' => 0] + $data;
+            $data['interest_rate'] ?? throw ValidationException::withMessages(['interest_rate' => 'Write the rate for the whole loan.']);
+        }
+        $data['broken_interest'] = $request->boolean('broken_interest', true);
+        $data['pays_oldest_first'] = $request->boolean('pays_oldest_first');
+        $data['is_only_loan'] = $request->boolean('is_only_loan');
+        $data['is_from_sales'] = $request->boolean('is_from_sales');
+        foreach (['sales_share' => 0, 'sales_near_pct' => 90, 'sales_breach_pct' => 70] as $field => $start) {
+            $data[$field] ??= $start;
+        }
+        // The ladder ends at the first empty step.
+        $data['cycle_limits'] = collect($data['cycle_limits'] ?? [])->values()->takeWhile(fn ($step) => filled($step))->map(fn ($step) => (float) $step)->all() ?: null;
 
         // One installment falls due per tenure unit.
         return ['repayment_frequency' => $data['duration_unit'] === 'weeks' ? 'weekly' : 'monthly'] + $data;

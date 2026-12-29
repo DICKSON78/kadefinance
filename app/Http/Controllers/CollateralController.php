@@ -4,7 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\Collateral;
+use App\Models\CollateralSale;
+use App\Models\CollateralShortfall;
 use App\Models\Loan;
+use App\Models\Security;
+use App\Services\CollateralCover;
+use App\Services\Securities;
+use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -14,9 +20,64 @@ use Illuminate\View\View;
 /** The register of collateral held for loans (GN 679 of 2019, reg. 41(2)). */
 class CollateralController extends Controller
 {
+    public function __construct(private readonly CollateralCover $cover) {}
+
+    /** Write down what the item is worth now. */
+    public function revalue(Request $request, Collateral $collateral): RedirectResponse
+    {
+        abort_if($collateral->security_id !== null, 403, 'This item follows the price of the security.');
+        $data = $request->validate(['value' => ['required', 'numeric', 'min:0'], 'valued_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'], 'valued_by' => ['nullable', 'string', 'max:255'], 'note' => ['nullable', 'string', 'max:255']]);
+
+        return $this->attempt(fn () => $this->cover->revalue($collateral, $data, $request->user()->id), 'The new value is saved.');
+    }
+
+    /** Let an item the borrower already gave for one loan secure another. */
+    public function share(Request $request, Loan $loan): RedirectResponse
+    {
+        abort_unless(in_array($loan->status, ['Pending', 'Approved', 'Disbursed', 'Active'], true), 403, 'This loan is closed.');
+        $id = $request->validate(['collateral_id' => ['required', Tenant::exists('collaterals')->where('status', 'Active')]])['collateral_id'];
+        $item = Collateral::with('loan')->findOrFail($id);
+        if ($item->loan?->client_id !== $loan->client_id || $item->loan_id === $loan->id) {
+            return back()->withErrors(['general' => 'Choose an item the same borrower gave for another loan.']);
+        }
+        $item->otherLoans()->syncWithoutDetaching([$loan->id]);
+        $this->audit($loan, 'COLLATERAL_ADD', 'Also secured by: '.$item->description);
+
+        return back()->with('success', $item->description.' secures this loan too.');
+    }
+
+    public function sell(Request $request, Loan $loan, Collateral $collateral): RedirectResponse
+    {
+        $data = $request->validate([
+            'sold_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today', ...($loan->disbursement_date ? ['after_or_equal:'.$loan->disbursement_date->toDateString()] : [])],
+            'price' => ['required', 'numeric', 'min:1'], 'costs' => ['nullable', 'numeric', 'min:0', 'lt:price'], 'payment_method' => ['required', 'in:Cash,Bank,Mobile_Money'],
+            'buyer' => ['nullable', 'string', 'max:255'], 'reason' => ['required', 'string', 'max:255'], 'quantity' => ['nullable', 'numeric', 'gt:0'],
+        ]);
+
+        return $this->attempt(fn () => $this->cover->sell($collateral, $loan, $data, $request->user()->id), 'The sale is recorded.');
+    }
+
+    public function undoSale(Request $request, CollateralSale $sale): RedirectResponse
+    {
+        $reason = $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'];
+
+        return $this->attempt(fn () => $this->cover->undoSale($sale, $reason, $request->user()->id), 'The sale is reversed and the item is held again.');
+    }
+
+    private function attempt(callable $work, string $done): RedirectResponse
+    {
+        try {
+            $work();
+        } catch (\DomainException $e) {
+            return back()->withInput()->withErrors(['general' => $e->getMessage()]);
+        }
+
+        return back()->with('success', $done);
+    }
+
     public function index(Request $request): View
     {
-        $collaterals = Collateral::with(['loan.client', 'type'])
+        $collaterals = Collateral::with(['loan.client', 'type', 'security'])
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
             ->when($request->filled('search'), fn ($q) => $q->where(fn ($w) => $w
                 ->where('description', 'like', "%{$request->search}%")
@@ -25,7 +86,8 @@ class CollateralController extends Controller
 
         return view('loans.collaterals', [
             'collaterals' => $collaterals,
-            'heldValue' => Collateral::where('status', 'Active')->sum('value'),
+            'heldValue' => Collateral::where('status', 'Active')->sum('value'), 'cover' => $this->cover,
+            'shortfalls' => CollateralShortfall::with('loan.client')->whereNull('cured_on')->orderBy('cure_by')->get(),
         ]);
     }
 
@@ -48,23 +110,25 @@ class CollateralController extends Controller
             'created_by' => Auth::id(),
         ]);
         $this->audit($loan, 'COLLATERAL_ADD', 'Collateral registered: '.$collateral->description);
+        $this->cover->look($loan);
 
         return back()->with('success', 'Collateral registered.');
     }
 
-    public function release(Collateral $collateral): RedirectResponse
+    /** Give an item back: when its loans are paid, or earlier when what stays is enough. */
+    public function release(Request $request, Collateral $collateral): RedirectResponse
     {
-        abort_unless($collateral->status === 'Active', 403, 'This collateral has already been released.');
+        $data = $request->validate(['quantity' => ['nullable', 'numeric', 'gt:0']]);
 
-        $loan = $collateral->loan;
-        if (in_array($loan->status, ['Approved', 'Disbursed', 'Active', 'Written_Off'])) {
-            return back()->withErrors(['general' => 'Collateral stays held until the loan is fully paid.']);
-        }
+        return $this->attempt(fn () => $this->cover->release($collateral, isset($data['quantity']) ? (float) $data['quantity'] : null), 'Collateral released.');
+    }
 
-        $collateral->update(['status' => 'Released', 'released_at' => now()]);
-        $this->audit($loan, 'COLLATERAL_RELEASE', 'Collateral released: '.$collateral->description);
+    public function pledge(Request $request, Loan $loan, Securities $securities): RedirectResponse
+    {
+        abort_unless(in_array($loan->status, ['Pending', 'Approved', 'Disbursed', 'Active'], true), 403, 'This loan is closed.');
+        $data = $request->validate(['security_id' => ['required', Tenant::exists('securities')->where('is_active', true)], 'quantity' => ['required', 'numeric', 'gt:0', 'max:1000000000'], 'document_ref' => ['nullable', 'string', 'max:255']]);
 
-        return back()->with('success', 'Collateral released.');
+        return $this->attempt(fn () => $securities->pledge($loan, Security::findOrFail($data['security_id']), (float) $data['quantity'], $data['document_ref'] ?? null, $request->user()->id), 'Collateral registered.');
     }
 
     private function audit(Loan $loan, string $action, string $summary): void

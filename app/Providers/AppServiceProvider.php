@@ -3,14 +3,20 @@
 namespace App\Providers;
 
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Middleware\ClientPages;
 use App\Models\AccountingPeriod;
+use App\Models\ApprovalRequest;
 use App\Models\AssetDepreciation;
 use App\Models\AuditLog;
 use App\Models\BankAccount;
 use App\Models\BankReconciliation;
+use App\Models\BaseRate;
 use App\Models\BillingInvoice;
 use App\Models\Branch;
+use App\Models\BranchTransfer;
 use App\Models\Budget;
+use App\Models\BureauReport;
+use App\Models\Campaign;
 use App\Models\Center;
 use App\Models\CenterMeeting;
 use App\Models\CenterMeetingAttendance;
@@ -19,19 +25,34 @@ use App\Models\Charge;
 use App\Models\ChargeApplication;
 use App\Models\ClickpesaTransaction;
 use App\Models\Client;
+use App\Models\ClientCheck;
+use App\Models\ClientMove;
+use App\Models\ClientRefund;
 use App\Models\Coa;
 use App\Models\Collateral;
+use App\Models\CollateralSale;
+use App\Models\CollateralShortfall;
+use App\Models\CollateralValuation;
 use App\Models\Collection;
+use App\Models\CollectionCase;
 use App\Models\Complaint;
+use App\Models\CreditLine;
 use App\Models\CreditScore;
+use App\Models\DecisionRule;
+use App\Models\Dividend;
 use App\Models\Document;
+use App\Models\DunningRule;
 use App\Models\Expense;
+use App\Models\ExtraForm;
+use App\Models\ExtraRow;
 use App\Models\FixedAsset;
 use App\Models\FixedDeposit;
+use App\Models\FundingPartner;
 use App\Models\GeneralLedgerBalance;
 use App\Models\Group;
 use App\Models\GroupMember;
 use App\Models\Guarantor;
+use App\Models\Holiday;
 use App\Models\Institution;
 use App\Models\InstitutionApps;
 use App\Models\Insurance;
@@ -39,17 +60,38 @@ use App\Models\InsuranceClaim;
 use App\Models\Insurer;
 use App\Models\InsurerPayment;
 use App\Models\InterestPosting;
+use App\Models\InterestTax;
+use App\Models\InterestTaxPayment;
 use App\Models\JournalEntry;
+use App\Models\JournalRule;
+use App\Models\Lead;
 use App\Models\Loan;
+use App\Models\LoanAdjustment;
+use App\Models\LoanCategory;
+use App\Models\LoanCheque;
 use App\Models\LoanFundAccount;
 use App\Models\LoanFundTransaction;
+use App\Models\LoanGuarantee;
+use App\Models\LoanOfficerChange;
+use App\Models\LoanPause;
+use App\Models\LoanPayout;
 use App\Models\LoanProduct;
 use App\Models\LoanProvision;
+use App\Models\LoanRecovery;
 use App\Models\LoanRepayment;
 use App\Models\LoanRestructure;
+use App\Models\LoanSale;
+use App\Models\LoanSalesCheck;
+use App\Models\Mailing;
+use App\Models\Originator;
+use App\Models\OriginatorPayment;
+use App\Models\OutgoingMessage;
+use App\Models\PartnerClaim;
+use App\Models\PartnerPayment;
 use App\Models\PayeBand;
 use App\Models\PayrollEmployee;
 use App\Models\PayrollEmployeePayhead;
+use App\Models\PayrollExtra;
 use App\Models\PayrollLeave;
 use App\Models\PayrollPayhead;
 use App\Models\PayrollRun;
@@ -58,27 +100,41 @@ use App\Models\PayrollSalaryBreakdown;
 use App\Models\ProvisioningRule;
 use App\Models\RecurringDeposit;
 use App\Models\RepaymentSchedule;
+use App\Models\SavedReport;
 use App\Models\SavingsAccount;
 use App\Models\SavingsProduct;
 use App\Models\SavingsTransaction;
 use App\Models\Scopes\BranchScope;
 use App\Models\Scopes\InstitutionScope;
+use App\Models\Security;
+use App\Models\ShareAccount;
+use App\Models\ShareMovement;
+use App\Models\ShareProduct;
 use App\Models\StaffAdvance;
 use App\Models\StaffAdvancePayment;
 use App\Models\StaffAttendance;
+use App\Models\StaffLoan;
 use App\Models\StaffRecord;
+use App\Models\StandingOrder;
 use App\Models\StatutoryPayment;
 use App\Models\StrLog;
 use App\Models\Subscription;
 use App\Models\SupplierBill;
 use App\Models\SupplierPayment;
+use App\Models\Survey;
+use App\Models\SurveyReply;
 use App\Models\SystemLog;
+use App\Models\TillMovement;
 use App\Models\TillSession;
 use App\Models\User;
 use App\Models\VicobaFundLedger;
 use App\Models\VicobaMeeting;
 use App\Models\VicobaMeetingItem;
 use App\Models\VicobaMember;
+use App\Models\WebhookDelivery;
+use App\Models\WebhookEndpoint;
+use App\Services\Approvals;
+use App\Services\Messenger;
 use App\Services\SmsService;
 use App\Support\AppRegistry;
 use App\Support\Tenant;
@@ -103,19 +159,47 @@ class AppServiceProvider extends ServiceProvider
         Center::class => 'branch_id',
         Loan::class => 'branch_id',
         SavingsAccount::class => 'branch_id',
+        ShareAccount::class => 'branch_id',
         FixedDeposit::class => 'branch_id',
         RecurringDeposit::class => 'branch_id',
         LoanRepayment::class => 'loan',
+        LoanRecovery::class => 'loan',
+        LoanPause::class => 'loan',
+        LoanAdjustment::class => 'loan',
+        LoanPayout::class => 'loan',
+        LoanCheque::class => 'loan',
+        StandingOrder::class => 'account',
+        LoanGuarantee::class => 'loan',
+        CollateralSale::class => 'loan',
+        ClientRefund::class => 'loan',
+        CollateralShortfall::class => 'loan',
+        CreditLine::class => 'branch_id',
+        PartnerClaim::class => 'loan',
+        BureauReport::class => 'client',
+        ClientCheck::class => 'client',
+        Lead::class => 'branch_id',
+        LoanSale::class => 'loan',
+        LoanSalesCheck::class => 'loan',
         RepaymentSchedule::class => 'loan',
         Collection::class => 'loan',
+        CollectionCase::class => 'loan',
+        SurveyReply::class => 'client',
+        OutgoingMessage::class => 'client',
+        LoanOfficerChange::class => 'loan',
         Collateral::class => 'loan',
         InsuranceClaim::class => 'loan',
         SavingsTransaction::class => 'account',
+        ShareMovement::class => 'account',
         CenterMeeting::class => 'center',
         CreditScore::class => 'client',
     ];
 
     protected static array $tenantModels = [
+        ShareProduct::class,
+        ShareAccount::class,
+        ShareMovement::class,
+        Dividend::class,
+        ApprovalRequest::class,
         Branch::class,
         Center::class,
         Client::class,
@@ -126,6 +210,18 @@ class AppServiceProvider extends ServiceProvider
         LoanProduct::class,
         Loan::class,
         Collateral::class,
+        Security::class,
+        CreditLine::class,
+        LoanCategory::class,
+        PartnerClaim::class,
+        DecisionRule::class,
+        BureauReport::class,
+        ClientCheck::class,
+        Lead::class,
+        Originator::class,
+        OriginatorPayment::class,
+        LoanSale::class,
+        LoanSalesCheck::class,
         Charge::class,
         Complaint::class,
         FixedDeposit::class,
@@ -133,9 +229,40 @@ class AppServiceProvider extends ServiceProvider
         SavingsProduct::class,
         SavingsAccount::class,
         LoanRepayment::class,
+        LoanRecovery::class,
+        LoanPause::class,
+        LoanAdjustment::class,
+        LoanPayout::class,
+        LoanCheque::class,
+        StandingOrder::class,
+        Holiday::class,
+        LoanGuarantee::class,
+        CollateralSale::class,
+        ClientRefund::class,
+        CollateralShortfall::class,
+        CollateralValuation::class,
+        FundingPartner::class,
+        PartnerPayment::class,
+        WebhookEndpoint::class,
+        WebhookDelivery::class,
         RepaymentSchedule::class,
         LoanFundTransaction::class,
         Collection::class,
+        CollectionCase::class,
+        DunningRule::class,
+        ClientMove::class,
+        LoanOfficerChange::class,
+        BranchTransfer::class,
+        TillMovement::class,
+        JournalRule::class,
+        Campaign::class,
+        OutgoingMessage::class,
+        SavedReport::class,
+        Mailing::class,
+        Survey::class,
+        SurveyReply::class,
+        ExtraForm::class,
+        ExtraRow::class,
         SavingsTransaction::class,
         PayrollRun::class,
         PayrollSalary::class,
@@ -172,12 +299,17 @@ class AppServiceProvider extends ServiceProvider
         VicobaFundLedger::class,
         ClickpesaTransaction::class,
         ChargeApplication::class,
+        BaseRate::class,
+        InterestTax::class,
+        InterestTaxPayment::class,
         Insurer::class,
         InsurerPayment::class,
         InsuranceClaim::class,
         Document::class,
         StaffAttendance::class,
         StaffAdvance::class,
+        StaffLoan::class,
+        PayrollExtra::class,
         StaffAdvancePayment::class,
         StaffRecord::class,
         FixedAsset::class,
@@ -200,6 +332,7 @@ class AppServiceProvider extends ServiceProvider
         Insurance\Instalment::class,
         Insurance\Receipt::class,
         Insurance\Claim::class,
+        Insurance\ClaimRule::class,
         Insurance\ClaimShare::class,
         Insurance\ClaimMovement::class,
         Insurance\ClaimCession::class,
@@ -210,7 +343,11 @@ class AppServiceProvider extends ServiceProvider
 
     public function register(): void
     {
+        // One for the whole request: it knows when it is running work somebody agreed to.
+        $this->app->scoped(Approvals::class);
         $this->app->singleton(SmsService::class);
+        // One, for it remembers whose mail account is in use.
+        $this->app->singleton(Messenger::class);
     }
 
     public function boot(): void
@@ -218,6 +355,14 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('login', function (Request $request) {
             return Limit::perMinute(5)->by($request->input('email') ?: $request->ip());
         });
+
+        // Before the key is checked, so that guessing keys is slowed down too.
+        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->bearerToken() ? sha1($request->bearerToken()).'|'.$request->ip() : $request->ip()));
+
+        // Pages open to everybody.
+        RateLimiter::for('apply', fn (Request $request) => [Limit::perMinute(5)->by('apply:'.$request->ip()), Limit::perDay(40)->by('apply-day:'.$request->ip())]);
+        RateLimiter::for('client-code', fn (Request $request) => Limit::perMinute(10)->by('client-code:'.$request->ip()));
+        RateLimiter::for('client-pay', fn (Request $request) => Limit::perMinute(3)->by('client-pay:'.($request->session()->get(ClientPages::SESSION)['client'] ?? $request->ip())));
 
         // By account, not by address: whoever is here already knows the password.
         RateLimiter::for('login-code', function (Request $request) {

@@ -24,9 +24,9 @@
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-percent" label="Interest a year" value="{{ (float) $product->interest_rate }}%" />
-    <x-stat-card icon="ph-users" label="Accounts" value="{{ number_format($product->accounts_count) }}" />
-    <x-stat-card icon="ph-check-circle" label="Active accounts" value="{{ number_format($product->active_accounts_count) }}" />
-    <x-stat-card icon="ph-wallet" label="Total balance" value="TZS {{ number_format($product->accounts_sum_balance ?? 0) }}" />
+    <x-stat-card icon="ph-users" :label="$deposits ? 'Deposits' : 'Accounts'" value="{{ number_format($deposits ? $deposits->total() : $product->accounts_count) }}" />
+    <x-stat-card icon="ph-check-circle" :label="$deposits ? 'Running' : 'Active accounts'" value="{{ number_format($deposits ? $running['count'] : $product->active_accounts_count) }}" />
+    <x-stat-card icon="ph-wallet" label="Total balance" value="TZS {{ number_format($deposits ? $running['money'] : ($product->accounts_sum_balance ?? 0)) }}" />
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
@@ -48,6 +48,34 @@
     ]" />
 </div>
 
+@if($product->type === 'savings')
+    <div class="grid lg:grid-cols-2 gap-4 mb-4">
+        <x-terms title="Below zero" :items="['Most an account may go' => $money($product->overdraft_max, 'Not allowed'), 'Interest on it' => (float) $product->overdraft_rate.'% a year']" />
+        <x-terms title="Accounts nobody uses" :items="['Called dormant after' => $product->dormant_days ? number_format($product->dormant_days).' days' : 'The usual days', 'Moved to unclaimed after' => $product->unclaimed_days ? number_format($product->unclaimed_days).' days' : 'Never']" />
+    </div>
+@else
+    <div class="grid lg:grid-cols-2 gap-4 mb-4 items-start">
+        <x-terms title="Time and early end" :items="[
+            'Shortest' => $product->min_days ? number_format($product->min_days).' days' : 'No limit', 'Longest' => $product->max_days ? number_format($product->max_days).' days' : 'No limit',
+            'Interest is added to the amount' => \App\Support\DepositInterest::COMPOUNDING[$product->compounding ?? 'none'],
+            'Closed early' => ($product->early_rate === 'held' ? 'Rate of the days it was held' : 'Agreed rate').((float) $product->early_cut > 0 ? ', less '.(float) $product->early_cut.'%' : ''),
+        ]" />
+        @if($product->rateSteps->isNotEmpty())
+            <section class="card"><div class="card-header"><h2 class="font-semibold">Interest by time and amount</h2></div><div class="overflow-x-auto"><table class="kade-table"><thead><tr><th>From</th><th class="text-right">Amount from</th><th class="text-right">Interest a year</th></tr></thead>
+                <tbody>@foreach($product->rateSteps as $step)<tr><td>{{ number_format($step->from_days) }} days</td><td class="text-right tabular-nums">{{ number_format($step->from_amount) }}</td><td class="text-right tabular-nums font-semibold">{{ $step->rate }}%</td></tr>@endforeach</tbody></table></div></section>
+        @endif
+    </div>
+@endif
+
+@if($deposits)
+    <x-data-card title="Deposits" :count="$deposits->total()">
+        <table class="kade-table"><thead><tr><th>No.</th><th>Client</th><th class="text-right">Amount</th><th class="text-right">Interest a year</th><th>Last day</th><th>Status</th></tr></thead><tbody>
+            @forelse($deposits as $deposit)<tr><td><a class="font-semibold text-[#4E5186] hover:underline" href="{{ route('savings.'.$product->type.'s.show', $deposit) }}">{{ $deposit->deposit_no }}</a></td><td>{{ $deposit->client?->full_name ?? '—' }}</td><td class="text-right tabular-nums font-semibold whitespace-nowrap">TZS {{ number_format($deposit->principal_amount ?? $deposit->balance) }}</td><td class="text-right tabular-nums">{{ (float) $deposit->interest_rate }}%</td><td>{{ $deposit->maturity_date?->format('d M Y') }}</td><td><span class="badge badge-{{ $statusTone[$deposit->status] ?? 'gray' }}">{{ $deposit->status }}</span></td></tr>
+            @empty<tr><td colspan="6"><x-empty icon="ph-lock-simple" title="No deposits on this product yet" /></td></tr>@endforelse
+        </tbody></table>
+        <x-slot:footer><div class="px-6 py-4">{{ $deposits->links() }}</div></x-slot:footer>
+    </x-data-card>
+@else
 <x-data-card title="Accounts" :count="$accounts->total()">
     <table class="kade-table">
         <thead>
@@ -79,4 +107,5 @@
         <div class="px-6 py-4">{{ $accounts->links() }}</div>
     </x-slot:footer>
 </x-data-card>
+@endif
 @endsection

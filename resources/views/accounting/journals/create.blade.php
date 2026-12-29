@@ -19,9 +19,10 @@
       }">
     @csrf
     @if($journal->exists) @method('PUT') @endif
-    <div class="grid sm:grid-cols-[12rem_minmax(0,1fr)] gap-4 p-5">
+    <div class="grid sm:grid-cols-[12rem_minmax(0,1fr)_14rem] gap-4 p-5">
         <div><label class="form-label" for="entry_date">Date <span class="req">*</span></label><x-form.input type="date" id="entry_date" name="entry_date" value="{{ old('entry_date', ($journal->entry_date ?? today())->toDateString()) }}" required /></div>
         <div><label class="form-label" for="description">What for <span class="req">*</span></label><x-form.input id="description" name="description" value="{{ old('description', $journal->description) }}" required placeholder="Office rent for December" /></div>
+        <div><label class="form-label" for="branch_id">Branch</label><x-form.select id="branch_id" name="branch_id"><option value="">All together</option>@foreach($branches as $branch)<option value="{{ $branch->id }}" @selected(old('branch_id', $journal->branch_id) == $branch->id)>{{ $branch->name }}</option>@endforeach</x-form.select></div>
     </div>
     <div class="overflow-x-auto border-t border-[#EDF0F9]">
         <table class="kade-table min-w-[46rem]">

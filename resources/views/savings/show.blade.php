@@ -19,6 +19,8 @@
     <div class="flex flex-wrap items-center gap-2">
         <a href="{{ route('savings.transactions', $account) }}" class="kade-btn kade-btn-outline"><i class="ph ph-file-text"></i> Statement</a>
         @if($account->status === 'Active' && auth()->user()->can('savings.hold'))<button type="button" onclick="openModal('holdModal')" class="kade-btn kade-btn-outline"><i class="ph ph-lock-simple"></i> Hold</button>@endif
+        @if($account->status === 'Active' && $product?->overdraft_max > 0 && auth()->user()->can('savings.overdraft'))<button type="button" onclick="openModal('overdraftModal')" class="kade-btn kade-btn-outline"><i class="ph ph-trend-down"></i> Overdraft</button>@endif
+        @if($account->status === 'Unclaimed' && auth()->user()->can('savings.waive'))<form method="POST" action="{{ route('savings.give_back', $account) }}" data-confirm="Has the owner come? The account opens again with TZS {{ number_format($account->unclaimed_amount) }}.">@csrf<button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-hand-coins"></i> Give back to the owner</button></form>@endif
         @if($canMove)
             @if($loans->isNotEmpty() && $account->balance > 0 && auth()->user()->can('loans.repay'))<button type="button" onclick="openModal('loanModal')" class="kade-btn kade-btn-outline"><i class="ph ph-hand-coins"></i> Pay loan</button>@endif
             @if($charges->isNotEmpty())<button type="button" onclick="openModal('chargeModal')" class="kade-btn kade-btn-outline"><i class="ph ph-receipt"></i> Add charge</button>@endif
@@ -43,9 +45,16 @@
             </div>
         </div>
         @if($account->is_dormant)<span class="badge badge-amber">Dormant since {{ $account->dormant_date?->format('d M Y') }}</span>@endif
-        <span class="badge badge-{{ ['Active' => 'green', 'Matured' => 'amber', 'Closed' => 'red'][$account->status] ?? 'gray' }}">{{ $account->status }}</span>
+        <span class="badge badge-{{ ['Active' => 'green', 'Matured' => 'amber', 'Closed' => 'red', 'Unclaimed' => 'amber'][$account->status] ?? 'gray' }}">{{ $account->status }}</span>
     </div>
 </div>
+
+@if($account->status === 'Unclaimed')<div class="notice notice-warning mb-4"><i class="ph ph-clock-countdown"></i><span>Nobody used this account for years, so TZS {{ number_format($account->unclaimed_amount) }} moved to unclaimed savings on {{ $account->unclaimed_on?->format('d M Y') }}. It still belongs to the client.</span></div>@endif
+@if($due->isNotEmpty())
+    <section class="card mb-4"><div class="card-header"><h2 class="font-semibold">Charges due</h2><span class="text-xs text-gray-600">Taken as soon as there is money</span></div><div class="overflow-x-auto"><table class="kade-table"><tbody>
+        @foreach($due as $one)<tr><td>{{ $one->charge?->name }}<span class="block text-xs text-gray-600">Since {{ $one->due_on?->format('d M Y') }}</span></td><td class="text-right tabular-nums font-semibold">TZS {{ number_format($one->amount) }}</td><td class="text-right">@can('savings.waive')<button type="button" class="kade-btn kade-btn-outline kade-btn-xs" onclick="document.getElementById('waiveForm').action = '{{ route('savings.charges.waive', $one) }}'; openModal('waiveModal')">Waive</button>@endcan</td></tr>@endforeach
+    </tbody></table></div></section>
+@endif
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-wallet" label="Balance" value="TZS {{ number_format($account->balance) }}" :hint2="$locked ? 'Locked in until '.$locked->format('d M Y') : ($account->held_amount > 0 ? 'TZS '.number_format($account->held_amount).' of it is held' : null)" />
@@ -69,7 +78,10 @@
             <div><dt>Smallest withdrawal</dt><dd>{{ $limit($product?->min_withdrawal) }}</dd></div>
             <div><dt>Most taken out in a day</dt><dd>{{ $limit($product?->max_withdrawal_per_day) }}</dd></div>
             <div><dt>Locked in</dt><dd>{{ $locked ? 'Until '.$locked->format('d M Y') : 'No' }}</dd></div>
+            @if(($behind = $account->guaranteed()) > 0)<div><dt>Behind loans</dt><dd>TZS {{ number_format($behind) }}<span class="block text-xs font-normal text-gray-600">Cannot be taken out until the loans are repaid</span></dd></div>@endif
             @if($account->held_amount > 0)<div><dt>Held</dt><dd>TZS {{ number_format($account->held_amount) }}<span class="block text-xs font-normal text-gray-600">{{ $account->held_reason }}</span></dd></div>@endif
+            @if($account->overdraft_limit > 0)<div><dt>May go below zero</dt><dd>TZS {{ number_format($account->overdraft_limit) }}<span class="block text-xs font-normal text-gray-600">{{ (float) $product?->overdraft_rate }}% a year on those days</span></dd></div>@endif
+            @if($others->isNotEmpty() || $account->interest_to_id)<div><dt>Interest goes to</dt><dd>@if($canMove)<button type="button" class="text-[#4E5186] hover:underline" onclick="openModal('interestToModal')">{{ $account->interestTo?->account_no ?? 'This account' }}</button>@else{{ $account->interestTo?->account_no ?? 'This account' }}@endif</dd></div>@endif
             @if($account->maturity_date)<div><dt>Matures</dt><dd>{{ $account->maturity_date->format('d M Y') }}</dd></div>@endif
         </dl>
     </section>
@@ -121,6 +133,21 @@
     </x-modal>
 @endif
 
+@if($account->status === 'Active' && $product?->overdraft_max > 0 && auth()->user()->can('savings.overdraft'))
+    <x-modal id="overdraftModal" icon="ph-trend-down" title="Overdraft" subtitle="{{ $product->name }} allows up to TZS {{ number_format($product->overdraft_max) }}, at {{ (float) $product->overdraft_rate }}% a year"><form action="{{ route('savings.overdraft', $account) }}" method="POST" class="space-y-4">@csrf
+        <x-field label="How far below zero (TZS)" name="overdraft_limit" required hint="0 takes the overdraft away" :error="$errors->first('overdraft_limit')"><x-form.input type="number" id="overdraft_limit" name="overdraft_limit" min="{{ max(0, -$account->balance) }}" max="{{ (float) $product->overdraft_max }}" step="any" value="{{ (float) $account->overdraft_limit }}" required /></x-field>
+        @include('insurer._buttons', ['modal' => 'overdraftModal', 'label' => 'Save'])</form></x-modal>
+@endif
+@if($canMove)
+    <x-modal id="interestToModal" icon="ph-percent" title="Where interest goes"><form action="{{ route('savings.interest_to', $account) }}" method="POST" class="space-y-4">@csrf
+        <x-field label="Account" name="interest_to_id"><x-form.select id="interest_to_id" name="interest_to_id"><option value="">This account</option>@foreach($others as $other)<option value="{{ $other->id }}" @selected($account->interest_to_id === $other->id)>{{ $other->account_no }}</option>@endforeach</x-form.select></x-field>
+        @include('insurer._buttons', ['modal' => 'interestToModal', 'label' => 'Save'])</form></x-modal>
+@endif
+@if($due->isNotEmpty() && auth()->user()->can('savings.waive'))
+    <x-modal id="waiveModal" icon="ph-receipt" title="Waive the charge"><form id="waiveForm" method="POST" class="space-y-4">@csrf<x-field label="Reason" name="reason" required><x-form.input id="waive_reason" name="reason" minlength="5" maxlength="255" required /></x-field>
+        @include('insurer._buttons', ['modal' => 'waiveModal', 'label' => 'Waive'])</form></x-modal>
+@endif
+
 @can('savings.hold')
     <x-modal id="holdModal" icon="ph-lock-simple" title="Hold savings" subtitle="Held money cannot be taken out, but it can still pay a loan">
         <form action="{{ route('savings.hold', $account) }}" method="POST" class="space-y-4">
@@ -151,4 +178,5 @@
     </script>
     @endpush
 @endcan
+<div class="mt-6"><x-extra-forms kind="savings" :record="$account" /></div>
 @endsection

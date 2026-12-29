@@ -17,7 +17,7 @@
 <section class="card">
     <form method="GET" class="p-4 grid sm:grid-cols-[1fr_auto_auto] gap-3 border-b border-gray-100">
         <x-form.input name="search" icon="ph-magnifying-glass" value="{{ request('search') }}" placeholder="Claim, policy or claimant" aria-label="Search" />
-        <x-form.select name="status" aria-label="Status"><option value="open" @selected($status === 'open')>All open</option><option value="late" @selected($status === 'late')>Past the time allowed</option>@foreach(['Registered', 'Assessment', 'Approved', 'Settled', 'Rejected'] as $value)<option value="{{ $value }}" @selected($status === $value)>{{ $value }} ({{ $counts[$value] ?? 0 }})</option>@endforeach<option value="all" @selected($status === 'all')>All</option></x-form.select>
+        <x-form.select name="status" aria-label="Status"><option value="open" @selected($status === 'open')>All open</option><option value="late" @selected($status === 'late')>Past the time allowed</option><option value="flagged" @selected($status === 'flagged')>With something to look at ({{ $flagged }})</option>@foreach(['Registered', 'Assessment', 'Approved', 'Settled', 'Rejected'] as $value)<option value="{{ $value }}" @selected($status === $value)>{{ $value }} ({{ $counts[$value] ?? 0 }})</option>@endforeach<option value="all" @selected($status === 'all')>All</option></x-form.select>
         <button type="submit" class="kade-btn kade-btn-outline"><i class="ph ph-funnel"></i> Filter</button>
     </form>
     <div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">

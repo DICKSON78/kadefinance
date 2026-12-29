@@ -12,7 +12,9 @@
 
 <x-page-head title="Trial Balance" subtitle="What was posted to each account" />
 
-<x-date-filter route="accounting.trial_balance" :from="$from" :to="$to" />
+<x-date-filter route="accounting.trial_balance" :from="$from" :to="$to" :keep="['branch']">
+    <div><label class="form-label" for="branch">Branch</label><x-form.select id="branch" name="branch"><option value="">All</option>@foreach($branches as $item)<option value="{{ $item->id }}" @selected($branch?->is($item))>{{ $item->name }}</option>@endforeach</x-form.select></div>
+</x-date-filter>
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4 no-print">
     <x-stat-card icon="ph-list-numbers" label="Accounts used" :value="number_format($accounts->count())" />
@@ -21,7 +23,7 @@
     <x-stat-card icon="{{ $gap == 0 ? 'ph-check-circle' : 'ph-warning' }}" label="Difference" :value="$gap == 0 ? 'None' : number_format(abs($gap), 2)" :hint2="$gap == 0 ? 'The books balance' : 'The books do not balance'" />
 </div>
 
-<x-statement title="Trial Balance" :period="$label">
+<x-statement :title="'Trial Balance'.($branch ? ', '.$branch->name : '')" :period="$label">
     <table class="invoice-lines">
         <thead><tr><th>Code</th><th>Account</th><th>Type</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead>
         <tbody>

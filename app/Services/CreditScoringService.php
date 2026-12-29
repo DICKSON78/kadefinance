@@ -24,6 +24,14 @@ class CreditScoringService
         ['min' => 0, 'max' => 45, 'rating' => 'High_Risk', 'class' => 'red'],
     ];
 
+    /** The parts of the score and the most points each can give. An institution can weigh them otherwise. */
+    public const WEIGHTS = ['punctuality' => 35, 'current_standing' => 15, 'affordability' => 25, 'savings' => 12, 'relationship' => 8, 'groups' => 5];
+
+    public const PARTS = ['punctuality' => 'Paying on time', 'current_standing' => 'Loans running now', 'affordability' => 'Ability to repay', 'savings' => 'Saving', 'relationship' => 'History with us', 'groups' => 'Group support'];
+
+    /** @var array<string, int> */
+    private array $weights = self::WEIGHTS;
+
     /** Days after the due date that still count as paid on time (a weekend, a holiday). */
     private const GRACE_DAYS = 3;
 
@@ -42,6 +50,7 @@ class CreditScoringService
      */
     public function assess(Client $client, ?Loan $target = null): array
     {
+        $this->weights = DecisionRules::settings((int) $client->institution_id)['weights'];
         $loans = $client->loans()->with('schedules')->orderBy('id')->get();
         $target ??= $loans->whereIn('status', ['Pending', 'Approved_Level1', 'Approved'])->last();
         $running = $loans->whereIn('status', ['Disbursed', 'Active']);
@@ -58,11 +67,15 @@ class CreditScoringService
             $this->groups($client),
         ];
 
-        $known = array_filter($factors, fn (array $factor) => $factor['points'] !== null);
+        $known = array_filter($factors, fn (array $factor) => $factor['points'] !== null && $factor['max'] > 0);
         $most = array_sum(array_column($known, 'max'));
         $score = $most > 0 ? (int) round(array_sum(array_column($known, 'points')) / $most * 100) : 0;
 
         $flags = [];
+        foreach (app(DecisionRules::class)->points($client, $target) as $rule) {
+            $score = max(0, min(100, $score + $rule['points']));
+            $flags[] = $rule['name'].': '.($rule['points'] > 0 ? '+' : '').$rule['points'].' points.';
+        }
         $limit = function (int $ceiling, string $why) use (&$score, &$flags): void {
             $score = min($score, $ceiling);
             $flags[] = $why;
@@ -172,6 +185,8 @@ class CreditScoringService
     /** @return array<string, mixed> */
     private function factor(string $key, string $label, int $max, ?float $part, string $detail): array
     {
+        $max = $this->weights[$key] ?? $max;
+
         return ['key' => $key, 'label' => $label, 'max' => $max, 'points' => $part === null ? null : (int) round($max * min(1, max(0, $part))), 'detail' => $detail];
     }
 
@@ -218,7 +233,7 @@ class CreditScoringService
             return [...$this->factor('affordability', 'Ability to repay', 25, null, $income === null ? 'Income is not recorded' : 'No loan to measure'), 'share' => null];
         }
 
-        $left = $income - ($target?->monthly_expenses ?? $client->monthly_expenses) - (float) $target?->other_installments;
+        $left = $income - ($target?->monthly_expenses ?? $client->monthly_expenses) - (float) $target?->other_installments + ($target?->coBorrowersCapacity() ?? 0);
         $installments = $running->sum(fn (Loan $loan) => $loan->monthlyInstallment()) + ($target?->monthlyInstallment() ?? 0);
         $share = $left > 0 ? round($installments / $left * 100) : 999;
 

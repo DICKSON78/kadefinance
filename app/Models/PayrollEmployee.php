@@ -17,7 +17,7 @@ class PayrollEmployee extends Model
         'bank_name', 'bank_account_no', 'basic_salary', 'status', 'institution_id', 'branch_id', 'created_by',
         'middle_name', 'marital_status', 'nationality', 'id_type', 'id_number', 'nssf_no', 'tin', 'bank_branch',
         'emergency_name', 'emergency_relationship', 'emergency_phone', 'place_of_recruitment', 'job_description',
-        'weekly_hours', 'probation_ends_on', 'contract_ends_on', 'exit_reason',
+        'weekly_hours', 'probation_ends_on', 'contract_ends_on', 'exit_reason', 'exit_kind',
     ];
 
     protected $casts = [
@@ -43,6 +43,11 @@ class PayrollEmployee extends Model
     public function advances(): HasMany
     {
         return $this->hasMany(StaffAdvance::class, 'employee_id');
+    }
+
+    public function staffLoans(): HasMany
+    {
+        return $this->hasMany(StaffLoan::class, 'employee_id');
     }
 
     public function records(): HasMany
@@ -73,11 +78,6 @@ class PayrollEmployee extends Model
     public function payheads()
     {
         return $this->hasMany(PayrollEmployeePayhead::class, 'employee_id');
-    }
-
-    public function activePayheads()
-    {
-        return $this->hasMany(PayrollEmployeePayhead::class, 'employee_id')->where('is_active', true);
     }
 
     public function salaries()

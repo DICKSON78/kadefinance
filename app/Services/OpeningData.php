@@ -10,6 +10,7 @@ use App\Models\RepaymentSchedule;
 use App\Models\SavingsAccount;
 use App\Models\SavingsProduct;
 use App\Models\User;
+use App\Support\Csv;
 use App\Support\Tenant;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -105,38 +106,7 @@ class OpeningData
     /** @return array<int, array<string, ?string>> Rows by their line in the file. */
     private function read(string $type, string $path): array
     {
-        $file = fopen($path, 'r');
-        $first = (string) fgets($file);
-        $separator = substr_count($first, ';') > substr_count($first, ',') ? ';' : ',';
-        $header = array_map(fn ($name) => str_replace(' ', '_', strtolower(trim((string) $name))), str_getcsv(preg_replace('/^\xEF\xBB\xBF/', '', $first), $separator, escape: ''));
-
-        $missing = array_diff(array_keys(array_filter(self::COLUMNS[$type])), $header);
-        if ($missing) {
-            throw new \DomainException('The first line of the file must name the columns. Missing: '.implode(', ', $missing).'.');
-        }
-
-        $rows = [];
-        for ($line = 2; ($cells = fgetcsv($file, separator: $separator, escape: '')) !== false; $line++) {
-            $cells = array_map(fn ($cell) => trim((string) $cell), $cells);
-            if (implode('', $cells) === '') {
-                continue;
-            }
-            foreach (array_keys(self::COLUMNS[$type]) as $name) {
-                $place = array_search($name, $header, true);
-                $value = $place === false ? '' : ($cells[$place] ?? '');
-                $rows[$line][$name] = $value === '' ? null : (mb_check_encoding($value, 'UTF-8') ? $value : mb_convert_encoding($value, 'UTF-8', 'Windows-1252'));
-            }
-            if (count($rows) > self::MAX_ROWS) {
-                throw new \DomainException('A file may hold '.number_format(self::MAX_ROWS).' rows. Split it into parts.');
-            }
-        }
-        fclose($file);
-
-        if ($rows === []) {
-            throw new \DomainException('The file has no rows under its first line.');
-        }
-
-        return $rows;
+        return Csv::read($path, self::COLUMNS[$type], self::MAX_ROWS);
     }
 
     /**
@@ -248,7 +218,7 @@ class OpeningData
         $product = $row['product'];
         $count = (int) $row['installments_left'];
         $left = (float) $row['principal_left'];
-        $terms = [...$product->loanTerms(), 'tenor' => $count, 'grace_period_principal' => 0, 'grace_period_interest' => 0];
+        $terms = [...$product->loanTerms(), 'tenor' => $count, 'grace_period_principal' => 0, 'grace_period_interest' => 0, 'base_rate_id' => null, 'installment_fee' => 0, 'installment_fee_pct' => 0];
         $terms['interest_rate'] = $row['interest_rate'] ?? $terms['interest_rate'];
 
         $loan = Loan::create([
@@ -262,7 +232,7 @@ class OpeningData
             'notes' => 'Brought over on '.$asOf.' with TZS '.number_format($left).' of the principal still owed.',
         ]);
 
-        $rows = $this->calculator->rows($left, $terms);
+        $rows = $this->calculator->rows($left, [...$terms, 'down_payment_pct' => 0]);
         $interest = $row['interest_left'] === null ? null : (float) $row['interest_left'];
         $even = $interest === null ? 0 : floor($interest / count($rows));
         $next = Carbon::parse($row['next_due_date']);

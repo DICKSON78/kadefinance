@@ -16,6 +16,7 @@ class LoanRepayment extends Model
         'amount', 'principal', 'interest', 'fees', 'penalty',
         'payment_method', 'notes', 'journal_id', 'created_by',
         'center_meeting_id', 'savings_transaction_id',
+        'sequence', 'excess_to', 'partner_principal', 'partner_interest',
         'state_before', 'reversed_at', 'reversed_by', 'reversal_reason',
     ];
 

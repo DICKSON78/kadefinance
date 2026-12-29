@@ -27,9 +27,6 @@
             ['bank_account_no', 'Account number'], ['nssf_no', 'NSSF or pension number'], ['tin', 'TIN'],
         ]],
     ];
-    if ($employee->exists) {
-        $sections[] = ['ph-sign-out', 'Leaving', [['exit_date', 'Last working day', 'date'], ['exit_reason', 'Reason']]];
-    }
 @endphp
 <x-page-head :title="$employee->exists ? 'Edit '.e($employee->full_name) : 'Add employee'" :backUrl="$employee->exists ? route('hr.staff.show', $employee) : route('hr.staff.index')" />
 

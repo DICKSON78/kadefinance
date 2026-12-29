@@ -5,6 +5,7 @@
 @section('content')
 <x-page-head :title="'Till of '.e($session->user?->name)" :subtitle="$session->opened_at->format('d M Y, H:i').' to '.($session->closed_at?->format('d M Y, H:i') ?? 'now')" :backUrl="route('accounting.till')">
     <x-slot:actions>
+        @unless($session->closed_at)<button type="button" class="kade-btn kade-btn-primary" onclick="openModal('moveCash')"><i class="ph ph-vault"></i> Safe</button>@endunless
         @if($session->closed_at && ! $session->reviewed_at && $session->user_id !== auth()->id() && auth()->user()->can('till.review'))
             <form method="POST" action="{{ route('accounting.till.review', $session) }}">@csrf<button class="kade-btn kade-btn-primary"><i class="ph ph-seal-check"></i> Mark as checked</button></form>
         @endif
@@ -19,6 +20,18 @@
 </div>
 
 @if($session->note)<p class="card p-4 mb-4 text-sm"><i class="ph ph-note-pencil"></i> {{ $session->note }}</p>@endif
+
+@if($session->safeMovements->isNotEmpty())
+<section class="card mb-4"><div class="card-header"><h2 class="font-semibold">Between the safe and the drawer</h2></div><div class="overflow-x-auto"><table class="kade-table"><thead><tr><th>Time</th><th>By</th><th>Note</th><th class="text-right">Into the drawer</th><th class="text-right">To the safe</th></tr></thead><tbody>
+    @foreach($session->safeMovements as $move)<tr><td>{{ $move->created_at->format('d M, H:i') }}</td><td>{{ $move->maker?->name }}</td><td>{{ $move->note }}</td><td class="text-right tabular-nums">{{ $move->amount > 0 ? number_format($move->amount) : '' }}</td><td class="text-right tabular-nums">{{ $move->amount < 0 ? number_format(-$move->amount) : '' }}</td></tr>@endforeach
+</tbody></table></div></section>
+@endif
+@unless($session->closed_at)
+<x-modal id="moveCash" icon="ph-vault" title="Between the safe and the drawer"><form method="POST" action="{{ route('accounting.till.move', $session) }}" class="space-y-4">@csrf
+    <x-field label="Which way" name="way" required><x-form.select id="way" name="way"><option value="in">From the safe into the drawer</option><option value="out">From the drawer to the safe</option></x-form.select></x-field>
+    <x-field label="Amount (TZS)" name="amount" required><x-form.input type="number" id="amount" name="amount" min="1" step="any" required /></x-field>
+    <x-field label="Note" name="note"><x-form.input id="note" name="note" maxlength="255" /></x-field>@include('insurer._buttons', ['modal' => 'moveCash', 'label' => 'Save'])</form></x-modal>
+@endunless
 
 <section class="card">
     <div class="card-header"><h2 class="font-semibold">Movements</h2></div>

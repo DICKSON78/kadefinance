@@ -6,9 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Insurance\Claim;
 use App\Models\Insurance\ClaimMovement;
+use App\Models\Insurance\ClaimRule;
 use App\Models\Insurance\Policy;
 use App\Services\Alerts;
 use App\Services\Insurance\Claims;
+use App\Services\Insurance\ClaimScreening;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,11 +30,12 @@ class ClaimController extends Controller
         return view('insurer.claims.index', [
             'claims' => Claim::with('policy.customer', 'policy.product', 'movements')
                 ->when($status === 'open', fn ($query) => $query->open())
+                ->when($status === 'flagged', fn ($query) => $query->whereKey($open->filter(fn (Claim $claim) => (bool) $claim->screening)->modelKeys()))
                 ->when($status === 'late', fn ($query) => $query->whereKey($open->filter->isLate()->modelKeys()))
                 ->when(in_array($status, ['Registered', 'Assessment', 'Approved', 'Settled', 'Rejected'], true), fn ($query) => $query->where('status', $status))
                 ->when($search !== '', fn ($query) => $query->where(fn ($any) => $any->whereLike('claim_no', "%{$search}%")->orWhereLike('claimant_name', "%{$search}%")->orWhereHas('policy', fn ($policy) => $policy->whereLike('policy_no', "%{$search}%"))))
                 ->latest('id')->paginate(20)->withQueryString(),
-            'status' => $status, 'open' => $open->count(), 'late' => $open->filter->isLate()->count(), 'reserve' => $open->sum(fn (Claim $claim) => $claim->reserve()),
+            'status' => $status, 'open' => $open->count(), 'late' => $open->filter->isLate()->count(), 'flagged' => $open->filter(fn (Claim $claim) => (bool) $claim->screening)->count(), 'reserve' => $open->sum(fn (Claim $claim) => $claim->reserve()),
             'counts' => Claim::toBase()->when(Tenant::currentId(), fn ($query, $id) => $query->where('institution_id', $id))->selectRaw('status, COUNT(*) as number')->groupBy('status')->pluck('number', 'status'),
             'paidThisYear' => (float) ClaimMovement::where('type', 'Payment')->whereDate('moved_on', '>=', today()->startOfYear())->sum('amount'),
         ]);
@@ -71,7 +74,16 @@ class ClaimController extends Controller
     {
         $claim->load('policy.customer', 'policy.product', 'policy.items', 'policy.instalmentPlan', 'policy.receipts', 'item', 'movements.author', 'shares.reinsurer', 'shares.treaty', 'cessions', 'decider', 'documents');
 
-        return view('insurer.claims.show', ['claim' => $claim, 'payable' => $this->claims->payable($claim), 'overdueAtLoss' => $claim->policy->overdueOn($claim->loss_on->toDateString())]);
+        return view('insurer.claims.show', ['claim' => $claim, 'payable' => $this->claims->payable($claim), 'overdueAtLoss' => $claim->policy->overdueOn($claim->loss_on->toDateString()), 'hasChecks' => ClaimRule::where('is_active', true)->exists()]);
+    }
+
+    /** Ask the company's questions again, for instance after a document came in. */
+    public function screen(Claim $claim, ClaimScreening $screening): RedirectResponse
+    {
+        abort_unless($claim->isOpen(), 409, 'This claim is closed.');
+        $found = count($screening->run($claim));
+
+        return back()->with('success', $found === 0 ? 'Checked. Nothing to look at.' : "Checked. {$found} to look at.");
     }
 
     public function step(Request $request, Claim $claim): RedirectResponse

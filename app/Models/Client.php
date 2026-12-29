@@ -3,8 +3,11 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasLocation;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -13,6 +16,7 @@ class Client extends Model
     use HasFactory, HasLocation, SoftDeletes;
 
     protected $fillable = [
+        'is_tax_exempt', 'no_campaigns',
         'client_no', 'first_name', 'middle_name', 'last_name', 'gender',
         'phone', 'phone2', 'email', 'date_of_birth',
         'id_type', 'id_number', 'address',
@@ -20,13 +24,15 @@ class Client extends Model
         'profile_photo', 'institution_id', 'branch_id', 'sector_id', 'is_active',
         'marital_status', 'dependents', 'monthly_income', 'monthly_expenses',
         'estimated_assets', 'other_loan_details', 'is_pep',
-        'consent_shared', 'consent_date',
+        'consent_shared', 'consent_date', 'loan_limit',
         'has_disability', 'is_formally_employed',
         'next_of_kin_name', 'next_of_kin_relationship', 'next_of_kin_phone', 'bank_name', 'bank_account_no',
         'check_no', 'vote_code', 'department_code', 'work_station',
     ];
 
     protected $casts = [
+        'is_tax_exempt' => 'boolean',
+        'no_campaigns' => 'boolean',
         'date_of_birth' => 'date',
         'is_active' => 'boolean',
         'dependents' => 'integer',
@@ -36,6 +42,21 @@ class Client extends Model
         'is_formally_employed' => 'boolean',
         'consent_date' => 'date',
     ];
+
+    public static function nextNumber(?Institution $institution): string
+    {
+        return 'CUS-'.($institution?->code ?? 'KADE').'-'.str_pad((string) ((self::withoutGlobalScopes()->max('id') ?? 0) + 1), 5, '0', STR_PAD_LEFT);
+    }
+
+    /** @return Collection<int, self> Active clients with this phone, however it was written down. */
+    public static function withPhone(string $phone): Collection
+    {
+        $digits = fn (?string $value): string => substr((string) preg_replace('/\D/', '', (string) $value), -9);
+        $wanted = $digits($phone);
+
+        // Phones are kept as they were typed, so the last figures narrow the list and the rest is compared here.
+        return strlen($wanted) < 9 ? new Collection : self::where('is_active', true)->where('phone', 'like', '%'.substr($wanted, -2))->get()->filter(fn (self $client) => $digits($client->phone) === $wanted)->values();
+    }
 
     public function getFullNameAttribute()
     {
@@ -69,6 +90,12 @@ class Client extends Model
         return $this->hasMany(Loan::class);
     }
 
+    /** Loans of others that this client owes together with them. */
+    public function sharedLoans(): BelongsToMany
+    {
+        return $this->belongsToMany(Loan::class, 'loan_co_borrowers')->withPivot('relationship')->withTimestamps();
+    }
+
     public function activeLoans()
     {
         return $this->loans()->whereIn('status', ['Approved', 'Disbursed', 'Active']);
@@ -89,6 +116,23 @@ class Client extends Model
     public function centers()
     {
         return $this->belongsToMany(Center::class, 'center_members')->withTimestamps();
+    }
+
+    /** Checks of who the client is, the latest first. */
+    public function checks(): HasMany
+    {
+        return $this->hasMany(ClientCheck::class)->latest('checked_on')->latest('id');
+    }
+
+    /** What credit bureaus said, the latest first. */
+    public function bureauReports(): HasMany
+    {
+        return $this->hasMany(BureauReport::class)->latest('reported_on')->latest('id');
+    }
+
+    public function surveyReplies()
+    {
+        return $this->hasMany(SurveyReply::class)->latest('taken_on')->latest('id');
     }
 
     public function fixedDeposits()

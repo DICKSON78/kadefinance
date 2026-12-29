@@ -10,18 +10,18 @@
 @endphp
 @include('partials.module-tabs', ['module' => 'payroll'])
 
-<x-page-head title="Statutory returns" subtitle="What is due to TRA, NSSF and WCF for the month" />
+<x-page-head title="Statutory returns" subtitle="What was kept back or is owed for the month, and who gets it" />
 
 <form method="GET" class="card p-4 mb-4 flex flex-wrap items-end gap-3 no-print">
     <div class="w-48"><label class="form-label" for="month">Month</label><x-form.input type="month" id="month" name="month" value="{{ $month }}" /></div>
     <button type="submit" class="kade-btn kade-btn-primary">Show</button>
 </form>
 
-<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4 no-print">
+<div class="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-4 no-print">
     <x-stat-card icon="ph-users-three" label="Employees" :value="number_format($rows->count())" :hint2="$label" />
     @foreach($bodies as [$body, $parts])
         @php $left = array_sum(array_intersect_key($due, array_flip($parts))); $total = $sums->only($parts)->sum(); @endphp
-        <x-stat-card icon="{{ ['ph-bank', 'ph-shield-check', 'ph-first-aid-kit'][$loop->index] }}" :label="$body" :value="Money::short($total)" :hint2="$total == 0 ? 'Nothing due' : ($left > 0 ? 'TZS '.number_format($left).' not paid yet' : 'Paid')" />
+        <x-stat-card icon="{{ ['ph-bank', 'ph-shield-check', 'ph-first-aid-kit', 'ph-graduation-cap', 'ph-handshake'][$loop->index] }}" :label="$body" :value="Money::short($total)" :hint2="$total == 0 ? 'Nothing due' : ($left > 0 ? 'TZS '.number_format($left).' not paid yet' : 'Paid')" />
     @endforeach
 </div>
 
@@ -81,6 +81,6 @@
             <tfoot><tr class="is-grand"><td>Total</td><td class="num">{{ number_format($rows->sum('gross')) }}</td>@foreach($sums as $sum)<td class="num">{{ number_format($sum) }}</td>@endforeach<td class="num">{{ number_format($sums->sum()) }}</td></tr></tfoot>
         @endif
     </table>
-    <x-slot:footer>The employee shares were kept back from salaries; the employer shares are a cost on top. Record the payment above once it is made.</x-slot:footer>
+    <x-slot:footer>The employee shares were kept back from salaries; the employer shares are a cost on top. Record the payment above once it is made. HESLB expects its share within 15 days after the month ends.</x-slot:footer>
 </x-statement>
 @endsection

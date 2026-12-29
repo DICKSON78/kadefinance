@@ -492,7 +492,7 @@ class ComplianceController extends Controller
 
             return [
                 'name' => $p->name,
-                'rate' => $p->interest_rate.'% per '.($p->rate_frequency === 'annually' ? 'year' : 'month').' ('.ucfirst(str_replace('_', ' ', $p->interest_method ?? 'flat')).')',
+                'rate' => $p->interest_rate.'% '.(LoanProduct::RATE_PERIODS[$p->rate_frequency] ?? 'per month').' ('.ucfirst(str_replace('_', ' ', $p->interest_method ?? 'flat')).')',
                 'products_count' => $p->loans->count(),
                 'portfolio' => round($loans->sum(fn ($l) => $l->outstandingPrincipal)),
             ];

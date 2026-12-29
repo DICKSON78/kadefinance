@@ -87,4 +87,13 @@ Alpine.data('quoteForm', (catalogue, productId, items, people, months, instalmen
     },
 }));
 
+// Every form has a number of its own, kept while the page is open: a double click sends the same one, and the server saves it once.
+const formNumbers = new WeakMap();
+document.addEventListener('formdata', (event) => {
+    const form = event.target;
+    if ((form.getAttribute('method') ?? '').toLowerCase() !== 'post') { return; }
+    if (! formNumbers.has(form)) { formNumbers.set(form, `${Date.now()}-${Math.random().toString(36).slice(2)}`); }
+    event.formData.set('_once', formNumbers.get(form));
+});
+
 Alpine.start();

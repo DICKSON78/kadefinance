@@ -81,7 +81,7 @@
                                 <x-form.input type="number" name="new_tenor" id="res_tenor" value="{{ $loan->tenor }}" min="1" required/>
                             </div>
                             <div>
-                                <label class="kade-label" for="res_rate">New interest rate (% per {{ $loan->rate_frequency === 'annually' ? 'year' : 'month' }}) <span class="text-red-600">*</span></label>
+                                <label class="kade-label" for="res_rate">New interest rate (% {{ \App\Models\LoanProduct::RATE_PERIODS[$loan->rate_frequency] ?? 'per month' }}) <span class="text-red-600">*</span></label>
                                 <x-form.input type="number" step="0.01" name="new_interest_rate" id="res_rate" value="{{ $loan->interest_rate }}" min="0" max="100" required/>
                             </div>
                             <div class="sm:col-span-2">

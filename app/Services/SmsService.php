@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\InstitutionSetting;
 use App\Models\NotificationLog;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -14,13 +15,16 @@ use Illuminate\Support\Facades\Log;
  * the platform's:
  *   - log             – record the message locally (default; no real send)
  *   - africastalking  – POST to the Africa's Talking HTTP API
+ *   - macksms         – POST to the MackSMS API (Tanzania); the username is the secret key, the API key is the secret code
  *   - twilio          – POST to the Twilio Programmable SMS API
  * A test phone whitelist (sms_phone_whitelist) can restrict real delivery.
  */
 class SmsService
 {
-    public function send(string $phone, string $message, ?int $institutionId = null, $related = null): NotificationLog
+    public function send(string $phone, string $message, ?int $institutionId = null, $related = null, ?string $kept = null): NotificationLog
     {
+        // A secret, such as a code, is sent but not kept where staff can read it.
+        $kept ??= $message;
         $recipient = preg_replace('/[^0-9+]/', '', $phone) ?: $phone;
 
         $settings = InstitutionSetting::group($institutionId, 'sms_gateway', ['sms_username', 'sms_api_key', 'sms_sender_id', 'sms_phone_whitelist']);
@@ -28,11 +32,11 @@ class SmsService
         $whitelist = $this->whitelist($settings['sms_phone_whitelist']);
 
         if ($whitelist !== null && ! in_array($this->e164($recipient), $whitelist, true)) {
-            return $this->log($recipient, $message, $institutionId, $related, 'Skipped', 'Phone not in SMS whitelist');
+            return $this->log($recipient, $kept, $institutionId, $related, 'Skipped', 'Phone not in SMS whitelist');
         }
 
         if ($gateway !== 'log' && (blank($settings['sms_username']) || blank($settings['sms_api_key']))) {
-            return $this->log($recipient, $message, $institutionId, $related, 'Failed', 'The SMS username or API key is missing in Settings.');
+            return $this->log($recipient, $kept, $institutionId, $related, 'Failed', 'The SMS username or API key is missing in Settings.');
         }
 
         $status = 'Sent';
@@ -46,7 +50,7 @@ class SmsService
             Log::error('SMS send failed', ['to' => $recipient, 'gateway' => $gateway, 'error' => $error]);
         }
 
-        return $this->log($recipient, $message, $institutionId, $related, $status, $error);
+        return $this->log($recipient, $kept, $institutionId, $related, $status, $error);
     }
 
     /** @param  array<string, ?string>  $settings */
@@ -70,6 +74,17 @@ class SmsService
                 }
                 break;
 
+            case 'macksms':
+                // Error codes are not in their manual, so whatever is not plainly accepted counts as failed.
+                $answer = $this->mackSms($settings)->post('text', [
+                    'request_type' => 'single_sms', 'sender_id' => (string) $settings['sms_sender_id'], 'phone' => ltrim($this->e164($recipient), '+'), 'message' => $message,
+                ]);
+                $row = $answer->json('sms_data.0');
+                if (! $answer->successful() || $answer->json('success') !== true || ($row['action_status'] ?? false) !== true) {
+                    throw new \RuntimeException('MackSMS: '.($row['description'] ?? $row['status'] ?? $answer->json('message') ?: 'error '.$answer->status()));
+                }
+                break;
+
             case 'twilio':
                 $sid = (string) $settings['sms_username'];
                 Http::timeout(15)->asForm()->withBasicAuth($sid, (string) $settings['sms_api_key'])
@@ -88,6 +103,35 @@ class SmsService
                     'gateway' => 'log',
                 ]);
         }
+    }
+
+    /**
+     * What is left on the MackSMS account, and the names it may send as. Null when another gateway is in use.
+     *
+     * @return array{balance: float, senders: list<string>}|null
+     *
+     * @throws \RuntimeException when the account cannot be read
+     */
+    public function account(?int $institutionId): ?array
+    {
+        $settings = InstitutionSetting::group($institutionId, 'sms_gateway', ['sms_username', 'sms_api_key']);
+        if ($settings['sms_gateway'] !== 'macksms') {
+            return null;
+        }
+        [$balance, $senders] = [$this->mackSms($settings)->get('balance'), $this->mackSms($settings)->get('senders')];
+        foreach ([$balance, $senders] as $answer) {
+            if ($answer->json('success') !== true) {
+                throw new \RuntimeException('MackSMS: '.($answer->json('message') ?: 'error '.$answer->status()));
+            }
+        }
+
+        return ['balance' => (float) $balance->json('sms_balance'), 'senders' => array_values(array_filter(array_column($senders->json('senderids') ?? [], 'sender_id')))];
+    }
+
+    /** @param  array<string, ?string>  $settings */
+    private function mackSms(array $settings): PendingRequest
+    {
+        return Http::baseUrl('https://macksms.co.tz/portal/api')->timeout(15)->withoutRedirecting()->acceptJson()->asJson()->withBasicAuth((string) $settings['sms_username'], (string) $settings['sms_api_key']);
     }
 
     protected function whitelist(?string $value): ?array

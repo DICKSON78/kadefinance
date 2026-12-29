@@ -22,6 +22,7 @@ use App\Models\JournalEntry;
 use App\Models\Loan;
 use App\Models\LoanFundAccount;
 use App\Models\LoanProduct;
+use App\Models\PayrollExtra;
 use App\Models\PayrollLeave;
 use App\Models\PayrollPayhead;
 use App\Models\Plan;
@@ -29,10 +30,12 @@ use App\Models\RecurringDeposit;
 use App\Models\SavingsProduct;
 use App\Models\Sector;
 use App\Models\StaffAdvance;
+use App\Models\StaffLoan;
 use App\Models\StaffRecord;
 use App\Models\StrLog;
 use App\Models\SupplierBill;
 use App\Models\User;
+use App\Services\Payroll;
 use App\Services\StaffRequests;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
@@ -93,7 +96,7 @@ class Records
             'client' => [
                 'model' => Client::class, 'name' => 'client', 'ability' => 'clients.manage', 'title' => fn (Client $client) => $client->full_name,
                 'used' => [
-                    'loans.client_id' => 'loans', 'savings_accounts.client_id' => 'savings accounts', 'fixed_deposits.client_id' => 'deposits', 'recurring_deposits.client_id' => 'deposits',
+                    'loans.client_id' => 'loans', 'loan_co_borrowers.client_id' => 'loans', 'credit_lines.client_id' => 'credit lines', 'share_accounts.client_id' => 'shares', 'savings_accounts.client_id' => 'savings accounts', 'fixed_deposits.client_id' => 'deposits', 'recurring_deposits.client_id' => 'deposits',
                     'clickpesa_transactions.client_id' => 'phone payments', 'journal_entry_lines.client_id' => 'entries in the books', 'complaints.client_id' => 'complaints', 'str_logs.client_id' => 'compliance reports',
                     'credit_scores.client_id' => 'credit assessments',
                     'vicoba_loans.client_id' => 'VICOBA records', 'vicoba_loan_repayments.client_id' => 'VICOBA records', 'vicoba_meeting_items.client_id' => 'VICOBA records', 'vicoba_fund_ledger.client_id' => 'VICOBA records',
@@ -157,7 +160,7 @@ class Records
             'collateral' => [
                 'model' => Collateral::class, 'name' => 'collateral', 'ability' => 'loans.apply', 'title' => fn (Collateral $collateral) => (string) $collateral->description, 'used' => [],
                 'kept' => fn (Collateral $collateral) => $collateral->loan?->status === 'Pending' ? null : 'Collateral of a decided loan is kept on the register. Release it once the loan is paid.',
-                'locked' => fn (Collateral $collateral) => $collateral->status === 'Active' && in_array($collateral->loan?->status, self::OPEN_LOAN, true) ? null : 'This collateral is no longer held for an open loan.',
+                'locked' => fn (Collateral $collateral) => $collateral->security_id ? 'This item follows the price of the security. Release it, or put up more.' : ($collateral->status === 'Active' && in_array($collateral->loan?->status, self::OPEN_LOAN, true) ? null : 'This collateral is no longer held for an open loan.'),
                 'fields' => fn () => [
                     'collateral_type_id' => ['label' => 'Type', 'options' => CollateralType::orderBy('name')->pluck('name', 'id')->all(), 'rules' => ['required']],
                     'value' => ['label' => 'Value (TZS)', 'type' => 'number', 'rules' => ['required', 'numeric', 'min:1']],
@@ -198,8 +201,8 @@ class Records
             'fixed-deposit' => [
                 'model' => FixedDeposit::class, 'name' => 'fixed deposit', 'ability' => 'savings.transact', 'app' => 'savings', 'title' => fn (FixedDeposit $deposit) => $deposit->deposit_no,
                 'locked' => fn (FixedDeposit $deposit) => $deposit->status === 'Active' ? null : 'This deposit is no longer running.',
-                'fields' => fn () => [
-                    'auto_renewal' => ['label' => 'Start again by itself when it matures', 'type' => 'checkbox', 'rules' => ['boolean'], 'hint' => 'The amount, rate and period were agreed with the client. To change them, close the deposit and open a new one.'],
+                'fields' => fn (FixedDeposit $deposit) => [
+                    'at_maturity' => ['label' => 'On the last day', 'options' => FixedDeposit::AT_MATURITY, 'rules' => ['required', Rule::in(array_keys(FixedDeposit::AT_MATURITY)), fn (string $field, mixed $value, \Closure $fail) => ! $deposit->savings_account_id && in_array($value, ['savings', 'renew_principal'], true) ? $fail('This deposit has no savings account to pay into.') : null], 'hint' => 'The amount, rate and period were agreed with the client. To change them, close the deposit and open a new one.'],
                 ],
                 'back' => fn (FixedDeposit $deposit) => route('savings.fixed_deposits.show', $deposit),
             ],
@@ -322,6 +325,39 @@ class Records
                     'details' => ['label' => 'Details', 'type' => 'textarea', 'rules' => ['nullable', 'string', 'max:5000']],
                 ],
                 'back' => fn (StaffRecord $record) => route('hr.staff.show', $record->employee_id).'#records',
+            ],
+            'payroll-extra' => [
+                'model' => PayrollExtra::class, 'name' => 'payment or deduction', 'ability' => 'payroll.manage', 'app' => 'payroll', 'used' => [], 'kept' => self::salaryApproved(...), 'locked' => self::salaryApproved(...),
+                'title' => fn (PayrollExtra $extra) => "{$extra->kind} of {$extra->employee?->full_name}, {$extra->payroll_month}",
+                'fields' => fn (PayrollExtra $extra) => [
+                    ...(PayrollExtra::byTheHour($extra->kind)
+                        ? ['hours' => ['label' => 'Hours', 'type' => 'number', 'rules' => ['required', 'numeric', 'min:0.25', 'max:200']]]
+                        : ['amount' => ['label' => 'Amount (TZS)', 'type' => 'number', 'rules' => ['required', 'numeric', 'min:1']]]),
+                    'note' => ['label' => 'Note', 'rules' => ['nullable', 'string', 'max:255']],
+                ],
+                'saving' => function (PayrollExtra $extra, array $data): array {
+                    if (isset($data['hours'])) {
+                        PayrollExtra::ensureHoursAllowed($extra->employee, $extra->payroll_month, $extra->kind, (float) $data['hours'], $extra->id);
+                        $data['amount'] = PayrollExtra::price($extra->employee, $extra->kind, (float) $data['hours']);
+                    }
+
+                    return $data;
+                },
+                'back' => fn (PayrollExtra $extra) => route('payroll.index', ['month' => $extra->payroll_month]).'#extras',
+            ],
+            'staff-loan' => [
+                'model' => StaffLoan::class, 'name' => 'staff loan', 'ability' => 'payroll.manage', 'app' => 'payroll', 'title' => fn (StaffLoan $loan) => "{$loan->lender} loan of {$loan->employee?->full_name}",
+                'used' => ['payroll_salary_breakdowns.staff_loan_id' => 'money taken from salaries'], 'instead' => 'Edit it and stop it.',
+                'fields' => fn () => [
+                    'lender' => ['label' => 'Lender', 'rules' => StaffLoan::rules()['lender']],
+                    'reference_no' => ['label' => 'Reference number', 'rules' => StaffLoan::rules()['reference_no']],
+                    'percent_of_basic' => ['label' => 'Taken each month, % of basic salary', 'type' => 'number', 'rules' => StaffLoan::rules()['percent_of_basic']],
+                    'monthly_amount' => ['label' => 'Or a fixed amount (TZS)', 'type' => 'number', 'rules' => StaffLoan::rules()['monthly_amount']],
+                    'opening_balance' => ['label' => 'Owed when deductions started (TZS)', 'type' => 'number', 'rules' => StaffLoan::rules()['opening_balance'], 'hint' => 'Deductions stop by themselves when this is paid. Leave empty if the lender has not said.'],
+                    'first_month' => ['label' => 'First salary to take from', 'type' => 'month', 'rules' => StaffLoan::rules()['first_month']],
+                    'status' => ['label' => 'Status', 'options' => ['Active' => 'Taken from the salary', 'Stopped' => 'Stopped'], 'rules' => ['required']],
+                ],
+                'back' => fn (StaffLoan $loan) => route('hr.staff.show', $loan->employee_id).'#pay',
             ],
             'payhead' => [
                 'model' => PayrollPayhead::class, 'name' => 'payhead', 'ability' => 'payroll.manage', 'app' => 'payroll', 'title' => fn (PayrollPayhead $payhead) => $payhead->name,
@@ -505,6 +541,11 @@ class Records
     private static function options(array $values, ?string $current = null): array
     {
         return collect($values)->push($current)->filter()->unique()->mapWithKeys(fn (string $value) => [$value => str_replace('_', ' ', $value)])->all();
+    }
+
+    private static function salaryApproved(PayrollExtra $extra): ?string
+    {
+        return app(Payroll::class)->isClosed($extra->employee_id, $extra->payroll_month) ? 'The salary of that month is already approved.' : null;
     }
 
     private static function untouched(RecurringDeposit $deposit): bool

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Loan;
+use App\Models\LoanAdjustment;
 use App\Models\LoanRepayment;
 use App\Models\RepaymentSchedule;
 use Carbon\CarbonImmutable;
@@ -55,6 +56,19 @@ class LoanBook
         return $totals;
     }
 
+    /**
+     * Each loan with where it stood on every date, one loan at a time.
+     *
+     * @param  array<int, CarbonImmutable>  $dates
+     * @param  callable(Loan, array<int, array{loan: Loan, principal: float, days: int}>): void  $look
+     */
+    public function follow(array $dates, callable $look): void
+    {
+        $this->query(max($dates))->with($this->relations(min($dates)))->lazyById(200)->each(function (Loan $loan) use ($dates, $look): void {
+            $look($loan, array_filter(array_map(fn (CarbonImmutable $date) => $this->position($loan, $date), $dates), fn (?array $position) => $position && $position['principal'] > 0));
+        });
+    }
+
     /** @return array{loan: Loan, principal: float, days: int}|null Null when the loan was not running on that date. */
     private function position(Loan $loan, CarbonImmutable $date): ?array
     {
@@ -69,11 +83,13 @@ class LoanBook
             return ['loan' => $loan, 'principal' => round(max(0, ($loan->disbursed_amount ?? $loan->applied_amount) - $paid), 2), 'days' => 0];
         }
 
-        $later = $loan->repayments->filter(fn (LoanRepayment $payment) => $payment->payment_date->gt($date))->sortBy('id');
+        $later = $loan->repayments->filter(fn (LoanRepayment $payment) => $payment->payment_date->gt($date))->sortBy('sequence');
         $forgivenLater = (float) $loan->restructures->filter(fn ($restructure) => $restructure->approved_at?->gt($date->endOfDay()))->sum('arrears_forgiven');
         // Installments cancelled by a write-off were still owed before it.
+        $addedLater = $loan->adjustments->filter(fn (LoanAdjustment $change) => ! $change->cancelled_at && $change->happened_on->gt($date));
         $principal = $schedules->sum(fn (RepaymentSchedule $schedule) => $schedule->principal - $schedule->paid_principal)
-            + $later->sum('principal') + $forgivenLater;
+            + $later->sum('principal') + $forgivenLater - $addedLater->sum('principal_change');
+        $later = $later->concat($addedLater)->sortBy('sequence')->values();
 
         return ['loan' => $loan, 'principal' => round(max(0, $principal), 2), 'days' => $this->daysLate($schedules, $later, $date)];
     }
@@ -83,7 +99,7 @@ class LoanBook
      * after the date tells what was unpaid on it.
      *
      * @param  Collection<int, RepaymentSchedule>  $schedules
-     * @param  Collection<int, LoanRepayment>  $later
+     * @param  Collection<int, LoanRepayment|LoanAdjustment>  $later
      */
     private function daysLate(Collection $schedules, Collection $later, CarbonImmutable $date): int
     {
@@ -125,10 +141,11 @@ class LoanBook
         return [
             'schedules',
             // Only loans without a schedule need the earlier payments, and those have no saved state.
-            'repayments' => fn ($query) => $query->select('id', 'loan_id', 'payment_date', 'principal', 'state_before')
+            'repayments' => fn ($query) => $query->select('id', 'loan_id', 'sequence', 'payment_date', 'principal', 'state_before')
                 ->where(fn ($payments) => $payments->whereDate('payment_date', '>', $since)
                     ->orWhereDoesntHave('loan.schedules')),
             'restructures:id,loan_id,approved_at,arrears_forgiven',
+            'adjustments:id,loan_id,sequence,happened_on,principal_change,state_before,cancelled_at',
         ];
     }
 }

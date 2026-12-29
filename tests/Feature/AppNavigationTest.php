@@ -23,10 +23,10 @@ class AppNavigationTest extends TestCase
     public static function roles(): array
     {
         return [
-            'director' => ['Director', ['mfi', 'savings', 'insurance', 'accounting', 'vicoba', 'payroll', 'hr', 'compliance', 'reports', 'credit', 'admin']],
+            'director' => ['Director', ['mfi', 'outreach', 'savings', 'insurance', 'accounting', 'vicoba', 'payroll', 'hr', 'compliance', 'reports', 'credit', 'admin']],
             'loan officer' => ['Loan Officer', ['mfi', 'savings', 'insurance', 'reports', 'credit']],
             'cashier' => ['Cashier', ['mfi', 'savings', 'reports', 'accounting']],
-            'accountant' => ['Accountant', ['mfi', 'savings', 'insurance', 'accounting', 'payroll', 'hr', 'compliance', 'reports']],
+            'accountant' => ['Accountant', ['mfi', 'savings', 'insurance', 'accounting', 'payroll', 'hr', 'compliance', 'reports', 'admin']],
         ];
     }
 

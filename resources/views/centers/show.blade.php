@@ -140,4 +140,5 @@
         </table>
     </div>
 </div>
+<div class="mt-6"><x-extra-forms kind="center" :record="$center" /></div>
 @endsection
