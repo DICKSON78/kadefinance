@@ -112,6 +112,7 @@ use App\Http\Controllers\SecurityController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\ShareController;
 use App\Http\Controllers\SigningController;
+use App\Http\Controllers\SiteController;
 use App\Http\Controllers\SkipRequestController;
 use App\Http\Controllers\StandingOrderController;
 use App\Http\Controllers\SupplierBillController;
@@ -125,9 +126,7 @@ use App\Http\Controllers\VicobaDeskController;
 use App\Http\Controllers\VicobaMoneyController;
 use App\Http\Controllers\WorkingDayController;
 use App\Http\Controllers\YearClosingController;
-use App\Models\Plan;
 use App\Models\User;
-use App\Support\AppRegistry;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -135,12 +134,7 @@ use Illuminate\Support\Facades\Route;
 | Authentication
 |--------------------------------------------------------------------------
 */
-Route::get('/', function () {
-    return view('landing', [
-        'apps' => AppRegistry::forInstitutions(),
-        'plans' => Plan::where('is_active', true)->whereNull('institution_id')->where('monthly_price', '>', 0)->orderBy('monthly_price')->get(),
-    ]);
-})->name('landing');
+Route::get('/', [SiteController::class, 'home'])->name('landing');
 Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:login')->name('login.post');
 Route::get('/login/code', [LoginController::class, 'showCodeForm'])->name('login.code');
