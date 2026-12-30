@@ -35,7 +35,7 @@ class Plan extends Model
     protected function getFeatureDefaults(): array
     {
         return [
-            'clients_limit' => 25,
+            'clients_limit' => 50,
             'branches_limit' => 1,
             'users_limit' => 3,
             'accounting' => true,

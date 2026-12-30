@@ -65,7 +65,7 @@ class DecisionTest extends TestCase
     }
 
     /** @return array<string, array{string, string, float, bool}> */
-    public static function tests(): array
+    public static function ruleResults(): array
     {
         return [
             'below' => ['age', 'lt', 28, true], 'not below' => ['age', 'lt', 27, false], 'at most' => ['age', 'lte', 27, true], 'above' => ['amount', 'gt', 299999, true], 'not above' => ['amount', 'gt', 300000, false],
@@ -73,7 +73,7 @@ class DecisionTest extends TestCase
         ];
     }
 
-    #[DataProvider('tests')]
+    #[DataProvider('ruleResults')]
     public function test_a_rule_holds_only_when_its_test_does(string $field, string $test, float $value, bool $holds): void
     {
         $this->rule(['field' => $field, 'test' => $test, 'value' => $value]);

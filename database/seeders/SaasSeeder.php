@@ -16,7 +16,7 @@ class SaasSeeder extends Seeder
                 'code' => 'TRIAL', 'name' => 'Trial Community',
                 'monthly_price' => 0, 'annual_discount_pct' => 0,
                 'features' => [
-                    'clients_limit' => 25, 'branches_limit' => 1, 'users_limit' => 3,
+                    'clients_limit' => 50, 'branches_limit' => 1, 'users_limit' => 3,
                     'payroll' => true, 'compliance' => true, 'vicoba' => true,
                     'savings' => true, 'reports' => true, 'csv_export' => true,
                     'pdf_reports' => false, 'ai_credit_score' => false, 'billing_saas' => false,
@@ -43,7 +43,7 @@ class SaasSeeder extends Seeder
                 ],
             ],
             [
-                'code' => 'ENTERPRISE', 'name' => 'Enterprise Bank',
+                'code' => 'ENTERPRISE', 'name' => 'Enterprise',
                 'monthly_price' => 150000, 'annual_discount_pct' => 25,
                 'features' => [
                     'clients_limit' => -1, 'branches_limit' => -1, 'users_limit' => -1,
