@@ -12,6 +12,8 @@ use App\Models\LoanProvision;
 use App\Models\ProvisioningRule;
 use App\Services\CreditLoss;
 use App\Services\LoanBook;
+use App\Services\LoanClasses;
+use App\Support\AppSetup;
 use App\Support\Provisioning;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
@@ -27,6 +29,7 @@ class ProvisionController extends Controller
     {
         $rules = ProvisioningRule::orderBy('min_par_days')->get();
         $activeRules = $rules->where('is_active', true)->values();
+        $earlierRules = $rules->where('is_active', false)->sortByDesc('updated_at')->values();
 
         $historyQuery = LoanProvision::with(['loan.client', 'rule'])
             ->where('status', 'Active');
@@ -46,10 +49,14 @@ class ProvisionController extends Controller
         $institution = Tenant::institution();
         $ecl = $institution !== null && CreditLoss::isOn($institution->id);
         $settings = $institution ? CreditLoss::settings($institution) : null;
+        $lowest = Provisioning::schedule($institution?->mfi_tier);
+        $tierName = Provisioning::nameOf($institution?->mfi_tier);
+        $ranges = old('ranges') ?: array_map(fn (array $band): array => ['name' => $band['classification'], 'from' => $band['min'], 'rate' => round($band['rate'] * 100, 2), 'description' => $activeRules->firstWhere('id', $band['id'] ?? null)?->description ?? ''], Provisioning::rulesFor($activeRules, $institution?->mfi_tier));
+        $perClient = app(LoanClasses::class)->perClient($institution?->id);
         $quarterEnd = today()->startOfQuarter()->subDay();
         $quarterDue = $ecl && ($dates->first() === null || $dates->first()->lt($quarterEnd)) ? $quarterEnd : null;
 
-        return view('accounting.provisions', compact('rules', 'activeRules', 'history', 'dates', 'preview', 'previewLoans', 'held', 'ecl', 'settings', 'quarterDue'));
+        return view('accounting.provisions', compact('rules', 'activeRules', 'history', 'dates', 'preview', 'previewLoans', 'held', 'ecl', 'settings', 'quarterDue', 'earlierRules', 'lowest', 'perClient', 'tierName', 'ranges'));
     }
 
     public function calculate(Request $request)
@@ -146,39 +153,25 @@ class ProvisionController extends Controller
         return redirect()->route('accounting.provisions')->with('success', $data['method'] === 'ecl' ? 'Provisions follow the expected credit loss.' : 'Provisions follow the days late.');
     }
 
-    public function rules_save(Request $request)
+    /** All ranges at once, so that they always follow each other. */
+    public function rules(Request $request, LoanClasses $classes): RedirectResponse
     {
-        $data = $request->validate([
-            'id' => ['nullable', Tenant::exists('provisioning_rules')],
-            'name' => ['required', 'string', 'max:255'],
-            'min_par_days' => ['required', 'integer', 'min:0'],
-            'max_par_days' => ['nullable', 'integer', 'gte:min_par_days'],
-            'provision_percentage' => ['required', 'numeric', 'min:0', 'max:100'],
-            'description' => ['nullable', 'string'],
-            'is_active' => ['nullable', 'boolean'],
-        ]);
-
         $institution = Tenant::institution();
-        $payload = [
-            'name' => $data['name'],
-            'min_par_days' => $data['min_par_days'],
-            'max_par_days' => $data['max_par_days'] ?? null,
-            'provision_percentage' => $data['provision_percentage'],
-            'description' => $data['description'] ?? null,
-            'is_active' => $request->boolean('is_active'),
-        ];
+        abort_unless($institution !== null, 404);
+        $data = $request->validate([
+            'ranges' => ['required', 'array', 'between:2,10'], 'ranges.*.name' => ['required', 'string', 'max:60'], 'ranges.*.from' => ['required', 'integer', 'between:0,3650'],
+            'ranges.*.rate' => ['required', 'numeric', 'between:0,100'], 'ranges.*.description' => ['nullable', 'string', 'max:500'],
+        ], [], ['ranges.*.name' => 'name', 'ranges.*.from' => 'first day', 'ranges.*.rate' => 'percentage', 'ranges.*.description' => 'note']);
+        $rows = array_values($data['ranges']);
+        $back = fn (): RedirectResponse => redirect()->to(route('accounting.provisions').'#rules');
 
-        if (! empty($data['id'])) {
-            ProvisioningRule::findOrFail($data['id'])->update($payload);
-        } else {
-            $payload = array_merge($payload, [
-                'institution_id' => $institution?->id,
-                'created_by' => Auth::id(),
-            ]);
-            ProvisioningRule::create($payload);
+        if ($problem = $classes->problem($rows, $institution->mfi_tier)) {
+            return $back()->withInput()->withErrors(['ranges' => $problem]);
         }
+        $classes->save($institution, $rows, $request->boolean('per_client'));
+        session()->forget('provision_preview');
 
-        return redirect()->route('accounting.provisions')->with('success', 'Provisioning rule saved.');
+        return $back()->with('success', 'The ranges are saved. Provisions and returns use them now, and tonight each loan gets its class by them.');
     }
 
     /**
@@ -223,6 +216,8 @@ class ProvisionController extends Controller
 
     private function calculateProvisions(string $asOfDate)
     {
+        $institution = Tenant::institution();
+        $institution && AppSetup::provisioningRules($institution);
         $rules = ProvisioningRule::where('is_active', true)->orderBy('min_par_days')->get();
         if ($rules->isEmpty()) {
             return ['status' => false, 'error' => 'No provisioning rules defined.'];
@@ -231,18 +226,20 @@ class ProvisionController extends Controller
         // A loan is past due in its entirety once one installment is late (GN 679 of 2019,
         // reg. 44), and loans that are current carry a provision too (reg. 45).
         $bands = Provisioning::rulesFor($rules, null);
-        $institution = Tenant::institution();
         if ($institution && CreditLoss::isOn($institution->id)) {
             return $this->expectedLosses($asOfDate, $bands);
         }
         $provisions = [];
         $totalProvision = 0;
 
-        foreach (app(LoanBook::class)->at($asOfDate) as $position) {
-            $band = Provisioning::bandFor($bands, $position['days'], $position['loan']->inRestructureWatch());
+        $classes = app(LoanClasses::class);
+        $book = app(LoanBook::class)->at($asOfDate);
+        $places = $classes->place($book, $bands, $asOfDate, $classes->perClient($institution?->id));
+        foreach ($book as $position) {
+            $band = $bands[$places[$position['loan']->id]];
             // The part of a lending partner is the partner's own risk.
             $principal = round($position['principal'] - $position['loan']->partnerPrincipal($position['principal']), 2);
-            $provisionAmount = round($principal * ($band['rate'] ?? 0), 2);
+            $provisionAmount = round($principal * $band['rate'], 2);
             if ($provisionAmount <= 0) {
                 continue;
             }

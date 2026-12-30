@@ -352,6 +352,7 @@ return [
             ['route' => 'reports.branches',             'label' => 'Branch Performance',     'icon' => 'ph-map-trifold', 'can' => 'reports.branches', 'section' => 'Portfolio'],
             ['route' => 'reports.par',                  'label' => 'PAR Report',             'icon' => 'ph-chart-pie-slice', 'section' => 'Late loans'],
             ['route' => 'reports.par_aging',            'label' => 'PAR Aging',              'icon' => 'ph-hourglass-medium', 'section' => 'Late loans'],
+            ['route' => 'reports.loan_classes',         'label' => 'Loan Class Changes',     'icon' => 'ph-arrows-left-right', 'section' => 'Late loans'],
             ['route' => 'reports.collections',          'label' => 'Collections',            'icon' => 'ph-money-wavy', 'section' => 'Money'],
             ['route' => 'reports.cash_ahead',           'label' => 'Money Ahead',            'icon' => 'ph-waves', 'can' => 'reports.cash_ahead', 'section' => 'Money'],
             ['route' => 'reports.client_survival',      'label' => 'Client Survival',        'icon' => 'ph-users-three', 'section' => 'Clients'],

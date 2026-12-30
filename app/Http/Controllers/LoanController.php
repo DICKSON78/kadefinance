@@ -37,6 +37,7 @@ use App\Services\LendingLimits;
 use App\Services\ListCards;
 use App\Services\LoanApplications;
 use App\Services\LoanCare;
+use App\Services\LoanClasses;
 use App\Services\LoanDecisions;
 use App\Services\LoanPayouts;
 use App\Services\LoanScheduleCalculator;
@@ -388,7 +389,7 @@ class LoanController extends Controller
     {
         $loan->load(['client', 'product', 'schedules' => fn ($q) => $q->orderBy('installment_no'),
             'repayments' => fn ($q) => $q->withoutGlobalScope('not_reversed')->orderByDesc('id'),
-            'collaterals.type', 'letters.author', 'skipRequests', 'creditLine', 'originator', 'coBorrowers', 'sales', 'salesChecks', 'loanOfficer', 'guarantor1', 'guarantor2', 'insurer', 'charges.charge', 'claims', 'followUps.officer', 'group', 'sector', 'branch', 'documents', 'refinances', 'pauses', 'adjustments', 'payouts', 'cheques', 'standingOrders.account', 'fundingPartner', 'guarantees.account.client', 'collateralSales.collateral', 'refunds', 'recoveries' => fn ($q) => $q->orderByDesc('id')]);
+            'collaterals.type', 'letters.author', 'skipRequests', 'creditLine', 'originator', 'coBorrowers', 'sales', 'salesChecks', 'loanOfficer', 'guarantor1', 'guarantor2', 'insurer', 'charges.charge', 'claims', 'followUps.officer', 'classChanges', 'group', 'sector', 'branch', 'documents', 'refinances', 'pauses', 'adjustments', 'payouts', 'cheques', 'standingOrders.account', 'fundingPartner', 'guarantees.account.client', 'collateralSales.collateral', 'refunds', 'recoveries' => fn ($q) => $q->orderByDesc('id')]);
 
         $payoff = $loan->status === 'Written_Off' ? app(Recoveries::class)->left($loan) : app(RepaymentService::class)->payoffAmount($loan, now());
         $partners = $loan->status === 'Approved' ? FundingPartner::where('is_active', true)->orderBy('name')->get() : collect();
@@ -777,7 +778,7 @@ class LoanController extends Controller
                 'is_restructured' => true,
                 'restructured_at' => now()->toDateString(),
                 'restructure_count' => $loan->restructure_count + 1,
-                'classification' => 'Substandard',
+                'classification' => app(LoanClasses::class)->afterNewTerms($loan),
             ]);
 
             app(LoanSchedules::class)->close($loan);

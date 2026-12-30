@@ -7,7 +7,6 @@ use App\Models\InstitutionSetting;
 use App\Models\Loan;
 use App\Models\LoanRecovery;
 use App\Models\LoanRepayment;
-use App\Support\Provisioning;
 use App\Support\Tenant;
 use Carbon\CarbonImmutable;
 
@@ -38,7 +37,7 @@ class CreditLoss
     /** Until there is enough history: the rates of GN 679 of 2019, reg. 45 for current and substandard loans, with everything lost. */
     private const START = ['pd1' => 1.0, 'pd2' => 25.0, 'lgd' => 100.0, 'adjust' => 0.0, 'reason' => null, 'floor' => null];
 
-    public function __construct(private readonly LoanBook $book, private readonly InterestEarned $interest, private readonly LoanScheduleCalculator $calculator) {}
+    public function __construct(private readonly LoanBook $book, private readonly InterestEarned $interest, private readonly LoanScheduleCalculator $calculator, private readonly LoanClasses $classes) {}
 
     public static function isOn(int $institutionId): bool
     {
@@ -127,9 +126,11 @@ class CreditLoss
         $used['pd2'] = max($used['pd1'], $used['pd2']);
         $earned = InterestEarned::isOn($institution->id) ? $this->interest->loans($institution->id, $date)->mapWithKeys(fn (array $row) => [$row['loan']->id => $row['due']]) : collect();
 
-        $rows = $this->book->at($date)->map(function (array $position) use ($date, $bands, $settings, $used, $earned): array {
+        $book = $this->book->at($date);
+        $places = $this->classes->place($book, $bands, $date, $this->classes->perClient($institution->id));
+        $rows = $book->map(function (array $position) use ($date, $bands, $places, $settings, $used, $earned): array {
             $loan = $position['loan'];
-            $watched = $loan->inRestructureWatch();
+            $watched = $this->classes->isWatched($loan, $date);
             $own = round($position['principal'] - $loan->partnerPrincipal($position['principal']), 2);
             $owed = round($own + ($earned[$loan->id] ?? 0), 2);
             $stage = match (true) {
@@ -149,7 +150,7 @@ class CreditLoss
                 1 => min(1, $years) / 2, 2 => $years / 2, 3 => 0
             };
             $expected = round($owed * $chance * $used['lgd'] / 100 / (1 + $this->yearlyRate($loan)) ** $wait, 2);
-            $lowest = $settings['floor'] ? round($own * (Provisioning::bandFor($bands, $position['days'], $watched)['rate'] ?? 0), 2) : 0.0;
+            $lowest = $settings['floor'] ? round($own * $bands[$places[$loan->id]]['rate'], 2) : 0.0;
 
             return ['loan' => $loan, 'stage' => $stage, 'owed' => $owed, 'chance' => $chance, 'share' => $used['lgd'] / 100, 'expected' => $expected, 'lowest' => $lowest, 'amount' => max($expected, $lowest)];
         });

@@ -6,9 +6,8 @@
 @php
     use App\Support\Money;
     $date = $preview['as_of_date'] ?? today()->toDateString();
-    $tabs = ['run' => ['Calculate', 'ph-calculator'], 'way' => ['How it is worked out', 'ph-function'], 'rules' => ['Rules', 'ph-sliders-horizontal'], 'history' => ['History', 'ph-clock-counter-clockwise']];
+    $tabs = ['run' => ['Calculate', 'ph-calculator'], 'way' => ['How it is worked out', 'ph-function'], 'rules' => ['Ranges', 'ph-sliders-horizontal'], 'history' => ['History', 'ph-clock-counter-clockwise']];
     $open = request()->hasAny(['date', 'page']) ? 'history' : 'run';
-    $blank = ['id' => '', 'name' => '', 'min_par_days' => '0', 'max_par_days' => '', 'provision_percentage' => '', 'description' => '', 'is_active' => '1'];
 @endphp
 @include('partials.module-tabs', ['module' => 'accounting'])
 
@@ -18,15 +17,13 @@
     <x-stat-card icon="ph-shield-check" label="Set aside in the books" :value="Money::short($held)" hint2="Balance of the provision account" />
     <x-stat-card icon="ph-calendar-check" label="Last posted" :value="$dates->first() ? \Carbon\Carbon::parse($dates->first())->format('d M Y') : 'Never'" hint2="Day of the last provision" />
     <x-stat-card icon="ph-calculator" label="Needed now" :value="$preview ? Money::short($preview['total_provision']) : '—'" :hint2="$preview ? 'For '.number_format($preview['loan_count']).' loans' : 'Calculate to see it'" />
-    <x-stat-card icon="ph-function" label="Worked out by" :value="$ecl ? 'Expected loss' : 'Days late'" :hint2="$ecl ? 'IFRS 9' : number_format($activeRules->count()).' rules in use'" />
+    <x-stat-card icon="ph-function" label="Worked out by" :value="$ecl ? 'Expected loss' : 'Days late'" :hint2="$ecl ? 'IFRS 9' : count($ranges).' ranges in use'" />
 </div>
 @if($quarterDue)<div class="notice notice-warning mb-4"><span><strong>Nothing is posted for the quarter that ended on {{ $quarterDue->format('d M Y') }}.</strong> Calculate it with that date and post it.</span></div>@endif
 
 <div x-data="{
         tab: @js(array_keys($tabs)).includes(location.hash.slice(1)) ? location.hash.slice(1) : '{{ $open }}',
-        rule: @js($blank),
         show(name) { this.tab = name; history.replaceState(null, '', '#' + name); },
-        edit(rule) { this.rule = { ...@js($blank), ...rule }; openModal('ruleModal'); },
     }">
     <div class="flex gap-2 mb-4 overflow-x-auto pb-1" role="tablist">
         @foreach($tabs as $key => [$label, $icon])
@@ -114,26 +111,39 @@
     </section>
     @endif
 
-    <section class="card" x-show="tab === 'rules'" x-cloak>
-        <div class="card-header"><h2 class="font-semibold">Rules by days late</h2><button type="button" class="kade-btn kade-btn-primary kade-btn-sm" @click="edit({})"><i class="ph ph-plus"></i> Add rule</button></div>
-        <div class="overflow-x-auto [&_td]:whitespace-nowrap">
-            <table class="kade-table">
-                <thead><tr><th>Rule</th><th>Days late</th><th class="text-right">Set aside</th><th>Description</th><th>Status</th><th></th></tr></thead>
-                <tbody>
-                    @forelse($rules as $rule)
-                        <tr>
-                            <td class="font-medium">{{ $rule->name }}</td>
-                            <td>{{ $rule->max_par_days === null ? 'More than '.max(0, $rule->min_par_days - 1) : $rule->min_par_days.' to '.$rule->max_par_days }}</td>
-                            <td class="text-right tabular-nums font-semibold">{{ (float) $rule->provision_percentage }}%</td>
-                            <td class="!whitespace-normal min-w-52">{{ $rule->description }}</td>
-                            <td><span class="badge badge-{{ $rule->is_active ? 'green' : 'gray' }}">{{ $rule->is_active ? 'In use' : 'Off' }}</span></td>
-                            <td class="text-right"><button type="button" class="kade-icon-btn kade-icon-btn-brand" aria-label="Edit {{ $rule->name }}" @click="edit(@js(array_map(fn ($value) => is_bool($value) ? (string) (int) $value : (string) $value, $rule->only(array_keys($blank)))))"><i class="ph ph-pencil-simple"></i></button></td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="6"><x-empty icon="ph-shield-check" title="No rules yet" subtitle="Add the rates your regulator asks for." /></td></tr>
-                    @endforelse
-                </tbody>
-            </table>
+    <section class="grid lg:grid-cols-[1fr_20rem] gap-4 items-start" x-show="tab === 'rules'" x-cloak>
+        <form method="POST" action="{{ route('accounting.provisions.rules_store') }}" class="card" x-data="{ ranges: @js($ranges), end(index) { const next = this.ranges[index + 1]; return next ? (Number(next.from) > 0 ? 'to day ' + (Number(next.from) - 1) : '') : 'and more'; } }">
+            @csrf
+            <div class="card-header"><h2 class="font-semibold">Ranges by days late</h2><button type="button" class="kade-btn kade-btn-outline kade-btn-sm" x-show="ranges.length < 10" @click="ranges.push({ name: '', from: '', rate: '', description: '' })"><i class="ph ph-plus"></i> Add range</button></div>
+            <div class="p-5 space-y-4">
+                <p class="text-sm text-gray-600">Each range runs until the next one starts, so no day is left out. The name is the class the loan gets.</p>
+                @error('ranges')<div class="notice notice-warning" role="alert"><span>{{ $message }}</span></div>@enderror
+                <template x-for="(range, index) in ranges" :key="index">
+                    <div class="grid grid-cols-2 md:grid-cols-[1.4fr_7rem_6rem_6rem_1.6fr_2.5rem] gap-3 items-end border-t border-[#EDF0F9] pt-4 first-of-type:border-t-0 first-of-type:pt-0">
+                        <div class="col-span-2 md:col-span-1"><label class="form-label" :for="'range_name_' + index">Class</label><x-form.input x-bind:id="'range_name_' + index" x-bind:name="`ranges[${index}][name]`" x-model="range.name" maxlength="60" required /></div>
+                        <div><label class="form-label" :for="'range_from_' + index">From day</label><x-form.input type="number" min="0" max="3650" x-bind:id="'range_from_' + index" x-bind:name="`ranges[${index}][from]`" x-model="range.from" x-bind:readonly="index === 0" required /></div>
+                        <p class="text-sm text-gray-600 pb-2.5" x-text="end(index)"></p>
+                        <div><label class="form-label" :for="'range_rate_' + index">Set aside %</label><x-form.input type="number" min="0" max="100" step="0.01" x-bind:id="'range_rate_' + index" x-bind:name="`ranges[${index}][rate]`" x-model="range.rate" required /></div>
+                        <button type="button" class="kade-icon-btn mb-1 justify-self-end md:order-last" x-show="index > 0 && ranges.length > 2" @click="ranges.splice(index, 1)" :aria-label="'Remove ' + (range.name || 'range')"><i class="ph ph-trash"></i></button>
+                        <div class="col-span-2 md:col-span-1"><label class="form-label" :for="'range_note_' + index">Note</label><x-form.input x-bind:id="'range_note_' + index" x-bind:name="`ranges[${index}][description]`" x-model="range.description" maxlength="500" /></div>
+                    </div>
+                </template>
+                <label class="flex items-start gap-2.5 text-sm border-t border-[#EDF0F9] pt-4"><input type="checkbox" name="per_client" value="1" class="mt-0.5" @checked($errors->any() ? old('per_client') : $perClient)><span>All loans of a client take the class of the worst one<span class="block text-gray-600">A client who is late on one loan is counted as a risk on the others too.</span></span></label>
+                <button type="submit" class="kade-btn kade-btn-primary">Save ranges</button>
+            </div>
+        </form>
+        <div class="space-y-4">
+            <div class="card">
+                <div class="card-header"><h2 class="font-semibold">Lowest allowed</h2></div>
+                <div class="p-5"><p class="text-sm text-gray-600 mb-3">What the regulator asks of {{ $tierName }}. Your ranges may be stricter, never milder.</p>
+                    <dl class="text-sm divide-y divide-[#EDF0F9]">@foreach($lowest as $band)<div class="flex justify-between gap-3 py-2"><dt>{{ $band['classification'] }}<span class="block text-gray-600">{{ $band['max'] === null ? 'From day '.$band['min'] : 'Day '.$band['min'].' to '.$band['max'] }}</span></dt><dd class="font-semibold tabular-nums">{{ round($band['rate'] * 100, 2) }}%</dd></div>@endforeach</dl>
+                </div>
+            </div>
+            @if($earlierRules->isNotEmpty())
+                <details class="card p-5 text-sm"><summary class="font-semibold cursor-pointer">Earlier ranges ({{ $earlierRules->count() }})</summary>
+                    <ul class="mt-3 divide-y divide-[#EDF0F9]">@foreach($earlierRules as $rule)<li class="py-2">{{ $rule->name }}, {{ $rule->max_par_days === null ? 'from day '.$rule->min_par_days : 'day '.$rule->min_par_days.' to '.$rule->max_par_days }}, {{ (float) $rule->provision_percentage }}%<span class="block text-gray-600">In use until {{ $rule->updated_at?->format('d M Y') }}</span></li>@endforeach</ul>
+                </details>
+            @endif
         </div>
     </section>
 
@@ -165,21 +175,5 @@
         </div>
         @if($history->hasPages())<div class="px-5 py-4">{{ $history->links() }}</div>@endif
     </section>
-
-    <x-modal id="ruleModal" icon="ph-sliders-horizontal" title="Provision rule">
-        <form method="POST" action="{{ route('accounting.provisions.rules_store') }}" class="space-y-4">
-            @csrf
-            <input type="hidden" name="id" :value="rule.id">
-            <div><label class="form-label" for="rule_name">Name <span class="req">*</span></label><x-form.input id="rule_name" name="name" x-model="rule.name" required placeholder="Substandard" /></div>
-            <div class="grid grid-cols-3 gap-4">
-                <div><label class="form-label" for="rule_min">From day <span class="req">*</span></label><x-form.input type="number" id="rule_min" name="min_par_days" min="0" x-model="rule.min_par_days" required /></div>
-                <div><label class="form-label" for="rule_max">To day</label><x-form.input type="number" id="rule_max" name="max_par_days" min="0" x-model="rule.max_par_days" placeholder="No end" /></div>
-                <div><label class="form-label" for="rule_rate">Rate % <span class="req">*</span></label><x-form.input type="number" id="rule_rate" name="provision_percentage" step="0.01" min="0" max="100" x-model="rule.provision_percentage" required /></div>
-            </div>
-            <div><label class="form-label" for="rule_description">Description</label><x-form.textarea id="rule_description" name="description" rows="2" x-model="rule.description"></x-form.textarea></div>
-            <div><label class="form-label" for="rule_active">In use?</label><x-form.select id="rule_active" name="is_active" x-model="rule.is_active"><option value="1">Yes</option><option value="0">No</option></x-form.select></div>
-            <div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('ruleModal')">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">Save rule</button></div>
-        </form>
-    </x-modal>
 </div>
 @endsection

@@ -55,6 +55,14 @@ class Provisioning
         };
     }
 
+    /** What people call the institutions of a tier. */
+    public static function nameOf(?string $mfiTier): string
+    {
+        return match (self::scheduleKeyFor($mfiTier)) {
+            'tier1' => 'a microfinance bank', 'tier3_saccos' => 'a SACCOS', 'vicoba' => 'a community group', default => 'a microfinance company',
+        };
+    }
+
     public static function schedule(?string $mfiTier): array
     {
         return self::SCHEDULES[self::scheduleKeyFor($mfiTier)];

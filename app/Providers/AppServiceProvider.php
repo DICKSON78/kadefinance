@@ -75,6 +75,7 @@ use App\Models\Loan;
 use App\Models\LoanAdjustment;
 use App\Models\LoanCategory;
 use App\Models\LoanCheque;
+use App\Models\LoanClassChange;
 use App\Models\LoanFundAccount;
 use App\Models\LoanFundTransaction;
 use App\Models\LoanGuarantee;
@@ -216,6 +217,7 @@ class AppServiceProvider extends ServiceProvider
         SurveyReply::class => 'client',
         OutgoingMessage::class => 'client',
         LoanOfficerChange::class => 'loan',
+        LoanClassChange::class => 'loan',
         Collateral::class => 'loan',
         InsuranceClaim::class => 'loan',
         SavingsTransaction::class => 'account',
@@ -296,6 +298,7 @@ class AppServiceProvider extends ServiceProvider
         DunningRule::class,
         ClientMove::class,
         LoanOfficerChange::class,
+        LoanClassChange::class,
         BranchTransfer::class,
         TillMovement::class,
         JournalRule::class,

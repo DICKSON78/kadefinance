@@ -49,7 +49,8 @@ class AppSetup
         self::payroll($institution);
     }
 
-    private static function provisioningRules(Institution $institution): void
+    /** The ranges of the regulator, for an institution that has none of its own yet. */
+    public static function provisioningRules(Institution $institution): void
     {
         if (ProvisioningRule::withoutGlobalScopes()->where('institution_id', $institution->id)->exists()) {
             return;

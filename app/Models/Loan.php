@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\LoanClasses;
 use App\Services\Signings;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -47,12 +48,24 @@ class Loan extends Model
         'security_deposit', 'first_due_on', 'frozen_on', 'freeze_reason',
     ];
 
+    /** Why and on which day the class changes; read when it is saved. */
+    public ?string $classReason = null;
+
+    public ?string $classedOn = null;
+
     /** Whatever approves a loan: when loans are signed here, all have signed before it counts as approved. */
     protected static function booted(): void
     {
         static::saving(function (Loan $loan): void {
             if ($loan->status === 'Approved' && in_array($loan->getOriginal('status'), [null, 'Pending', 'Approved_Level1'], true)) {
                 app(Signings::class)->ensureMayApprove($loan);
+            }
+        });
+
+        static::updated(function (Loan $loan): void {
+            if ($loan->classification && $loan->wasChanged('classification')) {
+                app(LoanClasses::class)->note($loan, $loan->getOriginal('classification'));
+                $loan->classReason = $loan->classedOn = null;
             }
         });
     }
@@ -188,6 +201,12 @@ class Loan extends Model
     public function collectionCase(): HasOne
     {
         return $this->hasOne(CollectionCase::class)->whereNull('closed_on')->latestOfMany();
+    }
+
+    /** Each move from one class of risk to another, latest first. */
+    public function classChanges(): HasMany
+    {
+        return $this->hasMany(LoanClassChange::class)->latest('changed_on')->latest('id');
     }
 
     public function officerChanges(): HasMany

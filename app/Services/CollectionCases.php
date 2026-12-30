@@ -18,8 +18,7 @@ use Illuminate\Support\Facades\Gate;
 /** Opens a case when a loan falls late, follows it, sends the reminders, and closes it when the loan is paid up. */
 class CollectionCases
 {
-    /** From best to worst, as the nightly work writes them on the loan. */
-    private const CLASSES = ['Current', 'Especially Mentioned', 'Substandard', 'Doubtful', 'Loss'];
+    public function __construct(private readonly LoanClasses $classes) {}
 
     /** Bring the case of a loan up to date with what the loan owes today. */
     public function look(Loan $loan, Carbon $asOf): ?CollectionCase
@@ -40,7 +39,7 @@ class CollectionCases
                 $was = $case->class;
                 $case->update(['days_late' => $days, 'amount_late' => $amount, 'class' => $class]);
                 if ($was !== $class) {
-                    $case->note($this->rank($class) > $this->rank($was) ? 'Worse' : 'Better', "{$was} to {$class}");
+                    $case->note($this->classes->rank($loan->institution_id, $class) > $this->classes->rank($loan->institution_id, $was) ? 'Worse' : 'Better', "{$was} to {$class}");
                 }
                 $this->checkPromise($case, $loan);
 
@@ -49,7 +48,7 @@ class CollectionCases
 
             // Somebody gave this case up. It opens again only when the loan gets worse.
             $last = CollectionCase::withoutGlobalScopes()->where('loan_id', $loan->id)->where('status', 'Closed')->latest('id')->first();
-            if ($last && $asOf->copy()->subDays($days)->lte($last->closed_on) && $this->rank($class) <= $this->rank($last->class)) {
+            if ($last && $asOf->copy()->subDays($days)->lte($last->closed_on) && $this->classes->rank($loan->institution_id, $class) <= $this->classes->rank($loan->institution_id, $last->class)) {
                 return null;
             }
 
@@ -188,10 +187,5 @@ class CollectionCases
         if ($case->fresh()?->closed_on) {
             throw new \DomainException('This case is already closed.');
         }
-    }
-
-    private function rank(string $class): int
-    {
-        return (int) array_search($class, self::CLASSES, true);
     }
 }

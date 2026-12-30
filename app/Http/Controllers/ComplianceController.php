@@ -11,7 +11,6 @@ use App\Models\InstitutionType;
 use App\Models\Loan;
 use App\Models\LoanProduct;
 use App\Models\LoanRepayment;
-use App\Models\ProvisioningRule;
 use App\Models\SavingsAccount;
 use App\Models\SavingsTransaction;
 use App\Models\StrLog;
@@ -19,6 +18,7 @@ use App\Models\SystemSetting;
 use App\Services\JournalPoster;
 use App\Services\ListCards;
 use App\Services\LoanBook;
+use App\Services\LoanClasses;
 use App\Services\LoanScheduleCalculator;
 use App\Services\PdfPaper;
 use App\Support\Provisioning;
@@ -109,13 +109,14 @@ class ComplianceController extends Controller
     /** @return array{rows: list<array<int, mixed>>, grand: array{count: int, amount: float, provision: float}, npl: float, nplRatio: float, nplFrom: string} */
     protected function classificationData(Carbon $asOf): array
     {
-        $bands = Provisioning::rulesFor(ProvisioningRule::where('is_active', true)->get(), $this->institution()?->mfi_tier);
+        $classes = app(LoanClasses::class);
+        $bands = $classes->bands($this->institution()?->id);
         $sums = array_map(fn (array $band): array => ['count' => 0, 'amount' => 0.0], $bands);
 
-        foreach (app(LoanBook::class)->at($asOf) as $position) {
-            $band = Provisioning::bandFor($bands, $position['days'], $position['loan']->inRestructureWatch());
-            // Days that no rule covers are reported in the highest band rather than left out.
-            $index = $band ? array_search($band, $bands, true) : array_key_last($bands);
+        $book = app(LoanBook::class)->at($asOf);
+        $places = $classes->place($book, $bands, $asOf, $classes->perClient($this->institution()?->id));
+        foreach ($book as $position) {
+            $index = $places[$position['loan']->id];
             $sums[$index]['count']++;
             $sums[$index]['amount'] += $position['principal'];
         }

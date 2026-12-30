@@ -22,6 +22,7 @@ use App\Services\BaseRates;
 use App\Services\CollateralCover;
 use App\Services\CollectionCases;
 use App\Services\InterestEarned;
+use App\Services\LoanClasses;
 use App\Services\LossCover;
 use App\Services\Overdrafts;
 use App\Services\SalesLoans;
@@ -29,7 +30,6 @@ use App\Services\SavingsCharges;
 use App\Services\SavingsService;
 use App\Services\StandingOrders;
 use App\Services\TermDeposits;
-use App\Support\Provisioning;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
@@ -193,20 +193,18 @@ class ProcessPortfolioMaintenance extends Command
         $nplThreshold = (int) (SystemSetting::getValue('npl_threshold_days') ?? 90);
         $loans = Loan::withoutGlobalScopes()
             ->whereIn('status', ['Disbursed', 'Active'])
-            ->with(['institution' => fn ($query) => $query->withoutGlobalScopes()])
             ->lazyById(200);
         $newlyLate = [];
+        $classes = app(LoanClasses::class);
 
-        $this->step('Days late and classification', $asOf, $loans, function (Loan $loan) use ($asOf, $nplThreshold, &$newlyLate): void {
+        $this->step('Days late and classification', $asOf, $loans, function (Loan $loan) use ($asOf, $nplThreshold, $classes, &$newlyLate): void {
             $days = $loan->daysOverdue($asOf);
             if ($days > 0 && ! $loan->days_overdue) {
                 $newlyLate[] = $loan->institution_id;
             }
-            [$classification] = Provisioning::classify($days, $loan->institution?->mfi_tier);
-
-            if ($loan->inRestructureWatch()) {
-                $classification = $this->maxClassification($classification, 'Substandard');
-            }
+            $found = $classes->of($loan, $days, $asOf);
+            $loan->classReason = $found['reason'];
+            $loan->classedOn = $asOf->toDateString();
 
             $nowNonAccrual = $days >= $nplThreshold;
             $wasNonAccrual = (bool) $loan->is_non_accrual;
@@ -221,7 +219,7 @@ class ProcessPortfolioMaintenance extends Command
 
             $loan->update([
                 'days_overdue' => $days,
-                'classification' => $classification,
+                'classification' => $found['class'],
                 'is_non_accrual' => $nowNonAccrual,
                 'non_accrual_date' => $loan->non_accrual_date,
                 'suspense_months' => $monthsInAccrual,
@@ -275,14 +273,5 @@ class ProcessPortfolioMaintenance extends Command
         SavingsAccount::withoutGlobalScopes()->tap($which)->where('is_dormant', true)
             ->whereNotIn('id', SavingsAccount::withoutGlobalScopes()->tap($which)->untouchedSince($threshold)->pluck('id'))
             ->update(['is_dormant' => false, 'dormant_date' => null]);
-    }
-
-    protected function maxClassification(string $current, string $minimum): string
-    {
-        $order = ['Current' => 0, 'Especially Mentioned' => 1, 'Substandard' => 2, 'Doubtful' => 3, 'Loss' => 4];
-        $cur = $order[$current] ?? 0;
-        $min = $order[$minimum] ?? 0;
-
-        return $cur >= $min ? $current : $minimum;
     }
 }

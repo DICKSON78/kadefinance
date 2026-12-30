@@ -33,6 +33,7 @@ return [
     M\LoanProduct::class => ['search' => ['name', 'code'], 'sorts' => ['Name' => 'name', 'Interest' => '#interest_rate', 'Biggest loan' => '#max_amount']],
     M\LoanPause::class => ['search' => ['reason', 'loan.loan_no', ...$person('loan.client.')], 'sorts' => ['Starts' => '@starts_on', 'Client' => 'loan.client.first_name', 'Loan number' => 'loan.loan_no']],
     M\LoanCheque::class => ['search' => ['cheque_no', 'bank', 'loan.loan_no', ...$person('loan.client.')], 'sorts' => ['Date on it' => '@dated', 'Amount' => '#amount', 'Bank' => 'bank', 'Client' => 'loan.client.first_name']],
+    M\LoanClassChange::class => ['search' => ['to_class', 'from_class', 'reason', 'loan.loan_no', ...$person('loan.client.')], 'sorts' => ['Date' => '@changed_on', 'Days late' => '#days_late', 'Principal owed' => '#principal', 'Client' => 'loan.client.first_name']],
     M\LoanProvision::class => ['search' => ['loan.loan_no', ...$person('loan.client.')], 'sorts' => ['Date' => '@provision_date', 'Provision' => '#provision_amount', 'Principal left' => '#outstanding_principal', 'Client' => 'loan.client.first_name']],
     M\Collateral::class => ['search' => ['description', 'document_ref', 'loan.loan_no', ...$person('loan.client.')], 'sorts' => ['Value' => '#value', 'Valued on' => '@valuation_date', 'Description' => 'description', 'Loan number' => 'loan.loan_no']],
     M\ClientRefund::class => ['search' => ['reference', 'loan.loan_no', ...$person('loan.client.')], 'sorts' => ['Date' => '@paid_on', 'Amount' => '#amount', 'Client' => 'loan.client.first_name']],

@@ -297,6 +297,18 @@
                 @endforelse
             </ol>
         </section>
+        @if($loan->classification)
+            <section class="card mt-4">
+                <div class="card-header"><h2 class="font-semibold">Class of risk</h2><span class="text-sm text-gray-600">Now {{ $loan->classification }}</span></div>
+                <ol class="divide-y divide-[#EDF0F9]">
+                    @forelse($loan->classChanges as $change)
+                        <li class="px-5 py-3 text-sm flex flex-wrap items-center gap-x-4 gap-y-1"><span class="w-24 text-gray-600">{{ $change->changed_on->format('d M Y') }}</span><span>@include('loans._class_change')</span><span class="text-gray-600 sm:ml-auto">{{ $change->days_late > 0 ? ($change->reason === 'Days late' ? '' : $change->reason.', ').$change->days_late.' days late' : $change->reason }}, TZS {{ number_format($change->principal) }} owed</span></li>
+                    @empty
+                        <li class="px-5 py-4 text-sm text-gray-600">No change has been written down yet.</li>
+                    @endforelse
+                </ol>
+            </section>
+        @endif
     </div>
 
     <div role="tabpanel" id="panel-documents" aria-labelledby="tab-documents" x-show="tab === 'documents'" x-cloak>

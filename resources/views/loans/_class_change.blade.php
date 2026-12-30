@@ -1,0 +1,1 @@
+@if($change->from_class)<span class="text-gray-600">{{ $change->from_class }}</span> <i class="ph ph-arrow-right text-xs" aria-label="to"></i> @endif<span class="badge badge-{{ $change->from_class === null ? 'gray' : ($change->is_worse ? 'red' : 'green') }}">{{ $change->to_class }}</span>

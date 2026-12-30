@@ -281,7 +281,7 @@ class RepaymentService
             'maturity_date' => $schedules->max('due_date')?->toDateString(),
             ...($change->kind === LoanAdjustment::PAYOUT ? ['disbursed_amount' => (float) $loan->disbursed_amount + (float) $change->amount] : []),
             ...($change->kind === LoanAdjustment::RATE ? ['interest_rate' => $change->rate] : []),
-            ...($change->distress ? ['is_restructured' => true, 'restructured_at' => $date->toDateString(), 'classification' => 'Substandard'] : []),
+            ...($change->distress ? ['is_restructured' => true, 'restructured_at' => $date->toDateString(), 'classification' => app(LoanClasses::class)->afterNewTerms($loan)] : []),
             ...($isCleared ? ['status' => 'Paid', 'closed_date' => $date->toDateString()] : ['closed_date' => null, 'status' => $loan->status === 'Paid' ? 'Disbursed' : $loan->status]),
         ]);
     }
@@ -358,7 +358,7 @@ class RepaymentService
 
         $loan->update([
             'maturity_date' => $schedules->max('due_date')?->toDateString(),
-            ...($pause->distress ? ['is_restructured' => true, 'restructured_at' => $pause->starts_on->toDateString(), 'classification' => 'Substandard'] : []),
+            ...($pause->distress ? ['is_restructured' => true, 'restructured_at' => $pause->starts_on->toDateString(), 'classification' => app(LoanClasses::class)->afterNewTerms($loan)] : []),
         ]);
     }
 

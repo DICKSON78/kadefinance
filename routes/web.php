@@ -82,6 +82,7 @@ use App\Http\Controllers\LetterController;
 use App\Http\Controllers\LoanCategoryController;
 use App\Http\Controllers\LoanChangeController;
 use App\Http\Controllers\LoanChequeController;
+use App\Http\Controllers\LoanClassReportController;
 use App\Http\Controllers\LoanController;
 use App\Http\Controllers\LoanFundController;
 use App\Http\Controllers\LoanPauseController;
@@ -732,7 +733,7 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::post('/accounting/provisions/calculate', [ProvisionController::class, 'calculate'])->name('accounting.provisions.calculate');
         Route::post('/accounting/provisions/post', [ProvisionController::class, 'post'])->name('accounting.provisions.post');
         Route::post('/accounting/provisions/method', [ProvisionController::class, 'method'])->name('accounting.provisions.method');
-        Route::post('/accounting/provisions/rules', [ProvisionController::class, 'rules_save'])->name('accounting.provisions.rules_store');
+        Route::post('/accounting/provisions/rules', [ProvisionController::class, 'rules'])->name('accounting.provisions.rules_store');
 
         // Interest earned
         Route::controller(FundingPartnerController::class)->prefix('accounting/partners')->name('accounting.partners')->group(function () {
@@ -875,6 +876,7 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::get('/reports/collections', [ReportsController::class, 'collections'])->name('reports.collections');
         Route::get('/reports/operations', [ReportsController::class, 'operations'])->name('reports.operations');
         Route::get('/reports/par-aging', [ReportsController::class, 'parAging'])->name('reports.par_aging');
+        Route::get('/reports/loan-classes', LoanClassReportController::class)->name('reports.loan_classes');
         Route::get('/reports/portfolio-trend', [ReportsController::class, 'portfolioTrend'])->name('reports.portfolio_trend');
         Route::get('/reports/loan-product-performance', [ReportsController::class, 'loanProductPerformance'])->name('reports.loan_product_performance');
         Route::get('/reports/client-survival', [ReportsController::class, 'clientSurvival'])->name('reports.client_survival');
