@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html translate="no" lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="scroll-smooth">
-<head><meta name="google" content="notranslate">
+<head><meta name="color-scheme" content="only light"><meta name="google" content="notranslate">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>FedhaDesk: ERP for microfinance institutions</title>
@@ -86,8 +86,9 @@
                             <div style="--w:{{ $loop->index }}"><i class="ph-fill {{ $icon }} is-{{ $tone }}"></i><span>{{ $label }}<small>Just now</small></span><b>{{ $sum }}</b></div>
                         @endforeach
                     </div>
-                    <div class="piece-lift" aria-hidden="true"><strong><i class="ph-fill ph-chart-donut"></i> Money collected</strong>
-                        <div class="piece-lift-row"><div class="piece-donut"><svg viewBox="0 0 42 42"><circle cx="21" cy="21" r="15.9"/><circle cx="21" cy="21" r="15.9" pathLength="100" style="--part:81;--from:0;stroke:#1B3A39"/><circle cx="21" cy="21" r="15.9" pathLength="100" style="--part:19;--from:-81;stroke:#E2683C"/></svg><b>3.19M</b></div><p><span style="--c:#1B3A39">Principal <b>81%</b></span><span style="--c:#E2683C">Interest <b>19%</b></span></p></div>
+                    <div class="piece-lift" aria-hidden="true"><strong><i class="ph-fill ph-chart-donut"></i> Money collected<small>December, 12 payments</small></strong>
+                        <div class="piece-lift-row"><div class="piece-donut"><svg viewBox="0 0 42 42"><circle cx="21" cy="21" r="15.9"/><circle cx="21" cy="21" r="15.9" pathLength="100" style="--part:81;--from:0;stroke:#1B3A39"/><circle cx="21" cy="21" r="15.9" pathLength="100" style="--part:19;--from:-81;stroke:#E2683C"/></svg><b>3.19M</b></div><p><span style="--c:#1B3A39">Principal <em>2.58M</em><b>81%</b></span><span style="--c:#E2683C">Interest <em>0.60M</em><b>19%</b></span></p></div>
+                        <ul class="piece-lift-ways">@foreach([['ph-money', 'Cash', '1.57M'], ['ph-bank', 'Bank', '1.23M'], ['ph-device-mobile', 'Mobile', '0.39M']] as [$icon, $way, $sum])<li><i class="ph-fill {{ $icon }}"></i><span>{{ $way }}<b>{{ $sum }}</b></span></li>@endforeach</ul>
                     </div>
                     <ul class="piece-dots" aria-hidden="true">@foreach(['ph-bank', 'ph-scales', 'ph-shield-check', 'ph-chart-donut'] as $icon)<li><i class="ph-fill {{ $icon }}"></i></li>@endforeach</ul>
                 </div>

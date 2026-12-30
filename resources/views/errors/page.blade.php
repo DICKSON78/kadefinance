@@ -1,7 +1,7 @@
 {{-- Needs no database, session or built assets: any of them may be what failed. --}}
 <!DOCTYPE html>
 <html translate="no" lang="en">
-<head><meta name="google" content="notranslate">
+<head><meta name="color-scheme" content="only light"><meta name="google" content="notranslate">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title') - FedhaDesk</title>

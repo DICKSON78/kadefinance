@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html translate="no" lang="{{ $paper === 'constitution' ? 'sw' : 'en' }}">
 @php $legal = app(\App\Services\VicobaPapers::class)->legalName($group); $profile = $group->council_profile ?? []; $lines = max($members->count(), 10); @endphp
-<head><meta name="google" content="notranslate"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ $legal }}</title>
+<head><meta name="color-scheme" content="only light"><meta name="google" content="notranslate"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ $legal }}</title>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet"><style>
     body{font-family:Poppins,sans-serif;color:#000;margin:0;background:#eef0f2;line-height:1.55;font-size:13.5px}
     main{background:#fff;max-width:190mm;margin:24px auto;padding:20mm 18mm;box-shadow:0 2px 14px rgba(0,0,0,.12)}

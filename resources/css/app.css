@@ -1,5 +1,9 @@
 @import 'tailwindcss';
 
+/* White only: a phone or computer set to dark must not turn the pages, the fields or the page buttons dark. */
+@custom-variant dark (&:where(.dark, .dark *));
+:root{color-scheme:only light}
+
 @plugin "@tailwindcss/forms";
 @plugin "@tailwindcss/typography";
 

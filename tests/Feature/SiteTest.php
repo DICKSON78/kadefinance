@@ -43,4 +43,14 @@ class SiteTest extends TestCase
             }
         }
     }
+
+    public function test_pages_stay_white_on_a_device_set_to_dark(): void
+    {
+        foreach (['landing', 'login', 'register', 'terms', 'letters.check'] as $page) {
+            $this->get(route($page))->assertOk()->assertSee('<meta name="color-scheme" content="only light">', false);
+        }
+        foreach (glob(public_path('build/assets/*.css')) ?: [] as $file) {
+            $this->assertStringNotContainsString('prefers-color-scheme:dark', (string) file_get_contents($file), $file);
+        }
+    }
 }

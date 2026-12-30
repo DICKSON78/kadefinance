@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html>
-<head>
+<head><meta name="color-scheme" content="only light">
     <meta charset="UTF-8"><base target="_blank"><title>{{ $message->subject ?: 'Message' }}</title>
     <style>body{font-family:Poppins,Arial,sans-serif;font-size:15px;line-height:1.6;color:#1a2233;margin:0;padding:2px;overflow-wrap:anywhere}img{max-width:100%;height:auto}a{color:#2F5D5B}blockquote{margin-left:8px;padding-left:12px;border-left:2px solid #C3C9DA}pre{white-space:pre-wrap}table{max-width:100%}.top{border-bottom:1px solid #C3C9DA;margin-bottom:16px;padding-bottom:12px;font-size:13px}.top h1{font-size:18px;margin:0 0 8px}</style>
 </head>

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html translate="no" lang="en">
-<head><meta name="google" content="notranslate">
+<head><meta name="color-scheme" content="only light"><meta name="google" content="notranslate">
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
     <title>Check a certificate - FedhaDesk</title>
     <link rel="icon" href="{{ asset('images/mark.svg') }}"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">

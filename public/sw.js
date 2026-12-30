@@ -3,7 +3,7 @@
  * "no internet" page. Pages and figures always come from the server and are never kept on the computer, because
  * they hold the money and the names of clients and the computer may be shared.
  */
-const SHELL = 'fedhadesk-shell-1';
+const SHELL = 'fedhadesk-shell-2';
 const FILES = 'fedhadesk-files-1';
 const OFFLINE = '/offline.html';
 const FAR = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];

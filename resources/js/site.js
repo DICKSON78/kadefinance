@@ -1,7 +1,9 @@
 import '../css/site.css';
 import glide from './site/glide';
 
-const isSmall = innerWidth < 860;
+// A phone, or a tablet held upright; the same rule as in site.css.
+const narrow = matchMedia('(max-width: 739px), (max-width: 1100px) and (orientation: portrait)');
+const isSmall = narrow.matches;
 const all = (selector, root = document) => [...root.querySelectorAll(selector)];
 const hold = (low, value, high) => Math.min(high, Math.max(low, value));
 /** How far the reader is through a tall section, from 0 to 1. */
@@ -61,6 +63,33 @@ if (story) {
         dress(film);
     };
     addEventListener('load', () => setTimeout(fetchNext, 600));
+
+    // On a phone and an upright tablet the cards stand over the words. Each scene gets as many cards, and as large, as the
+    // screen has room for, and what is left is shared between the space above and the space below.
+    const fit = () => {
+        const boards = marks.slice(1);
+        const lay = (board, isFull, size) => { board.classList.toggle('is-full', isFull); board.style.setProperty('--size', size); return board.offsetHeight; };
+        boards.forEach(board => { lay(board, false, 1); board.style.removeProperty('--down'); });
+        if (! narrow.matches) { return; }
+        const at = story.dataset.at;
+        story.dataset.at = 1; // The passbook is away in the first scene, and its height counts.
+        const words = story.querySelector('.story-words');
+        const book = story.querySelector('.passbook');
+        const style = getComputedStyle(words);
+        const floor = words.clientHeight - parseFloat(style.paddingBottom) - (book.offsetHeight ? book.offsetHeight + parseFloat(style.rowGap) : 0);
+        const sizes = innerWidth < 540 ? [1.08, 1, 0.94] : [1.5, 1.4, 1.3, 1.2, 1.1, 1, 0.92];
+        const ways = innerHeight > 760 ? [...sizes.map(size => [true, size]), ...sizes.map(size => [false, size])] : [[false, 1], [false, 0.92], [false, 0.85]];
+        boards.forEach((board, i) => {
+            const room = floor - scenes[i + 1].offsetHeight - board.offsetTop - 24;
+            const way = ways.find(([isFull, size]) => lay(board, isFull, size) <= room) ?? ways.at(-1);
+            board.style.setProperty('--down', `${Math.max(0, (room - lay(board, ...way)) / 2).toFixed(0)}px`);
+        });
+        story.dataset.at = at;
+    };
+    fit();
+    document.fonts?.ready.then(fit);
+    let refit;
+    addEventListener('resize', () => { clearTimeout(refit); refit = setTimeout(fit, 150); });
     const roll = on => {
         if (on) { video.src || (video.src = isSmall ? video.dataset.small : video.dataset.large); video.play().catch(() => {}); } else { video.pause(); }
     };
@@ -74,7 +103,7 @@ if (story) {
         // The next picture opens through a growing coin, and the cards change with it.
         const step = Math.min(last - 1, Math.floor(place));
         const k = ease(hold(0, (place - step - 0.32) / 0.56, 1));
-        const [x, y] = innerWidth < 1024 ? [0.5, 0.29] : [0.71, 0.515];
+        const [x, y] = narrow.matches ? [0.5, 0.29] : [0.71, 0.515];
         const radius = k * Math.hypot(Math.max(x, 1 - x) * box.clientWidth, Math.max(y, 1 - y) * box.clientHeight);
         films.forEach((film, i) => {
             film.style.visibility = i === step || (i === step + 1 && k > 0) ? 'visible' : 'hidden';
@@ -123,7 +152,7 @@ if (day) {
 
     watchers.push(() => {
         // On a phone the clock stands above the words, so the middle is that of the room below it.
-        const middle = innerHeight * (innerWidth <= 860 ? 0.68 : 0.5);
+        const middle = innerHeight * (narrow.matches ? 0.68 : 0.5);
         const spots = hours.map(one => { const box = one.getBoundingClientRect(); return box.top + box.height / 2; });
         let at = spots.findIndex(spot => spot > middle);
         at = at === -1 ? spots.length : at;

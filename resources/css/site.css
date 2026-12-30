@@ -1,7 +1,9 @@
 /* The public website. The app itself uses app.css only. */
 .site{--deep:#0F2826;--teal:#2F5D5B;--coral:#F69872;--amber:#FCC077;--ink:#14231F;--soft:#4F5F5C;background:#fff;color:var(--ink);font-family:Poppins,system-ui,sans-serif;overflow-x:clip}
 :root{--half:620px}
-@media (min-width:1600px){:root{--half:720px}}
+@media (min-width:1600px){:root{--half:45rem}}
+/* On a television or a very large screen everything grows with it, as long as it also fits in height. */
+@media (min-width:1921px){html:has(.site){font-size:max(16px,min(.8334vw,1.482vh))}}
 .site-wrap{width:min(var(--half)*2,100% - 2.5rem);margin-inline:auto}
 .site :is(a,button,summary):focus-visible{outline:3px solid var(--coral);outline-offset:4px;border-radius:.75rem}
 .site-skip{position:fixed;left:1rem;top:-5rem;z-index:80;background:#fff;color:var(--ink);padding:.7rem 1.1rem;border-radius:.75rem}
@@ -20,7 +22,7 @@
 .site-head nav{display:flex;gap:1.75rem;font-size:.9rem;margin-right:1rem}
 .site-head nav a:hover,.site-in:hover{text-decoration:underline;text-underline-offset:5px}
 .site-in{font-size:.9rem;font-weight:500;white-space:nowrap}
-@media (max-width:860px){.site-head nav{display:none}}
+@media (max-width:739px), (max-width:1100px) and (orientation:portrait){.site-head nav{display:none}}
 /* The scrollbar, and a line under the header that fills while the page is read. */
 html{overflow-x:clip;scrollbar-color:var(--color-coral,#F69872) #0F2826}
 ::-webkit-scrollbar{width:13px}::-webkit-scrollbar-track{background:#0F2826}
@@ -200,14 +202,14 @@ html{overflow-x:clip;scrollbar-color:var(--color-coral,#F69872) #0F2826}
 .js .passbook li.is-written>*{clip-path:inset(0 -2% 0 0);transition:clip-path .8s cubic-bezier(.3,.7,.3,1) .25s}
 .passbook-sum{display:flex;justify-content:space-between;align-items:center;padding-top:.8rem;font-size:.875rem}
 .js .story[data-at="0"] .passbook{opacity:0;transform:translateY(2rem)}
-@media (min-width:1024px){.js .story-scene.is-first{transform:translateY(calc(5rem + 1.75rem))}.js .story-scene.is-first.is-on{transform:translateY(5rem)}}
-@media (max-height:760px) and (max-width:1023px){.piece-screen img{aspect-ratio:1.5}.piece-stat{display:none}.piece-code{display:none}}
-@media (max-height:800px) and (min-width:1024px){.board{gap:.75rem;width:min(41vw,33rem)}.board>div{gap:.75rem}.piece{padding:.9rem 1.05rem}.piece-bars{height:6.2rem}.piece-ring{width:6.8rem}.story-words{gap:1.25rem}.passbook li{height:2.7rem}.passbook ol{min-height:10.8rem}.story h1,.story h2{font-size:clamp(2.2rem,3.8vw,3.1rem)}}
-@media (max-width:1023px){
+@media (min-width:740px) and (orientation:landscape), (min-width:1101px){.js .story-scene.is-first{transform:translateY(calc(5rem + 1.75rem))}.js .story-scene.is-first.is-on{transform:translateY(5rem)}}
+@media (max-width:739px) and (max-height:760px), (max-width:1100px) and (orientation:portrait) and (max-height:760px){.piece-screen img{aspect-ratio:1.5}.piece-stat{display:none}.piece-code{display:none}}
+@media (min-width:740px) and (orientation:landscape) and (max-height:800px), (min-width:1101px) and (max-height:800px){.board{gap:.75rem;width:min(41vw,33rem)}.board>div{gap:.75rem}.piece{padding:.9rem 1.05rem}.piece-bars{height:6.2rem}.piece-ring{width:6.8rem}.story-words{gap:1.25rem}.passbook li{height:2.7rem}.passbook ol{min-height:10.8rem}.story h1,.story h2{font-size:clamp(2.2rem,3.8vw,3.1rem)}}
+@media (max-width:739px), (max-width:1100px) and (orientation:portrait){
     .film:after{background:linear-gradient(#0B1F1D8c 0,#0B1F1D59 30%,#0B1F1De0 58%,#0B1F1D 100%)}
     .film.is-first:after{background:linear-gradient(#0B1F1D73 0,#0B1F1D1f 25%,#0B1F1Dcc 60%,#0B1F1D 100%)}
     /* A phone has room for the main piece and one card under it. */
-    .board{top:7.4rem;right:1.25rem;left:1.25rem;width:auto;max-width:26rem;margin-inline:auto;grid-template-columns:1fr;gap:.6rem;transform:translateY(calc(var(--go)*-2rem))}
+    .board{top:7.4rem;right:1.25rem;left:1.25rem;width:auto;grid-template-columns:1fr;gap:.6rem;transform:translateY(calc(var(--go)*-2rem))}
     .board>div{gap:.6rem}
     .board>div:nth-child(2){margin:0}
     .board-first{top:6.6rem;aspect-ratio:auto}
@@ -280,7 +282,7 @@ html:not(.js) :is(.reel-row,.wall-row){width:auto;flex-wrap:wrap}
 .who-coin:before{content:"";position:absolute;inset:0;border-radius:50%;background:repeating-conic-gradient(#FFD9A0 0 2deg,#D08A3C 2deg 4deg);transform:rotate(var(--turn,0deg))}
 .who-coin img{position:absolute;inset:1.1rem;width:calc(100% - 2.2rem);height:calc(100% - 2.2rem);object-fit:cover;border-radius:50%;clip-path:circle(0);transition:clip-path 0s .8s}
 .who-coin img.is-on{clip-path:circle(71%);z-index:1;transition:clip-path .8s cubic-bezier(.6,0,.2,1)}
-@media (max-width:860px){.who-top{grid-template-columns:1fr;gap:2rem;margin-bottom:2rem}.who-coin{width:min(74%,18rem);justify-self:center;order:-1}}
+@media (max-width:739px), (max-width:1100px) and (orientation:portrait){.who-top{grid-template-columns:1fr;gap:2rem;margin-bottom:2rem}.who-coin{width:min(74%,18rem);justify-self:center;order:-1}}
 .who-kinds i{font-size:1.15rem}
 .who-kinds button{display:inline-flex;align-items:center;gap:.55rem;padding:.7rem 1.25rem;border-radius:999px;background:#EDF1F0;font-weight:500;font-size:.95rem;transition:background .2s,color .2s}
 .who-kinds button:hover{background:#DCE6E4}
@@ -295,8 +297,8 @@ html:not(.js) :is(.reel-row,.wall-row){width:auto;flex-wrap:wrap}
 .who-apps .is-off i{color:#9DB3B0}
 .who-apps .is-off span{color:#5A6B68}
 .who-note{margin-top:1.1rem;font-size:.9rem;color:var(--soft)}
-@media (max-width:1023px){.who-apps{grid-template-columns:repeat(3,1fr)}}
-@media (max-width:760px){.who-apps{grid-template-columns:repeat(2,1fr)}.who-apps li{padding:1.1rem 1rem 1.2rem;font-size:.8125rem}.who-apps strong{font-size:.95rem}}
+@media (max-width:739px), (max-width:1100px) and (orientation:portrait){.who-apps{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:739px), (max-width:1100px) and (orientation:portrait){.who-apps{grid-template-columns:repeat(2,1fr)}.who-apps li{padding:1.1rem 1rem 1.2rem;font-size:.8125rem}.who-apps strong{font-size:.95rem}}
 
 /* ---- One working day ---- */
 .day{--top:#FCE0CD;--bottom:#FFF3E8;background:linear-gradient(var(--top),var(--bottom)) fixed;color:#14201E;transition:color .3s}
@@ -328,7 +330,7 @@ html:not(.js) :is(.reel-row,.wall-row){width:auto;flex-wrap:wrap}
 .day time{font-weight:600;font-variant-numeric:tabular-nums}
 .day h3{font-size:clamp(1.5rem,2.6vw,2.2rem);line-height:1.15;letter-spacing:-.02em;font-weight:600;margin-top:.5rem}
 .day p{margin-top:.8rem;line-height:1.65;font-size:1.0625rem;max-width:29rem}
-@media (max-width:860px){
+@media (max-width:739px), (max-width:1100px) and (orientation:portrait){
     .day-in{grid-template-columns:1fr;gap:0}
     .day-sky{height:42svh;padding-block:5.25rem 0;z-index:1}
     .day-sky h2{font-size:1.5rem}
@@ -365,7 +367,7 @@ html:not(.js) :is(.reel-row,.wall-row){width:auto;flex-wrap:wrap}
 .show figure img{width:100%;height:100%;object-fit:cover;object-position:0 0;display:block}
 .show-phone{position:absolute;right:2%;bottom:-7%;width:17%;height:auto;border:.4rem solid #081716;border-radius:1.6rem;box-shadow:0 30px 60px -15px #000c;transform:translate3d(0,calc(var(--done,0)*600%),90px);opacity:calc(1 - var(--done,0)*5)}
 html:not(.js) .show figure{position:static;margin-bottom:1.5rem}html:not(.js) .show-deck{aspect-ratio:auto}
-@media (max-width:1023px){
+@media (max-width:739px), (max-width:1100px) and (orientation:portrait){
     .show-in{grid-template-columns:1fr;gap:2rem;padding-block:5.5rem 2rem;align-content:center}
     .js .show ol{display:grid;margin-top:1rem}
     .js .show li[data-item]{grid-area:1/1;opacity:0;visibility:hidden}
@@ -400,7 +402,7 @@ html:not(.js) .show figure{position:static;margin-bottom:1.5rem}html:not(.js) .s
 .price-plan summary{cursor:pointer;font-weight:500;color:var(--teal)}
 .price-plan details ul{margin-top:.8rem;color:var(--soft)}
 .price-plan .site-button{margin-top:auto}
-@media (max-width:860px){.price-plans{grid-template-columns:1fr}}
+@media (max-width:739px), (max-width:1100px) and (orientation:portrait){.price-plans{grid-template-columns:1fr}}
 
 /* ---- The end: a framed picture that opens to the edges as it comes up ---- */
 .last{--near:0;background:#F1F4F4}
@@ -416,7 +418,7 @@ html:not(.js) .show figure{position:static;margin-bottom:1.5rem}html:not(.js) .s
 .last li>i{display:grid;place-items:center;flex:none;width:3.4rem;height:3.4rem;border-radius:1rem;background:#fff;color:var(--teal);font-size:1.85rem}
 .last li strong{display:block;font-weight:600;font-size:1.1rem;line-height:1.3}
 .last li span{display:block;margin-top:.2rem;font-size:.9rem;line-height:1.45}
-@media (max-width:1023px){.last ol{grid-template-columns:1fr;gap:.6rem}.last li{padding:.9rem 1rem}.last li>i{width:2.8rem;height:2.8rem;font-size:1.5rem}.last-frame>img{object-position:72% 50%}.last-frame:after{background:linear-gradient(#1B0D08d9,#1B0D0899 38%,#1B0D0800 58%,#1B0D08bf)}}
+@media (max-width:739px), (max-width:1100px) and (orientation:portrait){.last ol{grid-template-columns:1fr;gap:.6rem}.last li{padding:.9rem 1rem}.last li>i{width:2.8rem;height:2.8rem;font-size:1.5rem}.last-frame>img{object-position:72% 50%}.last-frame:after{background:linear-gradient(#1B0D08d9,#1B0D0899 38%,#1B0D0800 58%,#1B0D08bf)}}
 
 /* ---- The footer ---- */
 .foot{background:var(--deep);color:#D5E5E2;font-size:.95rem}
@@ -428,13 +430,13 @@ html:not(.js) .show figure{position:static;margin-bottom:1.5rem}html:not(.js) .s
 .foot :is(nav a,.foot-end a):hover{color:#fff;text-decoration:underline;text-underline-offset:5px}
 .foot-end{display:flex;flex-wrap:wrap;gap:.6rem 1.75rem;padding-block:1.4rem;border-top:1px solid #ffffff24;font-size:.875rem}
 .foot-end span{margin-right:auto}
-@media (max-width:860px){.foot-top{grid-template-columns:1fr 1fr;gap:2rem 1.25rem;padding-block:3rem 2.25rem}.foot-top>div{grid-column:1/-1}.foot-end span{width:100%}}
+@media (max-width:739px), (max-width:1100px) and (orientation:portrait){.foot-top{grid-template-columns:1fr 1fr;gap:2rem 1.25rem;padding-block:3rem 2.25rem}.foot-top>div{grid-column:1/-1}.foot-end span{width:100%}}
 /* On a phone the first scene is the film and the words only. */
-@media (max-width:767px){
+@media (max-width:739px), (max-width:1100px) and (orientation:portrait){
     /* The pictures of the system stay away; two small cards fill the foot of the film. */
     .board-first{display:grid;top:auto;bottom:1.5rem;gap:.75rem;max-width:none;transform:translateY(calc(var(--go)*-2rem))}
     .board-first>:is(.piece-screen,.piece-phone,.piece-dots){display:none!important}
-    .board-first>div:is(.piece-lift,.piece-feed){position:relative;inset:auto;width:100%;max-width:26rem}
+    .board-first>div:is(.piece-lift,.piece-feed){position:relative;inset:auto;width:100%}
     .board-first>div.piece-lift{display:block!important;padding:1rem 1.15rem}
     .board-first .piece-lift-row{gap:1.5rem}
     .board-first .piece-lift-row p{gap:.6rem;font-size:.9rem}
@@ -443,6 +445,106 @@ html:not(.js) .show figure{position:static;margin-bottom:1.5rem}html:not(.js) .s
     .story-scene.is-first h1{text-wrap:wrap}
     .film.is-first:after{background:radial-gradient(120% 26rem at 50% 100%,#2F5D5Be6,#2F5D5B00 75%),linear-gradient(#0B1F1Dcc 0,#0B1F1Da6 42%,#0B1F1D66 56%,#0B1F1De6 80%,#0B1F1D 100%)}
 }
-/* A short phone has room for one card. */
-@media (max-width:767px) and (max-height:760px){.board-first>div.piece-lift{display:none!important}}
-@media (max-width:767px) and (max-height:600px){.board-first{display:none}}
+/* A short phone shows the same, only closer together. */
+@media (max-width:739px) and (max-height:760px), (max-width:1100px) and (orientation:portrait) and (max-height:760px){
+    .js .story-scene.is-first{top:5.4rem}
+    .story-scene.is-first h1{font-size:2.05rem}
+    .story-scene.is-first p{margin-top:.5rem;font-size:.9rem;line-height:1.45}
+    .story-scene.is-first .story-buttons{margin-top:1rem;gap:.6rem}
+    .board-first{bottom:.9rem;gap:.6rem}
+    .board-first>div.piece-feed{height:3.9rem}
+    .piece-feed>div{padding:.5rem .9rem .5rem .6rem}
+    .board-first>div.piece-lift{padding:.7rem 1rem}
+    .board-first .piece-lift-row{margin-top:.3rem}
+    .piece-donut{width:5.2rem}.piece-donut>b{font-size:.875rem}
+}
+@media (max-width:739px) and (max-height:640px), (max-width:1100px) and (orientation:portrait) and (max-height:640px){.story-hint{display:none!important}}
+/* A tablet shows what a computer shows, a size smaller. */
+@media (min-width:740px) and (orientation:landscape) and (max-width:1023px){
+    .site{--fit:.9}
+    .story-scenes,.passbook{width:43vw}
+    .story-scene.is-first{width:39.5vw}
+    .story-scene.is-first h1{text-wrap:wrap}
+    .story h1,.story h2{font-size:clamp(2.1rem,4.6vw,3rem)}
+    .story-scene p{font-size:1rem;line-height:1.55}
+    .board{width:28rem;transform-origin:100% 50%;transform:translateY(calc(-50% - var(--go)*4rem)) scale(var(--fit)) perspective(1400px) rotateY(calc(var(--px,0)*7deg - 6deg)) rotateX(calc(var(--py,0)*5deg + 1deg))}
+    .board-first{width:32rem;transform:translateY(calc(-50% - var(--go)*4rem)) scale(calc(var(--fit)*.94))}
+    .js .story-scene.is-first.is-on{transform:translateY(8rem)}
+}
+@media (min-width:740px) and (orientation:landscape) and (max-width:859px){.site{--fit:.79}.site-head nav{gap:1.1rem}}
+@media (min-width:740px) and (orientation:landscape) and (max-width:767px){.site{--fit:.73}}
+/* A phone that lies on its side. */
+@media (min-width:740px) and (orientation:landscape) and (max-height:500px), (min-width:1101px) and (max-height:500px){
+    .story-scenes{width:44vw}
+    .story h1,.story h2{font-size:1.85rem}
+    .story-scene p{margin-top:.5rem;font-size:.875rem;line-height:1.45}
+    .js .story-scene.is-first.is-on{transform:translateY(1rem)}
+    .story-icon,.passbook{display:none}
+    .board{width:28rem;transform-origin:100% 50%;transform:translateY(calc(-50% - var(--go)*4rem)) scale(.62) perspective(1400px) rotateY(calc(var(--px,0)*7deg - 6deg)) rotateX(calc(var(--py,0)*5deg + 1deg))}
+    .board-first{width:32rem;transform:translateY(calc(-50% - var(--go)*4rem)) scale(.7)}
+}
+.site-button{white-space:nowrap}
+.price-plans .site-button{white-space:normal}
+@media (max-width:359px){.site-head>div{gap:.5rem}.site-name{font-size:.92rem}.site-button.is-small{padding:.5rem .7rem;font-size:.75rem}}
+/* A small phone on its side has room for the words only. */
+@media (max-width:739px) and (max-height:500px), (max-width:1100px) and (orientation:portrait) and (max-height:500px){.js .board{display:none}.story h1,.story h2{font-size:1.8rem}.passbook{display:none}}
+/* In the scenes after the first, the piece above never reaches the words below it. */
+@media (max-width:739px) and (max-height:760px), (max-width:1100px) and (orientation:portrait) and (max-height:760px){.board:not(.board-first){top:5.2rem}.board:not(.board-first) .piece-stat{display:none}.story-words{gap:.8rem}}
+@media (max-width:739px) and (max-height:640px), (max-width:1100px) and (orientation:portrait) and (max-height:640px){.js .passbook{display:none}}
+@media (min-width:740px) and (orientation:landscape) and (max-width:1023px){.last li{display:grid;grid-template-columns:1fr;align-content:start;gap:.7rem}}
+/* A small tablet shows what a phone shows, a size larger. */
+@media (max-width:739px) and (min-width:540px) and (min-height:761px), (max-width:1100px) and (orientation:portrait) and (min-width:540px) and (min-height:761px){
+    .js .story-scene.is-first{top:clamp(7rem,15svh,11rem)}
+    .story h1,.story h2{font-size:clamp(3rem,8.6vw,4rem)}
+    .story-scene p{font-size:1.2rem;max-width:34rem}
+    .story-scenes{width:100%}
+    .story-scene.is-first .site-button{font-size:1.15rem;padding:1.15rem 2rem}
+    .board-first{gap:1rem;bottom:2rem}
+    .board-first>div.piece-feed{height:6rem}
+    .piece-feed>div{padding:1rem 1.5rem 1rem 1.1rem;gap:1.2rem;font-size:1.15rem;border-radius:1.6rem}
+    .piece-feed i{width:3.8rem;height:3.8rem;font-size:2rem;border-radius:1.1rem}
+    .piece-feed small{font-size:.95rem}.piece-feed b{font-size:1.4rem}
+    .board-first>div.piece-lift{padding:1.5rem 1.75rem 1.75rem;border-radius:1.6rem}
+    .piece-lift strong{font-size:1.2rem}
+    .piece-donut{width:11.5rem}.piece-donut>b{font-size:1.8rem}
+    .board-first .piece-lift-row{gap:3rem;margin-top:1rem}
+    .board-first .piece-lift-row p{gap:1.1rem;font-size:1.25rem}
+    .board:not(.board-first){top:6.5rem}
+}
+/* On a larger tablet held upright everything grows with the width, so an iPad looks like the phone and not empty. */
+@media (min-width:740px) and (max-width:1100px) and (orientation:portrait){html:has(.site){font-size:clamp(16px,min(2.25vw,1.55vh),23px)}.site{--half:50rem}}
+/* The card of the money says more where it stands alone: how much, and how it was paid. */
+.piece-lift small,.piece-lift em,.piece-lift-ways{display:none}
+@media (max-width:739px), (max-width:1100px) and (orientation:portrait){
+    .piece-lift small{display:block;margin-left:auto;font-weight:400;font-size:.75em}
+    .piece-lift em{display:inline;margin-left:auto;font-style:normal}
+    .piece-lift em+b{margin-left:0;min-width:2.6em;text-align:right}
+}
+@media (max-width:739px) and (min-height:801px), (max-width:1100px) and (orientation:portrait) and (min-height:801px){
+    .piece-lift-ways{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-top:.8rem;padding-top:.8rem;border-top:1px solid #14231F26}
+    .piece-lift-ways li{display:flex;align-items:center;gap:.5rem;font-size:.75rem;line-height:1.25}
+    .piece-lift-ways i{display:grid;place-items:center;flex:none;width:2rem;height:2rem;border-radius:.6rem;background:#fff;color:var(--teal);font-size:1.15rem}
+    .piece-lift-ways b{display:block;font-weight:600;font-size:.875rem;font-variant-numeric:tabular-nums}
+}
+/* Where there is room, site.js opens the other cards of a scene under the main one, and says how large all may be. */
+@media (max-width:739px), (max-width:1100px) and (orientation:portrait){
+    .board:not(.board-first){margin-top:var(--down,0px)}
+    .board:not(.board-first) .piece{zoom:var(--size,1)}
+    .board.is-full>div:nth-child(2){grid-template-columns:1fr 1.25fr}
+    .board.is-full>div:nth-child(2)>.piece{display:block!important}
+    .board.is-full .piece-stat>span{display:block;margin-top:.3rem}
+    .board.is-full .piece-stat b{margin-top:.6rem;font-size:1.3rem;white-space:normal}
+    .board.is-full .piece-bars{height:5.2rem}.board.is-full .piece-ring{width:6rem;margin-block:.4rem}.board.is-full .piece-ring b{font-size:.8rem}
+}
+@media (min-width:540px) and (max-width:1100px) and (orientation:portrait) and (min-height:761px){
+    .piece-lift-ways{gap:1rem;margin-top:1.3rem;padding-top:1.2rem}
+    .piece-lift-ways li{font-size:1rem;gap:.8rem}
+    .piece-lift-ways i{width:3rem;height:3rem;font-size:1.6rem;border-radius:.9rem}
+    .piece-lift-ways b{font-size:1.2rem}
+    .piece-donut{width:9.5rem}.piece-donut>b{font-size:1.55rem}
+    .passbook{zoom:1.12}
+}
+@media (min-width:540px) and (max-width:1100px) and (orientation:portrait) and (max-height:1000px){.piece-lift-ways{display:none}}
+@media (max-width:389px){.board-first{grid-template-columns:minmax(0,1fr)}.piece-lift em{display:none}.piece-lift em+b{margin-left:auto}.board-first .piece-lift-row{gap:1.1rem}}
+@media (max-width:349px){.piece-lift small{display:none}}
+@media (max-width:539px) and (min-height:801px) and (max-height:860px){.story-hint{display:none!important}}
