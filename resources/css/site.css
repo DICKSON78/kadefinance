@@ -430,4 +430,19 @@ html:not(.js) .show figure{position:static;margin-bottom:1.5rem}html:not(.js) .s
 .foot-end span{margin-right:auto}
 @media (max-width:860px){.foot-top{grid-template-columns:1fr 1fr;gap:2rem 1.25rem;padding-block:3rem 2.25rem}.foot-top>div{grid-column:1/-1}.foot-end span{width:100%}}
 /* On a phone the first scene is the film and the words only. */
-@media (max-width:767px){.board-first{display:none}}
+@media (max-width:767px){
+    /* The pictures of the system stay away; two small cards fill the foot of the film. */
+    .board-first{display:grid;top:auto;bottom:1.5rem;gap:.75rem;max-width:none;transform:translateY(calc(var(--go)*-2rem))}
+    .board-first>:is(.piece-screen,.piece-phone,.piece-dots){display:none!important}
+    .board-first>div:is(.piece-lift,.piece-feed){position:relative;inset:auto;width:100%;max-width:26rem}
+    .board-first>div.piece-lift{display:block!important;padding:1rem 1.15rem}
+    .board-first .piece-lift-row{gap:1.5rem}
+    .board-first .piece-lift-row p{gap:.6rem;font-size:.9rem}
+    /* The first words stand where the cards are on a wide screen. */
+    .js .story-scene.is-first{position:absolute;top:clamp(6rem,17svh,9.5rem);left:0;right:0}
+    .story-scene.is-first h1{text-wrap:wrap}
+    .film.is-first:after{background:radial-gradient(120% 26rem at 50% 100%,#2F5D5Be6,#2F5D5B00 75%),linear-gradient(#0B1F1Dcc 0,#0B1F1Da6 42%,#0B1F1D66 56%,#0B1F1De6 80%,#0B1F1D 100%)}
+}
+/* A short phone has room for one card. */
+@media (max-width:767px) and (max-height:760px){.board-first>div.piece-lift{display:none!important}}
+@media (max-width:767px) and (max-height:600px){.board-first{display:none}}

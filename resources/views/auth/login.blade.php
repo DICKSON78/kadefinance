@@ -72,7 +72,7 @@
     </button>
 </form>
 
-<button type="button" class="kade-btn kade-btn-outline w-full justify-center mt-3" data-install hidden><i class="ph ph-download-simple"></i> Install the app on this computer</button>
+<button type="button" class="kade-btn kade-btn-outline w-full justify-center mt-3 max-md:hidden!" data-install hidden><i class="ph ph-download-simple"></i> Install the app on this computer</button>
 
 <!-- Sign Up Link -->
 <div class="mt-10 text-center">
