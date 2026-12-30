@@ -16,23 +16,23 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('backup:run', ['--quiet' => true])
+Schedule::command('backup:run', ['--quiet'])
     ->dailyAt('02:00')
     ->timezone('Africa/Dar_es_Salaam')
     ->onFailure(function () {
         logger()->error('Scheduled backup failed.');
     });
 
-Schedule::command('backup:clean', ['--quiet' => true])
+Schedule::command('backup:clean', ['--quiet'])
     ->dailyAt('03:30')
     ->timezone('Africa/Dar_es_Salaam');
 
 // Emails ALERTS_TO when the newest backup is older than a day.
-Schedule::command('backup:monitor', ['--quiet' => true])
+Schedule::command('backup:monitor', ['--quiet'])
     ->dailyAt('08:30')
     ->timezone('Africa/Dar_es_Salaam');
 
-Schedule::command('payments:confirm', ['--quiet' => true])
+Schedule::command('payments:confirm', ['--quiet'])
     ->everyFiveMinutes()
     ->withoutOverlapping(10);
 
@@ -46,11 +46,11 @@ Schedule::call(function (): void {
     DB::table('webhook_deliveries')->where('status', '!=', 'Waiting')->where('created_at', '<', now()->subDays(30))->delete();
 })->name('connections:clean')->dailyAt('04:00');
 
-Schedule::command('portfolio:maintenance', ['--quiet' => true])
+Schedule::command('portfolio:maintenance', ['--quiet'])
     ->dailyAt('01:00')
     ->timezone('Africa/Dar_es_Salaam');
 
-Schedule::command('notifications:repayment-reminders', ['--quiet' => true])
+Schedule::command('notifications:repayment-reminders', ['--quiet'])
     ->dailyAt('07:00')
     ->timezone('Africa/Dar_es_Salaam');
 
@@ -61,18 +61,18 @@ Schedule::call(fn () => app(Mailings::class)->sendDue())->name('mailings:send')-
 
 // Emails written for a later time, and the new mail of each institution.
 Schedule::call(fn () => app(Mailbox::class)->sendDue())->name('mail:send-later')->everyMinute()->withoutOverlapping(15);
-Schedule::command('mail:fetch', ['--quiet' => true])->everyTwoMinutes()->withoutOverlapping(15)->runInBackground();
+Schedule::command('mail:fetch', ['--quiet'])->everyTwoMinutes()->withoutOverlapping(15)->runInBackground();
 
-Schedule::command('collections:remind', ['--quiet' => true])
+Schedule::command('collections:remind', ['--quiet'])
     ->dailyAt('09:00')
     ->timezone('Africa/Dar_es_Salaam')
     ->withoutOverlapping(60);
 
-Schedule::command('saas:renew', ['--quiet' => true])
+Schedule::command('saas:renew', ['--quiet'])
     ->dailyAt('00:30')
     ->timezone('Africa/Dar_es_Salaam');
 
-Schedule::command('insurance:reminders', ['--quiet' => true])
+Schedule::command('insurance:reminders', ['--quiet'])
     ->dailyAt('08:00')
     ->timezone('Africa/Dar_es_Salaam');
 
