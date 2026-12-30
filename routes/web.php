@@ -167,6 +167,7 @@ Route::get('/email/verify/{user}/{hash}', function (User $user, string $hash) {
 // ============ Legal pages ============
 Route::view('/terms', 'legal.terms')->name('terms');
 Route::view('/privacy', 'legal.privacy')->name('privacy');
+Route::view('/credits', 'legal.credits')->name('credits');
 
 // ============ Pages for the clients of an institution ============
 Route::middleware('client.pages:apply')->controller(ApplyController::class)->prefix('apply/{code}')->group(function () {

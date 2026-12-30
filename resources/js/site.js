@@ -1,13 +1,24 @@
 import '../css/site.css';
-import coins from './site/coins';
+import glide from './site/glide';
 
-const isStill = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const isSmall = innerWidth < 860;
 const all = (selector, root = document) => [...root.querySelectorAll(selector)];
 const hold = (low, value, high) => Math.min(high, Math.max(low, value));
 /** How far the reader is through a tall section, from 0 to 1. */
 const through = box => hold(0, -box.getBoundingClientRect().top / Math.max(1, box.offsetHeight - innerHeight), 1);
 const onScreen = (box, tell, options) => new IntersectionObserver(entries => entries.forEach(entry => tell(entry.isIntersecting, entry.target)), options).observe(box);
 const watchers = [];
+const ease = k => k * k * (3 - 2 * k);
+
+glide();
+all('[data-rest]').forEach(one => onScreen(one, seen => one.classList.toggle('is-moving', seen)));
+
+/* ---------- Words that rise one after another ---------- */
+all('[data-words], .story h1, .story h2').forEach(title => {
+    title.innerHTML = title.textContent.trim().split(/\s+/).map((word, i) => `<span class="word"><span style="--w:${i}">${word.replace(/[&<>]/g, one => `&#${one.charCodeAt(0)};`)}</span></span>`).join(' ');
+    title.matches('[data-words]') && onScreen(title, seen => seen && title.classList.add('is-seen'), { rootMargin: '0px 0px -12% 0px' });
+});
+all('[data-rise]').forEach(one => onScreen(one, seen => seen && one.classList.add('is-seen'), { rootMargin: '0px 0px -8% 0px' }));
 
 /* ---------- One shilling, followed ---------- */
 const story = document.querySelector('[data-story]');
@@ -15,9 +26,12 @@ if (story) {
     const scenes = all('[data-scene]', story);
     const lines = all('[data-line]', story);
     const totals = all('[data-total]', story);
-    const canvas = story.querySelector('canvas');
-    const stage = coins(canvas, isStill);
     const last = scenes.length - 1;
+    const films = all('[data-film]', story);
+    const marks = all('[data-marks]', story);
+    const rim = story.querySelector('[data-rim]');
+    const video = story.querySelector('video');
+    const box = story.firstElementChild;
     let shown = 0;
     let written = -1;
     let counting = 0;
@@ -26,7 +40,7 @@ if (story) {
         const [from, start] = [shown, performance.now()];
         cancelAnimationFrame(counting);
         const tick = now => {
-            const k = isStill ? 1 : hold(0, (now - start) / 700, 1);
+            const k = hold(0, (now - start) / 700, 1);
             shown = Math.round(from + (goal - from) * (1 - (1 - k) ** 3));
             totals.forEach(one => { one.textContent = shown.toLocaleString('en-US'); });
             if (k < 1) { counting = requestAnimationFrame(tick); }
@@ -34,24 +48,55 @@ if (story) {
         counting = requestAnimationFrame(tick);
     };
 
+    const dress = film => {
+        const picture = film.querySelector('img[data-src]');
+        if (picture) { picture.src = isSmall ? picture.dataset.srcSmall : picture.dataset.src; delete picture.dataset.src; }
+    };
+    const roll = on => {
+        if (on) { video.src || (video.src = isSmall ? video.dataset.small : video.dataset.large); video.play().catch(() => {}); } else { video.pause(); }
+    };
+    onScreen(video.parentElement, seen => roll(seen && story.dataset.at < 2));
+
     watchers.push(() => {
         const place = through(story) * last;
         const now = Math.round(place);
-        stage?.go(place);
         scenes.forEach((scene, i) => { scene.classList.toggle('is-on', i === now); scene.inert = i !== now; });
+
+        // The next picture opens through a growing coin, and the cards change with it.
+        const step = Math.min(last - 1, Math.floor(place));
+        const k = ease(hold(0, (place - step - 0.32) / 0.56, 1));
+        const [x, y] = innerWidth < 1024 ? [0.5, 0.29] : [0.71, 0.515];
+        const radius = k * Math.hypot(Math.max(x, 1 - x) * box.clientWidth, Math.max(y, 1 - y) * box.clientHeight);
+        films.forEach((film, i) => {
+            film.style.visibility = i === step || (i === step + 1 && k > 0) ? 'visible' : 'hidden';
+            film.style.clipPath = i === step + 1 && k < 1 ? `circle(${radius}px at ${x * 100}% ${y * 100}%)` : '';
+            // A slow push in, for as long as the picture is up.
+            film.firstElementChild.style.transform = `scale(${1.03 + hold(0, place - i + 0.7, 1.8) * 0.09})`;
+            i <= place + 1.3 && dress(film);
+        });
+        rim.style.opacity = k > 0.001 ? hold(0, (box.clientWidth * 0.36 - radius) / 90, 1) : 0;
+        rim.style.transform = `translate(${x * box.clientWidth}px,${y * box.clientHeight}px) scale(${radius / 500}) rotate(${place * 220}deg)`;
+        box.style.setProperty('--shut', Math.sin(Math.PI * k).toFixed(3));
+        marks.forEach((list, i) => {
+            const d = place - i;
+            list.classList.toggle('is-on', Math.abs(d) < 0.42);
+            list.classList.toggle('is-past', d >= 0.42);
+            list.style.setProperty('--go', hold(-1, d, 1).toFixed(3));
+        });
         if (now !== written) {
             written = now;
+            roll(now < 2);
             story.dataset.at = now;
             lines.forEach(line => line.classList.toggle('is-written', Number(line.dataset.line) <= now));
             count(lines.reduce((sum, line) => sum + (Number(line.dataset.line) <= now ? Number(line.dataset.amount) : 0), 0));
         }
     });
-    onScreen(canvas, seen => stage?.play(seen && ! document.hidden));
-    document.addEventListener('visibilitychange', () => stage?.play(! document.hidden && story.getBoundingClientRect().bottom > 0));
     if (matchMedia('(hover: hover)').matches) {
-        const box = canvas.parentElement;
-        box.addEventListener('pointermove', event => stage?.point(event.clientX / innerWidth * 2 - 1, 1 - (event.clientY - box.getBoundingClientRect().top) / box.clientHeight * 2));
-        box.addEventListener('pointerleave', () => stage?.point(9, 9));
+        box.addEventListener('pointermove', event => {
+            const [x, y] = [event.clientX / innerWidth * 2 - 1, 1 - (event.clientY - box.getBoundingClientRect().top) / box.clientHeight * 2];
+            box.style.setProperty('--px', x.toFixed(3));
+            box.style.setProperty('--py', y.toFixed(3));
+        });
     }
 }
 
@@ -95,11 +140,57 @@ if (day) {
     });
 }
 
-/* ---------- The screen that stands up ---------- */
-const desk = document.querySelector('[data-desk]');
-if (desk && ! isStill) {
-    watchers.push(() => desk.style.setProperty('--up', hold(0, (innerHeight - desk.getBoundingClientRect().top) / (innerHeight * 0.85), 1).toFixed(3)));
+/* ---------- Photos and functions slide past, each row its own way ---------- */
+all('[data-reel]').forEach(reel => {
+    const rows = all('[data-slide]', reel);
+    watchers.push(() => {
+        const box = reel.getBoundingClientRect();
+        if (box.bottom < -200 || box.top > innerHeight + 200) { return; }
+        const k = hold(0, (innerHeight - box.top) / (innerHeight + box.height), 1);
+        rows.forEach((row, i) => {
+            const room = Math.max(0, row.scrollWidth - innerWidth);
+            const way = Number(row.dataset.slide) < 0 ? k : 1 - k;
+            row.style.transform = `translate3d(${-room * (isSmall ? 0.2 + way * 0.45 : way)}px,0,0)`;
+        });
+    });
+});
+
+/* ---------- The coin with a photo in it rolls a little ---------- */
+const turn = document.querySelector('[data-turn]');
+turn && watchers.push(() => turn.style.setProperty('--turn', `${(turn.getBoundingClientRect().top * 0.12).toFixed(1)}deg`));
+
+/* ---------- The screens: a deck that is dealt while the reader scrolls ---------- */
+const show = document.querySelector('[data-show]');
+if (show) {
+    const screens = all('[data-screen]', show);
+    const items = all('[data-item]', show);
+    watchers.push(() => {
+        const box = show.getBoundingClientRect();
+        if (box.bottom < -100 || box.top > innerHeight + 100) { return; }
+        const raw = through(show) * (screens.length - 1);
+        // Each screen lies still for a while before the next one comes.
+        const place = Math.floor(raw) + ease(hold(0, (raw % 1 - 0.3) / 0.5, 1));
+        screens.forEach((screen, i) => {
+            const d = i - place;
+            const back = Math.max(0, -d);
+            const wait = hold(0, d, 1);
+            screen.style.transform = `translate3d(${wait * 12}%,${wait * 118 - back * 5.5}%,${-back * 110}px) rotateX(${wait * -34}deg) rotateY(${isSmall ? 0 : -9 + wait * 20}deg) rotateZ(${wait * 7}deg)`;
+            screen.style.opacity = d >= 1 ? 0 : hold(0, 3.2 - back, 1);
+            screen.style.setProperty('--dim', hold(0, back * 0.32, 0.8));
+        });
+        const now = Math.round(place);
+        items.forEach((item, i) => item.classList.toggle('is-on', i === now));
+        show.style.setProperty('--done', raw / (screens.length - 1));
+    });
 }
+
+/* ---------- The last picture: the sun goes down behind the words ---------- */
+const end = document.querySelector('[data-last]');
+end && watchers.push(() => end.style.setProperty('--near', hold(0, (innerHeight - end.getBoundingClientRect().top) / (innerHeight + end.offsetHeight * 0.4), 1).toFixed(3)));
+
+/* ---------- How much of the page has been read ---------- */
+const read = document.querySelector('[data-read]');
+read && watchers.push(() => { read.style.transform = `scaleX(${scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight)})`; });
 
 let waiting = false;
 const look = () => { waiting = false; watchers.forEach(watch => watch()); };

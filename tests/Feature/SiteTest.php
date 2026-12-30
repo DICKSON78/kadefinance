@@ -28,4 +28,19 @@ class SiteTest extends TestCase
             $this->assertSame([], array_diff($kind['apps'], array_keys(AppRegistry::forInstitutions())), $kind['name']);
         }
     }
+
+    public function test_every_photo_on_the_website_names_who_took_it(): void
+    {
+        $html = $this->get(route('landing'))->assertOk()->getContent();
+        preg_match_all('~/images/site/([\w-]+)\.(?:webp|mp4)~', $html, $found);
+        $ours = ['desk', 'phone', 'film', 'film-small'];
+        $credits = $this->get(route('credits'))->assertOk();
+
+        foreach (array_unique($found[1]) as $name) {
+            $this->assertNotEmpty(glob(public_path("images/site/{$name}.*")), $name);
+            if (! in_array($name, $ours, true) && ! str_starts_with($name, 'screen-')) {
+                $credits->assertSee(config('pictures.'.str_replace(['-small', '-wide'], '', $name).'.source') ?? $this->fail("No credit for {$name}"), false);
+            }
+        }
+    }
 }
