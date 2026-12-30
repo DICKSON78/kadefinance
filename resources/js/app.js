@@ -1,6 +1,8 @@
 import Alpine from 'alpinejs';
 import mailbox from './mailbox';
 import { letterEditor, letterStart, signaturePad } from './letters';
+import install from './install';
+import lists from './lists';
 import photo from './photo';
 import steps from './steps';
 
@@ -108,3 +110,5 @@ Alpine.data('signaturePad', signaturePad);
 
 Alpine.start();
 steps();
+install();
+lists();

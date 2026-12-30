@@ -18,10 +18,12 @@ use App\Models\StaffLoan;
 use App\Models\StatutoryPayment;
 use App\Services\JournalPoster;
 use App\Services\Payroll;
+use App\Services\PdfPaper;
 use App\Support\Tenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -472,10 +474,15 @@ class PayrollController extends Controller
             ->with($salary->status === 'Cancelled' ? 'success' : 'error', $msg);
     }
 
-    public function payslip(PayrollSalary $salary)
+    public function payslip(Request $request, PayrollSalary $salary): View|Response
     {
-        return view('payroll.payslip', [
-            'salary' => $salary->load(['employee', 'breakdowns.payhead', 'run']),
-        ]);
+        $salary->load(['employee', 'breakdowns.payhead', 'run']);
+
+        return $request->query('view') === 'pdf' ? self::payslipPdf($salary) : view('payroll.payslip', ['salary' => $salary]);
+    }
+
+    public static function payslipPdf(PayrollSalary $salary): Response
+    {
+        return PdfPaper::download('payroll.payslip_pdf', ['salary' => $salary, 'institution' => Tenant::institution()], 'Payslip_'.$salary->employee->emp_no.'_'.$salary->payroll_month.'.pdf', 'landscape', 'A5');
     }
 }

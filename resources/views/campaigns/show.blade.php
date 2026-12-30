@@ -21,7 +21,7 @@
     </dl></section>
 </div>
 <section class="card"><div class="p-5 flex flex-wrap items-center justify-between gap-2"><h2 class="font-semibold">Messages</h2><p class="text-sm text-gray-600">@forelse($counts as $status => $count){{ $loop->first ? '' : ', ' }}{{ number_format($count) }} {{ strtolower($status) }}@empty None yet @endforelse</p></div>
-    <div class="overflow-x-auto"><table class="kade-table"><thead><tr><th>Client</th><th>Message</th><th>Written</th><th>Status</th></tr></thead><tbody>
+    <x-list-tools :rows="$messages" /><div class="overflow-x-auto"><table class="kade-table"><thead><tr><th>Client</th><th>Message</th><th>Written</th><th>Status</th></tr></thead><tbody>
     @forelse($messages as $message)<tr><td class="whitespace-nowrap">@if($message->client)<a class="hover:underline" href="{{ route('clients.show', $message->client) }}">{{ $message->client->full_name }}</a>@else Removed @endif</td><td class="min-w-64">{{ Str::limit($message->text, 160) }}</td><td class="whitespace-nowrap">{{ $message->created_at->format('d M Y H:i') }}</td><td><span class="badge badge-{{ ['Sent' => 'green', 'Failed' => 'red', 'Waiting' => 'amber'][$message->status] ?? 'gray' }}">{{ $message->status }}</span></td></tr>
     @empty<tr><td colspan="4"><x-empty icon="ph-chat-circle-text" title="No messages yet" subtitle="They show here once the campaign has run." /></td></tr>@endforelse
 </tbody></table></div></section>

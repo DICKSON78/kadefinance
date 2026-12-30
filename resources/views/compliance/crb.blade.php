@@ -24,10 +24,11 @@
     </div>
 </div>
 
-<div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6 no-print">
-    <x-stat-card icon="ph-check-circle" label="Consented Borrowers" value="{{ $consented }}" />
-    <x-stat-card icon="ph-minus-circle" label="Excluded (no consent)" value="{{ $excluded }}" />
-    <x-stat-card icon="ph-table" label="Records to Report" value="{{ count($borrowers) }}" />
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6 no-print">
+    <x-stat-card icon="ph-check-circle" label="Consented Borrowers" value="{{ $consented }}" hint2="Can be sent to the bureau" />
+    <x-stat-card icon="ph-minus-circle" label="Excluded (no consent)" value="{{ $excluded }}" hint2="They did not agree" />
+    <x-stat-card icon="ph-table" label="Records to Report" value="{{ count($borrowers) }}" hint2="In this file" />
+    <x-stat-card icon="ph-percent" label="Gave consent" value="{{ $consented + $excluded > 0 ? round($consented / ($consented + $excluded) * 100) : 0 }}%" hint2="Of all borrowers here" />
 </div>
 
 <div class="card">

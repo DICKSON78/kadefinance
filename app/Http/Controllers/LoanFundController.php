@@ -195,7 +195,7 @@ class LoanFundController extends Controller
             $query->where('loan_fund_account_id', $request->account_id);
         }
 
-        $transactions = $query->orderByDesc('transaction_date')->orderByDesc('id')->paginate(25)->withQueryString();
+        $transactions = $query->orderByDesc('transaction_date')->orderByDesc('id')->listing();
         $accounts = LoanFundAccount::where('status', 'Active')->orderBy('name')->get();
 
         return view('accounting.loan_fund_history', compact('transactions', 'accounts'));

@@ -2,7 +2,9 @@
 @section('title', 'Tasks - FedhaDesk')
 @section('content')
 @php $keep = array_filter(['officer' => $officer]); @endphp
-<x-page-head title="Tasks" subtitle="Calls, visits and everything else you promised"><x-slot:actions>@can('crm.manage')<form method="GET" class="w-44"><input type="hidden" name="show" value="{{ $show }}"><x-form.select name="officer" aria-label="Whose tasks" onchange="this.form.submit()"><option value="">Everybody</option>@foreach($officers as $one)<option value="{{ $one->id }}" @selected($officer === $one->id)>{{ $one->name }}</option>@endforeach</x-form.select></form>@endcan <button type="button" class="kade-btn kade-btn-primary" onclick="openModal('newTask')"><i class="ph ph-plus"></i> New task</button></x-slot:actions></x-page-head>
+<x-page-head title="Tasks" subtitle="Calls, visits and everything else you promised"><x-slot:actions>@can('crm.manage')<form method="GET" class="w-44"><input type="hidden" name="show" value="{{ $show }}"><x-form.select name="officer" aria-label="Whose tasks"><option value="">Everybody</option>@foreach($officers as $one)<option value="{{ $one->id }}" @selected($officer === $one->id)>{{ $one->name }}</option>@endforeach</x-form.select></form>@endcan <button type="button" class="kade-btn kade-btn-primary" onclick="openModal('newTask')"><i class="ph ph-plus"></i> New task</button></x-slot:actions></x-page-head>
+
+<x-stat-cards :cards="$cards" />
 <div class="flex flex-wrap gap-2 mb-4">@foreach(['now' => 'Today and late ('.$counts['now'].')', 'next' => 'Coming ('.$counts['next'].')', 'calendar' => 'Calendar', 'done' => 'Done'] as $key => $label)<a href="{{ route('crm.tasks', ['show' => $key] + $keep) }}" class="kade-chip {{ $show === $key ? 'active' : '' }}">{{ $label }}</a>@endforeach</div>
 @if($show === 'calendar')
     @php $first = $month->startOfMonth()->startOfWeek(); $last = $month->endOfMonth()->endOfWeek(); $byDay = $tasks->groupBy(fn ($task) => $task->due_on->toDateString()); $leadsByDay = $leads->groupBy(fn ($lead) => $lead->follow_up_on->toDateString()); @endphp
@@ -14,7 +16,8 @@
                 @foreach($leadsByDay->get($key, collect()) as $lead)<a href="{{ route('leads.show', $lead) }}" class="block truncate rounded px-1.5 py-0.5 mt-1 text-xs bg-amber-50 text-amber-900" title="Lead: {{ $lead->full_name }}">Lead: {{ $lead->full_name }}</a>@endforeach</div>@endfor
         </div></div></section>
 @else
-    <section class="card px-5 py-2"><ul class="divide-y divide-gray-100">@foreach($tasks as $task)@include('crm._task')@endforeach
+    <x-list-tools :rows="$tasks" />
+<section class="card px-5 py-2"><ul class="divide-y divide-gray-100">@foreach($tasks as $task)@include('crm._task')@endforeach
         @foreach($leads as $lead)<li class="py-3 flex items-start gap-3 text-sm"><i class="ph ph-user-focus text-lg mt-0.5 text-[#4E5186]" aria-hidden="true"></i><div class="min-w-0 flex-1"><p class="font-medium">Talk to {{ $lead->full_name }}</p><p class="text-gray-600">Lead, {{ $lead->phone }}. <span class="{{ $lead->follow_up_on->lt(today()) ? 'text-red-700 font-medium' : '' }}">{{ $lead->follow_up_on->format('d M Y') }}</span></p></div><a href="{{ route('leads.show', $lead) }}" class="kade-btn kade-btn-outline kade-btn-xs shrink-0">Open</a></li>@endforeach</ul>
         @if($tasks->isEmpty() && $leads->isEmpty())<x-empty icon="ph-check-circle" title="{{ $show === 'done' ? 'Nothing done yet' : 'Nothing here' }}" subtitle="{{ $show === 'now' ? 'You are up to date.' : '' }}" />@endif</section><div class="mt-4">{{ $tasks->links() }}</div>
 @endif

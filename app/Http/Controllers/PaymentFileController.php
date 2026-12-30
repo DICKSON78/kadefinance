@@ -15,12 +15,12 @@ class PaymentFileController extends Controller
 {
     public function index(): View
     {
-        return view('loans.payment_files', ['files' => PaymentFile::with('author')->latest('id')->paginate(20)]);
+        return view('loans.payment_files', ['files' => PaymentFile::with('author')->latest('id')->listing()]);
     }
 
     public function show(PaymentFile $file): View
     {
-        return view('loans.payment_file', ['file' => $file, 'payments' => $file->repayments()->withoutGlobalScope('not_reversed')->with('loan.client')->orderBy('id')->paginate(50)]);
+        return view('loans.payment_file', ['file' => $file, 'payments' => $file->repayments()->withoutGlobalScope('not_reversed')->with('loan.client')->orderBy('id')->listing()]);
     }
 
     public function template(): StreamedResponse

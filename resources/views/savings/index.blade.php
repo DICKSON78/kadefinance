@@ -18,10 +18,10 @@
 
 <!-- Stats -->
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="ph-piggy-bank" tone="brand" label="Total Accounts" value="{{ number_format($stats['total']) }}" />
-    <x-stat-card icon="ph-user-check" tone="green" label="Active" value="{{ number_format($stats['active']) }}" />
-    <x-stat-card icon="ph-coins" tone="gold" label="Total Balance" value="TZS {{ number_format($stats['balance']) }}" />
-    <x-stat-card icon="ph-percent" tone="blue" label="Interest Accrued" value="TZS {{ number_format($stats['interest_accrued']) }}" />
+    <x-stat-card icon="ph-piggy-bank" tone="brand" label="Total Accounts" value="{{ number_format($stats['total']) }}" hint2="Of all products" />
+    <x-stat-card icon="ph-user-check" tone="green" label="Active" value="{{ number_format($stats['active']) }}" :hint2="\App\Support\Money::share($stats['active'], $stats['total'], 'of all accounts')" />
+    <x-stat-card icon="ph-coins" tone="gold" label="Total Balance" value="TZS {{ number_format($stats['balance']) }}" :hint2="'About '.\App\Support\Money::short($stats['active'] > 0 ? $stats['balance'] / $stats['active'] : 0).' in each'" />
+    <x-stat-card icon="ph-percent" tone="blue" label="Interest Accrued" value="TZS {{ number_format($stats['interest_accrued']) }}" hint2="Earned, not paid in yet" />
 </div>
 
 <!-- Filters -->
@@ -55,7 +55,7 @@
 <!-- Accounts table -->
 @php $statusMap = ['Active' => 'green', 'Matured' => 'amber', 'Dormant' => 'gray', 'Closed' => 'red']; @endphp
 
-<x-data-card title="Accounts" :count="$accounts->total()">
+<x-data-card :rows="$accounts" title="Accounts" :count="$accounts->total()">
     <table class="kade-table">
         <thead>
             <tr>
@@ -75,7 +75,7 @@
                 <td class="font-semibold" style="color:#4E5186;">{{ $account->account_no }}</td>
                 <td>
                     <div class="cell-client">
-                        <x-avatar :name="$account->client?->full_name ?? ''" tone="gold" />
+                        <x-avatar :name="$account->client?->full_name ?? ''" />
                         <div>
                             <strong>{{ $account->client?->full_name ?? '—' }}</strong>
                             <small>{{ $account->client?->phone ?? '' }}</small>

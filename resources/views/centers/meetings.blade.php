@@ -30,7 +30,7 @@
         <div class="card-header">
             <h3 class="text-lg font-semibold text-gray-900">Meetings</h3>
         </div>
-        <div class="overflow-x-auto">
+        <x-list-tools :rows="$meetings" /><div class="overflow-x-auto">
             <table class="kade-table">
                 <thead>
                     <tr>

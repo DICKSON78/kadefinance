@@ -28,10 +28,10 @@
 </div>
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="ph-map-pin" label="Total Centers" value="{{ number_format($stats['total']) }}" />
-    <x-stat-card icon="ph-check-circle" label="Active" value="{{ number_format($stats['active']) }}" />
-    <x-stat-card icon="ph-users-three" label="Members" value="{{ number_format($stats['members']) }}" />
-    <x-stat-card icon="ph-calendar-dots" label="Meetings" value="{{ number_format($stats['meetings']) }}" />
+    <x-stat-card icon="ph-map-pin" label="Total Centers" value="{{ number_format($stats['total']) }}" hint2="Places where groups meet" />
+    <x-stat-card icon="ph-check-circle" label="Active" value="{{ number_format($stats['active']) }}" :hint2="\App\Support\Money::share($stats['active'], $stats['total'], 'of all centers')" />
+    <x-stat-card icon="ph-users-three" label="Members" value="{{ number_format($stats['members']) }}" :hint2="'About '.number_format($stats['total'] > 0 ? $stats['members'] / $stats['total'] : 0).' in each center'" />
+    <x-stat-card icon="ph-calendar-dots" label="Meetings" value="{{ number_format($stats['meetings']) }}" hint2="Recorded so far" />
 </div>
 
 <div class="card mb-6">
@@ -57,12 +57,12 @@
 @php $days = [1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday', 7 => 'Sunday']; @endphp
 
 <div class="card">
-    <div class="overflow-x-auto">
+    <x-list-tools :rows="$centers" /><div class="overflow-x-auto">
         <table class="kade-table">
             <thead>
                 <tr>
                     <th>Code</th>
-                    <th>Name</th>
+                    <th data-mark="ph-map-pin">Name</th>
                     <th>Meeting</th>
                     <th>Day / Time</th>
                     <th>Members</th>

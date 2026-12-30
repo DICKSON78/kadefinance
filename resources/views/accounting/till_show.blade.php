@@ -13,9 +13,9 @@
 </x-page-head>
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-lock-key-open" label="Started with" :value="'TZS '.number_format($session->opening_amount)" />
-    <x-stat-card icon="ph-arrow-down-left" label="Cash in" :value="'TZS '.number_format($lines->sum('debit'))" />
-    <x-stat-card icon="ph-arrow-up-right" label="Cash out" :value="'TZS '.number_format($lines->sum('credit'))" />
+    <x-stat-card icon="ph-lock-key-open" label="Started with" :value="'TZS '.number_format($session->opening_amount)" hint2="Money at opening" />
+    <x-stat-card icon="ph-arrow-down-left" label="Cash in" :value="'TZS '.number_format($lines->sum('debit'))" hint2="Received by this till" />
+    <x-stat-card icon="ph-arrow-up-right" label="Cash out" :value="'TZS '.number_format($lines->sum('credit'))" hint2="Paid out by this till" />
     <x-stat-card icon="ph-scales" :label="$session->closed_at ? 'Counted' : 'Should hold'" :value="'TZS '.number_format($session->counted_amount ?? $expected)" :hint2="$session->closed_at ? ($session->difference == 0 ? 'Matches' : 'Difference TZS '.number_format($session->difference)) : null" />
 </div>
 

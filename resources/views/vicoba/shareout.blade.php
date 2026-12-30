@@ -10,8 +10,8 @@
 @if($active)
 @foreach($plan['stops'] as $stop)<p class="notice notice-warning mb-3">{{ $stop }}</p>@endforeach
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-coins" label="Shares" :value="number_format($plan['shares'])" /><x-stat-card icon="ph-vault" label="Cash to share" :value="number_format($plan['fund'])" hint2="The loan fund" />
-    <x-stat-card icon="ph-chart-line-up" :label="$plan['profit'] < 0 ? 'Loss' : 'Profit'" :value="number_format(abs($plan['profit']))" /><x-stat-card icon="ph-tag" label="A share of {{ number_format($value) }} gets" :value="number_format($plan['per'], 2)" />
+    <x-stat-card icon="ph-coins" label="Shares" :value="number_format($plan['shares'])" hint2="Held by members" /><x-stat-card icon="ph-vault" label="Cash to share" :value="number_format($plan['fund'])" hint2="The loan fund" />
+    <x-stat-card icon="ph-chart-line-up" :label="$plan['profit'] < 0 ? 'Loss' : 'Profit'" :value="number_format(abs($plan['profit']))" hint2="Divided by shares" /><x-stat-card icon="ph-tag" label="A share of {{ number_format($value) }} gets" :value="number_format($plan['per'], 2)" hint2="With profit or loss" />
 </div>
 <section class="card"><div class="card-header"><h2 class="font-semibold">If the cycle ends today</h2></div><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
     <thead><tr><th>Member</th><th class="text-right">Shares</th><th class="text-right">Owes</th><th class="text-right">Shares left</th><th class="text-right">{{ $plan['profit'] < 0 ? 'Loss' : 'Profit' }}</th><th class="text-right">Gets</th><th class="hidden print:table-cell">Signature</th></tr></thead>

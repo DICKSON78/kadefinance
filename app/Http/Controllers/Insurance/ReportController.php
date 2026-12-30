@@ -46,13 +46,13 @@ class ReportController extends Controller
         return view('insurer.reports.premium', [
             'period' => $period,
             'totals' => (clone $query)->toBase()->selectRaw('COUNT(*) as number, SUM(premium) as premium, SUM(vat) as vat, SUM(levy + stamp_duty) as levy, SUM(total) as total, SUM(commission) as commission')->first(),
-            'rows' => $query->latest('id')->paginate(30)->withQueryString(),
+            'rows' => $query->latest('id')->listing(),
         ]);
     }
 
     public function closings(Closings $closings): View
     {
-        $rows = Closing::orderByDesc('closed_to')->paginate(24);
+        $rows = Closing::orderByDesc('closed_to')->listing();
         $last = Closing::orderByDesc('closed_to')->first();
 
         return view('insurer.reports.closings', [

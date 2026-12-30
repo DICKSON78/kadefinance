@@ -6,9 +6,11 @@
 @php use App\Support\Money; @endphp
 <x-page-head title="Money to return" subtitle="What borrowers paid above their loans, and deposits of loans that are over. The money is theirs." />
 
-<div class="grid grid-cols-2 gap-4 mb-4 max-w-2xl">
-    <x-stat-card icon="ph-users-three" label="Borrowers waiting" :value="number_format($waiting->count())" />
-    <x-stat-card icon="ph-hand-coins" label="To give back" :value="Money::short($waiting->sum('owed'))" />
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+    <x-stat-card icon="ph-users-three" label="Borrowers waiting" :value="number_format($waiting->count())" hint2="Paid more than they owed" />
+    <x-stat-card icon="ph-hand-coins" label="To give back" :value="Money::short($waiting->sum('owed'))" hint2="The money is theirs" />
+    <x-stat-card icon="ph-hand-deposit" label="Given back this month" :value="Money::short($month->amount)" :hint2="number_format($month->number).' '.Str::plural('time', (int) $month->number)" />
+    <x-stat-card icon="ph-check-circle" label="Given back this year" :value="Money::short($year->amount)" :hint2="number_format($year->number).' '.Str::plural('time', (int) $year->number)" />
 </div>
 
 <section class="card mb-4"><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
@@ -22,7 +24,7 @@
 @if($refunds->isNotEmpty())
 <section class="card">
     <div class="card-header"><h2 class="font-semibold">Given back</h2></div>
-    <div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
+    <x-list-tools :rows="$refunds" /><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
         <thead><tr><th>Date</th><th>Borrower</th><th>Loan</th><th>Through</th><th class="text-right">Amount</th><th></th></tr></thead>
         <tbody>@foreach($refunds as $refund)
             <tr><td>{{ $refund->paid_on->format('d M Y') }}</td><td>{{ $refund->loan?->client?->full_name }}</td><td>{{ $refund->loan?->loan_no }}{{ $refund->from_deposit ? ', deposit' : '' }}</td><td>{{ str_replace('_', ' ', $refund->payment_method) }}</td><td class="text-right tabular-nums font-semibold">{{ number_format($refund->amount, 2) }}</td>

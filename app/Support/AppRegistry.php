@@ -115,6 +115,10 @@ class AppRegistry
             if (is_string($middleware) && str_starts_with($middleware, 'can:') && ! Gate::forUser($user)->allows(substr($middleware, 4))) {
                 return false;
             }
+            // A screen of another app shows only while that app is installed.
+            if (is_string($middleware) && str_starts_with($middleware, 'app:') && Tenant::institution()?->appInstalled(substr($middleware, 4)) === false) {
+                return false;
+            }
             if ($middleware === 'super.admin' && ! $user->isSuperAdmin()) {
                 return false;
             }

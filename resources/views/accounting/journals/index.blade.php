@@ -10,6 +10,8 @@
     <x-slot:actions><a href="{{ route('accounting.journals.create') }}" class="kade-btn kade-btn-primary"><i class="ph ph-plus"></i> New entry</a></x-slot:actions>
 </x-page-head>
 
+<x-stat-cards :cards="$cards" />
+
 <div class="flex gap-2 mb-4 overflow-x-auto pb-1">
     @foreach([null => 'All', 'Draft' => 'Waiting to be posted', 'Posted' => 'Posted', 'Voided' => 'Voided'] as $status => $label)
         <a href="{{ route('accounting.journals', array_filter(['status' => $status] + request()->only('from', 'to', 'search'))) }}" class="kade-chip shrink-0 !px-4 !py-2 !text-sm {{ (string) request('status') === (string) $status ? 'active' : '' }}">{{ $label }} ({{ number_format($status ? $counts->get($status, 0) : $counts->sum()) }})</a>
@@ -28,7 +30,7 @@
 </section>
 
 <section class="card">
-    <div class="overflow-x-auto">
+    <x-list-tools :rows="$journals" /><div class="overflow-x-auto">
         <table class="kade-table">
             <thead><tr><th>Date</th><th>Journal</th><th>What for</th><th class="text-right">Lines</th><th class="text-right">Amount (TZS)</th><th>Status</th></tr></thead>
             <tbody>

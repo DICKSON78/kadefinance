@@ -22,10 +22,10 @@
 @endunless
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-money-wavy" label="Loans" value="{{ number_format($product->loans_count) }}" />
-    <x-stat-card icon="ph-check-circle" label="Active loans" value="{{ number_format($activeLoans) }}" />
-    <x-stat-card icon="ph-money-wavy" label="Disbursed" value="TZS {{ number_format($product->loans_sum_disbursed_amount ?? 0) }}" />
-    <x-stat-card icon="ph-wallet" label="Outstanding" value="TZS {{ number_format($outstanding) }}" />
+    <x-stat-card icon="ph-money-wavy" label="Loans" value="{{ number_format($product->loans_count) }}" hint2="Applications and loans" />
+    <x-stat-card icon="ph-check-circle" label="Active loans" value="{{ number_format($activeLoans) }}" :hint2="\App\Support\Money::share($activeLoans, $product->loans_count, 'of all')" />
+    <x-stat-card icon="ph-money-wavy" label="Disbursed" value="TZS {{ number_format($product->loans_sum_disbursed_amount ?? 0) }}" hint2="Since the start" />
+    <x-stat-card icon="ph-wallet" label="Outstanding" value="TZS {{ number_format($outstanding) }}" hint2="On active loans" />
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">

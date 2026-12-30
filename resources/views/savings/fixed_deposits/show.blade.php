@@ -52,10 +52,10 @@
 
 <!-- Stats -->
 <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="ph-coins" tone="brand" label="Principal" value="TZS {{ number_format($deposit->principal_amount) }}" />
-    <x-stat-card icon="ph-percent" tone="green" label="Expected Interest" value="TZS {{ number_format($deposit->expected_interest) }}" />
-    <x-stat-card icon="ph-money-wavy" tone="gold" label="Maturity Amount" value="TZS {{ number_format($deposit->maturity_amount) }}" />
-    <x-stat-card icon="ph-hourglass-medium" tone="blue" label="Days Remaining" value="{{ $deposit->status === 'Closed' ? '—' : number_format($daysRemaining) }}" />
+    <x-stat-card icon="ph-coins" tone="brand" label="Principal" value="TZS {{ number_format($deposit->principal_amount) }}" :hint2="'Since '.$deposit->start_date?->format('d M Y')" />
+    <x-stat-card icon="ph-percent" tone="green" label="Expected Interest" value="TZS {{ number_format($deposit->expected_interest) }}" :hint2="(float) $deposit->interest_rate.'% a year'" />
+    <x-stat-card icon="ph-money-wavy" tone="gold" label="Maturity Amount" value="TZS {{ number_format($deposit->maturity_amount) }}" hint2="Principal and interest" />
+    <x-stat-card icon="ph-hourglass-medium" tone="blue" label="Days Remaining" value="{{ $deposit->status === 'Closed' ? '—' : number_format($daysRemaining) }}" :hint2="'Until '.$deposit->maturity_date?->format('d M Y')" />
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">

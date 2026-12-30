@@ -10,6 +10,7 @@ use App\Models\Coa;
 use App\Models\JournalEntry;
 use App\Models\JournalEntryLine;
 use App\Services\JournalPoster;
+use App\Services\ListCards;
 use App\Services\YearEnd;
 use App\Support\Csv;
 use App\Support\ReportPeriod;
@@ -45,8 +46,8 @@ class JournalController extends Controller
             $query->where(fn ($found) => $found->where('journal_no', 'like', "%{$request->search}%")->orWhere('description', 'like', "%{$request->search}%"));
         }
 
-        return view('accounting.journals.index', [
-            'journals' => $query->orderByDesc('entry_date')->orderByDesc('id')->paginate(25)->withQueryString(),
+        return view('accounting.journals.index', ['cards' => app(ListCards::class)->journals(),
+            'journals' => $query->orderByDesc('entry_date')->orderByDesc('id')->listing(search: false),
             'counts' => JournalEntry::selectRaw('status, COUNT(*) as entries')->groupBy('status')->pluck('entries', 'status'),
         ]);
     }

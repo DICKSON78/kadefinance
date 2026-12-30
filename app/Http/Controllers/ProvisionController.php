@@ -35,7 +35,7 @@ class ProvisionController extends Controller
             $historyQuery->whereDate('provision_date', $request->date);
         }
 
-        $history = $historyQuery->orderByDesc('provision_date')->orderByDesc('id')->paginate(25)->withQueryString();
+        $history = $historyQuery->orderByDesc('provision_date')->orderByDesc('id')->listing();
         $dates = LoanProvision::where('status', 'Active')->orderByDesc('provision_date')->pluck('provision_date')->unique();
 
         $preview = session('provision_preview');

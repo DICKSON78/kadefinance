@@ -18,7 +18,7 @@ class SavingsProductController extends Controller
 {
     public function index()
     {
-        $products = SavingsProduct::withCount('accounts')->orderByDesc('id')->paginate(20);
+        $products = SavingsProduct::withCount('accounts')->orderByDesc('id')->listing();
 
         return view('savings.products.index', compact('products'));
     }
@@ -47,13 +47,13 @@ class SavingsProductController extends Controller
         return view('savings.products.show', [
             'product' => $product->loadCount(['accounts', 'accounts as active_accounts_count' => fn ($query) => $query->where('status', 'Active')])
                 ->loadSum('accounts', 'balance'),
-            'accounts' => $product->accounts()->with('client')->latest('id')->paginate(20),
+            'accounts' => $product->accounts()->with('client')->latest('id')->listing(),
             'running' => match ($product->type) {
                 'fixed_deposit' => ['count' => FixedDeposit::where('product_id', $product->id)->whereIn('status', ['Active', 'Matured'])->count(), 'money' => (float) FixedDeposit::where('product_id', $product->id)->whereIn('status', ['Active', 'Matured'])->sum('principal_amount')],
                 'recurring_deposit' => ['count' => RecurringDeposit::where('product_id', $product->id)->whereIn('status', ['Active', 'Matured'])->count(), 'money' => (float) RecurringDeposit::where('product_id', $product->id)->sum('balance')],
                 default => null,
             },
-            'deposits' => $product->type === 'savings' ? null : ($product->type === 'fixed_deposit' ? FixedDeposit::query() : RecurringDeposit::query())->where('product_id', $product->id)->with('client')->latest('id')->paginate(20),
+            'deposits' => $product->type === 'savings' ? null : ($product->type === 'fixed_deposit' ? FixedDeposit::query() : RecurringDeposit::query())->where('product_id', $product->id)->with('client')->latest('id')->listing(),
         ]);
     }
 

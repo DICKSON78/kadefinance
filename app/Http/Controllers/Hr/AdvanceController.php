@@ -28,7 +28,7 @@ class AdvanceController extends Controller
             'status' => $status,
             'advances' => StaffAdvance::with('employee', 'decider')
                 ->when(in_array($status, ['Pending', 'Active', 'Repaid', 'Rejected'], true), fn ($query) => $query->where('status', $status))
-                ->latest('id')->paginate(25)->withQueryString(),
+                ->latest('id')->listing(),
             'employees' => PayrollEmployee::where('status', 'Active')->orderBy('first_name')->get(),
             'totals' => [
                 'waiting' => StaffAdvance::where('status', 'Pending')->count(),

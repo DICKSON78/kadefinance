@@ -95,7 +95,7 @@
             <thead>
                 <tr>
                     <th>Code</th>
-                    <th>Name</th>
+                    <th data-mark="ph-list-checks">Name</th>
                     <th>Type</th>
                     <th>Category</th>
                     <th class="text-right">Default Amount</th>

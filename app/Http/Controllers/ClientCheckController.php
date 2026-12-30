@@ -26,7 +26,7 @@ class ClientCheckController extends Controller
         return view('clients.checks', [
             'clients' => Client::where('is_active', true)->with('checks')
                 ->when($risk, fn ($query) => $query->whereHas('checks', fn ($checks) => $checks->where('risk', $risk)), fn ($query) => $query->whereDoesntHave('checks', fn ($checks) => $latest($checks)->whereDate('next_on', '>=', today())))
-                ->orderBy('first_name')->paginate(25)->withQueryString(),
+                ->orderBy('first_name')->listing(),
             'all' => Client::where('is_active', true)->count(), 'good' => Client::where('is_active', true)->whereHas('checks', fn ($checks) => $latest($checks)->whereDate('next_on', '>=', today()))->count(),
             'high' => Client::where('is_active', true)->whereHas('checks', fn ($checks) => $checks->where('risk', 'High'))->count(),
         ]);

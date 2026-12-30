@@ -58,14 +58,15 @@
 
 <x-period-filter :period="$period" route="accounting.till" />
 
-<div class="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
-    <x-stat-card icon="ph-cash-register" label="Tills closed" :value="number_format($sessions->total())" />
-    <x-stat-card icon="ph-trend-down" label="Cash short" :value="Money::short(abs($short))" />
-    <x-stat-card icon="ph-trend-up" label="Cash over" :value="Money::short($over)" />
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+    <x-stat-card icon="ph-cash-register" label="Tills closed" :value="number_format($sessions->total())" hint2="In this time" />
+    <x-stat-card icon="ph-trend-down" label="Cash short" :value="Money::short(abs($short))" hint2="Less money than expected" />
+    <x-stat-card icon="ph-trend-up" label="Cash over" :value="Money::short($over)" hint2="More money than expected" />
+    <x-stat-card icon="ph-lock-simple-open" label="Open now" :value="number_format(max($open->count(), $mine ? 1 : 0))" hint2="Drawers in use now" />
 </div>
 
 <section class="card">
-    <div class="overflow-x-auto [&_td]:whitespace-nowrap">
+    <x-list-tools :rows="$sessions" /><div class="overflow-x-auto [&_td]:whitespace-nowrap">
         <table class="kade-table">
             <thead><tr><th>Cashier</th><th>Closed</th><th class="text-right">Expected</th><th class="text-right">Counted</th><th class="text-right">Difference</th><th>Checked by</th><th></th></tr></thead>
             <tbody>

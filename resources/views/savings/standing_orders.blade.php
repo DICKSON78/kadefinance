@@ -4,9 +4,9 @@
 
 @section('content')
 <x-page-head title="Standing orders" subtitle="Installments and transfers that leave an account by themselves, every night"><x-slot:actions><button type="button" class="kade-btn kade-btn-primary" onclick="openModal('newOrder')"><i class="ph ph-plus"></i> New standing order</button></x-slot:actions></x-page-head>
-<div class="grid grid-cols-2 gap-4 mb-4 max-w-2xl"><x-stat-card icon="ph-repeat" label="Running" :value="number_format($running)" /><x-stat-card icon="ph-warning" label="Not paid last time" :value="number_format($failed)" /></div>
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4"><x-stat-card icon="ph-repeat" label="Running" :value="number_format($running)" hint2="Paid by themselves at night" /><x-stat-card icon="ph-warning" label="Not paid last time" :value="number_format($failed)" :hint2="\App\Support\Money::share($failed, $running, 'of those running')" /><x-stat-card icon="ph-calendar-check" label="Leave in 7 days" :value="number_format($soon)" :hint2="'Until '.today()->addDays(7)->format('d M Y')" /><x-stat-card icon="ph-stop-circle" label="Stopped" :value="number_format($stopped)" hint2="They no longer pay" /></div>
 <nav class="flex flex-wrap gap-2 mb-4" aria-label="Show">@foreach(['' => 'Running', 'failed' => 'Not paid', 'stopped' => 'Stopped'] as $value => $label)<a href="{{ route('savings.standing_orders', array_filter(['show' => $value])) }}" class="kade-btn kade-btn-sm {{ (string) request('show') === $value ? 'kade-btn-primary' : 'kade-btn-outline' }}">{{ $label }}</a>@endforeach</nav>
-<section class="card"><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
+<section class="card"><x-list-tools :rows="$orders" /><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
     <thead><tr><th>From</th><th>Pays</th><th>How often</th><th class="text-right">Amount</th><th>Next</th><th>Last time</th><th></th></tr></thead>
     <tbody>@forelse($orders as $order)
         <tr><td><a href="{{ route('savings.show', $order->savings_account_id) }}" class="font-medium text-[#4E5186] hover:underline">{{ $order->account?->account_no }}</a><span class="block text-xs text-gray-600">{{ $order->account?->client?->full_name }}</span></td>

@@ -28,7 +28,7 @@
 
     <section class="card">
         <div class="overflow-x-auto [&_td]:whitespace-nowrap">
-            <table class="kade-table">
+            <table data-plain class="kade-table">
                 <thead><tr><th>Code</th><th>Account</th><th>Type</th><th>Grows with</th><th class="text-right">Entries</th><th class="text-right">Balance</th><th></th></tr></thead>
                 @foreach($types as $type => $label)
                     <tbody x-show="search || tab === '{{ $type }}'" @if(! $loop->first) x-cloak @endif>

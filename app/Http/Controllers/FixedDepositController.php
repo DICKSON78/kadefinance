@@ -22,11 +22,7 @@ class FixedDepositController extends Controller
     {
         $query = FixedDeposit::with(['client']);
 
-        if ($request->filled('search')) {
-            $query->where(fn ($any) => $any->where('deposit_no', 'like', "%{$request->search}%")
-                ->orWhereHas('client', fn ($q) => $q->where('first_name', 'like', "%{$request->search}%")
-                    ->orWhere('last_name', 'like', "%{$request->search}%")));
-        }
+        $query->searched($request->query('search'));
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
@@ -38,7 +34,7 @@ class FixedDepositController extends Controller
             'expected_interest' => FixedDeposit::whereIn('status', ['Active', 'Matured'])->sum('expected_interest'),
         ];
 
-        $deposits = $query->orderByDesc('id')->paginate(15)->withQueryString();
+        $deposits = $query->orderByDesc('id')->listing(search: false);
 
         return view('savings.fixed_deposits.index', compact('deposits', 'stats'));
     }

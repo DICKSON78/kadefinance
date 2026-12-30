@@ -8,10 +8,10 @@
 <x-page-head title="Interest earned" subtitle="What the loans have earned up to today and nobody has paid yet" />
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-percent" label="Earned, not received" :value="Money::short($rows->sum('due'))" />
+    <x-stat-card icon="ph-percent" label="Earned, not received" :value="Money::short($rows->sum('due'))" hint2="Borrowers owe it already" />
     <x-stat-card icon="ph-pause-circle" label="In suspense" :value="Money::short($rows->sum('suspended'))" hint2="Loans too late to count on" />
-    <x-stat-card icon="ph-fast-forward" label="Received in advance" :value="Money::short($rows->sum('advance'))" />
-    <x-stat-card icon="ph-book-open" label="Income counts interest" :value="$on ? 'When earned' : 'When paid'" />
+    <x-stat-card icon="ph-fast-forward" label="Received in advance" :value="Money::short($rows->sum('advance'))" hint2="Paid before its day" />
+    <x-stat-card icon="ph-book-open" label="Income counts interest" :value="$on ? 'When earned' : 'When paid'" hint2="How the books count it" />
 </div>
 
 <section class="card p-5 mb-4">

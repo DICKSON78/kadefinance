@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\InstitutionSetting;
 use App\Models\User;
 use App\Services\Approvals;
+use App\Services\ListCards;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,9 +24,11 @@ class ApprovalController extends Controller
         $institution = Tenant::institution();
         $mine = fn ($query) => $query->when(! $user->can('approvals.decide'), fn ($own) => $own->where('made_by', $user->id));
 
+        $waiting = ApprovalRequest::with('maker')->where('status', ApprovalRequest::WAITING)->tap($mine)->oldest('id')->get();
+
         return view('admin.approvals', [
-            'waiting' => ApprovalRequest::with('maker')->where('status', ApprovalRequest::WAITING)->tap($mine)->oldest('id')->get(),
-            'decided' => ApprovalRequest::with(['maker', 'decider'])->where('status', '!=', ApprovalRequest::WAITING)->tap($mine)->latest('decided_at')->latest('id')->paginate(25),
+            'waiting' => $waiting, 'cards' => app(ListCards::class)->approvals($waiting, ApprovalRequest::where('status', '!=', ApprovalRequest::WAITING)->tap($mine)),
+            'decided' => ApprovalRequest::with(['maker', 'decider'])->where('status', '!=', ApprovalRequest::WAITING)->tap($mine)->latest('decided_at')->latest('id')->listing(),
             'actions' => Approvals::actionsFor($institution),
             'rules' => Approvals::rules($institution->id),
             'deciders' => User::where('institution_id', $institution->id)->where('is_active', true)->with('roles')->get()->filter(fn (User $one) => Gate::forUser($one)->allows('approvals.decide')),

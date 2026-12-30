@@ -21,7 +21,7 @@
 
         <x-stat-card icon="ph-piggy-bank" label="Savings Accounts" value="{{ number_format($savingsAccounts) }}" hint2="Total: {{ number_format($totalSavings, 0) }}" />
 
-        <x-stat-card icon="ph-warning" label="Overdue Loans" value="{{ number_format($overdueLoans) }}" />
+        <x-stat-card icon="ph-warning" label="Overdue Loans" value="{{ number_format($overdueLoans) }}" hint2="With a payment past due" />
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">

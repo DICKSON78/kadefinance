@@ -27,9 +27,9 @@ class ExpenseController extends Controller
 
         return view('accounting.expenses', [
             'period' => $period,
-            'expenses' => (clone $expenses)->with('account', 'branch')->latest('expense_date')->latest('id')->paginate(25)->withQueryString(),
+            'expenses' => (clone $expenses)->with('account', 'branch')->latest('expense_date')->latest('id')->listing(),
             'total' => (float) (clone $kept)->sum('amount'),
-            'count' => (clone $kept)->count(),
+            'count' => (clone $kept)->count(), 'reversed' => (clone $expenses)->whereNotNull('reversed_at')->count(),
             'byAccount' => $kept->join('coas', 'coas.id', '=', 'expenses.coa_id')
                 ->selectRaw('coas.name as label, SUM(expenses.amount) as value')->groupBy('coas.name')->orderByDesc('value')->pluck('value', 'label'),
             'accounts' => Coa::where('is_active', true)->whereIn('type', ['Expense', 'Liability'])->orderBy('code')->get(['id', 'code', 'name', 'type'])->groupBy('type'),

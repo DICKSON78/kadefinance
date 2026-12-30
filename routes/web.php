@@ -117,6 +117,7 @@ use App\Http\Controllers\SurveyController;
 use App\Http\Controllers\SystemLogController;
 use App\Http\Controllers\TillController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\VicobaCertificateController;
 use App\Http\Controllers\VicobaController;
 use App\Http\Controllers\VicobaDeskController;
 use App\Http\Controllers\VicobaMoneyController;
@@ -144,6 +145,9 @@ Route::get('/login/code', [LoginController::class, 'showCodeForm'])->name('login
 Route::post('/login/code', [LoginController::class, 'code'])->middleware('throttle:login-code')->name('login.code.post');
 Route::get('/register', [RegisterController::class, 'showRegisterForm'])->name('register');
 Route::post('/register', [RegisterController::class, 'register'])->name('register.post');
+// A certificate is checked by whoever holds the paper, so nobody signs in for it.
+Route::get('/certificates/{code}', [VicobaCertificateController::class, 'check'])->where('code', '[A-Za-z0-9]{24}')->middleware('throttle:60,1')->name('certificates.check');
+
 Route::get('/locations/{level}/{parent}', LocationController::class)->whereIn('level', ['district', 'ward', 'street'])->whereNumber('parent')->middleware('throttle:120,1')->name('locations');
 
 // ============ Password reset ============
@@ -544,6 +548,7 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
     Route::post('/loans', [LoanController::class, 'store'])->name('loans.store')->middleware('can:loans.apply');
     Route::get('/loans/{loan}', [LoanController::class, 'show'])->name('loans.show');
     Route::get('/loans/{loan}/agreement', [LoanController::class, 'agreement'])->name('loans.agreement');
+    Route::get('/loans/{loan}/schedule', [LoanController::class, 'schedule'])->name('loans.schedule');
     Route::get('/loans/{loan}/edit', [LoanController::class, 'edit'])->name('loans.edit')->middleware('can:loans.apply');
     Route::put('/loans/{loan}', [LoanController::class, 'update'])->name('loans.update')->middleware('can:loans.apply');
     Route::post('/loans/{loan}/approve', [LoanController::class, 'approve'])->name('loans.approve')->middleware('can:loans.approve,loan');
@@ -982,7 +987,8 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::post('/vicoba/meetings/{meeting}/reverse', [VicobaController::class, 'meetingReverse'])->name('vicoba.meeting.reverse');
         Route::post('/vicoba/meetings/{meeting}/close', [VicobaController::class, 'meetingClose'])->name('vicoba.meeting.close');
         Route::get('/vicoba/members/{member}/passbook', [VicobaController::class, 'passbook'])->name('vicoba.passbook');
-        Route::get('/vicoba/members/{member}/certificate', [VicobaController::class, 'certificate'])->name('vicoba.certificate');
+        Route::get('/vicoba/members/{member}/certificate', [VicobaCertificateController::class, 'shares'])->name('vicoba.certificate');
+        Route::get('/vicoba/{group}/certificate', [VicobaCertificateController::class, 'group'])->name('vicoba.group.certificate');
         Route::get('/vicoba/{group}/fund', [VicobaController::class, 'fund'])->name('vicoba.fund');
         Route::post('/vicoba/{group}/social-out', [VicobaController::class, 'socialOut'])->name('vicoba.social.out');
         Route::post('/vicoba/{group}/fund-adjust', [VicobaController::class, 'fundAdjust'])->name('vicoba.fund.adjust');

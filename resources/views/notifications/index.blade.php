@@ -24,6 +24,7 @@
             </form>
 
             <div class="table-responsive">
+                <x-list-tools :rows="$logs" />
                 <table class="kade-table">
                     <thead>
                         <tr>

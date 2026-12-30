@@ -16,7 +16,7 @@ class AlertController extends Controller
     public function index(Request $request, Alerts $alerts): View
     {
         return view('alerts.index', [
-            'alerts' => $request->user()->notifications()->paginate(25),
+            'alerts' => $request->user()->notifications()->listing(),
             'waiting' => $alerts->waitingFor($request->user()),
             'unread' => $request->user()->unreadNotifications()->count(),
         ]);

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Lending overview - FedhaDesk')
+@section('title', (isset($heading) ? 'Dashboard' : 'Lending overview').' - FedhaDesk')
 
 @section('content')
 @php
@@ -11,7 +11,7 @@
     $collected = $monthlyCollections->sum();
     $reports = isset($apps['reports']);
 @endphp
-<x-dashboard title="Lending">
+<x-dashboard :title="$heading ?? 'Lending'">
     <x-slot:figures>
         <x-stat-card icon="ph-briefcase" label="Portfolio" :value="Money::short($portfolioOutstanding)" :hint2="'Outstanding on '.number_format($totalActiveLoans).' loans'" :href="route('loans.active')" />
         <x-stat-card icon="ph-money-wavy" label="Collected" :value="Money::short($collectionsThisMonth)" hint2="This month" :href="route('loans.repayments')" />

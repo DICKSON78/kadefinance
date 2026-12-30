@@ -33,7 +33,7 @@ class PolicyController extends Controller
         $counts = Policy::whereIn('status', Policy::QUOTES)->toBase()->selectRaw('status, COUNT(*) as number')->groupBy('status')->pluck('number', 'status');
 
         return view('insurer.policies.quotes', [
-            'quotes' => $this->search($request, Policy::whereIn('status', in_array($status, Policy::QUOTES, true) ? [$status] : ['Quotation', 'Referred', 'Approved']))->latest('id')->paginate(20)->withQueryString(),
+            'quotes' => $this->search($request, Policy::whereIn('status', in_array($status, Policy::QUOTES, true) ? [$status] : ['Quotation', 'Referred', 'Approved']))->latest('id')->listing(search: false),
             'status' => $status, 'counts' => $counts,
         ]);
     }
@@ -49,7 +49,7 @@ class PolicyController extends Controller
             ->when($request->filled('product'), fn (Builder $any) => $any->where('product_id', $request->integer('product')));
 
         return view('insurer.policies.index', [
-            'policies' => $this->search($request, $query)->with('transactions', 'receipts')->latest('id')->paginate(20)->withQueryString(),
+            'policies' => $this->search($request, $query)->with('transactions', 'receipts')->latest('id')->listing(search: false),
             'status' => $status, 'products' => Product::orderBy('name')->get(['id', 'name']),
             'inForce' => Policy::inForce()->count(), 'sumInsured' => (float) Policy::inForce()->sum('sum_insured'), 'premium' => (float) Policy::inForce()->sum('premium'),
             'expiring' => Policy::inForce()->whereDate('ends_on', '<=', today()->addDays(60))->count(),

@@ -8,22 +8,8 @@
     $paid = $rows->where('status', 'Paid')->count();
     $late = fn ($row) => $row->balance > 0 && $row->due_date?->lt(today());
 @endphp
-<article class="invoice">
-    <header class="invoice-head">
-        <div class="flex items-start gap-3">
-            <img src="/images/mark.svg" alt="" width="44" height="44">
-            <div class="text-sm text-gray-600">
-                <p class="text-base font-semibold text-gray-900">{{ $from?->name }}</p>
-                @if($from?->address)<p>{{ $from->address }}</p>@endif
-                <p>{{ implode(', ', array_filter([$from?->phone, $from?->email])) }}</p>
-            </div>
-        </div>
-        <div class="sm:text-right">
-            <h2 class="invoice-title">Repayment schedule</h2>
-            <p class="text-sm text-gray-600 mt-1">No. {{ $loan->loan_no }}</p>
-            <button type="button" onclick="window.print()" class="kade-btn kade-btn-primary kade-btn-sm mt-3 no-print"><i class="ph ph-printer"></i> Print</button>
-        </div>
-    </header>
+<article class="invoice invoice-inset">
+    @include('partials.paper-head', ['title' => 'Repayment schedule', 'number' => 'No. '.$loan->loan_no, 'pdf' => route('loans.schedule', $loan)])
 
     <div class="grid sm:grid-cols-2 gap-6 px-5 sm:px-7 pb-6">
         <div class="text-sm">

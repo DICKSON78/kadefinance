@@ -8,6 +8,7 @@ use App\Models\LoanProduct;
 use App\Models\LoanRepayment;
 use App\Models\RepaymentSchedule;
 use App\Models\SavingsAccount;
+use App\Services\ListCards;
 use App\Services\LoanBook;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
@@ -273,7 +274,7 @@ class ReportsController extends Controller
 
         usort($rows, fn ($a, $b) => $b['total_loans'] <=> $a['total_loans']);
 
-        return view('reports.loan_product_performance', compact('rows'));
+        return view('reports.loan_product_performance', compact('rows') + ['cards' => app(ListCards::class)->loanProducts(collect($rows))]);
     }
 
     /**

@@ -14,10 +14,10 @@
 
 @if($groups->isEmpty()) @include('vicoba._none') @else
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-users-three" label="Active" :value="number_format($counts['active'])" />
-    <x-stat-card icon="ph-gender-female" label="Women" :value="number_format($counts['women'])" />
-    <x-stat-card icon="ph-coins" label="Shares held" :value="Money::short($counts['shares'])" />
-    <x-stat-card icon="ph-sign-out" label="Left or inactive" :value="number_format($counts['left'])" />
+    <x-stat-card icon="ph-users-three" label="Active" :value="number_format($counts['active'])" :hint2="\App\Support\Money::share($counts['active'], $counts['active'] + $counts['left'], 'of all members')" />
+    <x-stat-card icon="ph-gender-female" label="Women" :value="number_format($counts['women'])" :hint2="\App\Support\Money::share($counts['women'], $counts['active'], 'of active members')" />
+    <x-stat-card icon="ph-coins" label="Shares held" :value="Money::short($counts['shares'])" hint2="Put in by members" />
+    <x-stat-card icon="ph-sign-out" label="Left or inactive" :value="number_format($counts['left'])" hint2="They no longer take part" />
 </div>
 @unless($chosen)<p class="notice notice-info mb-4">Choose a group at the top to add members to it.</p>@endunless
 
@@ -26,7 +26,7 @@
         <div class="kade-tabs">@foreach(['' => 'Active', 'left' => 'Left', 'all' => 'All'] as $key => $label)<a href="{{ route('vicoba.members', array_filter(['group' => request('group'), 'status' => $key])) }}" class="kade-tab {{ (string) request('status') === $key ? 'active' : '' }}">{{ $label }}</a>@endforeach</div>
         <form method="GET" class="no-print">@foreach(['group', 'status'] as $key)@if(request($key))<input type="hidden" name="{{ $key }}" value="{{ request($key) }}">@endif @endforeach<x-form.input type="search" name="q" value="{{ request('q') }}" placeholder="Name, number or phone" aria-label="Search a member" /></form>
     </div>
-    <div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
+    <x-list-tools :rows="$members" /><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
         <thead><tr><th>Member</th>@unless($chosen)<th>Group</th>@endunless<th>Phone</th><th>Post</th><th class="text-right">Shares</th><th class="text-right">Social fund</th><th class="text-right">Owes</th><th></th></tr></thead>
         <tbody>
             @forelse($members as $member)

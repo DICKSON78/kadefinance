@@ -15,15 +15,14 @@
 </x-page-head>
 
 <div class="space-y-6">
-    <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
-        <x-stat-card icon="ph-money-wavy" label="Collected" value="{{ number_format($total, 0) }}" />
-        <x-stat-card icon="ph-coins" label="Principal" value="{{ number_format($principal, 0) }}" />
-        <x-stat-card icon="ph-percent" label="Interest" value="{{ number_format($interest, 0) }}" />
-        <x-stat-card icon="ph-receipt" label="Fees" value="{{ number_format($fees, 0) }}" />
-        <x-stat-card icon="ph-warning" label="Penalties" value="{{ number_format($penalties, 0) }}" />
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <x-stat-card icon="ph-money-wavy" label="Collected" value="{{ number_format($total, 0) }}" hint2="All payments" />
+        <x-stat-card icon="ph-coins" label="Principal" value="{{ number_format($principal, 0) }}" :hint2="\App\Support\Money::share($principal, $total, 'of all payments')" />
+        <x-stat-card icon="ph-percent" label="Interest" value="{{ number_format($interest, 0) }}" :hint2="\App\Support\Money::share($interest, $total, 'of all payments')" />
+        <x-stat-card icon="ph-receipt" label="Fees and penalties" value="{{ number_format($fees + $penalties, 0) }}" :hint2="'Fees '.number_format($fees).', penalties '.number_format($penalties)" />
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div class="card">
             <div class="card-header">
                 <h2 class="text-lg font-semibold text-gray-900">By Day</h2>

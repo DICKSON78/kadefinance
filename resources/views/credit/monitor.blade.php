@@ -26,6 +26,8 @@
     </div>
 </div>
 
+<x-stat-cards :cards="$cards" />
+
 <div class="card">
     <div class="card-header">
         <h3 class="text-lg font-semibold text-gray-900 flex items-center gap-2">

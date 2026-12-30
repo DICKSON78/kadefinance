@@ -43,10 +43,11 @@
 </div>
 
 <!-- Stats -->
-<div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6">
-    <x-stat-card icon="ph-users" tone="brand" label="Members" value="{{ $group->members->count() }}" />
-    <x-stat-card icon="ph-money-wavy" tone="gold" label="Group Loans" value="{{ $group->loans->count() }}" />
-    <x-stat-card icon="ph-buildings" tone="blue" label="Center" value="{{ $group->center?->name ?? '—' }}" />
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <x-stat-card icon="ph-users" tone="brand" label="Members" value="{{ $group->members->count() }}" :hint2="$group->members->where('gender', 'Female')->count().' women, '.$group->members->where('gender', 'Male')->count().' men'" />
+    <x-stat-card icon="ph-money-wavy" tone="gold" label="Group Loans" value="{{ $group->loans->count() }}" :hint2="$group->loans->whereIn('status', ['Disbursed', 'Active'])->count().' running now'" />
+    <x-stat-card icon="ph-hand-coins" label="Still owed" :value="\App\Support\Money::short($group->loans->whereIn('status', ['Disbursed', 'Active'])->sum('outstanding_balance'))" hint2="On loans that are running" />
+    <x-stat-card icon="ph-buildings" tone="blue" label="Center" value="{{ $group->center?->name ?? '—' }}" hint2="Where the group meets" />
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -65,7 +66,7 @@
                 <tr>
                     <td>
                         <div class="cell-client">
-                            <x-avatar :name="$member->full_name" tone="gold" />
+                            <x-avatar :name="$member->full_name" />
                             <div>
                                 <strong>{{ $member->full_name }}</strong>
                                 <small>{{ $member->client_no ?? '' }}</small>

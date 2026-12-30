@@ -11,7 +11,7 @@
         <td><div class="flex justify-end gap-2"><button type="button" class="kade-btn kade-btn-outline kade-btn-xs" onclick="openModal('rule{{ $rule->id }}')">Edit</button><form method="POST" action="{{ route('loans.decisions.destroy', $rule) }}" data-confirm="Remove this rule?">@csrf @method('DELETE')<button type="submit" class="kade-icon-btn" aria-label="Remove"><i class="ph ph-trash"></i></button></form></div></td></tr>
     @empty<tr><td colspan="5"><x-empty icon="ph-scales" title="No rules of your own" subtitle="Limits, collateral and guarantors are checked anyway. Add what else matters to you, such as age or debts elsewhere." /></td></tr>@endforelse
 </tbody></table></div></section>
-<form method="POST" action="{{ route('loans.decisions.settings') }}" class="grid lg:grid-cols-2 gap-4 mb-4 items-start">@csrf
+<form method="POST" action="{{ route('loans.decisions.settings') }}" class="grid lg:grid-cols-2 gap-4 mb-4">@csrf
     <x-section icon="ph-gauge" title="The score" subtitle="How many points each part can give. 0 leaves it out. What is not known is left out by itself.">
         <div class="grid sm:grid-cols-2 gap-4">@foreach(\App\Services\CreditScoringService::PARTS as $key => $label)<x-field :label="$label" :name="'weight_'.$key"><x-form.input type="number" :id="'weight_'.$key" name="weights[{{ $key }}]" min="0" max="100" :value="old('weights.'.$key, $settings['weights'][$key])" required /></x-field>@endforeach</div>
     </x-section>

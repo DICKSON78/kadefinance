@@ -10,10 +10,10 @@
 <x-page-head title="Late loans" subtitle="Who to call today, starting with the loan that has been late the longest"> @can('loans.dunning') <x-slot:actions><a href="{{ route('loans.dunning') }}" class="kade-btn kade-btn-outline"><i class="ph ph-megaphone"></i> Reminders</a></x-slot:actions> @endcan</x-page-head>
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-warning" label="Late loans" :value="number_format($totals['loans'])" />
-    <x-stat-card icon="ph-money-wavy" label="Money late" :value="Money::short($totals['amount'])" />
-    <x-stat-card icon="ph-phone-slash" label="Not contacted yet" :value="number_format($totals['not_contacted'])" />
-    <x-stat-card icon="ph-handshake" label="Broken promises" :value="number_format($totals['broken'])" />
+    <x-stat-card icon="ph-warning" label="Late loans" :value="number_format($totals['loans'])" hint2="With a payment past due" />
+    <x-stat-card icon="ph-money-wavy" label="Money late" :value="Money::short($totals['amount'])" hint2="Installments past due" />
+    <x-stat-card icon="ph-phone-slash" label="Not contacted yet" :value="number_format($totals['not_contacted'])" :hint2="\App\Support\Money::share($totals['not_contacted'], $totals['loans'], 'of late loans')" />
+    <x-stat-card icon="ph-handshake" label="Broken promises" :value="number_format($totals['broken'])" hint2="Promised, then did not pay" />
 </div>
 
 <div class="flex flex-wrap items-center gap-2 mb-4">
@@ -22,7 +22,7 @@
     @endforeach
     <form method="GET" class="w-full sm:w-60 sm:ml-auto">
         @if($show !== 'all')<input type="hidden" name="show" value="{{ $show }}">@endif
-        <x-form.select name="officer" onchange="this.form.submit()" aria-label="Loan officer"><option value="">All loan officers</option>@foreach($officers as $item)<option value="{{ $item->id }}" @selected($officer == $item->id)>{{ $item->name }}</option>@endforeach</x-form.select>
+        <x-form.select name="officer" aria-label="Loan officer"><option value="">All loan officers</option>@foreach($officers as $item)<option value="{{ $item->id }}" @selected($officer == $item->id)>{{ $item->name }}</option>@endforeach</x-form.select>
     </form>
 </div>
 

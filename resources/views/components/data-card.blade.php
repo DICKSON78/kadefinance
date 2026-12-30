@@ -1,4 +1,4 @@
-@props(['title', 'count' => null, 'subtitle' => null, 'footer' => null, 'bodyClass' => null])
+@props(['title', 'count' => null, 'subtitle' => null, 'footer' => null, 'bodyClass' => null, 'rows' => null])
 
 <div class="card">
     @if($title)
@@ -19,6 +19,7 @@
             </div>
         </div>
     @endif
+    <x-list-tools :rows="$rows" />
     <div class="overflow-x-auto {{ $bodyClass ?? '' }}">
         {{ $slot }}
     </div>

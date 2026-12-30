@@ -5,9 +5,11 @@
 @section('content')
 <x-page-head title="Payment pauses" subtitle="A time with nothing to pay, for everyone hit by the same thing" />
 
+<x-stat-cards :cards="$cards" />
+
 <section class="card mb-4">
     <div class="card-header"><h2 class="font-semibold">Pause many loans</h2></div>
-    <form method="GET" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 p-5 items-end">
+    <form data-manual method="GET" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 p-5 items-end">
         <input type="hidden" name="look" value="1">
         @foreach(['product_id' => ['Product', 'All products', $products], 'branch_id' => ['Branch', 'All branches', $branches], 'region_id' => ['Region of the borrower', 'All regions', $regions]] as $name => [$label, $all, $options])
             <x-field :label="$label" :name="$name"><x-form.select :id="$name" :name="$name"><option value="">{{ $all }}</option>@foreach($options as $id => $option)<option value="{{ $id }}" @selected(($filter[$name] ?? null) == $id)>{{ $option }}</option>@endforeach</x-form.select></x-field>
@@ -33,7 +35,7 @@
 
 <section class="card">
     <div class="card-header"><h2 class="font-semibold">Pauses given</h2></div>
-    <div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
+    <x-list-tools :rows="$pauses" /><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
         <thead><tr><th>Loan</th><th>Borrower</th><th>From</th><th>Until</th><th class="text-right">Interest added</th><th>Reason</th><th></th></tr></thead>
         <tbody>
             @forelse($pauses as $pause)

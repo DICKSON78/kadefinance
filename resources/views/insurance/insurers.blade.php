@@ -16,10 +16,10 @@
     </x-page-head>
 
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-        <x-stat-card icon="ph-buildings" label="Insurers" :value="number_format($insurers->where('is_active', true)->count())" />
+        <x-stat-card icon="ph-buildings" label="Insurers" :value="number_format($insurers->where('is_active', true)->count())" hint2="In use now" />
         <x-stat-card icon="ph-receipt" label="Premiums collected" :value="Money::short($insurers->sum('loans_sum_insurance_premium'))" hint2="After commission" />
-        <x-stat-card icon="ph-hand-deposit" label="Paid to insurers" :value="Money::short($insurers->sum('payments_sum_amount'))" />
-        <x-stat-card icon="ph-clock" label="Still owed" :value="Money::short($owed->sum())" />
+        <x-stat-card icon="ph-hand-deposit" label="Paid to insurers" :value="Money::short($insurers->sum('payments_sum_amount'))" hint2="Since the start" />
+        <x-stat-card icon="ph-clock" label="Still owed" :value="Money::short($owed->sum())" hint2="Fees taken, not handed over" />
     </div>
 
     <section class="card mb-4">

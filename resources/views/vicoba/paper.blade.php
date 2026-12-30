@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="{{ $paper === 'constitution' ? 'sw' : 'en' }}">
+<html translate="no" lang="{{ $paper === 'constitution' ? 'sw' : 'en' }}">
 @php $legal = app(\App\Services\VicobaPapers::class)->legalName($group); $profile = $group->council_profile ?? []; $lines = max($members->count(), 10); @endphp
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ $legal }}</title>
-<style>
-    body{font-family:Georgia,'Times New Roman',serif;color:#111;margin:0;background:#eef0f2;line-height:1.55;font-size:15px}
+<head><meta name="google" content="notranslate"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ $legal }}</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet"><style>
+    body{font-family:Poppins,sans-serif;color:#000;margin:0;background:#eef0f2;line-height:1.55;font-size:13.5px}
     main{background:#fff;max-width:190mm;margin:24px auto;padding:20mm 18mm;box-shadow:0 2px 14px rgba(0,0,0,.12)}
     h1{font-size:20px;text-align:center;text-transform:uppercase;margin:0 0 6px} h2{font-size:16px;margin:22px 0 4px} .sub{text-align:center;margin:0 0 20px}
-    table{width:100%;border-collapse:collapse;margin-top:14px} th,td{border:1px solid #777;padding:7px 9px;text-align:left} .n{width:28px}
+    table{width:100%;border-collapse:collapse;margin-top:14px} th{background:#ebebeb;font-weight:600;print-color-adjust:exact;-webkit-print-color-adjust:exact}th,td{border:1px solid #000;padding:7px 9px;text-align:left} .n{width:28px}
     .print{position:fixed;top:16px;right:16px;background:#2F5D5B;color:#fff;border:0;border-radius:10px;padding:10px 18px;font:600 14px Poppins,sans-serif;cursor:pointer}
     @media (max-width:700px){main{margin:0;padding:18px}} @media print{body{background:#fff}main{box-shadow:none;margin:0;padding:0;max-width:none}.print{display:none}tr,h2{break-inside:avoid;break-after:auto}h2{break-after:avoid}@page{size:A4;margin:18mm 16mm}}
 </style></head>

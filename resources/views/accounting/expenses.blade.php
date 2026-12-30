@@ -17,9 +17,15 @@
     @endif
 </x-period-filter>
 
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+    <x-stat-card icon="ph-receipt" label="Spent" :value="Money::short($total)" :hint2="number_format($count).' '.Str::plural('payment', $count)" />
+    <x-stat-card icon="ph-chart-pie-slice" label="Most went to" :value="$byAccount->isEmpty() ? 'Nothing yet' : Money::short((float) $byAccount->first())" :hint2="$byAccount->keys()->first()" />
+    <x-stat-card icon="ph-calculator" label="Average payment" :value="Money::short($count > 0 ? $total / $count : 0)" hint2="What one payment costs" />
+    <x-stat-card icon="ph-arrow-counter-clockwise" label="Taken back" :value="number_format($reversed)" hint2="Not counted here" />
+</div>
 <div class="grid xl:grid-cols-[minmax(0,1fr)_20rem] gap-4 items-start">
     <section class="card min-w-0">
-        <div class="overflow-x-auto [&_td]:whitespace-nowrap">
+        <x-list-tools :rows="$expenses" /><div class="overflow-x-auto [&_td]:whitespace-nowrap">
             <table class="kade-table">
                 <thead><tr><th>Date</th><th>What for</th><th>Account</th><th class="text-right">Amount (TZS)</th><th></th></tr></thead>
                 <tbody>
@@ -47,7 +53,6 @@
         @if($expenses->hasPages())<div class="px-5 py-4">{{ $expenses->links() }}</div>@endif
     </section>
     <aside class="space-y-4">
-        <x-stat-card icon="ph-receipt" label="Spent" :value="Money::short($total)" :hint2="number_format($count).' '.Str::plural('payment', $count)" />
         <section class="card p-5"><h2 class="font-semibold mb-4">By account</h2><x-share-bars :rows="$byAccount" empty="Nothing spent in this period." /></section>
     </aside>
 </div>

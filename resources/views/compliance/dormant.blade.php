@@ -18,12 +18,14 @@
     </div>
 </div>
 
+<x-stat-cards :cards="$cards" />
+
 <div class="card mb-6 no-print">
     <div class="card-body flex flex-wrap items-end gap-3">
         <form method="GET" class="flex items-end gap-3">
             <div>
                 <label class="kade-label">Inactive for (days)</label>
-                <x-form.input type="number" name="days" min="30" value="{{ $days }}" onchange="this.form.submit()" />
+                <x-form.input type="number" name="days" min="30" value="{{ $days }}" />
             </div>
             <div>
                 <label class="kade-label">Last Activity Before</label>

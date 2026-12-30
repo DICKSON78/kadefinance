@@ -12,14 +12,14 @@
 </x-page-head>
 @if($groups->isEmpty()) @include('vicoba._none') @else
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-coins" label="Shares held" :value="Money::short($total)" :hint2="$value ? number_format($total / $value).' shares' : null" />
-    <x-stat-card icon="ph-users-three" label="Members with shares" :value="number_format($members->where('share_capital', '>', 0)->count())" />
+    <x-stat-card icon="ph-coins" label="Shares held" :value="Money::short($total)" :hint2="$value ? number_format($total / $value).' shares' : 'No price of a share yet'" />
+    <x-stat-card icon="ph-users-three" label="Members with shares" :value="number_format($members->where('share_capital', '>', 0)->count())" :hint2="\App\Support\Money::share($members->where('share_capital', '>', 0)->count(), $members->count(), 'of members')" />
     @if($chosen)
         <x-stat-card icon="ph-tag" label="Price of a share" :value="number_format($value)" hint2="TZS, for this cycle" />
         <x-stat-card icon="ph-chart-line-up" label="A share in cash today" :value="$now ? number_format($now) : '—'" hint2="If the cycle ended now" />
     @else
-        <x-stat-card icon="ph-users-four" label="Groups" :value="number_format($groups->count())" />
-        <x-stat-card icon="ph-calendar-dots" label="Bought this month" :value="Money::short($months->last())" />
+        <x-stat-card icon="ph-users-four" label="Groups" :value="number_format($groups->count())" hint2="In this institution" />
+        <x-stat-card icon="ph-calendar-dots" label="Bought this month" :value="Money::short($months->last())" :hint2="today()->format('F Y')" />
     @endif
 </div>
 <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_20rem] gap-4 items-start">

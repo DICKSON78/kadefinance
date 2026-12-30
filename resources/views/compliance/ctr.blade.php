@@ -23,11 +23,11 @@
         <form method="GET" class="flex flex-wrap items-end gap-3">
             <div>
                 <label class="kade-label">From</label>
-                <x-form.input type="date" name="from" value="{{ $from }}" onchange="this.form.submit()" />
+                <x-form.input type="date" name="from" value="{{ $from }}" />
             </div>
             <div>
                 <label class="kade-label">To</label>
-                <x-form.input type="date" name="to" value="{{ $to }}" onchange="this.form.submit()" />
+                <x-form.input type="date" name="to" value="{{ $to }}" />
             </div>
         </form>
         <div class="flex gap-2 ml-auto">
@@ -37,10 +37,11 @@
     </div>
 </div>
 
-<div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6 no-print">
-    <x-stat-card icon="ph-gauge" label="Reporting Threshold" value="TZS {{ number_format($threshold) }}" />
-    <x-stat-card icon="ph-list-bullets" label="Transactions Captured" value="{{ count($rows) }}" />
-    <x-stat-card icon="ph-coins" label="Total Reported Value" value="TZS {{ number_format(collect($rows)->sum(fn ($r) => (float) str_replace(',', '', $r[4]))) }}" />
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6 no-print">
+    <x-stat-card icon="ph-gauge" label="Reporting Threshold" value="TZS {{ number_format($threshold) }}" hint2="Cash above this is reported" />
+    <x-stat-card icon="ph-list-bullets" label="Transactions Captured" value="{{ count($rows) }}" hint2="Above the threshold" />
+    <x-stat-card icon="ph-coins" label="Total Reported Value" value="TZS {{ number_format(collect($rows)->sum(fn ($r) => (float) str_replace(',', '', $r[4]))) }}" hint2="All of them together" />
+    <x-stat-card icon="ph-trend-up" label="Largest One" value="TZS {{ number_format((float) collect($rows)->max(fn ($r) => (float) str_replace(',', '', $r[4]))) }}" hint2="Highest single amount" />
 </div>
 
 <div class="card">

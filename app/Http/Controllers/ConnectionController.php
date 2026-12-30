@@ -23,7 +23,7 @@ class ConnectionController extends Controller
         return view('admin.connections', [
             'tokens' => ApiToken::with('user')->where('institution_id', $this->institutionId())->latest('id')->get(),
             'endpoints' => WebhookEndpoint::withCount(['deliveries as waiting' => fn ($query) => $query->where('status', 'Waiting'), 'deliveries as failed' => fn ($query) => $query->where('status', 'Failed')])->latest('id')->get(),
-            'deliveries' => WebhookDelivery::with('endpoint')->latest('id')->paginate(20),
+            'deliveries' => WebhookDelivery::with('endpoint')->latest('id')->listing(),
         ]);
     }
 

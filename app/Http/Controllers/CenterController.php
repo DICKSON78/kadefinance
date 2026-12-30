@@ -33,7 +33,7 @@ class CenterController extends Controller
             $query->where('is_active', $request->status === 'active');
         }
 
-        $centers = $query->orderBy('name')->paginate(15)->withQueryString();
+        $centers = $query->orderBy('name')->listing(search: false);
 
         $stats = [
             'total' => Center::count(),
@@ -174,7 +174,7 @@ class CenterController extends Controller
             ->withCount(['attendance', 'attendance as present_count' => fn ($query) => $query->where('present', true)])
             ->withSum('attendance as collected', 'collected_amount')
             ->orderByDesc('meeting_date')->orderByDesc('id')
-            ->paginate(15);
+            ->listing();
 
         return view('centers.meetings', compact('center', 'meetings'));
     }

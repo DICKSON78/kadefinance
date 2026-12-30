@@ -1,4 +1,4 @@
-@extends(request('view') === 'pdf' ? 'layouts.plain' : 'layouts.app')
+@extends('layouts.app')
 
 @section('title', $schema['title'] . ' - BOT Return')
 

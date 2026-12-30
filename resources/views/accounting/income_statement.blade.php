@@ -18,9 +18,9 @@
 <x-period-filter :period="$period" route="accounting.income_statement" />
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4 no-print">
-    <x-stat-card icon="ph-trend-up" label="Income" :value="Money::short($totalIncome)" />
-    <x-stat-card icon="ph-trend-down" label="Expenses" :value="Money::short($totalExpenses)" />
-    <x-stat-card icon="ph-coins" label="{{ $net < 0 ? 'Loss' : 'Profit' }}" :value="Money::short(abs($net))" />
+    <x-stat-card icon="ph-trend-up" label="Income" :value="Money::short($totalIncome)" hint2="Earned in this time" />
+    <x-stat-card icon="ph-trend-down" label="Expenses" :value="Money::short($totalExpenses)" :hint2="\App\Support\Money::share($totalExpenses, $totalIncome, 'of income')" />
+    <x-stat-card icon="ph-coins" label="{{ $net < 0 ? 'Loss' : 'Profit' }}" :value="Money::short(abs($net))" hint2="Income, less expenses" />
     <x-stat-card icon="ph-percent" label="Spent of income" :value="$totalIncome > 0 ? round($totalExpenses / $totalIncome * 100).'%' : '—'" hint2="Expenses against income" />
 </div>
 

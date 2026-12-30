@@ -13,6 +13,13 @@
     </x-slot:actions>
 </x-page-head>
 
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+    <x-stat-card icon="ph-money-wavy" label="Received" :value="\App\Support\Money::short($sums->amount)" :hint2="number_format($sums->number).' '.Str::plural('payment', (int) $sums->number)" />
+    <x-stat-card icon="ph-coins" label="Principal" :value="\App\Support\Money::short($sums->principal)" hint2="Money that came back" />
+    <x-stat-card icon="ph-percent" label="Interest" :value="\App\Support\Money::short($sums->interest)" hint2="Earned" />
+    <x-stat-card icon="ph-receipt" label="Fees and penalties" :value="\App\Support\Money::short($sums->fees + $sums->penalty)" :hint2="\App\Support\Money::short($sums->penalty).' is penalties'" />
+</div>
+
 <div class="filter-bar">
     <form method="GET" class="flex flex-wrap items-end gap-4">
         <div class="flex-1 min-w-[200px]">
@@ -31,12 +38,8 @@
     </form>
 </div>
 
-<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="ph-money-wavy" tone="brand" label="Total Payments in Period" value="TZS {{ number_format($total) }}" hint2="{{ now()->format('d M Y') }}" />
-</div>
-
 <div class="mt-6">
-    <x-data-card title="Repayments" :count="$repayments->total()">
+    <x-data-card :rows="$repayments" title="Repayments" :count="$repayments->total()">
         <table class="kade-table">
             <thead>
                 <tr>
@@ -59,7 +62,7 @@
                     </td>
                     <td>
                         <div class="cell-client">
-                            <x-avatar :name="$r->loan?->client?->full_name ?? ''" tone="gray" />
+                            <x-avatar :name="$r->loan?->client?->full_name ?? ''" />
                             <div><strong>{{ $r->loan?->client?->full_name ?? '—' }}</strong></div>
                         </div>
                     </td>

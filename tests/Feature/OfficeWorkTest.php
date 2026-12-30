@@ -244,4 +244,17 @@ class OfficeWorkTest extends TestCase
         $this->sendPayments("{$loan->loan_no},1000,2027-03-10,Bank,C2\n")->assertSessionHas('problems');
         $this->assertSame(0, Client::count());
     }
+
+    public function test_the_page_of_a_client_is_kept_in_tabs(): void
+    {
+        $institution = $this->createInstitution('TAB');
+        $client = $this->createClient($institution);
+        $this->createLoan($institution, ['client_id' => $client->id]);
+
+        $page = $this->actingAs($this->createStaff($institution, 'Director'))->get(route('clients.show', $client))->assertOk();
+        foreach (['loans', 'savings', 'profile', 'checks', 'papers'] as $tab) {
+            $page->assertSee('id="tab-'.$tab.'"', false)->assertSee('id="panel-'.$tab.'"', false);
+        }
+        $page->assertSeeInOrder(['id="panel-loans"', 'Next Payment', 'id="panel-savings"', 'Fixed Deposits', 'id="panel-profile"', 'Next of kin', 'Groups &amp; Centers', 'id="panel-checks"', 'Credit bureau', 'id="panel-papers"', 'Documents'], false);
+    }
 }

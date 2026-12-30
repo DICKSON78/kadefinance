@@ -53,10 +53,10 @@
 
 <!-- Stats -->
 <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="ph-coins" tone="brand" label="Each contribution" value="TZS {{ number_format($deposit->installment_amount) }}" />
-    <x-stat-card icon="ph-wallet" tone="gold" label="Balance" value="TZS {{ number_format($deposit->balance) }}" />
-    <x-stat-card icon="ph-money-wavy" tone="blue" label="Final Contribution Total" value="TZS {{ number_format($deposit->installment_amount * $total) }}" />
-    <x-stat-card icon="ph-list-checks" tone="green" label="Installments" value="{{ number_format($paid) }} / {{ number_format($total) }}" />
+    <x-stat-card icon="ph-coins" tone="brand" label="Each contribution" value="TZS {{ number_format($deposit->installment_amount) }}" :hint2="ucfirst(str_replace('_', ' ', (string) $deposit->installment_frequency))" />
+    <x-stat-card icon="ph-wallet" tone="gold" label="Balance" value="TZS {{ number_format($deposit->balance) }}" hint2="Saved so far" />
+    <x-stat-card icon="ph-money-wavy" tone="blue" label="Final Contribution Total" value="TZS {{ number_format($deposit->installment_amount * $total) }}" hint2="When all are paid" />
+    <x-stat-card icon="ph-list-checks" tone="green" label="Installments" value="{{ number_format($paid) }} / {{ number_format($total) }}" :hint2="\App\Support\Money::share($paid, $total, 'paid')" />
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">

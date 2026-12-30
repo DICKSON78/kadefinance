@@ -36,13 +36,7 @@ class SavingsAccountController extends Controller
     {
         $query = SavingsAccount::with(['client', 'product']);
 
-        if ($request->filled('search')) {
-            $query->where(function ($q) use ($request) {
-                $q->where('account_no', 'like', "%{$request->search}%")
-                    ->orWhereHas('client', fn ($c) => $c->where('first_name', 'like', "%{$request->search}%")
-                        ->orWhere('last_name', 'like', "%{$request->search}%"));
-            });
-        }
+        $query->searched($request->query('search'));
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
@@ -54,7 +48,7 @@ class SavingsAccountController extends Controller
             'interest_accrued' => SavingsAccount::sum('interest_accrued'),
         ];
 
-        $accounts = $query->orderByDesc('id')->paginate(15)->withQueryString();
+        $accounts = $query->orderByDesc('id')->listing(search: false);
 
         return view('savings.index', compact('accounts', 'stats'));
     }
@@ -408,8 +402,7 @@ class SavingsAccountController extends Controller
     {
         $postings = InterestPosting::with('product')
             ->orderByDesc('id')
-            ->paginate(50)
-            ->withQueryString();
+            ->listing();
 
         return view('savings.interest_history', compact('postings'));
     }

@@ -50,7 +50,7 @@ class InsuranceCompanyTest extends TestCase
 
     public function test_an_insurer_opens_its_own_dashboard_and_none_of_the_lending_apps(): void
     {
-        $this->get(route('dashboard'))->assertOk()->assertSee(route('ins.index'))->assertDontSee(route('loans.overview'));
+        $this->get(route('dashboard'))->assertRedirect(route('ins.index'));
         $this->get(route('ins.index'))->assertOk()->assertSee('Insurance ERP');
         foreach (['loans.index', 'savings.index', 'vicoba.index', 'reports.portfolio', 'insurance.index'] as $route) {
             $this->get(route($route))->assertRedirect(route('home'));

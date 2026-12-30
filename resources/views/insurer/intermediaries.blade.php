@@ -13,8 +13,9 @@
     <x-page-head title="Agents and brokers" subtitle="Who sells for you and whether their licence is valid">
         <x-slot:actions>@can('ins.setup')<button type="button" class="kade-btn kade-btn-primary" @click="edit({})"><i class="ph ph-plus"></i> Add</button>@endcan</x-slot:actions>
     </x-page-head>
+    <x-stat-cards :cards="$cards" />
     <section class="card"><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
-        <thead><tr><th>Name</th><th>Phone</th><th>Licence</th><th class="text-right">Commission</th><th class="text-right">Tax held back</th><th class="text-right">Policies in force</th><th></th></tr></thead>
+        <thead><tr><th data-mark="person">Name</th><th>Phone</th><th>Licence</th><th class="text-right">Commission</th><th class="text-right">Tax held back</th><th class="text-right">Policies in force</th><th></th></tr></thead>
         <tbody>@forelse($intermediaries as $one)
             <tr><td><span class="font-medium">{{ $one->name }}</span><span class="block text-xs text-gray-600">{{ $one->kind }}{{ $one->is_active ? '' : ', stopped' }}</span></td><td>{{ $one->phone ?? '—' }}</td>
             <td>{{ $one->licence_no ?? '—' }}@if($one->licence_expires_on)<span class="block"><span class="badge {{ $one->licenceExpired() ? 'badge-red' : ($one->licence_expires_on->lte(today()->addDays(60)) ? 'badge-amber' : 'badge-green') }}">{{ $one->licenceExpired() ? 'Expired' : 'Until' }} {{ $one->licence_expires_on->format('d M Y') }}</span></span>@endif</td>

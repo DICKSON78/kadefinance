@@ -139,6 +139,7 @@ use App\Models\TillMovement;
 use App\Models\TillSession;
 use App\Models\User;
 use App\Models\VicobaAttendance;
+use App\Models\VicobaCertificate;
 use App\Models\VicobaFine;
 use App\Models\VicobaFundLedger;
 use App\Models\VicobaLoan;
@@ -159,8 +160,11 @@ use App\Services\Messenger;
 use App\Services\SmsService;
 use App\Support\Abilities;
 use App\Support\AppRegistry;
+use App\Support\ListPage;
+use App\Support\Lists;
 use App\Support\Tenant;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -220,6 +224,7 @@ class AppServiceProvider extends ServiceProvider
     ];
 
     protected static array $tenantModels = [
+        VicobaCertificate::class,
         FormDraft::class,
         MailFile::class,
         MailLabel::class,
@@ -398,6 +403,9 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Builder::macro('listing', fn (bool $search = true, string $pageName = 'page'): ListPage => Lists::page($this, $search, $pageName));
+        Builder::macro('searched', fn (?string $text): Builder => Lists::search($this, $text));
+
         RateLimiter::for('login', function (Request $request) {
             return Limit::perMinute(5)->by($request->input('email') ?: $request->ip());
         });

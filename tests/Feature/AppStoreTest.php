@@ -109,7 +109,7 @@ class AppStoreTest extends TestCase
 
         $this->get(route('vicoba.certificate', ['member' => $pid]))
             ->assertOk()
-            ->assertSee('Primary MFI');
+            ->assertSee('SuperVIC');
     }
 
     public function test_app_store_lists_all_sidebar_modules(): void

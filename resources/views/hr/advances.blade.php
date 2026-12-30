@@ -12,10 +12,10 @@
     </x-page-head>
 
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-        <x-stat-card icon="ph-hourglass-medium" label="Waiting" :value="number_format($totals['waiting'])" />
-        <x-stat-card icon="ph-hand-deposit" label="Being repaid" :value="number_format($totals['active'])" />
-        <x-stat-card icon="ph-money" label="Lent in all" :value="Money::short($totals['lent'])" />
-        <x-stat-card icon="ph-clock" label="Still owed" :value="Money::short($totals['owed'])" />
+        <x-stat-card icon="ph-hourglass-medium" label="Waiting" :value="number_format($totals['waiting'])" hint2="Asked, not answered" />
+        <x-stat-card icon="ph-hand-deposit" label="Being repaid" :value="number_format($totals['active'])" hint2="Taken from salaries" />
+        <x-stat-card icon="ph-money" label="Lent in all" :value="Money::short($totals['lent'])" hint2="Since the start" />
+        <x-stat-card icon="ph-clock" label="Still owed" :value="Money::short($totals['owed'])" :hint2="\App\Support\Money::share($totals['owed'], $totals['lent'], 'of what was lent')" />
     </div>
 
     <div class="flex gap-2 mb-4 overflow-x-auto pb-1">
@@ -25,7 +25,7 @@
     </div>
 
     <section class="card">
-        <div class="overflow-x-auto [&_td]:whitespace-nowrap">
+        <x-list-tools :rows="$advances" /><div class="overflow-x-auto [&_td]:whitespace-nowrap">
             <table class="kade-table">
                 <thead><tr><th>Employee</th><th class="text-right">Amount</th><th class="text-right">Each month</th><th>From</th><th class="text-right">Still owed</th><th>Status</th><th></th></tr></thead>
                 <tbody>

@@ -28,7 +28,7 @@ class BranchCashController extends Controller
 
         return view('accounting.branch_cash', [
             'coming' => (clone $rows)->where('status', BranchTransfer::ON_THE_WAY)->get(),
-            'transfers' => (clone $rows)->where('status', '!=', BranchTransfer::ON_THE_WAY)->paginate(20),
+            'transfers' => (clone $rows)->where('status', '!=', BranchTransfer::ON_THE_WAY)->listing(),
             'branches' => Branch::withoutGlobalScope(BranchScope::class)->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'holdings' => $this->cash->holdings(),
             'own' => $own,

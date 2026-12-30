@@ -17,6 +17,7 @@ use App\Models\VicobaMeeting;
 use App\Models\VicobaMember;
 use App\Models\VicobaTerm;
 use App\Services\GroupReadiness;
+use App\Services\PdfPaper;
 use App\Services\VicobaLeaders;
 use App\Services\VicobaMeetings;
 use App\Services\VicobaMoney;
@@ -24,7 +25,6 @@ use App\Services\VicobaShareOuts;
 use App\Support\Tenant;
 use App\Support\VicobaRules;
 use Carbon\CarbonImmutable;
-use Dompdf\Dompdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -359,35 +359,6 @@ class VicobaController extends Controller
         ]);
     }
 
-    public function certificate(Request $request, VicobaMember $member)
-    {
-        $member->load(['group', 'client']);
-        $config = $member->group->config;
-        $shares = $config['share_value'] > 0 ? (int) ($member->share_capital / $config['share_value']) : 0;
-
-        $data = [
-            'institution' => $member->group->institution ?? $this->institution(),
-            'member' => $member,
-            'shares' => $shares,
-            'certNo' => 'SC-'.$member->group->code.'-'.str_pad($member->id, 3, '0', STR_PAD_LEFT),
-        ];
-
-        if ($request->query('view') === 'pdf') {
-            $html = view('vicoba.certificate', $data)->render();
-            $dompdf = new Dompdf(['isRemoteEnabled' => true, 'defaultFont' => 'dejavu sans']);
-            $dompdf->loadHtml($html);
-            $dompdf->setPaper('A4', 'portrait');
-            $dompdf->render();
-
-            return response($dompdf->output(), 200, [
-                'Content-Type' => 'application/pdf',
-                'Content-Disposition' => 'attachment; filename="ShareCertificate_'.$member->member_no.'.pdf"',
-            ]);
-        }
-
-        return view('vicoba.certificate', $data);
-    }
-
     public function fund(Group $group)
     {
         if (! $group->is_vicoba) {
@@ -415,7 +386,7 @@ class VicobaController extends Controller
         return view('vicoba.fund', [
             'institution' => $group->institution ?? $this->institution(),
             'group' => $group,
-            'entries' => request()->query('view') === 'print' ? $ledger->get() : $ledger->paginate(25)->withQueryString(),
+            'entries' => request()->query('view') === 'print' ? $ledger->get() : $ledger->listing(),
             'entryCount' => $group->fundLedger()->count(),
             'moneyIn' => (float) $group->fundLedger()->where('direction', 'in')->sum('amount'),
             'moneyOut' => (float) $group->fundLedger()->where('direction', 'out')->sum('amount'),
@@ -524,8 +495,7 @@ class VicobaController extends Controller
         ];
 
         if ($request->query('view') === 'pdf') {
-            $html = view('vicoba.report', $data)->render();
-            $dompdf = new Dompdf(['isRemoteEnabled' => true, 'defaultFont' => 'dejavu sans']);
+            return PdfPaper::download('vicoba.report_pdf', $data, 'VICOBA_'.$group->code.'_CycleReport.pdf', 'landscape');
             $dompdf->loadHtml($html);
             $dompdf->setPaper('A4', 'landscape');
             $dompdf->render();

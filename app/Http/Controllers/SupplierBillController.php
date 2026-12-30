@@ -33,7 +33,8 @@ class SupplierBillController extends Controller
                 ->when($show === 'late', fn ($query) => $query->unpaid()->whereDate('due_date', '<', today()))
                 ->when($show === 'paid', fn ($query) => $query->whereNull('reversed_at')->whereColumn('paid', '>=', 'amount'))
                 ->when($request->filled('search'), fn ($query) => $query->where(fn ($match) => $match->where('supplier', 'like', '%'.$request->query('search').'%')->orWhere('bill_no', 'like', '%'.$request->query('search').'%')))
-                ->orderBy('due_date', in_array($show, ['unpaid', 'late'], true) ? 'asc' : 'desc')->orderByDesc('id')->paginate(25)->withQueryString(),
+                ->orderBy('due_date', in_array($show, ['unpaid', 'late'], true) ? 'asc' : 'desc')->orderByDesc('id')->listing(search: false),
+            'waiting' => $unpaid->unique('supplier')->count(), 'unpaid' => $unpaid->count(),
             'owed' => $unpaid->sum(fn (SupplierBill $bill) => $bill->left()),
             'late' => $unpaid->filter(fn (SupplierBill $bill) => $bill->daysLate() > 0)->sum(fn (SupplierBill $bill) => $bill->left()),
             'soon' => $unpaid->filter(fn (SupplierBill $bill) => $bill->due_date->betweenIncluded(today(), today()->addDays(7)))->sum(fn (SupplierBill $bill) => $bill->left()),

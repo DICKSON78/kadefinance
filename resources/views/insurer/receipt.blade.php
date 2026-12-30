@@ -6,7 +6,7 @@
 @php $refund = $receipt->kind === 'Refund'; @endphp
 <div class="no-print"><x-page-head :title="$receipt->receipt_no" :backUrl="route('ins.policies.show', $receipt->policy)" /></div>
 <article class="invoice max-w-3xl mx-auto">
-    @include('insurer._paper_head', ['title' => $refund ? 'Premium refund' : 'Premium receipt', 'number' => 'No. '.$receipt->receipt_no])
+    @include('partials.paper-head', ['title' => $refund ? 'Premium refund' : 'Premium receipt', 'number' => 'No. '.$receipt->receipt_no])
     @if($receipt->reversed_at)<p class="px-5 sm:px-7 pb-4 font-semibold text-red-800">Reversed on {{ $receipt->reversed_at->format('d M Y') }}: {{ $receipt->reverse_reason }}</p>@endif
     <div class="px-5 sm:px-7 pb-8">
         <dl class="space-y-2">

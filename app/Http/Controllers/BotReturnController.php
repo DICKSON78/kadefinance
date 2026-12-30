@@ -7,8 +7,8 @@ use App\Models\BotMsp2Return;
 use App\Models\District;
 use App\Models\LoanProduct;
 use App\Models\Sector;
+use App\Services\PdfPaper;
 use App\Support\Tenant;
-use Dompdf\Dompdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -88,7 +88,7 @@ class BotReturnController extends Controller
                         ['dividend_payables', 'Dividend Payables', 'money'],
                         ['other_payables', 'Other Payables and Accruals', 'money'],
                     ]],
-                    ['label' => 'F. SHAREHOLDERS\u2019 FUNDS & RESERVES', 'fields' => [
+                    ['label' => 'F. SHAREHOLDERS’ FUNDS & RESERVES', 'fields' => [
                         ['paid_up_ordinary', 'Paid-up Ordinary Share Capital', 'money'],
                         ['paid_up_preference', 'Paid-up Preference Shares', 'money'],
                         ['capital_grants', 'Capital Grants', 'money'],
@@ -568,11 +568,10 @@ class BotReturnController extends Controller
 
         if ($request->query('view') === 'pdf') {
             $this->ensurePlanIncludes('pdf_reports', 'PDF returns');
-            $html = view('compliance.bot.print', $data)->render();
-            $dompdf = new Dompdf([
-                'isRemoteEnabled' => true,
-                'defaultFont' => 'dejavu sans',
-            ]);
+            // A return with many columns lies on its side.
+            $wide = $schema['kind'] !== 'single' && collect($schema['sections'])->sum(fn (array $section): int => count($section['fields'])) > 5;
+
+            return PdfPaper::download('compliance.bot.return_pdf', $data + ['wide' => $wide], strtoupper($report).'_'.$botReturn->quarterLabel().'.pdf', $wide ? 'landscape' : 'portrait');
             $dompdf->loadHtml($html);
             $dompdf->setPaper('A4', 'portrait');
             $dompdf->render();

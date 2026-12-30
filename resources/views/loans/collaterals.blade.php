@@ -1,11 +1,18 @@
 @extends('layouts.app')
 @section('title', 'Collateral Register - FedhaDesk')
 @section('content')
+@php use App\Support\Money; @endphp
 
 @include('partials.module-tabs', ['module' => 'loans'])
 
 <x-page-head icon="ph-warehouse" title="Collateral Register" subtitle="Collateral held to secure loans" />
 
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+    <x-stat-card icon="ph-warehouse" label="Value held" :value="Money::short($heldValue)" :hint2="'About '.Money::short($held->isEmpty() ? 0 : $heldValue / $held->count()).' each'" />
+    <x-stat-card icon="ph-package" label="Items held" :value="number_format($held->count())" :hint2="number_format($counts->get('Released', 0)).' released, '.number_format($counts->get('Sold', 0)).' sold'" />
+    <x-stat-card icon="ph-hand-coins" label="Loans secured" :value="number_format($secured)" :hint2="'Of '.number_format($openLoans).' open '.Str::plural('loan', $openLoans)" />
+    <x-stat-card icon="ph-warning" label="Not covered enough" :value="number_format($shortfalls->count())" :hint2="$shortfalls->isEmpty() ? 'Nothing is missing' : Money::short($shortfalls->sum('amount')).' missing'" />
+</div>
 @if($shortfalls->isNotEmpty())
 <section class="card mb-4">
     <div class="card-header"><h2 class="font-semibold">Loans that are not covered</h2></div>
@@ -32,10 +39,8 @@
     </form>
 </div>
 
-<x-stat-card icon="ph-warehouse" tone="brand" label="Value of Collateral Held" value="TZS {{ number_format($heldValue) }}" />
-
-<div class="mt-6">
-    <x-data-card title="Collateral" :count="$collaterals->total()">
+<div>
+    <x-data-card :rows="$collaterals" title="Collateral" :count="$collaterals->total()">
         <table class="kade-table">
             <thead>
                 <tr>

@@ -7,6 +7,7 @@ use App\Models\Loan;
 use App\Models\LoanPause;
 use App\Models\LoanProduct;
 use App\Models\Region;
+use App\Services\ListCards;
 use App\Services\RepaymentService;
 use App\Support\Tenant;
 use Illuminate\Database\Eloquent\Builder;
@@ -26,11 +27,11 @@ class LoanPauseController extends Controller
     {
         $filter = $request->only('product_id', 'branch_id', 'region_id');
 
-        return view('loans.pauses', [
+        return view('loans.pauses', ['cards' => app(ListCards::class)->pauses(),
             'filter' => $filter,
             'count' => $request->boolean('look') ? $this->matching($filter)->count() : null,
             'products' => LoanProduct::orderBy('name')->pluck('name', 'id'), 'branches' => Branch::orderBy('name')->pluck('name', 'id'), 'regions' => Region::orderBy('name')->pluck('name', 'id'),
-            'pauses' => LoanPause::with('loan.client')->latest('id')->paginate(20)->withQueryString(),
+            'pauses' => LoanPause::with('loan.client')->latest('id')->listing(),
         ]);
     }
 

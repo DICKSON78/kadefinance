@@ -16,7 +16,7 @@
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-shield-check" label="Set aside in the books" :value="Money::short($held)" hint2="Balance of the provision account" />
-    <x-stat-card icon="ph-calendar-check" label="Last posted" :value="$dates->first() ? \Carbon\Carbon::parse($dates->first())->format('d M Y') : 'Never'" />
+    <x-stat-card icon="ph-calendar-check" label="Last posted" :value="$dates->first() ? \Carbon\Carbon::parse($dates->first())->format('d M Y') : 'Never'" hint2="Day of the last provision" />
     <x-stat-card icon="ph-calculator" label="Needed now" :value="$preview ? Money::short($preview['total_provision']) : '—'" :hint2="$preview ? 'For '.number_format($preview['loan_count']).' loans' : 'Calculate to see it'" />
     <x-stat-card icon="ph-function" label="Worked out by" :value="$ecl ? 'Expected loss' : 'Days late'" :hint2="$ecl ? 'IFRS 9' : number_format($activeRules->count()).' rules in use'" />
 </div>
@@ -141,10 +141,10 @@
         <div class="card-header">
             <h2 class="font-semibold">Posted provisions</h2>
             <form method="GET" action="{{ route('accounting.provisions') }}" class="w-48">
-                <x-form.select name="date" onchange="this.form.submit()" aria-label="Date"><option value="">All dates</option>@foreach($dates as $posted)@php $posted = \Carbon\Carbon::parse($posted); @endphp<option value="{{ $posted->toDateString() }}" @selected(request('date') === $posted->toDateString())>{{ $posted->format('d M Y') }}</option>@endforeach</x-form.select>
+                <x-form.select name="date" aria-label="Date"><option value="">All dates</option>@foreach($dates as $posted)@php $posted = \Carbon\Carbon::parse($posted); @endphp<option value="{{ $posted->toDateString() }}" @selected(request('date') === $posted->toDateString())>{{ $posted->format('d M Y') }}</option>@endforeach</x-form.select>
             </form>
         </div>
-        <div class="overflow-x-auto [&_td]:whitespace-nowrap">
+        <x-list-tools :rows="$history" /><div class="overflow-x-auto [&_td]:whitespace-nowrap">
             <table class="kade-table">
                 <thead><tr><th>Date</th><th>Loan</th><th>Borrower</th><th>Rule</th><th class="text-right">Principal unpaid</th><th class="text-right">Set aside</th></tr></thead>
                 <tbody>

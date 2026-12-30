@@ -15,10 +15,10 @@
     </x-page-head>
 
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-        <x-stat-card icon="ph-receipt" label="Charges" :value="number_format($stats['total'])" />
-        <x-stat-card icon="ph-check-circle" label="In use" :value="number_format($stats['active'])" />
+        <x-stat-card icon="ph-receipt" label="Charges" :value="number_format($stats['total'])" hint2="Fees and penalties set up" />
+        <x-stat-card icon="ph-check-circle" label="In use" :value="number_format($stats['active'])" :hint2="\App\Support\Money::share($stats['active'], $stats['total'], 'of all charges')" />
         <x-stat-card icon="ph-hand-deposit" label="Taken at payout" :value="number_format($charges->where('is_active', true)->where('collection_type', 'disbursement')->count())" hint2="From every new loan" />
-        <x-stat-card icon="ph-warning" label="Penalties" :value="number_format($stats['penalties'])" />
+        <x-stat-card icon="ph-warning" label="Penalties" :value="number_format($stats['penalties'])" hint2="Charged when a payment is late" />
     </div>
 
     <section class="card">

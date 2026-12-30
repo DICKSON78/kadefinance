@@ -9,6 +9,7 @@ use App\Models\InsurerPayment;
 use App\Models\Loan;
 use App\Models\LoanProduct;
 use App\Services\JournalPoster;
+use App\Services\ListCards;
 use App\Services\RepaymentService;
 use App\Support\Tenant;
 use Illuminate\Database\Eloquent\Builder;
@@ -61,9 +62,9 @@ class InsuranceController extends Controller
             ? Loan::whereIn('status', self::OPEN)->where(fn (Builder $query) => $query->whereNull('insurance_fee')->orWhere('insurance_fee', '<=', 0))
             : $this->insured();
 
-        return view('insurance.loans', [
+        return view('insurance.loans', ['cards' => app(ListCards::class)->coveredLoans(),
             'cover' => $cover,
-            'loans' => $loans->with('client', 'product')->latest('disbursement_date')->latest('id')->paginate(25)->withQueryString(),
+            'loans' => $loans->with('client', 'product')->latest('disbursement_date')->latest('id')->listing(),
         ]);
     }
 
@@ -127,7 +128,7 @@ class InsuranceController extends Controller
         return view('insurance.claims', [
             'status' => $status,
             'counts' => InsuranceClaim::selectRaw('status, COUNT(*) as claims')->groupBy('status')->pluck('claims', 'status'),
-            'claims' => InsuranceClaim::with('loan.client', 'insurer')->when($status, fn ($query) => $query->where('status', $status))->latest('id')->paginate(25)->withQueryString(),
+            'claims' => InsuranceClaim::with('loan.client', 'insurer')->when($status, fn ($query) => $query->where('status', $status))->latest('id')->listing(),
             'paid' => (float) InsuranceClaim::where('status', 'Paid')->sum('amount_paid'),
             'loans' => $this->insured()->whereIn('status', self::OPEN)->with('client')->orderBy('loan_no')->get(['id', 'loan_no', 'client_id']),
         ]);

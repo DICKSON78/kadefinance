@@ -13,16 +13,16 @@
             <p class="subtitle">Portfolio at Risk by age of overdue — {{ $asOf->format('d M Y') }}</p>
         </div>
     </div>
-    <form method="GET" class="flex items-end gap-2 no-print"><div><label class="form-label" for="as_of">As at</label><x-form.input type="date" id="as_of" name="as_of" value="{{ $asOf->toDateString() }}" max="{{ today()->toDateString() }}" onchange="this.form.submit()" /></div>
+    <form method="GET" class="flex items-end gap-2 no-print"><div><label class="form-label" for="as_of">As at</label><x-form.input type="date" id="as_of" name="as_of" value="{{ $asOf->toDateString() }}" max="{{ today()->toDateString() }}" /></div>
         <button type="button" onclick="window.print()" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</button></form>
 </div>
 
 <!-- Cards -->
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
     <x-stat-card icon="ph-briefcase" label="Total Portfolio" value="TZS {{ number_format($totalOutstanding) }}" hint2="Outstanding principal" />
-    <x-stat-card icon="ph-warning" label="PAR Outstanding" value="TZS {{ number_format($parOutstanding) }}" />
-    <x-stat-card icon="ph-percent" label="PAR Ratio" value="{{ number_format($parRatio, 2) }}%" />
-    <x-stat-card icon="ph-file-text" label="Active Loans" value="{{ number_format($activeLoans->count()) }}" />
+    <x-stat-card icon="ph-warning" label="PAR Outstanding" value="TZS {{ number_format($parOutstanding) }}" hint2="Principal of late loans" />
+    <x-stat-card icon="ph-percent" label="PAR Ratio" value="{{ number_format($parRatio, 2) }}%" hint2="Part of the portfolio" />
+    <x-stat-card icon="ph-file-text" label="Active Loans" value="{{ number_format($activeLoans->count()) }}" hint2="Paid out, not finished" />
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">

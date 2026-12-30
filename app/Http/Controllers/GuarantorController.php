@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\Guarantor;
+use App\Services\ListCards;
 use App\Services\RecordKeeper;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
@@ -16,18 +17,11 @@ class GuarantorController extends Controller
     {
         $query = Guarantor::query();
 
-        if ($request->filled('search')) {
-            $query->where(function ($q) use ($request) {
-                $q->where('first_name', 'like', "%{$request->search}%")
-                    ->orWhere('last_name', 'like', "%{$request->search}%")
-                    ->orWhere('phone', 'like', "%{$request->search}%")
-                    ->orWhere('id_number', 'like', "%{$request->search}%");
-            });
-        }
+        $query->searched($request->query('search'));
 
-        $guarantors = $query->orderByDesc('id')->paginate(15)->withQueryString();
+        $guarantors = $query->orderByDesc('id')->listing(search: false);
 
-        return view('clients.guarantors.index', compact('guarantors'));
+        return view('clients.guarantors.index', compact('guarantors') + ['cards' => app(ListCards::class)->guarantors()]);
     }
 
     public function store(Request $request)

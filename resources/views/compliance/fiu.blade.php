@@ -36,10 +36,11 @@
     </div>
 </div>
 
-<div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6 no-print">
-    <x-stat-card icon="ph-money-wavy" label="CTR Records" value="{{ $ctrCount }}" />
-    <x-stat-card icon="ph-warning" label="STR Records" value="{{ $strCount }}" />
-    <x-stat-card icon="ph-gauge" label="Reporting Threshold" value="TZS {{ number_format($threshold) }}" />
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6 no-print">
+    <x-stat-card icon="ph-money-wavy" label="CTR Records" value="{{ $ctrCount }}" hint2="Large cash transactions" />
+    <x-stat-card icon="ph-warning" label="STR Records" value="{{ $strCount }}" hint2="Suspicious transactions" />
+    <x-stat-card icon="ph-files" label="All Records" value="{{ $ctrCount + $strCount }}" hint2="Large and suspicious" />
+    <x-stat-card icon="ph-gauge" label="Reporting Threshold" value="TZS {{ number_format($threshold) }}" hint2="Cash above this is reported" />
 </div>
 
 <div class="card">

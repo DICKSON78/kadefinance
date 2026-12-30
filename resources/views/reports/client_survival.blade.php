@@ -12,8 +12,8 @@
 </x-page-head>
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-user-plus" label="New clients" :value="number_format($months->sum('new'))" />
-    <x-stat-card icon="ph-checks" label="Finished a loan" :value="number_format($finished)" />
+    <x-stat-card icon="ph-user-plus" label="New clients" :value="number_format($months->sum('new'))" hint2="In the months shown" />
+    <x-stat-card icon="ph-checks" label="Finished a loan" :value="number_format($finished)" hint2="Paid it to the end" />
     <x-stat-card icon="ph-user-check" label="Stayed" :value="number_format($finished - $left)" hint2="Took another loan or still save" />
     <x-stat-card icon="ph-user-minus" label="Left" :value="number_format($left)" :hint2="$finished > 0 ? round($left / $finished * 100, 1).'% of those who finished' : 'Nobody has finished a loan yet'" />
 </div>

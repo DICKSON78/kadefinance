@@ -10,6 +10,7 @@ use App\Models\PayrollPayhead;
 use App\Support\AppSetup;
 use App\Support\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\CreatesLendingData;
@@ -44,6 +45,46 @@ class AppNavigationTest extends TestCase
                 $this->get(route($entry['route']))->assertOk();
             }
         }
+    }
+
+    public function test_home_greets_by_name_and_lists_the_work_that_waits(): void
+    {
+        $institution = $this->createInstitution();
+        $director = $this->createStaff($institution, 'Director');
+        $director->update(['name' => 'Dr. Asha Juma']);
+        $this->actingAs($director);
+
+        $this->get(route('home'))->assertSee(', Asha</h1>', false)->assertSee('You are up to date');
+
+        $this->createLoan($institution, ['status' => 'Pending']);
+
+        $this->get(route('home'))->assertSeeInOrder(['Waiting for you', '1', 'Application', 'Waiting for a decision'])->assertDontSee('You are up to date');
+    }
+
+    public function test_home_of_the_platform_owner_starts_with_the_tenants(): void
+    {
+        $this->actingAs($this->createStaff(null, 'Super'));
+
+        $this->get(route('home'))->assertOk()->assertSee(route('saas.institutions'))->assertDontSee('Waiting for you')->assertDontSee('New borrower');
+    }
+
+    public function test_home_shows_nine_apps_to_a_page(): void
+    {
+        $institution = $this->createInstitution();
+
+        // Twelve apps and the App Store tile for a director, four apps for a cashier.
+        $this->actingAs($this->createStaff($institution, 'Director'))->get(route('home'))->assertSee('appPages(2)', false)->assertSee('aria-label="Page 2"', false)->assertDontSee('aria-label="Page 3"', false);
+        $this->actingAs($this->createStaff($institution, 'Cashier'))->get(route('home'))->assertSee('appPages(1)', false)->assertDontSee('Pages of apps');
+    }
+
+    public function test_a_face_shows_the_first_letter_and_keeps_its_colour(): void
+    {
+        $face = fn (string $name): string => Blade::render('<x-avatar :name="$name" />', ['name' => $name]);
+
+        $this->assertMatchesRegularExpression('/avatar-[0-7] .*>\s*A\s*<\/div>/s', $face('Aisha Juma'));
+        $this->assertMatchesRegularExpression('/>\s*A\s*<\/div>/', $face('Dr. Asha Juma'));
+        $this->assertStringContainsString('avatar-5', $face('Ab'));
+        $this->assertSame($face('Aisha Juma'), $face('Aisha Juma'));
     }
 
     public function test_every_menu_entry_points_to_an_existing_route(): void

@@ -7,11 +7,11 @@
     <x-page-head icon="ph-bank" icon-tone="gold" :title="$institution->name" :subtitle="$institution->code . ' · ' . ($institution->email ?? 'no email')" :back="true" back-url="{{ route('saas.institutions') }}"/>
 
     <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <x-stat-card icon="ph-users-three" tone="blue" label="Clients" :value="number_format($institution->client_count)" />
-        <x-stat-card icon="ph-money-wavy" tone="brand" label="Loans" :value="number_format($institution->loan_count)" />
-        <x-stat-card icon="ph-chart-pie-slice" tone="red" label="Outstanding" :value="'TZS ' . number_format($institution->outstanding)" />
-        <x-stat-card icon="ph-user-gear" tone="purple" label="Users" :value="number_format($institution->user_count)" />
-        <x-stat-card icon="ph-check-circle" tone="green" label="Status" :value="$institution->is_active ? 'Active' : 'Inactive'" />
+        <x-stat-card icon="ph-users-three" tone="blue" label="Clients" :value="number_format($institution->client_count)" hint2="Registered by them" />
+        <x-stat-card icon="ph-money-wavy" tone="brand" label="Loans" :value="number_format($institution->loan_count)" hint2="Since the start" />
+        <x-stat-card icon="ph-chart-pie-slice" tone="red" label="Outstanding" :value="'TZS ' . number_format($institution->outstanding)" hint2="Owed by their borrowers" />
+        <x-stat-card icon="ph-user-gear" tone="purple" label="Users" :value="number_format($institution->user_count)" hint2="Who can sign in" />
+        <x-stat-card icon="ph-check-circle" tone="green" label="Status" :value="$institution->is_active ? 'Active' : 'Inactive'" hint2="Of this institution" />
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">

@@ -6,7 +6,7 @@
 <x-page-head title="Report a claim" :subtitle="$policy ? $policy->policy_no.', '.e($policy->customer->name) : 'First find the policy'" :backUrl="$policy ? route('ins.policies.show', $policy) : route('ins.claims.index')" />
 @if(! $policy)
     <section class="card">
-        <form method="GET" class="p-4 grid sm:grid-cols-[1fr_auto] gap-3"><x-form.input name="search" icon="ph-magnifying-glass" value="{{ $search }}" placeholder="Policy number, customer, phone or registration number" aria-label="Search" required autofocus /><button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-magnifying-glass"></i> Find</button></form>
+        <form data-manual method="GET" class="p-4 grid sm:grid-cols-[1fr_auto] gap-3"><x-form.input name="search" icon="ph-magnifying-glass" value="{{ $search }}" placeholder="Policy number, customer, phone or registration number" aria-label="Search" required autofocus /><button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-magnifying-glass"></i> Find</button></form>
         @if($search !== '')
             <div class="divide-y divide-gray-100 border-t border-gray-100">@forelse($found as $row)
                 <a href="{{ route('ins.claims.create', ['policy' => $row->id]) }}" class="flex items-center justify-between gap-3 px-5 py-3 hover:bg-gray-50"><span class="min-w-0"><span class="font-medium text-sm">{{ $row->policy_no }}, {{ $row->customer->name }}</span><span class="block text-xs text-gray-600">{{ $row->product->name }}, {{ $row->starts_on->format('d M Y') }} to {{ $row->ends_on->format('d M Y') }}</span></span><span class="badge badge-{{ $row->tone() }}">{{ $row->stage() }}</span></a>

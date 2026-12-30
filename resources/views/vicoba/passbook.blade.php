@@ -32,10 +32,10 @@
 </div>
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="ph-coins" label="Total Shares" value="{{ $sharesCount }} shares" />
-    <x-stat-card icon="ph-piggy-bank" label="Share Capital" value="TZS {{ number_format($member->share_capital, 2) }}" />
-    <x-stat-card icon="ph-first-aid-kit" label="Social Fund Paid" value="TZS {{ number_format($member->social_fund, 2) }}" />
-    <x-stat-card icon="ph-file-text" label="Internal Loan Balance" value="TZS {{ number_format($member->loanBalance, 2) }}" />
+    <x-stat-card icon="ph-coins" label="Total Shares" value="{{ $sharesCount }} shares" hint2="Bought by this member" />
+    <x-stat-card icon="ph-piggy-bank" label="Share Capital" value="TZS {{ number_format($member->share_capital, 2) }}" hint2="Money for those shares" />
+    <x-stat-card icon="ph-first-aid-kit" label="Social Fund Paid" value="TZS {{ number_format($member->social_fund, 2) }}" hint2="For help to members" />
+    <x-stat-card icon="ph-file-text" label="Internal Loan Balance" value="TZS {{ number_format($member->loanBalance, 2) }}" hint2="Still to be paid" />
 </div>
 
 <div class="card mb-6">

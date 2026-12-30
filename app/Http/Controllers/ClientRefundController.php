@@ -19,9 +19,10 @@ class ClientRefundController extends Controller
     public function index(): View
     {
         $waiting = $this->refunds->waiting();
+        $given = fn (string $since) => ClientRefund::whereNull('reversed_at')->whereDate('paid_on', '>=', $since)->toBase()->selectRaw('COUNT(*) as number, COALESCE(SUM(amount), 0) as amount')->first();
 
         return view('loans.refunds', [
-            'waiting' => $waiting, 'refunds' => ClientRefund::with('loan.client')->latest('id')->paginate(20),
+            'waiting' => $waiting, 'month' => $given(today()->startOfMonth()->toDateString()), 'year' => $given(today()->startOfYear()->toDateString()), 'refunds' => ClientRefund::with('loan.client')->latest('id')->listing(),
             'savings' => SavingsAccount::whereIn('client_id', $waiting->pluck('loan.client_id'))->where('status', 'Active')->get(['id', 'account_no', 'client_id'])->groupBy('client_id'),
         ]);
     }

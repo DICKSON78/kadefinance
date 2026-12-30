@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Insurance\Intermediary;
 use App\Models\Insurance\Settlement;
 use App\Services\Insurance\Settlements;
+use App\Services\ListCards;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,9 +18,9 @@ class IntermediaryController extends Controller
 {
     public function index(): View
     {
-        return view('insurer.intermediaries', [
-            'intermediaries' => Intermediary::withCount(['policies as in_force_count' => fn ($query) => $query->inForce()])->orderByDesc('is_active')->orderBy('name')->get(),
-        ]);
+        $intermediaries = Intermediary::withCount(['policies as in_force_count' => fn ($query) => $query->inForce()])->orderByDesc('is_active')->orderBy('name')->get();
+
+        return view('insurer.intermediaries', ['intermediaries' => $intermediaries, 'cards' => app(ListCards::class)->intermediaries($intermediaries)]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -42,7 +43,7 @@ class IntermediaryController extends Controller
     {
         return view('insurer.commission', [
             'accounts' => $settlements->commissions(Tenant::currentId()),
-            'payments' => Settlement::where('type', 'Commission paid')->with('intermediary', 'author')->latest('id')->paginate(15),
+            'payments' => Settlement::where('type', 'Commission paid')->with('intermediary', 'author')->latest('id')->listing(),
         ]);
     }
 

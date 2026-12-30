@@ -79,14 +79,18 @@ class CollateralController extends Controller
     {
         $collaterals = Collateral::with(['loan.client', 'type', 'security'])
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
-            ->when($request->filled('search'), fn ($q) => $q->where(fn ($w) => $w
-                ->where('description', 'like', "%{$request->search}%")
-                ->orWhereHas('loan', fn ($l) => $l->where('loan_no', 'like', "%{$request->search}%"))))
-            ->orderByDesc('id')->paginate(20)->withQueryString();
+            ->searched($request->query('search'))
+            ->orderByDesc('id')->listing(search: false);
+
+        $held = Collateral::where('status', 'Active')->with('otherLoans:id')->get(['id', 'loan_id', 'value']);
+        // One item can stand for more loans than the one it was brought for.
+        $securedIds = $held->flatMap(fn (Collateral $item) => [$item->loan_id, ...$item->otherLoans->modelKeys()])->unique();
+        $openLoans = Loan::whereIn('status', ['Approved', 'Disbursed', 'Active']);
 
         return view('loans.collaterals', [
-            'collaterals' => $collaterals,
-            'heldValue' => Collateral::where('status', 'Active')->sum('value'), 'cover' => $this->cover,
+            'collaterals' => $collaterals, 'held' => $held, 'counts' => Collateral::selectRaw('status, COUNT(*) as number')->groupBy('status')->pluck('number', 'status'),
+            'openLoans' => (clone $openLoans)->count(), 'secured' => (clone $openLoans)->whereIn('id', $securedIds)->count(),
+            'heldValue' => (float) $held->sum('value'), 'cover' => $this->cover,
             'shortfalls' => CollateralShortfall::with('loan.client')->whereNull('cured_on')->orderBy('cure_by')->get(),
         ]);
     }

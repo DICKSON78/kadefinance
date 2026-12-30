@@ -9,10 +9,10 @@
 </x-page-head>
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-users-three" label="Customers" :value="number_format($counts->sum())" />
-    <x-stat-card icon="ph-user" label="People" :value="number_format($counts['Individual'] ?? 0)" />
-    <x-stat-card icon="ph-buildings" label="Companies" :value="number_format($counts['Company'] ?? 0)" />
-    <x-stat-card icon="ph-shield-check" label="Covered today" :value="number_format($covered)" />
+    <x-stat-card icon="ph-users-three" label="Customers" :value="number_format($counts->sum())" hint2="People and companies" />
+    <x-stat-card icon="ph-user" label="People" :value="number_format($counts['Individual'] ?? 0)" :hint2="\App\Support\Money::share($counts['Individual'] ?? 0, $counts->sum(), 'of all customers')" />
+    <x-stat-card icon="ph-buildings" label="Companies" :value="number_format($counts['Company'] ?? 0)" :hint2="\App\Support\Money::share($counts['Company'] ?? 0, $counts->sum(), 'of all customers')" />
+    <x-stat-card icon="ph-shield-check" label="Covered today" :value="number_format($covered)" :hint2="\App\Support\Money::share($covered, $counts->sum(), 'of all customers')" />
 </div>
 
 <section class="card">
@@ -21,7 +21,7 @@
         <x-form.select name="kind" aria-label="Kind"><option value="">People and companies</option><option value="Individual" @selected(request('kind') === 'Individual')>People</option><option value="Company" @selected(request('kind') === 'Company')>Companies</option></x-form.select>
         <button type="submit" class="kade-btn kade-btn-outline"><i class="ph ph-funnel"></i> Filter</button>
     </form>
-    <div class="overflow-x-auto [&_td]:whitespace-nowrap">
+    <x-list-tools :rows="$customers" /><div class="overflow-x-auto [&_td]:whitespace-nowrap">
         <table class="kade-table">
             <thead><tr><th>Customer</th><th>Kind</th><th>Phone</th><th>Where</th><th class="text-right">Policies in force</th><th></th></tr></thead>
             <tbody>

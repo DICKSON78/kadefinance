@@ -20,8 +20,8 @@
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-users-three" label="Members" :value="number_format($sheet->count())" :hint2="$sheet->filter(fn ($row) => $row['record']?->present)->count().' came'" />
     <x-stat-card icon="ph-calendar-check" label="Due by this meeting" value="TZS {{ number_format($due) }}" hint2="Still unpaid" />
-    <x-stat-card icon="ph-warning" label="Of which late" value="TZS {{ number_format($sheet->sum(fn ($row) => $row['loans']->sum('late'))) }}" />
-    <x-stat-card icon="ph-hand-coins" label="Collected here" value="TZS {{ number_format($collected) }}" />
+    <x-stat-card icon="ph-warning" label="Of which late" value="TZS {{ number_format($sheet->sum(fn ($row) => $row['loans']->sum('late'))) }}" hint2="Not paid on their day" />
+    <x-stat-card icon="ph-hand-coins" label="Collected here" value="TZS {{ number_format($collected) }}" hint2="At this meeting" />
 </div>
 
 @if($sheet->isEmpty())

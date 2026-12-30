@@ -9,17 +9,17 @@
     <x-slot:actions>
         <form method="GET" class="flex items-center gap-2">
             <a href="{{ route('hr.attendance', ['day' => $day->subDay()->toDateString()]) }}" class="kade-icon-btn kade-icon-btn-brand" aria-label="Day before"><i class="ph ph-caret-left"></i></a>
-            <x-form.input type="date" name="day" value="{{ $day->toDateString() }}" max="{{ today()->toDateString() }}" onchange="this.form.submit()" aria-label="Day" />
+            <x-form.input type="date" name="day" value="{{ $day->toDateString() }}" max="{{ today()->toDateString() }}" aria-label="Day" />
             @unless($day->isToday())<a href="{{ route('hr.attendance', ['day' => $day->addDay()->toDateString()]) }}" class="kade-icon-btn kade-icon-btn-brand" aria-label="Day after"><i class="ph ph-caret-right"></i></a>@endunless
         </form>
     </x-slot:actions>
 </x-page-head>
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-user-check" label="Present" :value="number_format($entries->where('status', 'Present')->count())" />
-    <x-stat-card icon="ph-clock-countdown" label="Late" :value="number_format($entries->where('status', 'Late')->count())" />
-    <x-stat-card icon="ph-user-minus" label="Absent" :value="number_format($entries->where('status', 'Absent')->count())" />
-    <x-stat-card icon="ph-calendar-minus" label="On leave" :value="number_format($away->count())" />
+    <x-stat-card icon="ph-user-check" label="Present" :value="number_format($entries->where('status', 'Present')->count())" :hint2="\App\Support\Money::share($entries->where('status', 'Present')->count(), $entries->count(), 'of those recorded')" />
+    <x-stat-card icon="ph-clock-countdown" label="Late" :value="number_format($entries->where('status', 'Late')->count())" :hint2="\App\Support\Money::share($entries->where('status', 'Late')->count(), $entries->count(), 'of those recorded')" />
+    <x-stat-card icon="ph-user-minus" label="Absent" :value="number_format($entries->where('status', 'Absent')->count())" :hint2="\App\Support\Money::share($entries->where('status', 'Absent')->count(), $entries->count(), 'of those recorded')" />
+    <x-stat-card icon="ph-calendar-minus" label="On leave" :value="number_format($away->count())" hint2="Their leave is approved" />
 </div>
 
 <form method="POST" action="{{ route('hr.attendance.store') }}" class="card" x-data x-ref="sheet">

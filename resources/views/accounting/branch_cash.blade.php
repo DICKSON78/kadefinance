@@ -4,7 +4,7 @@
 @php use App\Models\BranchTransfer; use App\Support\Money; $user = auth()->user(); @endphp
 @include('partials.module-tabs', ['module' => 'accounting'])
 <x-page-head title="Cash between branches" subtitle="One branch sends, the other counts"><x-slot:actions><button type="button" class="kade-btn kade-btn-primary" onclick="openModal('sendCash')"><i class="ph ph-paper-plane-tilt"></i> Send cash</button></x-slot:actions></x-page-head>
-@if(count($holdings))<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">@foreach($branches->filter(fn ($branch) => isset($holdings[$branch->id]))->take(8) as $branch)<x-stat-card icon="ph-buildings" :label="$branch->name" :value="Money::short($holdings[$branch->id])" hint2="Cash, bank and mobile" />@endforeach</div>@endif
+@if(count($holdings))<div class="grid grid-cols-2 {{ min(8, count($holdings)) % 3 === 0 ? 'lg:grid-cols-3' : 'lg:grid-cols-4' }} gap-4 mb-4">@foreach($branches->filter(fn ($branch) => isset($holdings[$branch->id]))->take(8) as $branch)<x-stat-card icon="ph-buildings" :label="$branch->name" :value="Money::short($holdings[$branch->id])" hint2="Cash, bank and mobile" />@endforeach</div>@endif
 <section class="card mb-4"><div class="card-header"><h2 class="font-semibold">On the way</h2></div><div class="overflow-x-auto"><table class="kade-table"><thead><tr><th>Number</th><th>From</th><th>To</th><th class="text-right">Amount (TZS)</th><th>Sent</th><th></th></tr></thead><tbody>
     @forelse($coming as $row)<tr><td class="font-medium">{{ $row->transfer_no }}</td><td>{{ $row->fromBranch->name }}</td><td>{{ $row->toBranch->name }}</td><td class="text-right tabular-nums font-semibold">{{ number_format($row->amount) }}</td><td>{{ $row->sent_on->format('d M Y') }}<span class="block text-xs text-gray-600">{{ $row->sender?->name }}{{ $row->note ? ', '.$row->note : '' }}</span></td>
         <td><div class="flex justify-end gap-2">
@@ -13,7 +13,7 @@
         </div></td></tr>
     @empty<tr><td colspan="6"><x-empty icon="ph-truck" title="Nothing is on the way" /></td></tr>@endforelse
 </tbody></table></div></section>
-<section class="card"><div class="card-header"><h2 class="font-semibold">Done</h2></div><div class="overflow-x-auto"><table class="kade-table"><thead><tr><th>Number</th><th>From</th><th>To</th><th class="text-right">Amount (TZS)</th><th>Sent</th><th>Counted</th></tr></thead><tbody>
+<section class="card"><div class="card-header"><h2 class="font-semibold">Done</h2></div><x-list-tools :rows="$transfers" /><div class="overflow-x-auto"><table class="kade-table"><thead><tr><th>Number</th><th>From</th><th>To</th><th class="text-right">Amount (TZS)</th><th>Sent</th><th>Counted</th></tr></thead><tbody>
     @forelse($transfers as $row)<tr><td class="font-medium">{{ $row->transfer_no }}</td><td>{{ $row->fromBranch->name }}</td><td>{{ $row->toBranch->name }}</td><td class="text-right tabular-nums">{{ number_format($row->amount) }}</td><td>{{ $row->sent_on->format('d M Y') }}, {{ $row->sender?->name }}</td><td>@if($row->received_on){{ $row->received_on->format('d M Y') }}, {{ $row->receiver?->name }}@else<span class="badge badge-gray">Taken back</span>@endif</td></tr>
     @empty<tr><td colspan="6"><x-empty icon="ph-check-circle" title="Nothing yet" /></td></tr>@endforelse
 </tbody></table></div>@if($transfers->hasPages())<div class="p-4">{{ $transfers->links() }}</div>@endif</section>

@@ -73,7 +73,7 @@ class SurveyController extends Controller
         $latest = SurveyReply::whereIn('id', SurveyReply::where('survey_id', $survey->id)->groupBy('client_id')->selectRaw('MAX(id)'))->get();
 
         return view('surveys.show', [
-            'survey' => $survey, 'replies' => $replies->paginate(25), 'clients' => $latest->count(), 'average' => $latest->avg('score'), 'likelihood' => $latest->whereNotNull('likelihood')->avg('likelihood'),
+            'survey' => $survey, 'answered' => $survey->replies()->count(), 'replies' => $replies->listing(), 'clients' => $latest->count(), 'average' => $latest->avg('score'), 'likelihood' => $latest->whereNotNull('likelihood')->avg('likelihood'),
             'bands' => $latest->groupBy(fn (SurveyReply $reply) => $reply->band ?? 'No result')->map->count()->sortDesc(),
         ]);
     }

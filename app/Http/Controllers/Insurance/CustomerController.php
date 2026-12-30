@@ -25,7 +25,7 @@ class CustomerController extends Controller
             ->when($search !== '', fn ($query) => $query->where(fn ($any) => $any->whereLike('name', "%{$search}%")->orWhereLike('customer_no', "%{$search}%")->orWhereLike('phone', "%{$search}%")->orWhereLike('id_no', "%{$search}%")))
             ->when(in_array($request->query('kind'), ['Individual', 'Company'], true), fn ($query) => $query->where('kind', $request->query('kind')))
             ->withCount(['policies as in_force_count' => fn ($query) => $query->inForce()])
-            ->with('region', 'district')->latest('id')->paginate(20)->withQueryString();
+            ->with('region', 'district')->latest('id')->listing(search: false);
 
         return view('insurer.customers.index', [
             'customers' => $customers,

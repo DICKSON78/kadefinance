@@ -28,10 +28,11 @@ class SystemLogController extends Controller
         }
 
         return view('admin.system_logs', [
-            'logs'      => $query->paginate(25)->withQueryString(),
-            'total'     => SystemLog::count(),
+            'logs' => $query->listing(search: false),
+            'total' => SystemLog::count(),
             'todayCount' => SystemLog::whereDate('created_at', today())->count(),
-            'usersLog'  => SystemLog::distinct()->orderBy('username')->pluck('username'),
+            'weekCount' => SystemLog::whereDate('created_at', '>', today()->subDays(7))->count(),
+            'usersLog' => SystemLog::distinct()->orderBy('username')->pluck('username'),
         ]);
     }
 }

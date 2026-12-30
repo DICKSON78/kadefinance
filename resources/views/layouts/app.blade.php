@@ -1,6 +1,6 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
-<head>
+<html translate="no" lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<head><meta name="google" content="notranslate">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -11,6 +11,7 @@
 
     <!-- Fonts -->
     <link rel="icon" type="image/svg+xml" href="/images/mark.svg">
+    @include('partials.app-head')
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -25,17 +26,7 @@
         html { visibility: hidden; opacity: 0; }
         html.css-ready { visibility: visible; opacity: 1; transition: opacity 0.15s ease; }
 
-        /* Print: only table/card content, no nav */
-        @media print {
-            .sidebar, .sidebar-overlay, .header, .toast-container, .no-print { display: none !important; }
-            .main-content { padding-left: 0 !important; width: 100% !important; }
-            .content-wrapper { padding: 0 !important; }
-            .card { box-shadow: none !important; border: 1px solid #ddd !important; break-inside: avoid; }
-            table { font-size: 11px !important; }
-            body { background: #fff !important; }
-            html { visibility: visible !important; opacity: 1 !important; }
-            .print-header { display: block !important; }
-        }
+        @media print { html { visibility: visible !important; opacity: 1 !important; } }
         .print-header { display: none; }
     </style>
 </head>
@@ -59,6 +50,7 @@
 
             <!-- Page Content -->
             <main class="content-wrapper">
+                @include('partials.print-head')
                 @include('partials.trial-banner')
 
                 @if($errors->any())
@@ -100,6 +92,8 @@
             </div>
         </div>
     </div>
+
+    @include('partials.table-marks')
 
     <script>
         function toggleSidebar(open) {

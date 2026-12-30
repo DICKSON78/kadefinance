@@ -49,7 +49,7 @@ class LetterController extends Controller
                 ->when($filter['template'] ?? null, fn (Builder $query, $id) => $query->where('letter_template_id', $id))
                 ->when($filter['since'] ?? null, fn (Builder $query, $day) => $query->whereDate('written_on', '>=', $day))
                 ->when($filter['until'] ?? null, fn (Builder $query, $day) => $query->whereDate('written_on', '<=', $day))
-                ->latest('id')->paginate(20)->withQueryString(),
+                ->latest('id')->listing(search: false),
         ]);
     }
 

@@ -17,9 +17,9 @@
     </x-page-head>
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
         <x-stat-card icon="ph-share-network" label="Premium shared" :value="Money::short($accounts->sum('premium'))" :hint2="Money::short($accounts->sum('commission')).' commission'" />
-        <x-stat-card icon="ph-hand-deposit" label="You owe them" :value="Money::short($accounts->sum('payable'))" />
+        <x-stat-card icon="ph-hand-deposit" label="You owe them" :value="Money::short($accounts->sum('payable'))" hint2="To pay to reinsurers" />
         <x-stat-card icon="ph-hand-coins" label="They owe you" :value="Money::short($accounts->sum('receivable'))" hint2="On claims already paid" />
-        <x-stat-card icon="ph-vault" label="Their part of open claims" :value="Money::short($accounts->sum('outstanding'))" />
+        <x-stat-card icon="ph-vault" label="Their part of open claims" :value="Money::short($accounts->sum('outstanding'))" hint2="What they will pay back" />
     </div>
     <div class="flex flex-wrap gap-2 mb-4 no-print">@foreach(['accounts' => 'Reinsurers', 'treaties' => 'Treaties', 'payments' => 'Payments'] as $key => $label)<a href="{{ route('ins.reinsurance', ['tab' => $key]) }}" class="kade-chip {{ $tab === $key ? 'active' : '' }}">{{ $label }}</a>@endforeach</div>
 
@@ -51,7 +51,7 @@
             </section>
         @empty<section class="card md:col-span-2 xl:col-span-3"><x-empty icon="ph-handshake" title="No treaties yet" subtitle="Add a reinsurer first, then the treaty you signed." /></section>@endforelse</div>
     @else
-        <section class="card"><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
+        <section class="card"><x-list-tools :rows="$payments" /><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
             <thead><tr><th>Number</th><th>Reinsurer</th><th>What</th><th>Date</th><th class="text-right">Amount</th></tr></thead>
             <tbody>@forelse($payments as $row)<tr><td>{{ $row->settlement_no }}<span class="block text-xs text-gray-600">{{ $row->reference }}</span></td><td>{{ $row->reinsurer->name }}</td><td>{{ $row->type }}<span class="block text-xs text-gray-600">{{ str_replace('_', ' ', (string) $row->method) }}</span></td><td>{{ $row->settled_on->format('d M Y') }}</td><td class="text-right tabular-nums font-semibold">{{ number_format($row->amount) }}</td></tr>@empty<tr><td colspan="5"><x-empty icon="ph-receipt" title="No payments yet" /></td></tr>@endforelse</tbody>
         </table></div>@if($payments->hasPages())<div class="p-4">{{ $payments->links() }}</div>@endif</section>

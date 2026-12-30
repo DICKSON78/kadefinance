@@ -14,7 +14,7 @@
     </x-slot:actions>
 </x-page-head>
 
-<x-data-card title="Interest Postings" :count="$postings->total()">
+<x-data-card :rows="$postings" title="Interest Postings" :count="$postings->total()">
     <table class="kade-table">
         <thead>
             <tr>

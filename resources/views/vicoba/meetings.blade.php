@@ -7,6 +7,7 @@
 <x-page-head title="Meetings" :subtitle="$chosen?->name ?? 'All groups'"><x-slot:actions>@include('vicoba._picker')</x-slot:actions></x-page-head>
 
 @if($groups->isEmpty()) @include('vicoba._none') @else
+<x-stat-cards :cards="$cards" />
 @if($next->isNotEmpty())
 <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
     @foreach($next->take(6) as $row)
@@ -21,7 +22,7 @@
 </div>
 @endif
 
-<section class="card"><div class="card-header"><h2 class="font-semibold">Held</h2></div><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
+<section class="card"><div class="card-header"><h2 class="font-semibold">Held</h2></div><x-list-tools :rows="$meetings" /><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
     <thead><tr><th>Date</th>@unless($chosen)<th>Group</th>@endunless<th>Came</th><th class="text-right">Shares</th><th class="text-right">Repaid</th><th class="text-right">Lent</th><th class="text-right">Social fund</th><th class="text-right">Fines</th><th>Cash count</th></tr></thead>
     <tbody>
         @forelse($meetings as $meeting)

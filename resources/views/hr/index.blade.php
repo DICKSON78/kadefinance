@@ -13,9 +13,9 @@
 </x-page-head>
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-users-three" label="Employees" :value="number_format($staff->count())" :href="route('hr.staff.index')" />
-    <x-stat-card icon="ph-user-check" label="Present today" :value="number_format($present)" :hint2="$absent ? $absent.' absent' : null" :href="route('hr.attendance')" />
-    <x-stat-card icon="ph-calendar-minus" label="On leave today" :value="number_format($away->count())" :href="route('hr.leaves')" />
+    <x-stat-card icon="ph-users-three" label="Employees" :value="number_format($staff->count())" :href="route('hr.staff.index')" hint2="Working here now" />
+    <x-stat-card icon="ph-user-check" label="Present today" :value="number_format($present)" :hint2="$absent ? $absent.' absent' : 'Nobody marked absent'" :href="route('hr.attendance')" />
+    <x-stat-card icon="ph-calendar-minus" label="On leave today" :value="number_format($away->count())" :href="route('hr.leaves')" hint2="Their leave is approved" />
     <x-stat-card icon="ph-hourglass-medium" label="Waiting for you" :value="number_format($leaveRequests->count() + $advanceRequests->count())" hint2="Leave and advances" />
 </div>
 

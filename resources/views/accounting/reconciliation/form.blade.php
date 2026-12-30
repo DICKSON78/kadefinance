@@ -11,7 +11,7 @@
 
 @unless($recon)
     <section class="card p-4 mb-4">
-        <form method="GET" action="{{ route('accounting.reconciliation.create') }}" class="grid grid-cols-2 lg:flex items-end gap-3">
+        <form data-manual method="GET" action="{{ route('accounting.reconciliation.create') }}" class="grid grid-cols-2 lg:flex items-end gap-3">
             <div class="col-span-2 lg:w-72"><label class="form-label" for="coa_id">Account</label>
                 <x-form.select id="coa_id" name="coa_id">@foreach($accounts as $account)<option value="{{ $account->id }}" @selected($coaId == $account->id)>{{ $account->name }}</option>@endforeach</x-form.select></div>
             <div><label class="form-label" for="started_at">From</label><x-form.input type="date" id="started_at" name="started_at" value="{{ $startedAt }}" /></div>

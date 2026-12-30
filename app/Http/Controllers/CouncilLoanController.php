@@ -7,8 +7,8 @@ use App\Models\Client;
 use App\Models\Group;
 use App\Models\InstitutionSetting;
 use App\Services\GroupReadiness;
+use App\Services\PdfPaper;
 use App\Support\Tenant;
-use Dompdf\Dompdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -58,7 +58,7 @@ class CouncilLoanController extends Controller
         ];
 
         if ($request->query('view') === 'pdf') {
-            $dompdf = new Dompdf(['defaultFont' => 'dejavu sans']);
+            return PdfPaper::show('vicoba.council.pdf', $data, $group->code.'_council_loan.pdf');
             $dompdf->loadHtml(view('vicoba.council.pdf', $data)->render());
             $dompdf->setPaper('A4', 'portrait');
             $dompdf->render();

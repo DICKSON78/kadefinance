@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\Institution;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\ListCards;
 use App\Services\RecordKeeper;
 use App\Services\SubscriptionService;
 use App\Services\TwoFactor;
@@ -36,9 +37,9 @@ class UserController extends Controller
                 ->orWhere('email', 'like', "%{$request->search}%"));
         }
 
-        $users = $query->orderByDesc('id')->paginate(15)->withQueryString();
+        $users = $query->orderByDesc('id')->listing();
 
-        return view('users.index', compact('users'));
+        return view('users.index', compact('users') + ['cards' => app(ListCards::class)->users(Tenant::currentId())]);
     }
 
     public function create()

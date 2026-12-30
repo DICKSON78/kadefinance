@@ -1,5 +1,5 @@
 {{-- $policies with customer, product and intermediary; $money shows what is owed. --}}
-<div class="overflow-x-auto [&_td]:whitespace-nowrap">
+<x-list-tools :rows="$policies" /><div class="overflow-x-auto [&_td]:whitespace-nowrap">
     <table class="kade-table">
         <thead><tr><th>Number</th><th>Customer</th><th>Cover</th><th class="text-right">Sum insured</th><th class="text-right">Premium</th>@if($money)<th class="text-right">Owed</th>@endif<th>Status</th><th></th></tr></thead>
         <tbody>

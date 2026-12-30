@@ -15,7 +15,7 @@
 @endphp
 <div class="no-print"><x-page-head :title="$quote ? 'Quotation' : 'Policy document'" :subtitle="$policy->number()" :backUrl="route('ins.policies.show', $policy)" /></div>
 <article class="invoice max-w-5xl mx-auto">
-    @include('insurer._paper_head', ['title' => $quote ? 'Quotation' : 'Policy schedule', 'number' => 'No. '.$policy->number()])
+    @include('partials.paper-head', ['title' => $quote ? 'Quotation' : 'Policy schedule', 'number' => 'No. '.$policy->number()])
     @if($policy->status === 'Cancelled')<p class="px-5 sm:px-7 pb-4 font-semibold text-red-800">Cancelled from {{ $policy->cancelled_on->format('d M Y') }}</p>@endif
     <div class="grid sm:grid-cols-2 gap-6 px-5 sm:px-7 pb-6">
         <div class="text-sm">
@@ -34,7 +34,7 @@
             <dt>{{ $quote ? 'Written' : 'Issued' }}</dt><dd>{{ ($quote ? $policy->created_at : $policy->issued_at)->format('d M Y') }}</dd>
         </dl>
     </div>
-    <div class="overflow-x-auto"><table class="invoice-lines">
+    <div class="overflow-x-auto"><table data-plain class="invoice-lines">
         <thead><tr><th>{{ $names[0] }}</th><th>{{ $names[1] }}</th><th class="num">Rate</th><th class="num">Sum insured (TZS)</th></tr></thead>
         <tbody>
             @foreach($policy->items->whereNull('removed_on') as $item)<tr><td class="wrap">{{ $item->description }}</td><td>{{ $item->identifier ?? '—' }}</td><td class="num">{{ Rating::percent($item->rate) }}</td><td class="num">{{ number_format($item->sum_insured) }}</td></tr>@endforeach

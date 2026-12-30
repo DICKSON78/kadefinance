@@ -23,10 +23,10 @@
 </div>
 
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="ph-arrow-down" label="Money In" value="TZS {{ number_format($moneyIn, 2) }}" />
-    <x-stat-card icon="ph-arrow-up" label="Money Out" value="TZS {{ number_format($moneyOut, 2) }}" />
-    <x-stat-card icon="ph-piggy-bank" label="Loan Fund Balance" value="TZS {{ number_format($group->loan_fund, 2) }}" />
-    <x-stat-card icon="ph-first-aid-kit" label="Social Fund Balance" value="TZS {{ number_format($group->social_fund, 2) }}" />
+    <x-stat-card icon="ph-arrow-down" label="Money In" value="TZS {{ number_format($moneyIn, 2) }}" hint2="All money received" />
+    <x-stat-card icon="ph-arrow-up" label="Money Out" value="TZS {{ number_format($moneyOut, 2) }}" hint2="All money given" />
+    <x-stat-card icon="ph-piggy-bank" label="Loan Fund Balance" value="TZS {{ number_format($group->loan_fund, 2) }}" hint2="For loans to members" />
+    <x-stat-card icon="ph-first-aid-kit" label="Social Fund Balance" value="TZS {{ number_format($group->social_fund, 2) }}" hint2="For help to members" />
 </div>
 
 <x-modal id="correct" icon="ph-pencil-simple" title="Correct a fund" subtitle="Only for a mistake. Income and costs have their own page.">
@@ -52,7 +52,7 @@
         <h3 class="text-lg font-semibold text-gray-900">Transactions</h3>
         <span class="text-xs text-gray-400">{{ number_format($entryCount) }} entries</span>
     </div>
-    <div class="overflow-x-auto [&_td]:whitespace-nowrap">
+    <x-list-tools :rows="$entries" /><div class="overflow-x-auto [&_td]:whitespace-nowrap">
         <table class="kade-table">
             <thead>
                 <tr>

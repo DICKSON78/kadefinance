@@ -34,7 +34,7 @@ class TillController extends Controller
                 ->map(fn (TillSession $session) => ['session' => $session, 'expected' => $this->till->expected($session)]) : collect(),
             'short' => (float) (clone $inPeriod)->where('difference', '<', 0)->sum('difference'),
             'over' => (float) (clone $inPeriod)->where('difference', '>', 0)->sum('difference'),
-            'sessions' => $inPeriod->with('user', 'branch', 'reviewer')->whereNotNull('closed_at')->latest('closed_at')->paginate(20)->withQueryString(),
+            'sessions' => $inPeriod->with('user', 'branch', 'reviewer')->whereNotNull('closed_at')->latest('closed_at')->listing(),
             'required' => Tenant::currentId() ? (bool) InstitutionSetting::getValue(Tenant::currentId(), RequireOpenTill::SETTING) : false,
         ]);
     }

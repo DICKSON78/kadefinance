@@ -19,10 +19,10 @@
 
 <!-- Stats -->
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="ph-clock" tone="brand" label="Total" value="{{ number_format($stats['total']) }}" />
-    <x-stat-card icon="ph-user-check" tone="green" label="Active/Matured" value="{{ number_format($stats['active']) }}" />
-    <x-stat-card icon="ph-coins" tone="gold" label="Total Principal" value="TZS {{ number_format($stats['principal']) }}" />
-    <x-stat-card icon="ph-percent" tone="blue" label="Expected Interest" value="TZS {{ number_format($stats['expected_interest']) }}" />
+    <x-stat-card icon="ph-clock" tone="brand" label="Total" value="{{ number_format($stats['total']) }}" hint2="Since the start" />
+    <x-stat-card icon="ph-user-check" tone="green" label="Active/Matured" value="{{ number_format($stats['active']) }}" :hint2="\App\Support\Money::share($stats['active'], $stats['total'], 'of all deposits')" />
+    <x-stat-card icon="ph-coins" tone="gold" label="Total Principal" value="TZS {{ number_format($stats['principal']) }}" hint2="Put in by clients" />
+    <x-stat-card icon="ph-percent" tone="blue" label="Expected Interest" value="TZS {{ number_format($stats['expected_interest']) }}" :hint2="\App\Support\Money::share($stats['expected_interest'], $stats['principal'], 'of the principal')" />
 </div>
 
 <!-- Filters -->
@@ -57,7 +57,7 @@
     $statusMap = ['Active' => 'green', 'Matured' => 'amber', 'Closed' => 'red'];
 @endphp
 
-<x-data-card title="Fixed Deposits" :count="$deposits->total()">
+<x-data-card :rows="$deposits" title="Fixed Deposits" :count="$deposits->total()">
     <table class="kade-table">
         <thead>
             <tr>
@@ -79,7 +79,7 @@
                 <td class="font-semibold" style="color:#4E5186;">{{ $deposit->deposit_no }}</td>
                 <td>
                     <div class="cell-client">
-                        <x-avatar :name="$deposit->client?->full_name ?? '—'" tone="brand" />
+                        <x-avatar :name="$deposit->client?->full_name ?? '—'" />
                         <div>
                             <strong>{{ $deposit->client?->full_name ?? '—' }}</strong>
                             <small>{{ $deposit->client?->phone ?? '' }}</small>

@@ -17,9 +17,9 @@
 </x-date-filter>
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4 no-print">
-    <x-stat-card icon="ph-list-numbers" label="Accounts used" :value="number_format($accounts->count())" />
-    <x-stat-card icon="ph-arrow-line-left" label="Total debits" :value="\App\Support\Money::short($totalDebit)" />
-    <x-stat-card icon="ph-arrow-line-right" label="Total credits" :value="\App\Support\Money::short($totalCredit)" />
+    <x-stat-card icon="ph-list-numbers" label="Accounts used" :value="number_format($accounts->count())" hint2="With entries posted" />
+    <x-stat-card icon="ph-arrow-line-left" label="Total debits" :value="\App\Support\Money::short($totalDebit)" hint2="Sum of the debit side" />
+    <x-stat-card icon="ph-arrow-line-right" label="Total credits" :value="\App\Support\Money::short($totalCredit)" hint2="Sum of the credit side" />
     <x-stat-card icon="{{ $gap == 0 ? 'ph-check-circle' : 'ph-warning' }}" label="Difference" :value="$gap == 0 ? 'None' : number_format(abs($gap), 2)" :hint2="$gap == 0 ? 'The books balance' : 'The books do not balance'" />
 </div>
 

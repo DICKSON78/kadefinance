@@ -11,6 +11,7 @@ use App\Models\Scopes\BranchScope;
 use App\Models\User;
 use App\Services\Alerts;
 use App\Services\ClientMoves;
+use App\Services\ListCards;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,9 +33,9 @@ class ClientMoveController extends Controller
         $moves = ClientMove::with(['client', 'fromBranch', 'toBranch', 'officer', 'asker', 'decider'])
             ->when($limit, fn ($query) => $query->where(fn ($any) => $any->where('from_branch_id', $limit)->orWhere('to_branch_id', $limit)))->latest('id');
 
-        return view('clients.moves', [
+        return view('clients.moves', ['cards' => app(ListCards::class)->moves(),
             'waiting' => (clone $moves)->where('status', ClientMove::WAITING)->get()->each(fn (ClientMove $move) => $move->mayAnswer = $this->moves->mayAnswer($move, $user)),
-            'done' => (clone $moves)->where('status', '!=', ClientMove::WAITING)->paginate(15)->withQueryString(),
+            'done' => (clone $moves)->where('status', '!=', ClientMove::WAITING)->listing(),
             // Where a client can go is not limited to the user's own branch.
             'branches' => Branch::withoutGlobalScope(BranchScope::class)->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'client' => $request->filled('client') ? Client::find($request->integer('client')) : null,

@@ -23,7 +23,7 @@
         <form method="GET" class="flex flex-wrap items-end gap-3">
             <div>
                 <label class="kade-label">Year</label>
-                <x-form.select name="year" onchange="this.form.submit()">
+                <x-form.select name="year">
                     @foreach (range(now()->year, now()->year - 4) as $y)
                         <option value="{{ $y }}" {{ $year == $y ? 'selected' : '' }}>{{ $y }}</option>
                     @endforeach
@@ -31,7 +31,7 @@
             </div>
             <div>
                 <label class="kade-label">Quarter</label>
-                <x-form.select name="quarter" onchange="this.form.submit()">
+                <x-form.select name="quarter">
                     @foreach (['1' => 'Q1 (Jan–Mar)', '2' => 'Q2 (Apr–Jun)', '3' => 'Q3 (Jul–Sep)', '4' => 'Q4 (Oct–Dec)'] as $k => $v)
                         <option value="{{ $k }}" {{ $quarter == $k ? 'selected' : '' }}>{{ $v }}</option>
                     @endforeach

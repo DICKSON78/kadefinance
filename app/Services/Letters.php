@@ -11,7 +11,6 @@ use App\Models\Loan;
 use App\Models\User;
 use App\Support\SafeHtml;
 use App\Support\Tenant;
-use Dompdf\Dompdf;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -167,12 +166,7 @@ class Letters
 
     public function pdf(Letter $letter): string
     {
-        $dompdf = new Dompdf(['isRemoteEnabled' => false, 'defaultFont' => 'dejavu serif']);
-        $dompdf->loadHtml(view('letters.pdf', ['letter' => $letter->loadMissing('client.branch', 'institution', 'author', 'signer')])->render());
-        $dompdf->setPaper('A4', 'portrait');
-        $dompdf->render();
-
-        return (string) $dompdf->output();
+        return PdfPaper::render('letters.pdf', ['letter' => $letter->loadMissing('client.branch', 'institution', 'author', 'signer')]);
     }
 
     /** @return array<string, string> */

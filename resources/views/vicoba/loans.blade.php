@@ -9,13 +9,13 @@
 @if($groups->isEmpty()) @include('vicoba._none') @else
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-hourglass-medium" label="Waiting for an answer" :value="number_format($waiting->count())" :hint2="Money::short($waiting->sum('amount'))" :href="$link('requests')" />
-    <x-stat-card icon="ph-hand-coins" label="Open loans" :value="number_format($open->count())" :href="$link('open')" />
+    <x-stat-card icon="ph-hand-coins" label="Open loans" :value="number_format($open->count())" :href="$link('open')" hint2="Given and not finished" />
     <x-stat-card icon="ph-scales" label="Members owe" :value="Money::short($open->sum('balance'))" hint2="With interest" />
     <x-stat-card icon="ph-warning" label="Late" :value="Money::short($late->sum(fn ($loan) => $loan->arrears))" :hint2="$late->count().' loans'" :href="$link('late')" />
 </div>
 <section class="card">
     <div class="card-header"><div class="kade-tabs">@foreach(['requests' => 'Requests', 'open' => 'Open', 'late' => 'Late', 'closed' => 'Closed'] as $key => $label)<a href="{{ $link($key) }}" class="kade-tab {{ $tab === $key ? 'active' : '' }}">{{ $label }}</a>@endforeach</div></div>
-    <div class="overflow-x-auto [&_td]:whitespace-nowrap">
+    <x-list-tools :rows="$closed" /><div class="overflow-x-auto [&_td]:whitespace-nowrap">
     @if($tab === 'requests')
         <table class="kade-table"><thead><tr><th>Member</th><th class="text-right">Amount</th><th>Weeks</th><th>For</th><th>Asked on</th><th>Answer</th><th></th></tr></thead><tbody>
             @forelse($requests as $one)

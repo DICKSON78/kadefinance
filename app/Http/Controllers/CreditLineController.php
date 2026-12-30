@@ -23,9 +23,9 @@ class CreditLineController extends Controller
 
         return view('loans.credit_lines', [
             'lines' => CreditLine::with(['client', 'product', 'loans.schedules', 'loans.payouts'])->when($request->query('status'), fn ($query, $status) => $query->where('status', $status))
-                ->when($request->query('search'), fn ($query, $text) => $query->where(fn ($either) => $either->where('line_no', 'like', "%{$text}%")->orWhereHas('client', fn ($client) => $client->where('first_name', 'like', "%{$text}%")->orWhere('last_name', 'like', "%{$text}%"))))
-                ->orderByRaw("status = 'Waiting' desc, status = 'Open' desc")->latest('id')->paginate(20)->withQueryString(),
-            'open' => $open, 'clients' => $may ? Client::where('is_active', true)->orderBy('first_name')->get(['id', 'first_name', 'middle_name', 'last_name', 'client_no']) : collect(),
+                ->searched($request->query('search'))
+                ->orderByRaw("status = 'Waiting' desc, status = 'Open' desc")->latest('id')->listing(search: false),
+            'open' => $open, 'waiting' => CreditLine::where('status', 'Waiting')->count(), 'clients' => $may ? Client::where('is_active', true)->orderBy('first_name')->get(['id', 'first_name', 'middle_name', 'last_name', 'client_no']) : collect(),
             // The size of such a loan follows sales, not a limit.
             'products' => $may ? LoanProduct::where('is_active', true)->where('is_from_sales', false)->orderBy('name')->get(['id', 'name']) : collect(),
         ]);

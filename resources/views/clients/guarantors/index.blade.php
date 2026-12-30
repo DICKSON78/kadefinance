@@ -12,6 +12,8 @@
     </x-slot:actions>
 </x-page-head>
 
+<x-stat-cards :cards="$cards" />
+
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <!-- Add guarantor -->
     <div class="lg:col-span-1 h-fit">
@@ -82,7 +84,7 @@
             </form>
         </div>
 
-        <x-data-card title="Guarantors" :count="$guarantors->total()">
+        <x-data-card :rows="$guarantors" title="Guarantors" :count="$guarantors->total()">
             <table class="kade-table">
                 <thead>
                     <tr>
@@ -98,7 +100,7 @@
                     <tr>
                         <td>
                             <div class="cell-client">
-                                <x-avatar :name="$guarantor->full_name" tone="gold" />
+                                <x-avatar :name="$guarantor->full_name" />
                                 <div>
                                     <strong>{{ $guarantor->full_name }}</strong>
                                     <small>{{ $guarantor->address ?? '—' }}</small>

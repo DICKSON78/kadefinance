@@ -33,10 +33,11 @@
     </div>
 </div>
 
-<div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
     <x-stat-card icon="ph-calendar-dots" label="Meeting" value="{{ ucfirst($center->meeting_frequency ?: 'Weekly') }}" hint2="{{ $days[$center->meeting_day] ?? 'Any day' }}{{ $center->meeting_time ? ' at ' . \Carbon\Carbon::parse($center->meeting_time)->format('H:i') : '' }}" />
-    <x-stat-card icon="ph-users-three" label="Members" value="{{ $center->members_count }}" />
-    <x-stat-card icon="ph-check-circle" label="Status" value="{{ $center->is_active ? 'Active' : 'Inactive' }}" hint2="{{ $center->address }}" />
+    <x-stat-card icon="ph-users-three" label="Members" value="{{ $center->members_count }}" :hint2="$center->groups->count().' '.Str::plural('group', $center->groups->count())" />
+    <x-stat-card icon="ph-user-check" label="Attendance" :value="$meetings->sum('attendance_count') > 0 ? round($meetings->sum('present_count') / $meetings->sum('attendance_count') * 100).'%' : '—'" :hint2="$meetings->count().' '.Str::plural('meeting', $meetings->count())" />
+    <x-stat-card icon="ph-check-circle" label="Status" value="{{ $center->is_active ? 'Active' : 'Inactive' }}" :hint2="$center->address ?: 'No address written'" />
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">

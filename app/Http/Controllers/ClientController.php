@@ -7,6 +7,7 @@ use App\Models\Charge;
 use App\Models\Client;
 use App\Models\Lead;
 use App\Models\LetterTemplate;
+use App\Models\Loan;
 use App\Models\Survey;
 use App\Services\Campaigns;
 use App\Services\ClientStatement;
@@ -35,17 +36,7 @@ class ClientController extends Controller
     {
         $query = Client::with(['institution', 'branch']);
 
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('first_name', 'like', "%{$search}%")
-                    ->orWhere('middle_name', 'like', "%{$search}%")
-                    ->orWhere('last_name', 'like', "%{$search}%")
-                    ->orWhere('phone', 'like', "%{$search}%")
-                    ->orWhere('client_no', 'like', "%{$search}%")
-                    ->orWhere('id_number', 'like', "%{$search}%");
-            });
-        }
+        $query->searched($request->query('search'));
 
         if ($request->filled('status')) {
             $query->where('is_active', $request->status === 'active');
@@ -53,12 +44,13 @@ class ClientController extends Controller
 
         $stats = [
             'total' => Client::count(),
+            'new' => Client::where('created_at', '>=', today()->startOfMonth())->count(),
             'active' => Client::where('is_active', true)->count(),
             'male' => Client::where('gender', 'Male')->count(),
             'female' => Client::where('gender', 'Female')->count(),
         ];
 
-        $clients = $query->orderByDesc('id')->paginate(15)->withQueryString();
+        $clients = $query->orderByDesc('id')->listing(search: false);
 
         return view('clients.index', compact('clients', 'stats'));
     }
@@ -133,9 +125,10 @@ class ClientController extends Controller
             ->whereIn('status', ['Disbursed', 'Active'])
             ->sum(fn ($l) => $l->outstanding_balance);
 
+        $daysLate = (int) $client->loans->max(fn (Loan $loan) => $loan->daysOverdue());
         $surveys = Survey::where('is_active', true)->orderBy('name')->get()->filter(fn (Survey $survey) => $survey->isOpen());
 
-        return view('clients.show', compact('client', 'totalLoans', 'outstanding', 'surveys') + ['letterTemplates' => LetterTemplate::where('is_active', true)->where('about', 'client')->orderBy('name')->get(['id', 'name']), 'clientCharges' => Charge::where('is_active', true)->where('module', 'client')->orderBy('name')->get(), 'bureauConnected' => CreditBureau::isConnected((int) $client->institution_id)]);
+        return view('clients.show', compact('client', 'totalLoans', 'outstanding', 'daysLate', 'surveys') + ['letterTemplates' => LetterTemplate::where('is_active', true)->where('about', 'client')->orderBy('name')->get(['id', 'name']), 'clientCharges' => Charge::where('is_active', true)->where('module', 'client')->orderBy('name')->get(), 'bureauConnected' => CreditBureau::isConnected((int) $client->institution_id)]);
     }
 
     /** Every movement between two dates, on the screen or as a PDF. */

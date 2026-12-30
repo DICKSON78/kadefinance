@@ -18,10 +18,11 @@
 </x-page-head>
 
 <!-- Stats -->
-<div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6">
-    <x-stat-card icon="ph-calendar-blank" tone="brand" label="Total" value="{{ number_format($stats['total']) }}" />
-    <x-stat-card icon="ph-user-check" tone="green" label="Active" value="{{ number_format($stats['active']) }}" />
-    <x-stat-card icon="ph-coins" tone="gold" label="Total Balance" value="TZS {{ number_format($stats['balance']) }}" />
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <x-stat-card icon="ph-calendar-blank" tone="brand" label="Total" value="{{ number_format($stats['total']) }}" hint2="Since the start" />
+    <x-stat-card icon="ph-user-check" tone="green" label="Active" value="{{ number_format($stats['active']) }}" :hint2="\App\Support\Money::share($stats['active'], $stats['total'], 'of all deposits')" />
+    <x-stat-card icon="ph-hand-coins" label="Paid in each time" value="TZS {{ number_format($stats['each']) }}" hint2="By active deposits" />
+    <x-stat-card icon="ph-coins" tone="gold" label="Total Balance" value="TZS {{ number_format($stats['balance']) }}" hint2="Saved so far" />
 </div>
 
 <!-- Filters -->
@@ -47,7 +48,7 @@
     $statusMap = ['Active' => 'green', 'Matured' => 'amber', 'Closed' => 'red'];
 @endphp
 
-<x-data-card title="Recurring Deposits" :count="$deposits->total()">
+<x-data-card :rows="$deposits" title="Recurring Deposits" :count="$deposits->total()">
     <table class="kade-table">
         <thead>
             <tr>
@@ -69,7 +70,7 @@
                 <td class="font-semibold" style="color:#4E5186;">{{ $deposit->deposit_no }}</td>
                 <td>
                     <div class="cell-client">
-                        <x-avatar :name="$deposit->client?->full_name ?? '—'" tone="brand" />
+                        <x-avatar :name="$deposit->client?->full_name ?? '—'" />
                         <div>
                             <strong>{{ $deposit->client?->full_name ?? '—' }}</strong>
                             <small>{{ $deposit->client?->phone ?? '' }}</small>

@@ -18,9 +18,9 @@
 </x-page-head>
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-shield-check" label="Policies in force" :value="number_format($issued->filter(fn ($policy) => $policy->stage() === 'In force')->count())" />
-    <x-stat-card icon="ph-money" label="Premium charged" :value="Money::short($issued->sum(fn ($policy) => $policy->transactions->sum('premium')))" />
-    <x-stat-card icon="ph-hourglass-medium" label="Owed" :value="Money::short($issued->sum(fn ($policy) => $policy->balance()))" />
+    <x-stat-card icon="ph-shield-check" label="Policies in force" :value="number_format($issued->filter(fn ($policy) => $policy->stage() === 'In force')->count())" :hint2="'Of '.$issued->count().' '.Str::plural('policy', $issued->count()).' issued'" />
+    <x-stat-card icon="ph-money" label="Premium charged" :value="Money::short($issued->sum(fn ($policy) => $policy->transactions->sum('premium')))" hint2="On all policies" />
+    <x-stat-card icon="ph-hourglass-medium" label="Owed" :value="Money::short($issued->sum(fn ($policy) => $policy->balance()))" hint2="Premium not paid yet" />
     <x-stat-card icon="ph-first-aid-kit" label="Claims" :value="number_format($claims->count())" :hint2="Money::short($claims->sum(fn ($claim) => $claim->total('Payment'))).' paid'" />
 </div>
 

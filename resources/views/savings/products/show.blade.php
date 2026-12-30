@@ -23,10 +23,10 @@
 @endunless
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-percent" label="Interest a year" value="{{ (float) $product->interest_rate }}%" />
-    <x-stat-card icon="ph-users" :label="$deposits ? 'Deposits' : 'Accounts'" value="{{ number_format($deposits ? $deposits->total() : $product->accounts_count) }}" />
-    <x-stat-card icon="ph-check-circle" :label="$deposits ? 'Running' : 'Active accounts'" value="{{ number_format($deposits ? $running['count'] : $product->active_accounts_count) }}" />
-    <x-stat-card icon="ph-wallet" label="Total balance" value="TZS {{ number_format($deposits ? $running['money'] : ($product->accounts_sum_balance ?? 0)) }}" />
+    <x-stat-card icon="ph-percent" label="Interest a year" value="{{ (float) $product->interest_rate }}%" hint2="Set on this product" />
+    <x-stat-card icon="ph-users" :label="$deposits ? 'Deposits' : 'Accounts'" value="{{ number_format($deposits ? $deposits->total() : $product->accounts_count) }}" hint2="Since the start" />
+    <x-stat-card icon="ph-check-circle" :label="$deposits ? 'Running' : 'Active accounts'" value="{{ number_format($deposits ? $running['count'] : $product->active_accounts_count) }}" :hint2="$deposits ? 'Not closed yet' : 'Open now'" />
+    <x-stat-card icon="ph-wallet" label="Total balance" value="TZS {{ number_format($deposits ? $running['money'] : ($product->accounts_sum_balance ?? 0)) }}" :hint2="$deposits ? 'In running deposits' : 'In all accounts'" />
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
@@ -68,7 +68,7 @@
 @endif
 
 @if($deposits)
-    <x-data-card title="Deposits" :count="$deposits->total()">
+    <x-data-card :rows="$deposits" title="Deposits" :count="$deposits->total()">
         <table class="kade-table"><thead><tr><th>No.</th><th>Client</th><th class="text-right">Amount</th><th class="text-right">Interest a year</th><th>Last day</th><th>Status</th></tr></thead><tbody>
             @forelse($deposits as $deposit)<tr><td><a class="font-semibold text-[#4E5186] hover:underline" href="{{ route('savings.'.$product->type.'s.show', $deposit) }}">{{ $deposit->deposit_no }}</a></td><td>{{ $deposit->client?->full_name ?? '—' }}</td><td class="text-right tabular-nums font-semibold whitespace-nowrap">TZS {{ number_format($deposit->principal_amount ?? $deposit->balance) }}</td><td class="text-right tabular-nums">{{ (float) $deposit->interest_rate }}%</td><td>{{ $deposit->maturity_date?->format('d M Y') }}</td><td><span class="badge badge-{{ $statusTone[$deposit->status] ?? 'gray' }}">{{ $deposit->status }}</span></td></tr>
             @empty<tr><td colspan="6"><x-empty icon="ph-lock-simple" title="No deposits on this product yet" /></td></tr>@endforelse
@@ -76,7 +76,7 @@
         <x-slot:footer><div class="px-6 py-4">{{ $deposits->links() }}</div></x-slot:footer>
     </x-data-card>
 @else
-<x-data-card title="Accounts" :count="$accounts->total()">
+<x-data-card :rows="$accounts" title="Accounts" :count="$accounts->total()">
     <table class="kade-table">
         <thead>
             <tr>

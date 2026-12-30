@@ -26,12 +26,12 @@ class LeadController extends Controller
             ->when($status === 'open', fn ($query) => $query->open())->when(isset(Lead::STATUSES[$status]), fn ($query) => $query->where('status', $status))
             ->when($request->integer('stage'), fn ($query, $stage) => $query->open()->where(fn ($either) => $either->where('lead_stage_id', $stage)->when(LeadStage::orderBy('place')->value('id') === $stage, fn ($either) => $either->orWhereNull('lead_stage_id'))))
             ->when($request->boolean('mine'), fn ($query) => $query->where('assigned_to', $request->user()->id))
-            ->when($request->query('search'), fn ($query, $text) => $query->where(fn ($either) => $either->where('first_name', 'like', "%{$text}%")->orWhere('last_name', 'like', "%{$text}%")->orWhere('phone', 'like', "%{$text}%")))
+            ->searched($request->query('search'))
             // What waits longest comes first; those without a day come after.
-            ->orderByRaw('follow_up_on is null')->orderBy('follow_up_on')->latest('id')->paginate(25)->withQueryString();
+            ->orderByRaw('follow_up_on is null')->orderBy('follow_up_on')->latest('id')->listing(search: false);
         $year = Lead::where('created_at', '>=', today()->subYear())->get(['status']);
 
-        return view('loans.leads', ['leads' => $leads, 'status' => $status, 'open' => Lead::open()->count(), 'due' => Lead::open()->whereDate('follow_up_on', '<=', today())->count(),
+        return view('loans.leads', ['leads' => $leads, 'status' => $status, 'new' => Lead::where('created_at', '>=', today()->startOfMonth())->count(), 'open' => Lead::open()->count(), 'due' => Lead::open()->whereDate('follow_up_on', '<=', today())->count(),
             'won' => $year->whereIn('status', ['Applied', 'Lost'])->isEmpty() ? null : round($year->where('status', 'Applied')->count() / $year->whereIn('status', ['Applied', 'Lost'])->count() * 100)] + $this->choices());
     }
 

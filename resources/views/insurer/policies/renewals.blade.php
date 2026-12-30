@@ -9,10 +9,10 @@
     <x-slot:actions>@foreach([30, 60, 90] as $choice)<a href="{{ route('ins.renewals', ['days' => $choice]) }}" class="kade-chip {{ $days === $choice ? 'active' : '' }}">{{ $choice }} days</a>@endforeach</x-slot:actions>
 </x-page-head>
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-arrows-clockwise" label="To renew" :value="number_format($policies->count())" />
-    <x-stat-card icon="ph-money" label="Premium at stake" :value="Money::short($policies->sum('premium'))" />
-    <x-stat-card icon="ph-calendar-x" label="Already ended" :value="number_format($policies->filter(fn ($policy) => $policy->ends_on->lt(today()))->count())" />
-    <x-stat-card icon="ph-file-text" label="Renewal started" :value="number_format($started->count())" />
+    <x-stat-card icon="ph-arrows-clockwise" label="To renew" :value="number_format($policies->count())" :hint2="'In the next '.$days.' days'" />
+    <x-stat-card icon="ph-money" label="Premium at stake" :value="Money::short($policies->sum('premium'))" hint2="If all of them renew" />
+    <x-stat-card icon="ph-calendar-x" label="Already ended" :value="number_format($policies->filter(fn ($policy) => $policy->ends_on->lt(today()))->count())" hint2="No cover now" />
+    <x-stat-card icon="ph-file-text" label="Renewal started" :value="number_format($started->count())" hint2="A new offer is made" />
 </div>
 <section class="card">
     <div class="overflow-x-auto [&_td]:whitespace-nowrap">

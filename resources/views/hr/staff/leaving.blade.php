@@ -6,7 +6,7 @@
 <x-page-head title="{{ $employee->full_name }} leaves" subtitle="Started {{ $employee->joining_date->format('d M Y') }}, basic salary TZS {{ number_format($employee->basic_salary) }}" :backUrl="route('hr.staff.show', $employee)" />
 
 <div class="grid lg:grid-cols-[20rem_minmax(0,1fr)] gap-4 items-start">
-    <form method="GET" class="card p-5 space-y-4">
+    <form data-manual method="GET" class="card p-5 space-y-4">
         <h2 class="font-semibold">1. How the work ends</h2>
         <x-field label="Last working day" name="last_day" required><x-form.input type="date" id="last_day" name="last_day" value="{{ $chosen['last_day'] }}" min="{{ $employee->joining_date->toDateString() }}" required /></x-field>
         <x-field label="Reason" name="kind" required><x-form.select id="kind" name="kind">@foreach(array_keys(\App\Services\StaffExit::KINDS) as $kind)<option @selected($chosen['kind'] === $kind)>{{ $kind }}</option>@endforeach</x-form.select></x-field>

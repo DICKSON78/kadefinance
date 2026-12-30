@@ -8,6 +8,7 @@ use App\Models\DividendLine;
 use App\Models\JournalEntryLine;
 use App\Models\ShareProduct;
 use App\Services\JournalPoster;
+use App\Services\ListCards;
 use App\Services\Shares;
 use App\Support\Csv;
 use App\Support\Tenant;
@@ -27,7 +28,7 @@ class DividendController extends Controller
     {
         $kept = $request->user()->can('shares.setup') ? (float) JournalEntryLine::whereHas('journal', fn ($journal) => $journal->where('status', 'Posted'))->whereHas('coa', fn ($coa) => $coa->where('code', JournalPoster::RETAINED_EARNINGS))->selectRaw('COALESCE(SUM(credit - debit), 0) as kept')->value('kept') : null;
 
-        return view('savings.shares.dividends', ['dividends' => Dividend::with('product')->withCount('lines')->withSum(['lines as paid' => fn ($lines) => $lines->whereNotNull('paid_on')], 'amount')->latest('ends_on')->paginate(20), 'products' => ShareProduct::orderBy('name')->get(['id', 'name']), 'kept' => $kept, 'tax' => Dividend::latest('id')->value('tax_pct') ?? 0]);
+        return view('savings.shares.dividends', ['cards' => app(ListCards::class)->dividends(), 'dividends' => Dividend::with('product')->withCount('lines')->withSum(['lines as paid' => fn ($lines) => $lines->whereNotNull('paid_on')], 'amount')->latest('ends_on')->listing(), 'products' => ShareProduct::orderBy('name')->get(['id', 'name']), 'kept' => $kept, 'tax' => Dividend::latest('id')->value('tax_pct') ?? 0]);
     }
 
     public function show(Request $request, Dividend $dividend): View|StreamedResponse
@@ -37,7 +38,7 @@ class DividendController extends Controller
             return Csv::download('dividend-'.$dividend->ends_on->toDateString().'.csv', [['Account', 'Member', 'Share days', 'Dividend', 'Tax', 'To pay', 'Paid on'], ...$lines->get()->map(fn (DividendLine $line) => [$line->account->account_no, $line->account->client?->full_name, $line->share_days, $line->amount, $line->tax, $line->net(), $line->paid_on?->toDateString()])->all()]);
         }
 
-        return view('savings.shares.dividend', ['dividend' => $dividend, 'lines' => $lines->paginate(50), 'totals' => ['tax' => $dividend->lines()->sum('tax'), 'waiting' => $dividend->lines()->whereNull('paid_on')->sum('amount')]]);
+        return view('savings.shares.dividend', ['dividend' => $dividend, 'lines' => $lines->listing(), 'totals' => ['tax' => $dividend->lines()->sum('tax'), 'waiting' => $dividend->lines()->whereNull('paid_on')->sum('amount')]]);
     }
 
     public function store(Request $request): RedirectResponse

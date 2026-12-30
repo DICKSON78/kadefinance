@@ -22,6 +22,7 @@
     </x-slot:actions>
 </x-page-head>
 
+<x-list-tools :rows="$products" />
 @if($products->isEmpty())
     <x-data-card title="Savings Products">
         <x-empty icon="ph-package" title="No savings products yet" subtitle="Add a product to start opening accounts." />

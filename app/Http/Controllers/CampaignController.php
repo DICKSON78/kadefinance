@@ -30,7 +30,7 @@ class CampaignController extends Controller
         $counts = OutgoingMessage::toBase()->groupBy('campaign_id', 'status')->selectRaw('campaign_id, status, COUNT(*) as messages')->get()->groupBy('campaign_id');
 
         return view('campaigns.index', [
-            'campaigns' => Campaign::with('author')->latest('id')->paginate(20),
+            'campaigns' => Campaign::with('author')->latest('id')->listing(),
             'counts' => $counts,
             'totals' => ['active' => Campaign::where('status', 'Active')->count(), 'sent' => OutgoingMessage::where('status', 'Sent')->where('sent_at', '>=', now()->startOfMonth())->count(), 'waiting' => OutgoingMessage::where('status', 'Waiting')->count(), 'failed' => OutgoingMessage::where('status', 'Failed')->where('created_at', '>=', now()->startOfMonth())->count()],
         ]);
@@ -80,7 +80,7 @@ class CampaignController extends Controller
             'campaign' => $campaign,
             'reach' => $campaign->event ? null : $this->campaigns->count($campaign),
             'examples' => $examples,
-            'messages' => $campaign->messages()->with('client')->latest('id')->paginate(25),
+            'messages' => $campaign->messages()->with('client')->latest('id')->listing(),
             'counts' => $campaign->messages()->toBase()->groupBy('status')->selectRaw('status, COUNT(*) as messages')->pluck('messages', 'status'),
             'filters' => $this->filterNames($campaign),
         ]);

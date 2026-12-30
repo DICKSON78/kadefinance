@@ -22,7 +22,7 @@ class LoanChequeController extends Controller
             'status' => $status,
             'cheques' => LoanCheque::with('loan.client')
                 ->when($status === 'open', fn ($query) => $query->whereIn('status', [LoanCheque::HELD, LoanCheque::BANKED, LoanCheque::BOUNCED]), fn ($query) => $query->where('status', $status))
-                ->orderBy('dated')->paginate(25)->withQueryString(),
+                ->orderBy('dated')->listing(),
             'held' => LoanCheque::where('status', LoanCheque::HELD)->sum('amount'),
             'ready' => LoanCheque::where('status', LoanCheque::HELD)->whereDate('dated', '<=', today())->count(),
             'banked' => LoanCheque::where('status', LoanCheque::BANKED)->sum('amount'),

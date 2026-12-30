@@ -33,6 +33,7 @@
 
     <div class="header-right">
         <a href="{{ route('home') }}" class="header-icon-btn header-icon-sky" title="All apps" aria-label="All apps"><i class="ph ph-squares-four"></i></a>
+        <button type="button" class="header-icon-btn header-icon-install max-sm:hidden" data-install hidden title="Install FedhaDesk on this computer" aria-label="Install FedhaDesk on this computer"><i class="ph ph-download-simple"></i></button>
         @include('partials.alerts-bell')
         @can('settings.manage')
             <a href="{{ route('settings.index') }}" class="header-icon-btn max-sm:hidden" title="Settings" aria-label="Settings"><i class="ph ph-gear-six"></i></a>
@@ -82,6 +83,7 @@
                 @can('billing.manage')
                     <a href="{{ route('billing.index') }}" class="user-dropdown-item"><i class="ph ph-receipt"></i> Plan &amp; Billing</a>
                 @endcan
+                <button type="button" class="user-dropdown-item" data-install hidden><i class="ph ph-download-simple"></i> Install the app</button>
                 <div class="border-t border-gray-100 my-1"></div>
                 <form action="{{ route('logout') }}" method="POST">
                     @csrf

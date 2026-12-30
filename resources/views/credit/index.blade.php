@@ -46,7 +46,7 @@
                 </h3>
             </div>
             <div class="card-body">
-                <form method="GET" action="{{ route('credit.index') }}" autocomplete="off">
+                <form data-manual method="GET" action="{{ route('credit.index') }}" autocomplete="off">
                     @csrf
                     <label class="form-label">Client</label>
                     <x-form.select name="client_id" required>

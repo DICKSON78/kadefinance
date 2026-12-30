@@ -18,7 +18,7 @@
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-calendar-check" label="Current period" :value="$currentPeriod?->name ?? 'None open'" :hint2="$currentPeriod ? 'Until '.$currentPeriod->end_date->format('d M Y') : 'Open this month to keep the books in order'" />
     @foreach(['Open' => 'ph-lock-simple-open', 'Closed' => 'ph-lock-simple', 'Locked' => 'ph-lock-key'] as $status => $icon)
-        <x-stat-card :icon="$icon" :label="$status" :value="number_format($periods->where('status', $status)->count())" />
+        <x-stat-card :icon="$icon" :label="$status" :value="number_format($periods->where('status', $status)->count())" :hint2="['Open' => 'Entries can be posted', 'Closed' => 'No new entries', 'Locked' => 'Closed for good'][$status]" />
     @endforeach
 </div>
 

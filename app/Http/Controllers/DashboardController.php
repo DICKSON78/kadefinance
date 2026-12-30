@@ -9,32 +9,23 @@ use App\Models\LoanRepayment;
 use App\Models\RecurringDeposit;
 use App\Models\RepaymentSchedule;
 use App\Models\SavingsAccount;
-use App\Services\Alerts;
 use App\Services\LoanBook;
-use App\Services\Overviews;
-use App\Support\AppRegistry;
 use App\Support\Tenant;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
-    /** What goes on in every app the user has, each leading straight into it. */
-    public function index(Request $request, Overviews $overviews, Alerts $alerts): View
+    /** The dashboard of the office is its lending; an insurance company has its own. */
+    public function index(Request $request): View|RedirectResponse
     {
-        $user = $request->user();
-        $apps = collect(AppRegistry::visibleTo($user))->map(fn (array $app, string $key) => $app + ['figures' => $overviews->figures($key, $user)]);
+        if (Tenant::institution()?->isInsurer()) {
+            return redirect()->route($request->user()->can('ins.view') ? 'ins.index' : 'home');
+        }
 
-        return view('dashboard.index', [
-            'cards' => $apps,
-            // The money first, then the rest in the order of the menu.
-            'headlines' => $apps->except('reports')->sortBy(fn (array $app, string $key) => ($place = array_search($key, ['mfi', 'savings', 'insurer', 'accounting', 'hr'], true)) === false ? 9 : $place)->flatMap(fn (array $app) => array_slice($app['figures'], 0, $apps->count() > 3 ? 1 : 2))->take(4),
-            'lending' => $apps->has('mfi') ? $overviews->lendingMonths() : null,
-            'result' => $apps->has('accounting') && $user->can('accounting.manage') ? $overviews->resultMonths() : null,
-            'waiting' => $alerts->waitingFor($user),
-            'institution' => Tenant::institution(),
-        ]);
+        return $this->lending()->with('heading', 'Overview');
     }
 
     /** The overview of the lending app. */

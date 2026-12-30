@@ -20,8 +20,9 @@ class StandingOrderController extends Controller
             'orders' => StandingOrder::with(['account.client', 'toAccount.client', 'loan'])
                 ->when($request->input('show') === 'failed', fn ($query) => $query->running()->where('last_failed', true))
                 ->when($request->input('show') === 'stopped', fn ($query) => $query->whereNotNull('stopped_at'), fn ($query) => $query->running())
-                ->latest('id')->paginate(25)->withQueryString(),
+                ->latest('id')->listing(),
             'running' => StandingOrder::running()->count(), 'failed' => StandingOrder::running()->where('last_failed', true)->count(),
+            'soon' => StandingOrder::running()->whereDate('next_on', '<=', today()->addDays(7))->count(), 'stopped' => StandingOrder::whereNotNull('stopped_at')->count(),
             'accounts' => SavingsAccount::with('client')->where('status', 'Active')->orderBy('account_no')->get(),
             'loans' => Loan::with('client')->whereIn('status', ['Disbursed', 'Active'])->get(['id', 'loan_no', 'client_id']),
         ]);

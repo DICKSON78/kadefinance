@@ -9,10 +9,10 @@
         @if($isLast && $group->cycle_status === 'Active')<button type="button" class="kade-btn kade-btn-outline no-print" onclick="openModal('reverse')"><i class="ph ph-arrow-counter-clockwise"></i> Take back</button>@endif</x-slot:actions>
 </x-page-head>
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-arrow-down" label="Came in" :value="number_format($meeting->cash_in)" />
-    <x-stat-card icon="ph-hand-coins" label="Lent out" :value="number_format($meeting->cash_out)" />
-    <x-stat-card icon="ph-vault" label="Should be in the box" :value="$meeting->cash_expected === null ? '—' : number_format($meeting->cash_expected)" />
-    <x-stat-card icon="ph-hand-palm" label="Counted" :value="$meeting->cash_counted === null ? 'Not counted' : number_format($meeting->cash_counted)" :hint2="$meeting->cash_difference ? ($meeting->cash_difference > 0 ? 'Over by ' : 'Short by ').number_format(abs($meeting->cash_difference)) : null" />
+    <x-stat-card icon="ph-arrow-down" label="Came in" :value="number_format($meeting->cash_in)" hint2="From members" />
+    <x-stat-card icon="ph-hand-coins" label="Lent out" :value="number_format($meeting->cash_out)" hint2="To members at this meeting" />
+    <x-stat-card icon="ph-vault" label="Should be in the box" :value="$meeting->cash_expected === null ? '—' : number_format($meeting->cash_expected)" hint2="Worked out from the records" />
+    <x-stat-card icon="ph-hand-palm" label="Counted" :value="$meeting->cash_counted === null ? 'Not counted' : number_format($meeting->cash_counted)" :hint2="$meeting->cash_difference ? ($meeting->cash_difference > 0 ? 'Over by ' : 'Short by ').number_format(abs($meeting->cash_difference)) : ($meeting->cash_counted === null ? 'Nobody wrote the count' : 'It matches')" />
 </div>
 
 <section class="card mb-4"><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table kade-table-dense">

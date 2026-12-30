@@ -12,6 +12,7 @@ use App\Models\OfficerTarget;
 use App\Models\User;
 use App\Services\ClientTimeline;
 use App\Services\Crm;
+use App\Services\ListCards;
 use App\Support\Tenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -89,14 +90,14 @@ class CrmController extends Controller
         // An officer also sees what they asked of a colleague.
         $tasks = CrmTask::with(['client', 'lead', 'officer'])->when($sees, fn ($query) => $query->where(fn ($own) => $own->where('assigned_to', $sees)->when(! $request->user()->can('crm.manage'), fn ($own) => $own->orWhere('created_by', $sees))));
 
-        return view('crm.tasks', [
+        return view('crm.tasks', ['cards' => app(ListCards::class)->tasks($tasks),
             'show' => $show, 'month' => $month, 'officer' => $request->integer('officer') ?: null, 'officers' => $this->officers(),
             'counts' => ['now' => (clone $tasks)->open()->whereDate('due_on', '<=', today())->count(), 'next' => (clone $tasks)->open()->whereDate('due_on', '>', today())->count()],
             'tasks' => match ($show) {
                 'calendar' => (clone $tasks)->whereDate('due_on', '>=', $month->startOfMonth())->whereDate('due_on', '<=', $month->endOfMonth())->orderBy('due_at')->get(),
-                'done' => (clone $tasks)->whereNotNull('done_at')->latest('done_at')->paginate(30)->withQueryString(),
-                'next' => (clone $tasks)->open()->whereDate('due_on', '>', today())->orderBy('due_on')->orderBy('due_at')->paginate(30)->withQueryString(),
-                default => (clone $tasks)->open()->whereDate('due_on', '<=', today())->orderBy('due_on')->orderBy('due_at')->paginate(50)->withQueryString(),
+                'done' => (clone $tasks)->whereNotNull('done_at')->latest('done_at')->listing(),
+                'next' => (clone $tasks)->open()->whereDate('due_on', '>', today())->orderBy('due_on')->orderBy('due_at')->listing(),
+                default => (clone $tasks)->open()->whereDate('due_on', '<=', today())->orderBy('due_on')->orderBy('due_at')->listing(),
             },
             'leads' => in_array($show, ['now', 'calendar'], true) ? Lead::open()->whereNotNull('follow_up_on')->when($sees, fn ($query) => $query->where('assigned_to', $sees))
                 ->when($show === 'now', fn ($query) => $query->whereDate('follow_up_on', '<=', today()), fn ($query) => $query->whereDate('follow_up_on', '>=', $month->startOfMonth())->whereDate('follow_up_on', '<=', $month->endOfMonth()))->orderBy('follow_up_on')->get() : collect(),

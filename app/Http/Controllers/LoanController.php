@@ -34,11 +34,13 @@ use App\Services\ExtraForms;
 use App\Services\GatewayPayments;
 use App\Services\JournalPoster;
 use App\Services\LendingLimits;
+use App\Services\ListCards;
 use App\Services\LoanApplications;
 use App\Services\LoanCare;
 use App\Services\LoanPayouts;
 use App\Services\LoanScheduleCalculator;
 use App\Services\LoanSchedules;
+use App\Services\PdfPaper;
 use App\Services\RecordKeeper;
 use App\Services\Recoveries;
 use App\Services\RepaymentService;
@@ -47,9 +49,9 @@ use App\Services\SkipRequests;
 use App\Services\Webhooks;
 use App\Support\Pictures;
 use App\Support\Tenant;
-use Dompdf\Dompdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -66,13 +68,7 @@ class LoanController extends Controller
     {
         $query = Loan::with(['client', 'product']);
 
-        if ($request->filled('search')) {
-            $query->where(function ($q) use ($request) {
-                $q->where('loan_no', 'like', "%{$request->search}%")
-                    ->orWhereHas('client', fn ($c) => $c->where('first_name', 'like', "%{$request->search}%")
-                        ->orWhere('last_name', 'like', "%{$request->search}%"));
-            });
-        }
+        $query->searched($request->query('search'));
 
         if ($request->filled('status')) {
             $query->where('status', $request->status);
@@ -87,7 +83,7 @@ class LoanController extends Controller
                 ->get()->sum(fn ($l) => $l->outstandingBalance),
         ];
 
-        $loans = $query->orderByDesc('id')->paginate(15)->withQueryString();
+        $loans = $query->orderByDesc('id')->listing(search: false);
 
         return view('loans.index', compact('loans', 'stats'));
     }
@@ -97,60 +93,36 @@ class LoanController extends Controller
         $query = Loan::with(['client', 'product'])
             ->where('status', 'Pending');
 
-        if ($request->filled('search')) {
-            $query->where(fn ($q) => $q->where('loan_no', 'like', "%{$request->search}%")
-                ->orWhereHas('client', fn ($c) => $c->where('first_name', 'like', "%{$request->search}%")
-                    ->orWhere('last_name', 'like', "%{$request->search}%")));
-        }
+        $applications = $query->orderByDesc('id')->listing();
 
-        $applications = $query->orderByDesc('id')->paginate(15)->withQueryString();
-
-        return view('loans.applications', compact('applications'));
+        return view('loans.applications', compact('applications') + ['cards' => app(ListCards::class)->waitingLoans()]);
     }
 
     public function active(Request $request)
     {
         $query = Loan::with(['client', 'product'])->whereIn('status', ['Disbursed', 'Active']);
 
-        if ($request->filled('search')) {
-            $query->where(fn ($q) => $q->where('loan_no', 'like', "%{$request->search}%")
-                ->orWhereHas('client', fn ($c) => $c->where('first_name', 'like', "%{$request->search}%")
-                    ->orWhere('last_name', 'like', "%{$request->search}%")));
-        }
+        $loans = $query->orderByDesc('id')->listing();
 
-        $loans = $query->orderByDesc('id')->paginate(15)->withQueryString();
-
-        return view('loans.active', compact('loans'));
+        return view('loans.active', compact('loans') + ['cards' => app(ListCards::class)->activeLoans()]);
     }
 
     public function pending(Request $request)
     {
         $query = Loan::with(['client', 'product'])->where('status', 'Pending');
 
-        if ($request->filled('search')) {
-            $query->where(fn ($q) => $q->where('loan_no', 'like', "%{$request->search}%")
-                ->orWhereHas('client', fn ($c) => $c->where('first_name', 'like', "%{$request->search}%")
-                    ->orWhere('last_name', 'like', "%{$request->search}%")));
-        }
+        $loans = $query->orderByDesc('id')->listing();
 
-        $loans = $query->orderByDesc('id')->paginate(15)->withQueryString();
-
-        return view('loans.pending', compact('loans'));
+        return view('loans.pending', compact('loans') + ['cards' => app(ListCards::class)->waitingLoans()]);
     }
 
     public function completed(Request $request)
     {
         $query = Loan::with(['client', 'product'])->where('status', 'Paid');
 
-        if ($request->filled('search')) {
-            $query->where(fn ($q) => $q->where('loan_no', 'like', "%{$request->search}%")
-                ->orWhereHas('client', fn ($c) => $c->where('first_name', 'like', "%{$request->search}%")
-                    ->orWhere('last_name', 'like', "%{$request->search}%")));
-        }
+        $loans = $query->orderByDesc('closed_date')->orderByDesc('id')->listing();
 
-        $loans = $query->orderByDesc('closed_date')->orderByDesc('id')->paginate(15)->withQueryString();
-
-        return view('loans.completed', compact('loans'));
+        return view('loans.completed', compact('loans') + ['cards' => app(ListCards::class)->completedLoans()]);
     }
 
     public function disbursements(Request $request)
@@ -159,15 +131,9 @@ class LoanController extends Controller
             ->where(fn ($q) => $q->where('status', 'Disbursed')
                 ->orWhere(fn ($active) => $active->where('status', 'Active')->whereNotNull('disbursement_date')));
 
-        if ($request->filled('search')) {
-            $query->where(fn ($q) => $q->where('loan_no', 'like', "%{$request->search}%")
-                ->orWhereHas('client', fn ($c) => $c->where('first_name', 'like', "%{$request->search}%")
-                    ->orWhere('last_name', 'like', "%{$request->search}%")));
-        }
+        $loans = $query->orderByDesc('disbursement_date')->listing();
 
-        $loans = $query->orderByDesc('disbursement_date')->paginate(15)->withQueryString();
-
-        return view('loans.disbursements', compact('loans'));
+        return view('loans.disbursements', compact('loans') + ['cards' => app(ListCards::class)->disbursements()]);
     }
 
     public function calculator(Request $request)
@@ -434,6 +400,14 @@ class LoanController extends Controller
         return view('loans.show', compact('loan', 'payoff', 'collateralTypes', 'extraCharges', 'score', 'partners') + $this->security($loan));
     }
 
+    /** The repayment schedule as a paper for the borrower. */
+    public function schedule(Loan $loan): Response
+    {
+        $loan->load(['client', 'product', 'institution', 'schedules' => fn ($query) => $query->orderBy('installment_no')]);
+
+        return PdfPaper::download('loans.schedule_pdf', ['loan' => $loan], 'Schedule_'.$loan->loan_no.'.pdf');
+    }
+
     public function agreement(Loan $loan)
     {
         $loan->load(['client', 'coBorrowers', 'product', 'schedules' => fn ($q) => $q->orderBy('installment_no'),
@@ -451,17 +425,7 @@ class LoanController extends Controller
             $loan->terms(),
         );
 
-        $html = view('loans.agreement_pdf', compact('loan', 'institution', 'nominalRate', 'effectiveRate'))->render();
-        $dompdf = new Dompdf([
-            'isRemoteEnabled' => true,
-            'defaultFont' => 'dejavu sans',
-        ]);
-        $dompdf->loadHtml($html);
-        $dompdf->setPaper('A4', 'portrait');
-        $dompdf->render();
-        $dompdf->stream('Loan_Agreement_'.$loan->loan_no.'.pdf', ['Attachment' => true]);
-
-        return response('');
+        return PdfPaper::download('loans.agreement_pdf', compact('loan', 'institution', 'nominalRate', 'effectiveRate'), 'Loan_Agreement_'.$loan->loan_no.'.pdf');
     }
 
     public function approve(Request $request, Loan $loan): RedirectResponse
@@ -943,10 +907,7 @@ class LoanController extends Controller
     {
         $query = LoanRepayment::with(['loan.client']);
 
-        if ($request->filled('search')) {
-            $query->where(fn ($w) => $w->where('payment_no', 'like', "%{$request->search}%")
-                ->orWhereHas('loan', fn ($q) => $q->where('loan_no', 'like', "%{$request->search}%")));
-        }
+        $query->searched($request->query('search'));
         if ($request->filled('from')) {
             $query->whereDate('payment_date', '>=', $request->from);
         }
@@ -954,10 +915,10 @@ class LoanController extends Controller
             $query->whereDate('payment_date', '<=', $request->to);
         }
 
-        $total = (clone $query)->sum('amount');
+        $sums = (clone $query)->toBase()->selectRaw('COUNT(*) as number, COALESCE(SUM(amount), 0) as amount, COALESCE(SUM(principal), 0) as principal, COALESCE(SUM(interest), 0) as interest, COALESCE(SUM(fees), 0) as fees, COALESCE(SUM(penalty), 0) as penalty')->first();
 
-        $repayments = $query->orderByDesc('payment_date')->paginate(20)->withQueryString();
+        $repayments = $query->orderByDesc('payment_date')->listing(search: false);
 
-        return view('loans.repayments', compact('repayments', 'total'));
+        return view('loans.repayments', compact('repayments', 'sums'));
     }
 }

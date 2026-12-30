@@ -23,6 +23,7 @@ class InterestTaxController extends Controller
     {
         return view('savings.interest_tax', [
             'months' => $this->taxes->months(), 'rate' => InterestTaxes::rate((int) Tenant::currentId()),
+            'paidThisYear' => (float) InterestTaxPayment::whereDate('paid_on', '>=', today()->startOfYear())->sum('amount'),
             'payments' => InterestTaxPayment::latest('paid_on')->limit(12)->get(),
         ]);
     }

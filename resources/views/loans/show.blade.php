@@ -107,10 +107,10 @@
         @endif
 
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-            <x-stat-card icon="ph-tray" label="Applied" value="TZS {{ number_format($loan->applied_amount) }}" />
-            <x-stat-card icon="ph-hand-deposit" label="Disbursed" value="TZS {{ number_format($notPaidOut ? 0 : $loan->disbursed_amount) }}" />
-            <x-stat-card icon="ph-check-circle" label="Paid" value="TZS {{ number_format($loan->totalPaid) }}" />
-            <x-stat-card icon="ph-scales" label="{{ $notPaidOut ? 'To be repaid' : ($loan->status === 'Written_Off' ? 'Still owed' : 'Outstanding') }}" value="TZS {{ number_format($loan->status === 'Written_Off' ? $payoff : $loan->outstandingBalance) }}" />
+            <x-stat-card icon="ph-tray" label="Applied" value="TZS {{ number_format($loan->applied_amount) }}" :hint2="$loan->application_date?->format('d M Y')" />
+            <x-stat-card icon="ph-hand-deposit" label="Disbursed" value="TZS {{ number_format($notPaidOut ? 0 : $loan->disbursed_amount) }}" :hint2="$notPaidOut ? 'Not paid out yet' : $loan->disbursement_date?->format('d M Y')" />
+            <x-stat-card icon="ph-check-circle" label="Paid" value="TZS {{ number_format($loan->totalPaid) }}" :hint2="\App\Support\Money::share($loan->totalPaid, $loan->totalPaid + $loan->outstandingBalance, 'of the whole loan')" />
+            <x-stat-card icon="ph-scales" label="{{ $notPaidOut ? 'To be repaid' : ($loan->status === 'Written_Off' ? 'Still owed' : 'Outstanding') }}" value="TZS {{ number_format($loan->status === 'Written_Off' ? $payoff : $loan->outstandingBalance) }}" :hint2="$loan->maturity_date ? 'Ends '.$loan->maturity_date->format('d M Y') : 'Principal and interest'" />
         </div>
     </div>
 
@@ -124,68 +124,70 @@
     </div>
 
     <div role="tabpanel" id="panel-details" aria-labelledby="tab-details" x-show="tab === 'details'">
-        <div class="grid lg:grid-cols-2 gap-4 items-start">
-            <x-section icon="ph-percent" title="Terms">
-                <x-show-row icon="ph-package" tone="blue" label="Product" value="{{ $loan->product?->name ?? '—' }}" />
-                <x-show-row icon="ph-percent" tone="gold" label="Interest rate" value="{{ $loan->rate_description }}" />
-                <x-show-row icon="ph-clock" tone="amber" label="Tenure" value="{{ $loan->tenor }} {{ $loan->tenor_unit }}" />
-                <x-show-row icon="ph-hourglass-medium" tone="green" label="Grace (principal / interest)" value="{{ (int) $loan->grace_period_principal }} / {{ (int) $loan->grace_period_interest }} installments" />
-                <x-show-row icon="ph-warning" tone="red" label="Late penalty" value="{{ $loan->penalty_description }}" />
-                <x-show-row icon="ph-target" tone="gold" label="Purpose" value="{{ $loan->purpose ?? '—' }}" />
-                @if($loan->creditLine)<p class="text-sm pt-3">Taken under <a class="font-medium hover:underline" href="{{ route('loans.credit_lines.show', $loan->creditLine) }}">{{ $loan->creditLine->line_no }}</a></p>@endif
-            </x-section>
-            <x-section icon="ph-calendar-check" title="Dates, fees and people">
-                <x-show-row icon="ph-calendar-check" tone="green" label="Application date" value="{{ $loan->application_date?->format('d M Y') }}" />
-                <x-show-row icon="ph-calendar-dot" tone="blue" label="Disbursement date" value="{{ $loan->disbursement_date?->format('d M Y') ?? '—' }}" />
-                <x-show-row icon="ph-flag-checkered" tone="amber" label="Maturity date" value="{{ $loan->maturity_date?->format('d M Y') ?? '—' }}" />
-                <x-show-row icon="ph-receipt" tone="red" label="Processing fee" value="TZS {{ number_format($loan->processing_fee) }}" />
-                <x-show-row icon="ph-shield-check" tone="gold" label="Insurance fee" value="TZS {{ number_format($loan->insurance_fee) }}" />
-                @foreach($loan->charges as $charge)
-                    <x-show-row icon="ph-receipt" tone="amber" label="{{ $charge->charge?->name ?? 'Charge' }}" value="TZS {{ number_format($charge->amount) }}{{ $charge->status === 'Collected' ? '' : ', at payout' }}" />
-                @endforeach
-                @if($loan->insurance_fee > 0)
-                    <x-show-row icon="ph-umbrella" tone="blue" label="Covered by" value="{{ $loan->insurer?->name ?? 'Own cover' }}" />
-                @endif
-                <x-show-row icon="ph-hand-deposit" tone="green" label="{{ $loan->disbursement_date ? 'Handed to the borrower' : 'To be handed over' }}" value="TZS {{ number_format(($loan->disbursed_amount ?? $loan->approved_amount ?? $loan->applied_amount) - $loan->deductions()) }}" />
-                <x-show-row icon="ph-user-circle" tone="gray" label="Loan officer" value="{{ $loan->loanOfficer?->name ?? $loan->loanOfficer?->email ?? '—' }}" />
-                @if($loan->originator)
-                    <x-show-row icon="ph-megaphone-simple" tone="gold" label="Brought by" :value="e($loan->originator->name).((float) $loan->originator_commission > 0 ? ', commission TZS '.number_format($loan->originator_commission) : '')" />
-                @endif
-                @if($loan->fundingPartner)
-                    <x-show-row icon="ph-handshake" tone="blue" label="Lent together with" :value="e($loan->fundingPartner->name).', '.(float) $loan->partner_share.'%'" />
-                @endif
-                @if($isOpen)
-                    <div class="flex flex-wrap gap-2 pt-3 no-print">
-                        @if($extraCharges->isNotEmpty() && auth()->user()->can('loans.repay'))
-                            <button type="button" onclick="openModal('chargeModal')" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-plus"></i> Add charge</button>
-                        @endif
-                        @if($loan->insurance_fee > 0 && auth()->user()->can('insurance.view') && $loan->claims->whereIn('status', ['Submitted', 'Approved'])->isEmpty())
-                            <a href="{{ route('insurance.claims', ['loan' => $loan->id]) }}" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-umbrella"></i> Insurance claim</a>
-                        @endif
-                    </div>
-                @endif
-            </x-section>
-        </div>
         @php
             $capacity = $loan->monthlyCapacity();
             $perMonth = $loan->monthlyInstallment();
         @endphp
-        <div class="grid lg:grid-cols-2 gap-4 mt-4 items-start">
-            <x-section icon="ph-scales" title="Ability to repay">
-                <x-show-row icon="ph-coins" tone="green" label="Repayments come from" :value="e($loan->repayment_source) ?: '—'" />
-                <x-show-row icon="ph-money" tone="blue" label="Monthly income" :value="$loan->monthly_income === null ? 'Not asked' : 'TZS '.number_format($loan->monthly_income)" />
-                @if($capacity !== null)
-                    <x-show-row icon="ph-receipt" tone="red" label="Living costs and other loans" :value="'TZS '.number_format($loan->monthly_expenses + $loan->other_installments)" />
-                    <x-show-row icon="ph-wallet" tone="gold" label="Left each month" :value="'TZS '.number_format($capacity)" />
-                    <x-show-row icon="ph-chart-pie-slice" :tone="$perMonth > $capacity ? 'red' : 'green'" label="Taken by this loan each month" :value="'TZS '.number_format($perMonth).($capacity > 0 ? ', '.round($perMonth / $capacity * 100).'% of what is left' : ', more than what is left')" />
-                @endif
-            </x-section>
-            <x-section icon="ph-user-list" title="Borrower and payout">
-                <x-show-row icon="ph-users-three" tone="brand" label="Borrowing as" :value="$loan->client_type === 'group' ? 'Member of '.e($loan->group?->name ?? 'a group') : 'Individual'" />
-                <x-show-row icon="ph-tag" tone="gold" label="Sector" :value="e($loan->sector?->name) ?: '—'" />
-                <x-show-row icon="ph-hand-deposit" tone="green" label="Pay the loan by" :value="e(implode(', ', array_filter([str_replace('_', ' ', (string) $loan->payout_method), $loan->payout_account]))) ?: '—'" />
-                <x-show-row icon="ph-buildings" tone="gray" label="Branch" :value="e($loan->branch?->name) ?: '—'" />
-            </x-section>
+        <div class="card-columns">
+            <div>
+                <x-section icon="ph-percent" title="Terms">
+                    <x-show-row icon="ph-package" tone="blue" label="Product" value="{{ $loan->product?->name ?? '—' }}" />
+                    <x-show-row icon="ph-percent" tone="gold" label="Interest rate" value="{{ $loan->rate_description }}" />
+                    <x-show-row icon="ph-clock" tone="amber" label="Tenure" value="{{ $loan->tenor }} {{ $loan->tenor_unit }}" />
+                    <x-show-row icon="ph-hourglass-medium" tone="green" label="Grace (principal / interest)" value="{{ (int) $loan->grace_period_principal }} / {{ (int) $loan->grace_period_interest }} installments" />
+                    <x-show-row icon="ph-warning" tone="red" label="Late penalty" value="{{ $loan->penalty_description }}" />
+                    <x-show-row icon="ph-target" tone="gold" label="Purpose" value="{{ $loan->purpose ?? '—' }}" />
+                    @if($loan->creditLine)<p class="text-sm pt-3">Taken under <a class="font-medium hover:underline" href="{{ route('loans.credit_lines.show', $loan->creditLine) }}">{{ $loan->creditLine->line_no }}</a></p>@endif
+                </x-section>
+                <x-section icon="ph-scales" title="Ability to repay">
+                    <x-show-row icon="ph-coins" tone="green" label="Repayments come from" :value="e($loan->repayment_source) ?: '—'" />
+                    <x-show-row icon="ph-money" tone="blue" label="Monthly income" :value="$loan->monthly_income === null ? 'Not asked' : 'TZS '.number_format($loan->monthly_income)" />
+                    @if($capacity !== null)
+                        <x-show-row icon="ph-receipt" tone="red" label="Living costs and other loans" :value="'TZS '.number_format($loan->monthly_expenses + $loan->other_installments)" />
+                        <x-show-row icon="ph-wallet" tone="gold" label="Left each month" :value="'TZS '.number_format($capacity)" />
+                        <x-show-row icon="ph-chart-pie-slice" :tone="$perMonth > $capacity ? 'red' : 'green'" label="Taken by this loan each month" :value="'TZS '.number_format($perMonth).($capacity > 0 ? ', '.round($perMonth / $capacity * 100).'% of what is left' : ', more than what is left')" />
+                    @endif
+                </x-section>
+            </div>
+            <div>
+                <x-section icon="ph-calendar-check" title="Dates, fees and people">
+                    <x-show-row icon="ph-calendar-check" tone="green" label="Application date" value="{{ $loan->application_date?->format('d M Y') }}" />
+                    <x-show-row icon="ph-calendar-dot" tone="blue" label="Disbursement date" value="{{ $loan->disbursement_date?->format('d M Y') ?? '—' }}" />
+                    <x-show-row icon="ph-flag-checkered" tone="amber" label="Maturity date" value="{{ $loan->maturity_date?->format('d M Y') ?? '—' }}" />
+                    <x-show-row icon="ph-receipt" tone="red" label="Processing fee" value="TZS {{ number_format($loan->processing_fee) }}" />
+                    <x-show-row icon="ph-shield-check" tone="gold" label="Insurance fee" value="TZS {{ number_format($loan->insurance_fee) }}" />
+                    @foreach($loan->charges as $charge)
+                        <x-show-row icon="ph-receipt" tone="amber" label="{{ $charge->charge?->name ?? 'Charge' }}" value="TZS {{ number_format($charge->amount) }}{{ $charge->status === 'Collected' ? '' : ', at payout' }}" />
+                    @endforeach
+                    @if($loan->insurance_fee > 0)
+                        <x-show-row icon="ph-umbrella" tone="blue" label="Covered by" value="{{ $loan->insurer?->name ?? 'Own cover' }}" />
+                    @endif
+                    <x-show-row icon="ph-hand-deposit" tone="green" label="{{ $loan->disbursement_date ? 'Handed to the borrower' : 'To be handed over' }}" value="TZS {{ number_format(($loan->disbursed_amount ?? $loan->approved_amount ?? $loan->applied_amount) - $loan->deductions()) }}" />
+                    <x-show-row icon="ph-user-circle" tone="gray" label="Loan officer" value="{{ $loan->loanOfficer?->name ?? $loan->loanOfficer?->email ?? '—' }}" />
+                    @if($loan->originator)
+                        <x-show-row icon="ph-megaphone-simple" tone="gold" label="Brought by" :value="e($loan->originator->name).((float) $loan->originator_commission > 0 ? ', commission TZS '.number_format($loan->originator_commission) : '')" />
+                    @endif
+                    @if($loan->fundingPartner)
+                        <x-show-row icon="ph-handshake" tone="blue" label="Lent together with" :value="e($loan->fundingPartner->name).', '.(float) $loan->partner_share.'%'" />
+                    @endif
+                    @if($isOpen)
+                        <div class="flex flex-wrap gap-2 pt-3 no-print">
+                            @if($extraCharges->isNotEmpty() && auth()->user()->can('loans.repay'))
+                                <button type="button" onclick="openModal('chargeModal')" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-plus"></i> Add charge</button>
+                            @endif
+                            @if($loan->insurance_fee > 0 && auth()->user()->can('insurance.view') && $loan->claims->whereIn('status', ['Submitted', 'Approved'])->isEmpty())
+                                <a href="{{ route('insurance.claims', ['loan' => $loan->id]) }}" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-umbrella"></i> Insurance claim</a>
+                            @endif
+                        </div>
+                    @endif
+                </x-section>
+                <x-section icon="ph-user-list" title="Borrower and payout">
+                    <x-show-row icon="ph-users-three" tone="brand" label="Borrowing as" :value="$loan->client_type === 'group' ? 'Member of '.e($loan->group?->name ?? 'a group') : 'Individual'" />
+                    <x-show-row icon="ph-tag" tone="gold" label="Sector" :value="e($loan->sector?->name) ?: '—'" />
+                    <x-show-row icon="ph-hand-deposit" tone="green" label="Pay the loan by" :value="e(implode(', ', array_filter([str_replace('_', ' ', (string) $loan->payout_method), $loan->payout_account]))) ?: '—'" />
+                    <x-show-row icon="ph-buildings" tone="gray" label="Branch" :value="e($loan->branch?->name) ?: '—'" />
+                </x-section>
+            </div>
         </div>
         @if($loan->refinances)
             <p class="card p-4 mt-4 text-sm"><i class="ph ph-arrows-merge"></i> Top-up: {{ $loan->disbursement_date ? 'TZS '.number_format($loan->refinanced_amount).' of this loan cleared' : 'pays off' }} <a class="font-medium underline" href="{{ route('loans.show', $loan->refinances) }}">{{ $loan->refinances->loan_no }}</a>{{ $loan->disbursement_date ? '.' : ' when it is paid out.' }}</p>

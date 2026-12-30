@@ -13,7 +13,6 @@ use App\Models\SavingsTransaction;
 use App\Models\ShareAccount;
 use App\Models\ShareMovement;
 use Carbon\CarbonImmutable;
-use Dompdf\Dompdf;
 use Illuminate\Support\Collection;
 
 /** What a client owes and has with us, and every movement between two dates. */
@@ -40,12 +39,7 @@ class ClientStatement
 
     public function pdf(Client $client, CarbonImmutable $from, CarbonImmutable $to): string
     {
-        $dompdf = new Dompdf(['isRemoteEnabled' => false, 'defaultFont' => 'dejavu sans']);
-        $dompdf->loadHtml(view('clients.statement_pdf', $this->of($client, $from, $to))->render());
-        $dompdf->setPaper('A4', 'portrait');
-        $dompdf->render();
-
-        return (string) $dompdf->output();
+        return PdfPaper::render('clients.statement_pdf', $this->of($client, $from, $to));
     }
 
     /** @return array<string, mixed> The principal after every movement, counted back from what is owed now. */

@@ -23,7 +23,7 @@
         <form method="GET" class="flex flex-wrap items-end gap-3">
             <div>
                 <label class="kade-label">As at Date</label>
-                <x-form.input type="date" name="as_of" value="{{ $asOf }}" onchange="this.form.submit()" />
+                <x-form.input type="date" name="as_of" value="{{ $asOf }}" />
             </div>
         </form>
         <div class="flex gap-2 ml-auto">

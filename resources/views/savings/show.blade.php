@@ -57,10 +57,10 @@
 @endif
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-wallet" label="Balance" value="TZS {{ number_format($account->balance) }}" :hint2="$locked ? 'Locked in until '.$locked->format('d M Y') : ($account->held_amount > 0 ? 'TZS '.number_format($account->held_amount).' of it is held' : null)" />
-    <x-stat-card icon="ph-arrow-down" label="Paid in" :value="Money::short($transactions->where('type', 'Deposit')->whereNull('reversed_at')->sum('amount'))" />
-    <x-stat-card icon="ph-arrow-up" label="Taken out" :value="Money::short($transactions->where('type', 'Withdrawal')->whereNull('reversed_at')->sum('amount'))" />
-    <x-stat-card icon="ph-percent" label="Interest earned" :value="Money::short($transactions->where('type', 'Interest')->sum('amount'))" />
+    <x-stat-card icon="ph-wallet" label="Balance" value="TZS {{ number_format($account->balance) }}" :hint2="$locked ? 'Locked in until '.$locked->format('d M Y') : ($account->held_amount > 0 ? 'TZS '.number_format($account->held_amount).' of it is held' : 'All of it is free')" />
+    <x-stat-card icon="ph-arrow-down" label="Paid in" :value="Money::short($transactions->where('type', 'Deposit')->whereNull('reversed_at')->sum('amount'))" hint2="All deposits" />
+    <x-stat-card icon="ph-arrow-up" label="Taken out" :value="Money::short($transactions->where('type', 'Withdrawal')->whereNull('reversed_at')->sum('amount'))" hint2="All withdrawals" />
+    <x-stat-card icon="ph-percent" label="Interest earned" :value="Money::short($transactions->where('type', 'Interest')->sum('amount'))" hint2="Paid into this account" />
 </div>
 
 <div class="grid xl:grid-cols-[minmax(0,1fr)_22rem] gap-4 items-start">

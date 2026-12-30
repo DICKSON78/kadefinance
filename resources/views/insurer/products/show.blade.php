@@ -13,9 +13,9 @@
 </x-page-head>
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-percent" label="Rate" :value="Rating::percent($product->rate)" :hint2="'For '.$product->period_months.' months'" />
-    <x-stat-card icon="ph-shield-check" label="In force" :value="number_format($inForce)" />
-    <x-stat-card icon="ph-money" label="Premium in force" :value="Money::short($premium)" />
-    <x-stat-card icon="ph-scales" label="Sum insured" :value="Money::short($sumInsured)" />
+    <x-stat-card icon="ph-shield-check" label="In force" :value="number_format($inForce)" hint2="Policies today" />
+    <x-stat-card icon="ph-money" label="Premium in force" :value="Money::short($premium)" hint2="On those policies" />
+    <x-stat-card icon="ph-scales" label="Sum insured" :value="Money::short($sumInsured)" hint2="On those policies" />
 </div>
 <div class="grid lg:grid-cols-2 gap-4 mb-4">
     <x-terms title="Price and taxes" :items="['Lowest premium' => 'TZS '.number_format($product->min_premium), 'Commission' => Rating::percent($product->commission_rate), 'VAT' => Rating::percent($product->vat_rate), 'Insurance levy' => Rating::percent($product->levy_rate), 'Stamp duty' => 'TZS '.number_format($product->stamp_duty)]" />

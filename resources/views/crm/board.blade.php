@@ -7,7 +7,7 @@
     $amount = $stages->sum('amount'); $most = 6;
 @endphp
 <x-page-head title="Board" subtitle="Drag a lead to its next stage, up to the payout"><x-slot:actions>
-    @if($may)<form method="GET" class="w-44"><x-form.select name="officer" aria-label="Whose leads" onchange="this.form.submit()"><option value="">Everybody</option>@foreach($officers as $one)<option value="{{ $one->id }}" @selected($officer === $one->id)>{{ $one->name }}</option>@endforeach</x-form.select></form><button type="button" class="kade-btn kade-btn-outline" onclick="openModal('stages')"><i class="ph ph-sliders-horizontal"></i> Stages</button>@endif
+    @if($may)<form method="GET" class="w-44"><x-form.select name="officer" aria-label="Whose leads"><option value="">Everybody</option>@foreach($officers as $one)<option value="{{ $one->id }}" @selected($officer === $one->id)>{{ $one->name }}</option>@endforeach</x-form.select></form><button type="button" class="kade-btn kade-btn-outline" onclick="openModal('stages')"><i class="ph ph-sliders-horizontal"></i> Stages</button>@endif
     @can('clients.manage')<a href="{{ route('leads.index', ['new' => 1]) }}" class="kade-btn kade-btn-primary"><i class="ph ph-plus"></i> Lead</a>@endcan
 </x-slot:actions></x-page-head>
 

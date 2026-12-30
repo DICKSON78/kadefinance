@@ -27,7 +27,7 @@ class LeaveController extends Controller
             'status' => $status,
             'leaves' => PayrollLeave::with(['employee.leaves', 'approver'])
                 ->when(in_array($status, ['Pending', 'Approved', 'Rejected'], true), fn ($query) => $query->where('status', $status))
-                ->latest('leave_from')->latest('id')->paginate(25)->withQueryString(),
+                ->latest('leave_from')->latest('id')->listing(),
             'employees' => PayrollEmployee::where('status', 'Active')->with('leaves')->orderBy('first_name')->get(),
             'counts' => PayrollLeave::selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status'),
             'away' => PayrollLeave::where('status', 'Approved')->whereDate('leave_from', '<=', $today)->whereDate('leave_to', '>=', $today)->count(),

@@ -151,4 +151,24 @@ class SidebarVisibilityTest extends TestCase
             ->assertSee('MSP2 Returns')
             ->assertSee(route('compliance.ctr'));
     }
+
+    public function test_the_hr_menu_leads_to_payroll_only_while_payroll_is_installed(): void
+    {
+        $institution = $this->institution();
+        $this->actingAs($this->user($institution, 'Director'));
+        $link = '"'.route('payroll.index').'"';
+
+        $this->get(route('hr.index'))->assertOk()->assertSee($link, false);
+
+        $institution->toggleApp('payroll', false);
+        $this->get(route('hr.index'))->assertOk()->assertDontSee($link, false);
+    }
+
+    public function test_every_menu_has_headings_and_only_its_overview_stands_without_one(): void
+    {
+        foreach (config('apps') as $key => $app) {
+            $bare = collect($app['menu'])->reject(fn (array $item) => isset($item['section']) || isset($item['scope']) || isset($item['action']));
+            $this->assertSame(['Overview'], $bare->pluck('label')->all(), $key);
+        }
+    }
 }

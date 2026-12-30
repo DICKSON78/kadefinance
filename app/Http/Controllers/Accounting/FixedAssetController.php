@@ -32,7 +32,7 @@ class FixedAssetController extends Controller
             'assets' => FixedAsset::with('branch', 'employee')->withSum('depreciations', 'amount')
                 ->when($status !== 'all', fn ($query) => $query->where('status', $status))
                 ->when($request->query('search'), fn ($query, $search) => $query->whereAny(['name', 'asset_no', 'serial_no'], 'like', "%{$search}%"))
-                ->orderBy('asset_no')->paginate(25)->withQueryString(),
+                ->orderBy('asset_no')->listing(search: false),
             'totals' => [
                 'count' => $inUse->count(),
                 'cost' => (float) $inUse->sum('cost'),

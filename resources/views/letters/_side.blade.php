@@ -13,7 +13,7 @@
     </div>
 </nav>
 @can('letters.write')
-<x-modal id="newLetter" icon="ph-envelope-open" title="New letter" subtitle="Choose who gets it and what it starts from"><form method="GET" action="{{ route('letters.create') }}" class="space-y-4" x-data="letterStart(@js(route('letters.people')), @js($templates->map->only(['id', 'name', 'about'])->values()))">
+<x-modal id="newLetter" icon="ph-envelope-open" title="New letter" subtitle="Choose who gets it and what it starts from"><form data-manual method="GET" action="{{ route('letters.create') }}" class="space-y-4" x-data="letterStart(@js(route('letters.people')), @js($templates->map->only(['id', 'name', 'about'])->values()))">
     <div class="ltr-choice" role="radiogroup" aria-label="Who gets it"><button type="button" role="radio" :aria-checked="! other" @click="other = false; template = ''"><i class="ph ph-user"></i> A client</button><button type="button" role="radio" :aria-checked="other" @click="other = true; client = null; loan = ''; template = ''"><i class="ph ph-buildings"></i> Somebody else</button></div>
     <div x-show="! other"><label for="letter_who" class="form-label">Client</label>
         <template x-if="! client"><div class="relative"><input id="letter_who" type="search" class="kade-input" placeholder="Name, number, phone or loan" autocomplete="off" x-model="text" @input.debounce.250ms="look()"><ul class="ltr-found" x-show="text.length > 1"><template x-for="one in found" :key="one.id"><li><button type="button" @click="client = one; text = ''; loan = one.loans[0]?.id ?? ''"><b x-text="one.name"></b> <span x-text="one.no"></span></button></li></template><li x-show="! found.length" class="px-3 py-2 text-gray-600" x-text="looking ? 'Looking…' : 'Nobody found.'"></li></ul></div></template>

@@ -33,7 +33,7 @@ class ReinsuranceController extends Controller
             'tab' => in_array($request->query('tab'), ['treaties', 'payments'], true) ? $request->query('tab') : 'accounts',
             'accounts' => $reinsurance->accounts((int) Tenant::currentId()),
             'treaties' => Treaty::with('shares.reinsurer')->withSum('cessions', 'premium')->withCount('cessions')->orderByDesc('starts_on')->orderBy('kind')->get(),
-            'payments' => Settlement::whereNotNull('reinsurer_id')->with('reinsurer', 'author')->latest('id')->paginate(20)->withQueryString(),
+            'payments' => Settlement::whereNotNull('reinsurer_id')->with('reinsurer', 'author')->latest('id')->listing(),
         ]);
     }
 

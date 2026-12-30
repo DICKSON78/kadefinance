@@ -14,8 +14,8 @@
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-hand-coins" label="Given" :value="number_format($loan->principal)" :hint2="$loan->disbursed_at->format('d M Y')" />
     <x-stat-card icon="ph-percent" label="Interest" :value="number_format($loan->interest_amount)" :hint2="(float) $loan->interest_rate.'%'" />
-    <x-stat-card icon="ph-check-circle" label="Paid" :value="number_format($loan->paid)" />
-    <x-stat-card icon="ph-scales" label="Owes" :value="number_format($loan->balance)" :hint2="$loan->status === 'Written_Off' ? 'Written off: '.number_format($loan->written_off) : ($loan->arrears > 0 && $isOpen ? 'Late: '.number_format($loan->arrears) : null)" />
+    <x-stat-card icon="ph-check-circle" label="Paid" :value="number_format($loan->paid)" :hint2="\App\Support\Money::share($loan->paid, $loan->total_payable, 'of the loan')" />
+    <x-stat-card icon="ph-scales" label="Owes" :value="number_format($loan->balance)" :hint2="$loan->status === 'Written_Off' ? 'Written off: '.number_format($loan->written_off) : ($loan->arrears > 0 && $isOpen ? 'Late: '.number_format($loan->arrears) : ($isOpen ? 'Not late' : 'Nothing more to pay'))" />
 </div>
 <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem] gap-4 items-start">
     <section class="card"><div class="card-header"><h2 class="font-semibold">Payments</h2></div><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table"><thead><tr><th>Date</th><th>How</th><th class="text-right">Amount</th><th class="text-right">Of it interest</th></tr></thead><tbody>

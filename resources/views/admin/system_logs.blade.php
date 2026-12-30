@@ -16,10 +16,11 @@
 </div>
 
 <!-- Stats -->
-<div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
-    <x-stat-card icon="ph-clock-counter-clockwise" label="Total Entries" value="{{ number_format($total) }}" />
-    <x-stat-card icon="ph-calendar-dot" label="Today" value="{{ number_format($todayCount) }}" />
-    <x-stat-card icon="ph-user-check" label="Active Users Logged" value="{{ $usersLog->count() }}" />
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <x-stat-card icon="ph-clock-counter-clockwise" label="Total Entries" value="{{ number_format($total) }}" hint2="Since the start" />
+    <x-stat-card icon="ph-calendar-dot" label="Today" value="{{ number_format($todayCount) }}" :hint2="today()->format('d M Y')" />
+    <x-stat-card icon="ph-user-check" label="Active Users Logged" value="{{ $usersLog->count() }}" hint2="Names seen in the log" />
+    <x-stat-card icon="ph-calendar-blank" label="Last 7 days" value="{{ number_format($weekCount) }}" :hint2="\App\Support\Money::share($weekCount, $total, 'of all entries')" />
 </div>
 
 <!-- Filters -->
@@ -56,7 +57,7 @@
 </div>
 
 <div class="card">
-    <div class="overflow-x-auto">
+    <x-list-tools :rows="$logs" /><div class="overflow-x-auto">
         <table class="kade-table">
             <thead>
                 <tr>

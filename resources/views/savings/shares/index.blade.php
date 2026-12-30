@@ -7,10 +7,11 @@
     @if($canSetup)<button type="button" class="kade-btn kade-btn-outline" onclick="openModal('newProduct')"><i class="ph ph-plus"></i> New kind of share</button>@endif
     @if($selling->isNotEmpty())@can('savings.transact')<button type="button" class="kade-btn kade-btn-primary" onclick="openModal('buy')"><i class="ph ph-shopping-cart"></i> Sell shares</button>@endcan @endif
 </x-slot:actions></x-page-head>
-<div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-    <x-stat-card icon="ph-users-three" label="Members with shares" :value="number_format($products->sum('accounts_count'))" />
-    <x-stat-card icon="ph-chart-pie-slice" label="Shares held" :value="number_format($products->sum('accounts_sum_shares'))" />
-    <x-stat-card icon="ph-coins" label="Paid in" :value="'TZS '.number_format($products->sum('accounts_sum_paid_in'))" />
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <x-stat-card icon="ph-users-three" label="Members with shares" :value="number_format($products->sum('accounts_count'))" hint2="They own at least one" />
+    <x-stat-card icon="ph-chart-pie-slice" label="Shares held" :value="number_format($products->sum('accounts_sum_shares'))" hint2="Of all kinds" />
+    <x-stat-card icon="ph-coins" label="Paid in" :value="'TZS '.number_format($products->sum('accounts_sum_paid_in'))" hint2="What members paid" />
+    <x-stat-card icon="ph-chart-line-up" label="Worth today" :value="'TZS '.number_format($products->sum(fn ($product) => $product->accounts_sum_shares * ($product->priceOn(today()) ?? 0)))" hint2="At the latest prices" />
 </div>
 <div class="grid lg:grid-cols-2 gap-4 mb-6">
     @foreach($products as $product)
@@ -23,7 +24,7 @@
         </section>
     @endforeach
 </div>
-<section class="card"><div class="overflow-x-auto"><table class="kade-table"><thead><tr><th>Account</th><th>Member</th><th>Shares of</th><th class="text-right">Shares</th><th class="text-right">Part</th><th class="text-right">Paid in</th><th class="text-right">Worth today</th></tr></thead><tbody>
+<section class="card"><x-list-tools :rows="$accounts" /><div class="overflow-x-auto"><table class="kade-table"><thead><tr><th>Account</th><th>Member</th><th>Shares of</th><th class="text-right">Shares</th><th class="text-right">Part</th><th class="text-right">Paid in</th><th class="text-right">Worth today</th></tr></thead><tbody>
     @forelse($accounts as $account)
         @php $all = (int) $products->firstWhere('id', $account->share_product_id)?->accounts_sum_shares; $price = $account->product->priceOn(today()); @endphp
         <tr><td><a class="font-medium hover:underline" href="{{ route('savings.shares.show', $account) }}">{{ $account->account_no }}</a></td><td>{{ $account->client?->full_name }}</td><td>{{ $account->product->name }}</td><td class="text-right tabular-nums">{{ number_format($account->shares) }}</td><td class="text-right tabular-nums">{{ $all ? number_format($account->shares / $all * 100, 2) : '0.00' }}%</td><td class="text-right tabular-nums">{{ number_format($account->paid_in) }}</td><td class="text-right tabular-nums">{{ $price === null ? '—' : number_format($account->shares * $price) }}</td></tr>

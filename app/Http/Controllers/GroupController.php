@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\Client;
 use App\Models\Group;
+use App\Services\ListCards;
 use App\Services\RecordKeeper;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
@@ -19,16 +20,11 @@ class GroupController extends Controller
     {
         $query = Group::with(['members', 'center']);
 
-        if ($request->filled('search')) {
-            $query->where(function ($q) use ($request) {
-                $q->where('name', 'like', "%{$request->search}%")
-                    ->orWhere('code', 'like', "%{$request->search}%");
-            });
-        }
+        $query->searched($request->query('search'));
 
-        $groups = $query->orderByDesc('id')->paginate(15)->withQueryString();
+        $groups = $query->orderByDesc('id')->listing(search: false);
 
-        return view('clients.groups.index', compact('groups'));
+        return view('clients.groups.index', compact('groups') + ['cards' => app(ListCards::class)->groups()]);
     }
 
     public function create()
@@ -81,7 +77,7 @@ class GroupController extends Controller
 
     public function show(Group $group)
     {
-        $group->load(['members', 'center', 'loans']);
+        $group->load(['members', 'center', 'loans.schedules']);
 
         $memberIds = $group->members->pluck('id');
         $availableClients = Client::where('is_active', true)

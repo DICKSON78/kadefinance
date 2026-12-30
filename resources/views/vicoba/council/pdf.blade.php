@@ -1,32 +1,16 @@
-@extends('layouts.plain')
-
-@section('title', $group->name.' council loan report')
-
-@section('content')
 @php
     $profile = $group->council_profile ?? [];
     $savings = $assessment['savings'];
     $words = ['met' => 'Met', 'missing' => 'Missing', 'not_met' => 'Not met', 'review' => 'Council decides'];
-    $colors = ['met' => '#15803d', 'missing' => '#b45309', 'not_met' => '#dc2626', 'review' => '#4E5186'];
     $grades = ['good' => 'Good', 'fair' => 'Fair', 'weak' => 'Weak', 'none' => 'Not measured'];
     $members = $group->vicobaMembers->filter(fn ($member) => $member->is_active);
     $clients = $members->pluck('client')->filter();
     $ages = $clients->pluck('date_of_birth')->filter()->map(fn ($date) => $date->age);
     $used = collect($assessment['requirements'])->pluck('sources')->flatten()->unique()->values();
 @endphp
-<style>
-    h1 { font-size: 18px; margin: 0; color: #4E5186; }
-    h2 { font-size: 13px; margin: 18px 0 6px; }
-    p { font-size: 11px; margin: 3px 0; }
-    td, th { vertical-align: top; }
-</style>
-<p>{{ $group->institution?->name }}</p>
-<h1>{{ $group->name }}</h1>
-<p>Council loan readiness report, {{ now()->format('d M Y') }}. Group code {{ $group->code }}.</p>
-<p style="font-size:13px"><strong>{{ $statuses[$assessment['status']] }}:</strong> {{ $assessment['met'] }} of {{ count($assessment['requirements']) }} requirements met.</p>
-
-<h2>The group</h2>
-<table>
+<x-pdf.page title="Council loan report" :number="$group->name" :badge="$statuses[$assessment['status']]" :institution="$group->institution" :meta="['Group code' => $group->code, 'Requirements met' => $assessment['met'].' of '.count($assessment['requirements']), 'Date' => now()->format('d M Y')]">
+<h3 style="margin-top:0">The group</h3>
+<table class="itm">
     @foreach([
         'Category' => $assessment['category'] ?? 'Not chosen',
         'Council and ward' => implode(', ', array_filter([$profile['council'] ?? null, $profile['ward'] ?? null])) ?: 'Not recorded',
@@ -37,26 +21,26 @@
         'Use of the loan' => $profile['loan_purpose'] ?? 'Not recorded',
         'Amount wanted' => $savings['requested'] ? 'TZS '.number_format($savings['requested']) : 'Not recorded',
     ] as $label => $text)
-        <tr><td style="width:28%;color:#555">{{ $label }}</td><td>{{ $text }}</td></tr>
+        <tr><td style="width:28%;font-weight:600">{{ $label }}</td><td>{{ $text }}</td></tr>
     @endforeach
 </table>
 
-<h2>What the council asks for</h2>
-<table>
+<h3>What the council asks for</h3>
+<table class="itm">
     <thead><tr><th>Requirement</th><th>What is on record</th><th style="width:16%">Result</th><th style="width:8%">Source</th></tr></thead>
     <tbody>
         @foreach($assessment['requirements'] as $item)
             <tr>
                 <td>{{ $item['label'] }}</td><td>{{ $item['detail'] }}</td>
-                <td style="color:{{ $colors[$item['state']] }};font-weight:bold">{{ $words[$item['state']] }}</td>
+                <td style="font-weight:700">{{ $words[$item['state']] }}</td>
                 <td>{{ collect($item['sources'])->map(fn ($source) => $used->search($source) + 1)->implode(', ') }}</td>
             </tr>
         @endforeach
     </tbody>
 </table>
 
-<h2>How the group handles money</h2>
-<table>
+<h3>How the group handles money</h3>
+<table class="itm">
     <thead><tr><th>Measure</th><th>Counted from the group's books</th><th style="width:12%">Value</th><th style="width:16%">Grade</th></tr></thead>
     <tbody>
         @foreach($assessment['performance'] as $measure)
@@ -64,18 +48,16 @@
         @endforeach
     </tbody>
 </table>
-<p>The grades are FedhaDesk's own, not a council rule.</p>
+<p class="quiet">The grades are FedhaDesk's own, not a council rule.</p>
 
-<h2>Paying the loan back</h2>
-<p>The group saves TZS {{ number_format($savings['monthly']) }} a month on average (last 6 months), or TZS {{ number_format($savings['yearly']) }} in 12 months at this pace.
+<h3>Paying the loan back</h3>
+<p class="txt">The group saves TZS {{ number_format($savings['monthly']) }} a month on average (last 6 months), or TZS {{ number_format($savings['yearly']) }} in 12 months at this pace.
     @if($savings['months']) The amount wanted equals {{ $savings['months'] }} months of that saving. @endif</p>
 
-<h2>Sources</h2>
+<h3>Sources</h3>
 @foreach($used as $source)
-    <p>{{ $loop->iteration }}. {{ $sources[$source]['label'] }}: {{ $sources[$source]['url'] }}</p>
+    <p class="quiet">{{ $loop->iteration }}. {{ $sources[$source]['label'] }}: {{ $sources[$source]['url'] }}</p>
 @endforeach
 
-<table style="margin-top:28px">
-    <tr><td style="border:none">Chairperson: ______________________</td><td style="border:none">Secretary: ______________________</td><td style="border:none">Date: ____________</td></tr>
-</table>
-@endsection
+<x-pdf.signs :people="[['Chairperson', 'Name and signature'], ['Secretary', 'Name and signature'], ['Date', '']]" />
+</x-pdf.page>

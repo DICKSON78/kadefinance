@@ -14,7 +14,9 @@
     </x-slot:actions>
 </x-page-head>
 
-<x-data-card title="Applications" :count="$applications->total()">
+<x-stat-cards :cards="$cards" />
+
+<x-data-card :rows="$applications" title="Applications" :count="$applications->total()">
     <table class="kade-table">
         <thead>
             <tr>
@@ -33,7 +35,7 @@
                 <td class="font-semibold" style="color:#4E5186;">{{ $loan->loan_no }}</td>
                 <td>
                     <div class="cell-client">
-                        <x-avatar :name="$loan->client?->full_name ?? ''" tone="brand" />
+                        <x-avatar :name="$loan->client?->full_name ?? ''" />
                         <div>
                             <strong>{{ $loan->client?->full_name ?? '—' }}</strong>
                             <small>{{ $loan->client?->phone }}</small>

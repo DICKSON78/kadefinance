@@ -24,7 +24,7 @@
         <table class="kade-table">
             <thead>
                 <tr>
-                    <th>Name</th>
+                    <th data-mark="ph-buildings">Name</th>
                     <th>Code</th>
                     <th>Short Name</th>
                     <th>Region</th>

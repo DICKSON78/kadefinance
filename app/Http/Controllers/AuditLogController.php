@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
+use App\Services\ListCards;
 use Illuminate\Http\Request;
 
 class AuditLogController extends Controller
@@ -23,8 +24,8 @@ class AuditLogController extends Controller
         if ($search = $request->input('search')) {
             $query->where(function ($q) use ($search) {
                 $q->where('username', 'like', "%{$search}%")
-                  ->orWhere('summary', 'like', "%{$search}%")
-                  ->orWhere('entity_code', 'like', "%{$search}%");
+                    ->orWhere('summary', 'like', "%{$search}%")
+                    ->orWhere('entity_code', 'like', "%{$search}%");
             });
         }
         if ($from = $request->input('date_from')) {
@@ -34,9 +35,9 @@ class AuditLogController extends Controller
             $query->whereDate('created_at', '<=', $to);
         }
 
-        return view('admin.audit_trail', [
-            'logs'        => $query->paginate(25)->withQueryString(),
-            'actions'     => AuditLog::distinct()->orderBy('action')->pluck('action'),
+        return view('admin.audit_trail', ['cards' => app(ListCards::class)->audit(),
+            'logs' => $query->listing(search: false),
+            'actions' => AuditLog::distinct()->orderBy('action')->pluck('action'),
             'entityTypes' => AuditLog::distinct()->orderBy('entity_type')->pluck('entity_type'),
         ]);
     }

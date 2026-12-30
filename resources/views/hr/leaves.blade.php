@@ -10,10 +10,10 @@
 </x-page-head>
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-hourglass-medium" label="Waiting" :value="number_format($counts['Pending'] ?? 0)" :href="route('hr.leaves', ['status' => 'Pending'])" />
-    <x-stat-card icon="ph-calendar-minus" label="On leave today" :value="number_format($away)" />
-    <x-stat-card icon="ph-check-circle" label="Approved" :value="number_format($counts['Approved'] ?? 0)" :href="route('hr.leaves', ['status' => 'Approved'])" />
-    <x-stat-card icon="ph-x-circle" label="Rejected" :value="number_format($counts['Rejected'] ?? 0)" :href="route('hr.leaves', ['status' => 'Rejected'])" />
+    <x-stat-card icon="ph-hourglass-medium" label="Waiting" :value="number_format($counts['Pending'] ?? 0)" :href="route('hr.leaves', ['status' => 'Pending'])" hint2="Asked, not answered" />
+    <x-stat-card icon="ph-calendar-minus" label="On leave today" :value="number_format($away)" :hint2="today()->format('d M Y')" />
+    <x-stat-card icon="ph-check-circle" label="Approved" :value="number_format($counts['Approved'] ?? 0)" :href="route('hr.leaves', ['status' => 'Approved'])" hint2="Since the start" />
+    <x-stat-card icon="ph-x-circle" label="Rejected" :value="number_format($counts['Rejected'] ?? 0)" :href="route('hr.leaves', ['status' => 'Rejected'])" hint2="Since the start" />
 </div>
 
 <div class="flex gap-2 mb-4 overflow-x-auto pb-1">
@@ -23,7 +23,7 @@
 </div>
 
 <section class="card mb-4">
-    <div class="overflow-x-auto [&_td]:whitespace-nowrap">
+    <x-list-tools :rows="$leaves" /><div class="overflow-x-auto [&_td]:whitespace-nowrap">
         <table class="kade-table">
             <thead><tr><th>Employee</th><th>Type</th><th>Dates</th><th class="text-right">Days</th><th>Reason</th><th>Status</th><th></th></tr></thead>
             <tbody>

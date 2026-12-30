@@ -45,7 +45,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 /**
- * What every app says about itself in a few figures: on the general dashboard, and on its own overview.
+ * What every app says about itself in a few figures, on its own overview.
  * A figure names the page behind it, and is shown only to those who may open that page.
  */
 class Overviews

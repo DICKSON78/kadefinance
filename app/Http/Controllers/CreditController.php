@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Client;
 use App\Models\CreditScore;
 use App\Services\CreditScoringService;
+use App\Services\ListCards;
 use App\Support\Csv;
 use App\Support\Tenant;
 use Illuminate\Http\Request;
@@ -90,6 +91,7 @@ class CreditController extends Controller
 
         return view('credit.monitor', [
             'watchlist' => $watchlist,
+            'cards' => app(ListCards::class)->watchlist(collect($watchlist)),
         ]);
     }
 }

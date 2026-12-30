@@ -1,11 +1,9 @@
-@extends(request('view') === 'pdf' ? 'layouts.plain' : 'layouts.app')
+@extends('layouts.app')
 
 @section('title', $group->name . ' - VICOBA Cycle Report')
 
 @section('content')
-@unless(request('view') === 'pdf')
-    @include('partials.module-tabs', ['module' => 'vicoba', 'vicobaGroup' => $group])
-@endunless
+@include('partials.module-tabs', ['module' => 'vicoba', 'vicobaGroup' => $group])
 
 @php
     $cf = $group->config;
@@ -22,7 +20,7 @@
         </div>
     </div>
     <div class="flex flex-wrap gap-2 no-print">
-        @if($group->cycle_number > 1)<form method="GET"><x-form.select name="cycle" aria-label="Cycle" onchange="this.form.submit()">@for($no = $group->cycle_number; $no >= 1; $no--)<option value="{{ $no }}" @selected($no === $cycle)>Cycle {{ $no }}</option>@endfor</x-form.select></form>@endif
+        @if($group->cycle_number > 1)<form method="GET"><x-form.select name="cycle" aria-label="Cycle">@for($no = $group->cycle_number; $no >= 1; $no--)<option value="{{ $no }}" @selected($no === $cycle)>Cycle {{ $no }}</option>@endfor</x-form.select></form>@endif
         <a href="{{ route('vicoba.reports', [$group->id, 'view' => 'pdf', 'cycle' => $cycle]) }}" target="_blank" class="kade-btn kade-btn-primary"><i class="ph ph-file-pdf"></i> PDF</a>
         <a href="{{ route('vicoba.show', $group->id) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-left"></i> Back</a>
     </div>
@@ -37,8 +35,8 @@
 
 {{-- Summary --}}
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="ph-users-three" label="{{ $summary['active_members'] }} / {{ $summary['members'] }} Active Members" value="{{ $summary['meetings'] }} Meetings" />
-    <x-stat-card icon="ph-piggy-bank" label="Shares Collected" value="TZS {{ $fmt($summary['shares']) }}" />
+    <x-stat-card icon="ph-users-three" label="{{ $summary['active_members'] }} / {{ $summary['members'] }} Active Members" value="{{ $summary['meetings'] }} Meetings" hint2="Held so far" />
+    <x-stat-card icon="ph-piggy-bank" label="Shares Collected" value="TZS {{ $fmt($summary['shares']) }}" hint2="Money from members" />
     <x-stat-card icon="ph-coins" label="Loans Disbursed / Repaid" value="TZS {{ $fmt($summary['disbursed']) }}" hint2="TZS {{ $fmt($summary['repayments']) }} repaid" />
     <x-stat-card icon="ph-file-text" label="Open Loans" value="{{ $summary['open_loans'] }} · TZS {{ $fmt($summary['open_balance']) }}" hint2="Arrears TZS {{ $fmt($summary['arrears']) }}" />
 </div>
@@ -64,7 +62,7 @@
                 <thead>
                     <tr>
                         <th>No</th>
-                        <th>Name</th>
+                        <th data-mark="person">Name</th>
                         <th class="text-right">Shares (TZS)</th>
                         <th class="text-right">Social (TZS)</th>
                         <th class="text-right">Principal</th>

@@ -8,10 +8,10 @@ use App\Models\Insurance\Policy;
 use App\Models\Insurance\Receipt;
 use App\Services\Insurance\Premiums;
 use App\Services\Insurance\Settlements;
+use App\Support\Lists;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -23,15 +23,14 @@ class PremiumController extends Controller
         $owing = $debtors->where('owed', '>', 0)->sortByDesc('overdue')->values();
         $search = trim((string) $request->query('search'));
         $shown = $search === '' ? $owing : $owing->filter(fn (array $row) => str_contains(mb_strtolower($row['policy']->policy_no.' '.$row['policy']->customer->name.' '.$row['policy']->customer->phone), mb_strtolower($search)))->values();
-        $page = max(1, $request->integer('page'));
 
         return view('insurer.premium', [
             'tab' => $request->query('tab') === 'receipts' ? 'receipts' : 'owed',
-            'debtors' => new LengthAwarePaginator($shown->forPage($page, 20), $shown->count(), 20, $page, ['path' => $request->url(), 'query' => $request->query()]),
+            'debtors' => Lists::rowsOf($shown, ['Owed' => '#owed', 'Late' => '#overdue', 'Customer' => 'policy.customer.name']),
             'buckets' => collect(['Not due', '1 to 30 days', '31 to 60 days', '61 to 90 days', 'Over 90 days'])->mapWithKeys(fn (string $name) => [$name => round($owing->sum("buckets.{$name}"), 2)]),
             'owed' => $owing->sum('owed'), 'overdue' => $owing->sum('overdue'), 'credits' => $debtors->where('owed', '<', 0)->values(),
             'receivedThisMonth' => (float) Receipt::whereNull('reversed_at')->where('kind', 'Receipt')->whereDate('received_on', '>=', today()->startOfMonth())->sum('amount'),
-            'receipts' => Receipt::with('policy.customer', 'author')->latest('id')->paginate(20, pageName: 'receipts')->withQueryString(),
+            'receipts' => Receipt::with('policy.customer', 'author')->latest('id')->listing(pageName: 'receipts'),
             'taxes' => $settlements->taxes((int) Tenant::currentId()),
         ]);
     }

@@ -9,9 +9,9 @@
 </x-slot:actions></x-page-head>
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
     <x-stat-card icon="ph-chart-pie-slice" label="Shares" :value="number_format($account->shares)" :hint2="number_format($free).' can be given back'" />
-    <x-stat-card icon="ph-coins" label="Paid in" :value="'TZS '.number_format($account->paid_in)" />
-    <x-stat-card icon="ph-trend-up" label="Worth today" :value="$price === null ? 'No price' : 'TZS '.number_format($account->shares * $price)" />
-    <x-stat-card icon="ph-hand-coins" label="Dividends so far" :value="'TZS '.number_format($account->dividendLines->whereNotNull('paid_on')->sum('amount'))" />
+    <x-stat-card icon="ph-coins" label="Paid in" :value="'TZS '.number_format($account->paid_in)" hint2="For the shares held" />
+    <x-stat-card icon="ph-trend-up" label="Worth today" :value="$price === null ? 'No price' : 'TZS '.number_format($account->shares * $price)" hint2="At the latest price" />
+    <x-stat-card icon="ph-hand-coins" label="Dividends so far" :value="'TZS '.number_format($account->dividendLines->whereNotNull('paid_on')->sum('amount'))" hint2="Paid to this member" />
 </div>
 <section class="card mb-6"><div class="p-5"><h2 class="font-semibold">Movements</h2></div><div class="overflow-x-auto"><table class="kade-table"><thead><tr><th>Date</th><th>What</th><th class="text-right">Shares</th><th class="text-right">Price</th><th class="text-right">Amount</th><th class="text-right">Fee</th><th>With</th><th>By</th><th></th></tr></thead><tbody>
     @forelse($movements as $movement)<tr @class(['opacity-60' => $movement->reversed_at])><td class="whitespace-nowrap">{{ $movement->moved_on->format('d M Y') }}</td><td>{{ $movement->type === 'Sold' ? 'Given back' : 'Bought' }}@if($movement->reversed_at)<span class="block text-gray-600">Reversed: {{ $movement->reversal_reason }}</span>@endif</td><td class="text-right tabular-nums">{{ number_format($movement->shares) }}</td><td class="text-right tabular-nums">{{ number_format($movement->price) }}</td><td class="text-right tabular-nums">{{ number_format($movement->amount) }}</td><td class="text-right tabular-nums">{{ number_format($movement->fee) }}</td><td>{{ \App\Http\Controllers\ShareController::METHODS[$movement->payment_method] }}</td><td>{{ $movement->author?->name ?? '—' }}</td>

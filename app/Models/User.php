@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Str;
 
 #[Fillable([
     'name', 'username', 'email', 'phone', 'password',
@@ -33,6 +34,14 @@ class User extends Authenticatable
             'two_factor_recovery_codes' => 'encrypted:array',
             'two_factor_confirmed_at' => 'datetime',
         ];
+    }
+
+    /** The name to greet the user by: "Dr. Asha Juma" is greeted as Asha. */
+    public function firstName(): string
+    {
+        $name = trim($this->name);
+
+        return Str::before(preg_replace('/^((dr|mr|mrs|ms|miss|prof|eng|adv|rev|hon|capt)\b\.?\s+)+/i', '', $name) ?: $name, ' ');
     }
 
     /** Whether signing in also asks for a code from the user's phone. */

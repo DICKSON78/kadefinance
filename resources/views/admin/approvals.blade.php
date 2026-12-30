@@ -12,6 +12,8 @@
 @if($decides)@include('partials.module-tabs', ['module' => 'admin'])@endif
 <x-page-head title="Approvals" :subtitle="$decides ? 'Work a colleague did that needs a second person' : 'What you sent to a second person'" />
 
+<x-stat-cards :cards="$cards" />
+
 <section class="card mb-4 min-w-0">
     <div class="card-header"><h2 class="font-semibold">Waiting</h2><span class="badge badge-{{ $waiting->isEmpty() ? 'gray' : 'amber' }}">{{ $waiting->count() }}</span></div>
     <div class="divide-y divide-gray-100">
@@ -67,7 +69,7 @@
 
 <section class="card min-w-0">
     <div class="card-header"><h2 class="font-semibold">Decided</h2></div>
-    <div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
+    <x-list-tools :rows="$decided" /><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
         <thead><tr><th>Date</th><th>What</th><th class="text-right">Amount</th><th>Asked by</th><th>Decided by</th><th>Answer</th></tr></thead>
         <tbody>@forelse($decided as $held)
             <tr><td>{{ $held->decided_at?->format('d M Y H:i') }}</td><td class="!whitespace-normal min-w-48 font-medium">{{ $held->label() }}<span class="block text-xs font-normal text-gray-600">{{ $held->subject }}</span></td>

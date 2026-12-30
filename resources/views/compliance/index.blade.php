@@ -25,9 +25,9 @@
         <h3 class="text-lg font-semibold text-gray-900">Institution Compliance Profile</h3>
         <span class="text-xs text-gray-400">Bank of Tanzania licensing details</span>
     </div>
-    <form method="POST" action="{{ route('compliance.profile') }}">
+    <form method="POST" action="{{ route('compliance.profile') }}" class="card-body">
         @csrf
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
                 <label class="kade-label">Institution Name</label>
                 <x-form.input type="text" value="{{ $institution?->name }}" disabled />
@@ -65,7 +65,7 @@
         </div>
         <div class="mt-5 flex gap-3">
             <button type="submit" class="kade-btn kade-btn-primary">Save Profile</button>
-            <button type="button" class="kade-btn kade-btn-outline" onclick="window.print()"><i class="ph ph-printer"></i> Print Letterhead</button>
+            <button type="button" class="kade-btn kade-btn-outline" onclick="window.print()"><i class="ph ph-printer"></i> Print this page</button>
         </div>
     </form>
 </div>
@@ -83,6 +83,8 @@
 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
     @php
         $cards = [
+            ['blade' => 'bot.index', 'color' => '#166534', 'icon' => 'ph-invoice', 'label' => 'BOT MSP2 Returns',
+             'desc' => 'Statutory quarterly returns MSP2_01–MSP2_10: Balance Sheet, Income, Sectoral Loans, Rates, Liquid Assets, Complaints, Deposits & Borrowings, Agent Balances, Disbursements and Geography.', 'meta' => 'Draft & submit workflow per calendar quarter'],
             ['blade' => 'classification', 'color' => '#7c3aed', 'icon' => 'ph-scales', 'label' => 'Loan Classification (BOT)',
              'desc' => 'Provisioning return: Pass, Watch, Substandard, Doubtful, Loss with required provisions.', 'meta' => 'NPL >90d: '. $nplLoans .' loans'],
             ['blade' => 'statistical', 'color' => '#0891b2', 'icon' => 'ph-columns', 'label' => 'Quarterly Statistical Return',
@@ -101,14 +103,10 @@
              'desc' => 'Consolidated CTR + STR file for the Financial Intelligence Unit (AML Act 2021).', 'meta' => 'One CSV: CTR & STR sections'],
             ['blade' => 'crb', 'color' => '#0f766e', 'icon' => 'ph-file-text', 'label' => 'CRB Credit Information',
              'desc' => 'Consented borrower credit data export for Credit Reference Bureau reporting (Reg 38).', 'meta' => 'Only consented clients reported'],
-            ['blade' => 'bot.index', 'color' => '#166534', 'icon' => 'ph-invoice', 'label' => 'BOT MSP2 Returns',
-             'desc' => 'Statutory quarterly returns MSP2_01–MSP2_10: Balance Sheet, Income, Sectoral Loans, Rates, Liquid Assets, Complaints, Deposits & Borrowings, Agent Balances, Disbursements and Geography.', 'meta' => 'Draft & submit workflow per calendar quarter'],
-            ['blade' => 'index', 'color' => '#4E5186', 'icon' => 'ph-printer', 'label' => 'Print All Reports',
-             'desc' => 'Every report prints to A4/BOT format via your browser or PDF export.', 'meta' => 'Use the Print button on each report'],
         ];
     @endphp
     @foreach ($cards as $card)
-    <a href="{{ route('compliance.'.$card['blade']) }}" class="card p-5 block hoverable-card">
+    <a href="{{ route('compliance.'.$card['blade']) }}" class="card p-5 block hoverable-card {{ $loop->first ? 'md:col-span-3' : '' }}">
         <div class="flex items-start gap-3">
             <div class="stat-icon" style="background:{{ $card['color'] }}18;"><i class="ph {{ $card['icon'] }}" style="color:{{ $card['color'] }};"></i></div>
             <div class="flex-1">

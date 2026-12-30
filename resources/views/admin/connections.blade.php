@@ -20,7 +20,7 @@
 <section class="card mb-4">
     <div class="card-header"><div><h2 class="font-semibold">Keys</h2><p class="text-sm text-gray-600">A key lets another system in at {{ url('/api/v1') }}. It never does more than the person who made it.</p></div><button type="button" class="kade-btn kade-btn-primary kade-btn-sm" onclick="openModal('key')"><i class="ph ph-plus"></i> Make a key</button></div>
     <div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
-        <thead><tr><th>Name</th><th>May</th><th>Made by</th><th>Last used</th><th>Ends</th><th></th></tr></thead>
+        <thead><tr><th data-mark="ph-plugs-connected">Name</th><th>May</th><th>Made by</th><th>Last used</th><th>Ends</th><th></th></tr></thead>
         <tbody>@forelse($tokens as $token)
             <tr><td><span class="font-medium">{{ $token->name }}</span><span class="block text-xs text-gray-600 font-mono">{{ $token->hint }}…</span></td><td class="!whitespace-normal min-w-52">{{ collect($token->permissions)->map(fn ($one) => ApiToken::ABILITIES[$one]['label'] ?? $one)->implode(', ') }}</td><td>{{ $token->user?->name }}</td><td>{{ $token->last_used_at?->format('d M Y H:i') ?? 'Never' }}</td><td>{{ $token->expires_at?->format('d M Y') ?? 'Never' }}</td>
                 <td class="text-right">@if($token->works())<form method="POST" action="{{ route('connections.keys.destroy', $token->id) }}" data-confirm="Stop {{ $token->name }}? The other system can no longer come in.">@csrf @method('DELETE')<button type="submit" class="kade-btn kade-btn-outline kade-btn-xs">Stop</button></form>@else<span class="badge badge-gray">Stopped</span>@endif</td></tr>
@@ -40,7 +40,7 @@
 @if($deliveries->isNotEmpty())
 <section class="card">
     <div class="card-header"><h2 class="font-semibold">Messages</h2></div>
-    <div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
+    <x-list-tools :rows="$deliveries" /><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
         <thead><tr><th>When</th><th>What</th><th>To</th><th>Status</th><th></th></tr></thead>
         <tbody>@foreach($deliveries as $delivery)
             <tr><td>{{ $delivery->created_at->format('d M Y H:i') }}</td><td>{{ Webhooks::EVENTS[$delivery->event] ?? $delivery->event }}</td><td>{{ parse_url((string) $delivery->endpoint?->url, PHP_URL_HOST) }}</td><td><span class="badge badge-{{ $tones[$delivery->status] }}">{{ $delivery->status }}</span>@if($delivery->problem)<span class="block text-xs text-gray-600 mt-1">{{ $delivery->problem }}{{ $delivery->next_try_at ? ' Next try '.$delivery->next_try_at->format('H:i').'.' : '' }}</span>@endif</td>

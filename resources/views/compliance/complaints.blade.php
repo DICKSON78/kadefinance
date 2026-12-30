@@ -14,9 +14,9 @@
 </x-page-head>
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-chats" label="Open" :value="number_format($open->count())" />
-    <x-stat-card icon="ph-warning" label="Past 14 days" :value="number_format($late->count())" />
-    <x-stat-card icon="ph-check-circle" label="Answered" :value="number_format($complaints->count() - $open->count())" />
+    <x-stat-card icon="ph-chats" label="Open" :value="number_format($open->count())" :hint2="\App\Support\Money::share($open->count(), $complaints->count(), 'of all complaints')" />
+    <x-stat-card icon="ph-warning" label="Past 14 days" :value="number_format($late->count())" hint2="Still without an answer" />
+    <x-stat-card icon="ph-check-circle" label="Answered" :value="number_format($complaints->count() - $open->count())" :hint2="\App\Support\Money::share($complaints->count() - $open->count(), $complaints->count(), 'of all complaints')" />
     <x-stat-card icon="ph-timer" label="Days to answer" :value="$daysToAnswer === null ? '—' : round($daysToAnswer, 1)" hint2="On average" />
 </div>
 

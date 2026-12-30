@@ -22,7 +22,7 @@ class LoanProductController extends Controller
 {
     public function index()
     {
-        $products = LoanProduct::withCount('loans')->orderByDesc('id')->paginate(20);
+        $products = LoanProduct::withCount('loans')->orderByDesc('id')->listing();
 
         return view('loans.products.index', compact('products'));
     }
@@ -65,7 +65,7 @@ class LoanProductController extends Controller
             'terms' => new Loan($product->loanTerms()),
             'activeLoans' => $active->count(),
             'outstanding' => $active->sum(fn (Loan $loan) => $loan->outstandingBalance),
-            'loans' => $product->loans()->with(['client', 'product'])->latest('id')->paginate(20),
+            'loans' => $product->loans()->with(['client', 'product'])->latest('id')->listing(),
         ]);
     }
 

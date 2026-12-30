@@ -10,10 +10,11 @@
     <x-slot:actions><button type="button" class="kade-btn kade-btn-primary" onclick="openModal('addBill')"><i class="ph ph-plus"></i> Record bill</button></x-slot:actions>
 </x-page-head>
 
-<div class="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
-    <x-stat-card icon="ph-file-text" label="Owed" :value="Money::short($owed)" />
-    <x-stat-card icon="ph-warning" label="Past due" :value="Money::short($late)" />
-    <x-stat-card icon="ph-calendar-dots" label="Due in 7 days" :value="Money::short($soon)" />
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+    <x-stat-card icon="ph-file-text" label="Owed" :value="Money::short($owed)" hint2="To all suppliers" />
+    <x-stat-card icon="ph-warning" label="Past due" :value="Money::short($late)" :hint2="\App\Support\Money::share($late, $owed, 'of what is owed')" />
+    <x-stat-card icon="ph-calendar-dots" label="Due in 7 days" :value="Money::short($soon)" :hint2="'Until '.today()->addDays(7)->format('d M Y')" />
+    <x-stat-card icon="ph-storefront" label="Suppliers waiting" :value="number_format($waiting)" :hint2="$unpaid.' '.Str::plural('bill', $unpaid).' not paid'" />
 </div>
 
 <div class="flex flex-wrap items-center gap-2 mb-4">
@@ -23,7 +24,7 @@
 
 <div class="grid xl:grid-cols-[minmax(0,1fr)_20rem] gap-4 items-start">
     <section class="card min-w-0">
-        <div class="overflow-x-auto [&_td]:whitespace-nowrap">
+        <x-list-tools :rows="$bills" /><div class="overflow-x-auto [&_td]:whitespace-nowrap">
             <table class="kade-table">
                 <thead><tr><th>Supplier</th><th>For</th><th>Due</th><th class="text-right">Amount</th><th class="text-right">Left</th><th></th></tr></thead>
                 <tbody>

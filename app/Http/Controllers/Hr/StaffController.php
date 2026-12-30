@@ -13,13 +13,16 @@ use App\Models\StaffAdvance;
 use App\Models\StaffAttendance;
 use App\Models\StaffRecord;
 use App\Models\User;
+use App\Services\ListCards;
 use App\Services\Payroll;
+use App\Services\PdfPaper;
 use App\Services\StaffExit;
 use App\Support\LeaveRules;
 use App\Support\Tenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -57,12 +60,12 @@ class StaffController extends Controller
         $department = $request->query('department');
         $status = $request->query('status', 'Active');
 
-        return view('hr.staff.index', [
+        return view('hr.staff.index', ['cards' => app(ListCards::class)->staff(),
             'employees' => PayrollEmployee::with('branch')
                 ->when($status !== 'all', fn ($query) => $query->where('status', $status))
                 ->when($department, fn ($query) => $query->where('department', $department))
-                ->when($search, fn ($query) => $query->where(fn ($match) => $match->whereAny(['first_name', 'last_name', 'emp_no', 'phone', 'designation'], 'like', "%{$search}%")))
-                ->orderBy('first_name')->paginate(25)->withQueryString(),
+                ->searched($search)
+                ->orderBy('first_name')->listing(search: false),
             'departments' => $this->departments(),
             'status' => $status,
         ]);
@@ -169,11 +172,17 @@ class StaffController extends Controller
     }
 
     /** Every employee who leaves is given one (section 44 of the Act). */
-    public function certificate(PayrollEmployee $employee): View
+    public function certificate(Request $request, PayrollEmployee $employee): View|Response
     {
         abort_unless($employee->exit_date !== null, 404);
+        $employee->load('branch');
+        $rows = array_map(e(...), array_filter(['Name' => $employee->full_name, 'Employee number' => $employee->emp_no, 'Position' => $employee->designation, 'Department' => $employee->department, 'Place of work' => $employee->branch?->name,
+            'Started' => $employee->joining_date?->format('d F Y'), 'Last working day' => $employee->exit_date->format('d F Y')], filled(...)));
 
-        return view('hr.staff.certificate', ['employee' => $employee->load('branch')]);
+        return $request->query('view') === 'pdf'
+            ? PdfPaper::download('hr.staff._paper_pdf', ['employee' => $employee, 'rows' => $rows, 'title' => 'Certificate of service', 'words' => 'This is to certify that the person named below was employed by us as follows.',
+                'people' => [['For the employer', 'Name, position, signature, stamp and date']], 'institution' => Tenant::institution()], 'Certificate_'.$employee->emp_no.'.pdf')
+            : view('hr.staff.certificate', ['employee' => $employee, 'rows' => $rows]);
     }
 
     /** @return array<string, list<mixed>> */
@@ -188,10 +197,28 @@ class StaffController extends Controller
     }
 
     /** The written particulars every employee must be given (section 15 of the Act). */
-    public function particulars(PayrollEmployee $employee): View
+    public function particulars(Request $request, PayrollEmployee $employee): View|Response
     {
-        return view('hr.staff.particulars', ['employee' => $employee->load('branch'), 'allowances' => PayrollEmployeePayhead::inForce($employee, today(), today())
-            ->filter(fn ($item) => $item->payhead?->type === 'Earning' && $item->payhead->code !== 'BASIC')]);
+        $employee->load('branch');
+        $allowances = PayrollEmployeePayhead::inForce($employee, today(), today())
+            ->filter(fn ($item) => $item->payhead?->type === 'Earning' && $item->payhead->code !== 'BASIC');
+        // Every text is made safe here: line breaks are the only HTML.
+        $rows = [
+            'Name' => e($employee->full_name), 'Age' => $employee->dob?->age ? $employee->dob->age.' years' : null, 'Sex' => e($employee->gender),
+            'Permanent address' => e($employee->address), 'Place of recruitment' => e($employee->place_of_recruitment),
+            'Job description' => nl2br(e(trim(($employee->designation ? $employee->designation."\n" : '').$employee->job_description))),
+            'Date of commencement' => $employee->joining_date?->format('d F Y'),
+            'Form and duration of the contract' => e(implode(', ', array_filter([$employee->employment_type, $employee->contract_ends_on ? 'until '.$employee->contract_ends_on->format('d F Y') : ($employee->employment_type === 'Permanent' ? 'no fixed end' : null)]))),
+            'Place of work' => e($employee->branch?->name), 'Hours of work' => $employee->weekly_hours ? $employee->weekly_hours.' hours a week' : null,
+            'Remuneration' => $employee->basic_salary > 0 ? 'TZS '.number_format($employee->basic_salary).' a month before tax' : null,
+            'Benefits and allowances' => $allowances->map(fn ($item) => e($item->payhead->name).($item->amount > 0 ? ', TZS '.number_format($item->amount) : ''))->implode('<br>') ?: 'None',
+            'Annual leave' => '28 consecutive days in each year of service',
+        ];
+
+        return $request->query('view') === 'pdf'
+            ? PdfPaper::download('hr.staff._paper_pdf', ['employee' => $employee, 'rows' => $rows, 'title' => 'Particulars of employment',
+                'people' => [['For the employer', 'Name, signature and date'], ['Employee', $employee->full_name]], 'institution' => Tenant::institution()], 'Particulars_'.$employee->emp_no.'.pdf')
+            : view('hr.staff.particulars', ['employee' => $employee, 'rows' => $rows]);
     }
 
     public function record(Request $request, PayrollEmployee $employee): RedirectResponse

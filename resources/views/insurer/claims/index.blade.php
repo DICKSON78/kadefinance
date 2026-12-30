@@ -9,10 +9,10 @@
     <x-slot:actions>@can('ins.claims')<a href="{{ route('ins.claims.create') }}" class="kade-btn kade-btn-primary"><i class="ph ph-plus"></i> Report a claim</a>@endcan</x-slot:actions>
 </x-page-head>
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-first-aid-kit" label="Open" :value="number_format($open)" :href="route('ins.claims.index')" />
-    <x-stat-card icon="ph-clock-countdown" label="Past the time allowed" :value="number_format($late)" :href="route('ins.claims.index', ['status' => 'late'])" />
-    <x-stat-card icon="ph-vault" label="Set aside" :value="Money::short($reserve)" />
-    <x-stat-card icon="ph-hand-deposit" label="Paid this year" :value="Money::short($paidThisYear)" />
+    <x-stat-card icon="ph-first-aid-kit" label="Open" :value="number_format($open)" :href="route('ins.claims.index')" hint2="Being worked on" />
+    <x-stat-card icon="ph-clock-countdown" label="Past the time allowed" :value="number_format($late)" :href="route('ins.claims.index', ['status' => 'late'])" hint2="Answer these first" />
+    <x-stat-card icon="ph-vault" label="Set aside" :value="Money::short($reserve)" hint2="For claims still open" />
+    <x-stat-card icon="ph-hand-deposit" label="Paid this year" :value="Money::short($paidThisYear)" :hint2="'Since January '.today()->year" />
 </div>
 <section class="card">
     <form method="GET" class="p-4 grid sm:grid-cols-[1fr_auto_auto] gap-3 border-b border-gray-100">
@@ -20,7 +20,7 @@
         <x-form.select name="status" aria-label="Status"><option value="open" @selected($status === 'open')>All open</option><option value="late" @selected($status === 'late')>Past the time allowed</option><option value="flagged" @selected($status === 'flagged')>With something to look at ({{ $flagged }})</option>@foreach(['Registered', 'Assessment', 'Approved', 'Settled', 'Rejected'] as $value)<option value="{{ $value }}" @selected($status === $value)>{{ $value }} ({{ $counts[$value] ?? 0 }})</option>@endforeach<option value="all" @selected($status === 'all')>All</option></x-form.select>
         <button type="submit" class="kade-btn kade-btn-outline"><i class="ph ph-funnel"></i> Filter</button>
     </form>
-    <div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
+    <x-list-tools :rows="$claims" /><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
         <thead><tr><th>Claim</th><th>Customer</th><th>Loss</th><th class="text-right">Set aside</th><th class="text-right">Paid</th><th>Next step</th><th>Status</th></tr></thead>
         <tbody>@forelse($claims as $claim)
             @php $next = $claim->nextStep(); @endphp

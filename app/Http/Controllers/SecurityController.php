@@ -28,7 +28,7 @@ class SecurityController extends Controller
     public function show(Security $security): View
     {
         return view('loans.security', [
-            'security' => $security->load('latestPrice'), 'prices' => $security->prices()->orderByDesc('priced_on')->paginate(20),
+            'security' => $security->load('latestPrice'), 'prices' => $security->prices()->orderByDesc('priced_on')->listing(),
             'items' => $security->collaterals()->with(['loan.client', 'otherLoans'])->orderByRaw("status = 'Active' desc")->latest('id')->get(),
         ]);
     }

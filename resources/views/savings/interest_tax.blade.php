@@ -7,10 +7,11 @@
 @endphp
 <x-page-head title="Tax on interest" subtitle="Kept back when savers earn interest, handed to the revenue authority by the 7th of the next month"><x-slot:actions><button type="button" class="kade-btn kade-btn-outline" onclick="openModal('taxRate')"><i class="ph ph-percent"></i> Set the rate</button></x-slot:actions></x-page-head>
 @if($rate <= 0)<div class="notice notice-warning mb-4"><i class="ph ph-warning"></i><span>No tax is kept back now. Tanzania asks {{ \App\Services\InterestTaxes::LAW }}% on interest paid to residents and non-residents.</span></div>@endif
-<div class="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
-    <x-stat-card icon="ph-percent" label="Kept back" value="{{ $rate }}%" />
-    <x-stat-card icon="ph-scales" label="To hand over" value="TZS {{ number_format($owed) }}" />
-    <x-stat-card icon="ph-calendar-check" label="Next due" :value="$next ? $next['due']->format('d M Y') : 'Nothing'" />
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+    <x-stat-card icon="ph-percent" label="Kept back" value="{{ $rate }}%" hint2="Of interest paid to savers" />
+    <x-stat-card icon="ph-scales" label="To hand over" value="TZS {{ number_format($owed) }}" hint2="Kept back, not paid yet" />
+    <x-stat-card icon="ph-check-circle" label="Paid to TRA this year" value="TZS {{ number_format($paidThisYear) }}" :hint2="'Since January '.today()->year" />
+    <x-stat-card icon="ph-calendar-check" label="Next due" :value="$next ? $next['due']->format('d M Y') : 'Nothing'" hint2="Day to hand it over" />
 </div>
 <section class="card mb-4"><div class="card-header"><h2 class="font-semibold">By month</h2></div><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
     <thead><tr><th>Month</th><th class="text-right">Savers</th><th class="text-right">Interest</th><th class="text-right">Tax</th><th>Due</th><th></th></tr></thead><tbody>

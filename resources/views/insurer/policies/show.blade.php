@@ -68,7 +68,7 @@
         <x-stat-card icon="ph-share-network" label="Kept by the company" :value="round($plan['own'] * 100, 2).'%'" hint2="The rest goes to reinsurers" />
     @else
         <x-stat-card icon="ph-hourglass-medium" :label="$balance < 0 ? 'Owed to customer' : 'Still to pay'" :value="Money::short(abs($balance))" :hint2="Money::short($policy->received()).' received'" />
-        <x-stat-card icon="ph-calendar" label="Premium for days ahead" :value="Money::short($unearned)" :hint2="$live ? (int) today()->diffInDays($policy->ends_on).' days left' : null" />
+        <x-stat-card icon="ph-calendar" label="Premium for days ahead" :value="Money::short($unearned)" :hint2="$live ? (int) today()->diffInDays($policy->ends_on).' days left' : 'The policy is not running'" />
     @endif
 </div>
 

@@ -15,6 +15,8 @@
     </div>
 </div>
 
+<x-stat-cards :cards="$cards" />
+
 <!-- Filters -->
 <div class="card mb-6">
     <div class="card-body">
@@ -62,7 +64,7 @@
 </div>
 
 <div class="card">
-    <div class="overflow-x-auto">
+    <x-list-tools :rows="$logs" /><div class="overflow-x-auto">
         <table class="kade-table">
             <thead>
                 <tr>

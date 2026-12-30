@@ -9,6 +9,8 @@
     </x-slot:actions>
 </x-page-head>
 
+<x-stat-cards :cards="$cards" />
+
 @if($from)
 <form method="POST" action="{{ route('clients.moves.loans') }}" class="card mb-4" x-data="{ all: true }">@csrf
     <div class="card-header"><h2 class="font-semibold">Loans of {{ $officers->firstWhere('id', $from)?->name ?? $loans->first()?->loanOfficer?->name }}</h2>@if($loans->isNotEmpty())<label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="all" @change="$root.querySelectorAll('[name=\'loans[]\']').forEach(box => box.checked = all)"> All</label>@endif</div>
@@ -41,7 +43,7 @@
 
 <div class="grid {{ $may ? 'xl:grid-cols-2' : '' }} gap-4 items-start">
 <section class="card"><div class="card-header"><h2 class="font-semibold">Clients who moved</h2></div>
-    <div class="overflow-x-auto"><table class="kade-table"><thead><tr><th>Client</th><th>From</th><th>To</th><th>Answer</th></tr></thead><tbody>
+    <x-list-tools :rows="$done" /><div class="overflow-x-auto"><table class="kade-table"><thead><tr><th>Client</th><th>From</th><th>To</th><th>Answer</th></tr></thead><tbody>
         @forelse($done as $move)<tr><td class="font-medium">{{ $move->client?->full_name }}</td><td>{{ $move->fromBranch?->name ?? 'No branch' }}</td><td>{{ $move->toBranch->name }}</td>
             <td><span class="badge badge-{{ $move->status === 'Accepted' ? 'green' : 'gray' }}">{{ ['Accepted' => 'Moved', 'Refused' => 'Refused', 'Taken_Back' => 'Taken back'][$move->status] }}</span><span class="block text-xs text-gray-600 mt-1">{{ $move->decider?->name }}, {{ $move->decided_at?->format('d M Y') }}</span></td></tr>
         @empty<tr><td colspan="4"><x-empty icon="ph-arrows-left-right" title="Nobody moved yet" subtitle="Loans, savings and their books go with the client." /></td></tr>@endforelse
@@ -61,7 +63,7 @@
     <x-field label="New loan officer" name="to_officer_id" hint="Empty keeps the officers as they are"><x-form.select id="to_officer_id" name="to_officer_id"><option value="">Keep</option>@foreach($officers as $officer)<option value="{{ $officer->id }}" @selected(old('to_officer_id') == $officer->id)>{{ $officer->name }}</option>@endforeach</x-form.select></x-field>
     <x-field label="Reason" name="reason"><x-form.input id="move_reason" name="reason" value="{{ old('reason') }}" maxlength="255" /></x-field>
     @include('insurer._buttons', ['modal' => 'moveClient', 'label' => $user->isAdministrator() ? 'Move' : 'Ask the branch'])</form></x-modal>
-@if($may)<x-modal id="fromOfficer" icon="ph-user-switch" title="Give loans to another officer"><form method="GET" action="{{ route('clients.moves') }}" class="space-y-4">
+@if($may)<x-modal id="fromOfficer" icon="ph-user-switch" title="Give loans to another officer"><form data-manual method="GET" action="{{ route('clients.moves') }}" class="space-y-4">
     <x-field label="Whose loans" name="from" required><x-form.select id="from" name="from" required><option value="">Choose</option>@foreach($officers as $officer)<option value="{{ $officer->id }}">{{ $officer->name }}</option>@endforeach</x-form.select></x-field>
     @include('insurer._buttons', ['modal' => 'fromOfficer', 'label' => 'Show the loans'])</form></x-modal>@endif
 @if($client || $errors->hasAny(['client_no', 'to_branch_id']))<script>document.addEventListener('DOMContentLoaded', () => openModal('moveClient'))</script>@endif

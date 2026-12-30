@@ -15,6 +15,7 @@ use App\Models\Plan;
 use App\Models\RepaymentSchedule;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Services\ListCards;
 use App\Support\AppRegistry;
 use App\Support\Tenant;
 use Illuminate\Http\Request;
@@ -111,7 +112,7 @@ class SaasController extends Controller
             return $institution;
         });
 
-        return view('saas.institutions', compact('institutions'));
+        return view('saas.institutions', compact('institutions') + ['cards' => app(ListCards::class)->institutions($institutions)]);
     }
 
     public function institutionShow(Request $request, Institution $institution)
@@ -209,10 +210,11 @@ class SaasController extends Controller
             $query->where(fn ($q) => $q->where('clickpesa_transactions.order_reference', 'like', "%{$request->q}%")->orWhere('loans.loan_no', 'like', "%{$request->q}%")->orWhere('billing_invoices.invoice_no', 'like', "%{$request->q}%"));
         }
 
-        $transactions = $query->orderByDesc('clickpesa_transactions.id')->paginate(25)->withQueryString();
+        $cards = app(ListCards::class)->mobilePayments((clone $query)->select('clickpesa_transactions.status', 'clickpesa_transactions.amount')->toBase()->get());
+        $transactions = $query->orderByDesc('clickpesa_transactions.id')->listing(search: false);
         $institutions = Institution::orderBy('name')->get(['id', 'name']);
 
-        return view('saas.payments', compact('transactions', 'institutions'));
+        return view('saas.payments', compact('transactions', 'institutions', 'cards'));
     }
 
     /**

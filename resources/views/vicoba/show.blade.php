@@ -14,6 +14,7 @@
 
 <x-dashboard :title="$group->name" :subtitle="$group->code.', meets on '.$cf['meeting_day'].', a share is TZS '.number_format($cf['share_value']).'. Cycle '.$group->cycle_number.($open ? ' is open' : ' was shared out').'.'">
     <x-slot:actions>
+        <a href="{{ route('vicoba.group.certificate', $group) }}" target="_blank" class="kade-btn kade-btn-outline"><i class="ph ph-seal-check"></i> Certificate</a>
         <button type="button" onclick="window.print()" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</button>
         @if($open)
             <a href="{{ route('vicoba.meeting.create', $group) }}" class="kade-btn kade-btn-primary"><i class="ph ph-calendar-dots"></i> Record meeting</a>
@@ -58,7 +59,7 @@
             <table class="kade-table kade-table-dense">
                 <thead>
                     <tr>
-                        <th>Name</th>
+                        <th data-mark="person">Name</th>
                         <th class="text-right">Shares</th>
                         <th class="text-right">Social fund</th>
                         <th class="text-right">Owes</th>

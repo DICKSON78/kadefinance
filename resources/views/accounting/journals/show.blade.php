@@ -32,7 +32,7 @@
             <dt>Status</dt><dd><span class="badge badge-{{ $badges[$journal->status] ?? 'gray' }}">{{ $journal->status }}</span></dd>
         </dl>
     </div>
-    <table class="invoice-lines">
+    <table data-plain class="invoice-lines">
         <thead><tr><th>Code</th><th>Account</th><th>Note</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead>
         <tbody>
             @foreach($journal->lines as $line)

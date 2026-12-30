@@ -20,10 +20,10 @@
 
 <!-- Stats -->
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="ph-users-three" tone="brand" label="Total" value="{{ number_format($stats['total']) }}" />
-    <x-stat-card icon="ph-user-check" tone="green" label="Active" value="{{ number_format($stats['active']) }}" />
-    <x-stat-card icon="ph-gender-male" tone="blue" label="Men" value="{{ number_format($stats['male']) }}" />
-    <x-stat-card icon="ph-gender-female" tone="amber" label="Women" value="{{ number_format($stats['female']) }}" />
+    <x-stat-card icon="ph-users-three" tone="brand" label="Total" value="{{ number_format($stats['total']) }}" :hint2="number_format($stats['new']).' new this month'" />
+    <x-stat-card icon="ph-user-check" tone="green" label="Active" value="{{ number_format($stats['active']) }}" :hint2="\App\Support\Money::share($stats['active'], $stats['total'], 'of all clients')" />
+    <x-stat-card icon="ph-gender-male" tone="blue" label="Men" value="{{ number_format($stats['male']) }}" :hint2="\App\Support\Money::share($stats['male'], $stats['total'], 'of all clients')" />
+    <x-stat-card icon="ph-gender-female" tone="amber" label="Women" value="{{ number_format($stats['female']) }}" :hint2="\App\Support\Money::share($stats['female'], $stats['total'], 'of all clients')" />
 </div>
 
 <!-- Filters -->
@@ -53,7 +53,7 @@
 </div>
 
 <!-- Clients table -->
-<x-data-card title="Clients" :count="$clients->total()">
+<x-data-card :rows="$clients" title="Clients" :count="$clients->total()">
     <table class="kade-table">
         <thead>
             <tr>
@@ -72,7 +72,7 @@
                 <td class="font-semibold" style="color:#4E5186;">{{ $client->client_no }}</td>
                 <td>
                     <div class="cell-client">
-                        <x-avatar :name="$client->full_name" :photo="$client->photoUrl()" tone="brand" />
+                        <x-avatar :name="$client->full_name" :photo="$client->photoUrl()" />
                         <div>
                             <strong>{{ $client->full_name }}</strong>
                             <small>{{ $client->occupation ?? '—' }}</small>

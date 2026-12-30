@@ -47,73 +47,42 @@
 </div>
 
 <!-- Stats -->
-<div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6">
-    <x-stat-card icon="ph-invoice" tone="brand" label="Total Loans" value="TZS {{ number_format($totalLoans) }}" />
-    <x-stat-card icon="ph-warning" tone="red" label="Outstanding Balance" value="TZS {{ number_format($outstanding) }}" />
-    <x-stat-card icon="ph-piggy-bank" tone="green" label="Total Savings" value="TZS {{ number_format($client->savingsAccounts->sum('balance')) }}" />
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <x-stat-card icon="ph-invoice" tone="brand" label="Total Loans" value="TZS {{ number_format($totalLoans) }}" :hint2="$client->loans->count().' '.Str::plural('loan', $client->loans->count()).' asked for'" />
+    <x-stat-card icon="ph-warning" tone="red" label="Outstanding Balance" value="TZS {{ number_format($outstanding) }}" :hint2="$client->loans->whereIn('status', ['Disbursed', 'Active'])->count().' running now'" />
+    <x-stat-card icon="ph-piggy-bank" tone="green" label="Total Savings" value="TZS {{ number_format($client->savingsAccounts->sum('balance')) }}" :hint2="$client->savingsAccounts->count().' '.Str::plural('account', $client->savingsAccounts->count())" />
+    <x-stat-card icon="ph-clock-countdown" label="Days late" :value="number_format($daysLate)" :hint2="$daysLate > 0 ? 'On the oldest payment due' : 'Nothing is late'" />
 </div>
 
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <!-- Personal info & groups -->
-    <div class="lg:col-span-1 space-y-6">
-        <x-section icon="ph-identification-card" title="Personal Information" subtitle="Profile and identification details">
-            <x-show-row icon="ph-phone" tone="green" label="Phone" value="{{ $client->phone }}{{ $client->phone2 ? ' / ' . $client->phone2 : '' }}" />
-            <x-show-row icon="ph-envelope-simple" tone="blue" label="Email" value="{{ $client->email ?? '—' }}" />
-            <x-show-row icon="ph-map-pin" tone="brand" label="Address" value="{{ implode(', ', array_filter([$client->address, $client->location])) ?: '—' }}" />
-            <x-show-row icon="ph-identification-card" tone="gold" label="ID" value="{{ implode(': ', array_filter([$client->id_type, $client->id_number])) ?: '—' }}" />
-            <x-show-row icon="ph-cake" tone="purple" label="Date of Birth" value="{{ $client->date_of_birth?->format('d M Y') ?? '—' }}" />
-            <x-show-row icon="ph-buildings" tone="gray" label="Branch" value="{{ $client->branch?->name ?? '—' }}" />
-        </x-section>
-
-        @include('clients._checks')
-
-        <x-section icon="ph-briefcase" title="Work, bank and next of kin">
-            @foreach([
-                ['ph-briefcase', 'blue', 'Employer', [$client->employer, $client->work_station]],
-                ['ph-hash', 'gold', 'Check number, vote and department', [$client->check_no, $client->vote_code, $client->department_code]],
-                ['ph-bank', 'green', 'Bank', [$client->bank_name, $client->bank_account_no]],
-                ['ph-users', 'purple', 'Next of kin', [$client->next_of_kin_name, $client->next_of_kin_relationship, $client->next_of_kin_phone]],
-            ] as [$icon, $tone, $label, $parts])
-                <x-show-row :icon="$icon" :tone="$tone" :label="$label" :value="e(implode(', ', array_filter($parts))) ?: '—'" />
-            @endforeach
-        </x-section>
-
-        <x-section icon="ph-vault" title="Financial Assessment" subtitle="BOT Regulation 38 capacity indicators">
-            <x-show-row icon="ph-heart" tone="brand" label="Marital Status" value="{{ $client->marital_status ?? '—' }}" />
-            <x-show-row icon="ph-users-three" tone="blue" label="Dependents" value="{{ $client->dependents ? $client->dependents . ' person(s)' : '—' }}" />
-            <x-show-row icon="ph-coins" tone="green" label="Monthly Income" value="{{ $client->monthly_income ? 'TZS ' . number_format($client->monthly_income) : '—' }}" />
-            <x-show-row icon="ph-receipt" tone="red" label="Monthly Expenses" value="{{ $client->monthly_expenses ? 'TZS ' . number_format($client->monthly_expenses) : '—' }}" />
-            <x-show-row icon="ph-warehouse" tone="gold" label="Estimated Assets" value="{{ $client->estimated_assets ? 'TZS ' . number_format($client->estimated_assets) : '—' }}" />
-            <x-show-row icon="ph-list-bullets" tone="purple" label="Other Loans" value="{{ $client->other_loan_details ?? '—' }}" />
-            <x-show-row icon="ph-eye" tone="{{ $client->is_pep ? 'red' : 'gray' }}" label="PEP Status" value="{{ $client->is_pep ? 'PEP — enhanced due diligence' : 'Not a PEP' }}" />
-            <x-show-row icon="ph-signature" tone="{{ $client->consent_shared ? 'green' : 'gray' }}" label="Data-Sharing Consent" value="{{ $client->consent_shared ? 'Consented ' . ($client->consent_date?->format('d M Y') ?? '') : 'Not consented' }}" />
-            <x-show-row icon="ph-megaphone" tone="{{ $client->no_campaigns ? 'gray' : 'green' }}" label="Campaign messages" value="{{ $client->no_campaigns ? 'Does not want them' : 'Gets them' }}" />
-            @can('clients.manage')<form method="POST" action="{{ route('clients.messages', $client) }}" class="pt-3">@csrf<input type="hidden" name="no_campaigns" value="{{ $client->no_campaigns ? 0 : 1 }}"><button class="kade-btn kade-btn-outline kade-btn-sm">{{ $client->no_campaigns ? 'Send campaign messages again' : 'Stop campaign messages' }}</button></form>@endcan
-        </x-section>
-
-        <x-section icon="ph-users-three" title="Groups & Centers" subtitle="Memberships held by this client">
-            <p class="text-xs font-medium text-gray-400 mb-2">GROUPS</p>
-            @forelse($client->groups as $group)
-                <a href="{{ route('clients.groups.show', $group) }}" class="block mb-2 p-3 rounded-lg border border-gray-200 hover:border-[#4E5186] transition-colors">
-                    <p class="text-sm font-semibold text-gray-900">{{ $group->name }}</p>
-                    <p class="text-xs text-gray-400">{{ $group->code }}</p>
-                </a>
-            @empty
-                <p class="text-sm text-gray-400">No groups</p>
-            @endforelse
-            <p class="text-xs font-medium text-gray-400 mb-2 mt-4">CENTERS</p>
-            @forelse($client->centers as $center)
-                <a href="#" class="block mb-2 p-3 rounded-lg border border-gray-200 hover:border-[#4E5186] transition-colors">
-                    <p class="text-sm font-semibold text-gray-900">{{ $center->name }}</p>
-                </a>
-            @empty
-                <p class="text-sm text-gray-400">No centers</p>
-            @endforelse
-        </x-section>
+@php
+    $tabs = [
+        'loans' => ['Loans', 'ph-money-wavy', $client->loans->count() + $client->sharedLoans->count()],
+        'savings' => ['Savings', 'ph-piggy-bank', $client->savingsAccounts->count() + $client->fixedDeposits->count() + $client->recurringDeposits->count()],
+        'profile' => ['Profile', 'ph-user', 0],
+        'checks' => ['Checks', 'ph-identification-card', 0],
+        'papers' => ['Letters & documents', 'ph-folder-open', $client->letters->count() + $client->documents->count()],
+    ];
+@endphp
+{{-- A form sent from a tab brings the user back to the same tab. --}}
+<div x-data="{
+        tab: 'loans', names: @js(array_keys($tabs)), kept: 'client-tab-{{ $client->id }}',
+        init() {
+            this.open(location.hash.slice(1) || sessionStorage.getItem(this.kept));
+            sessionStorage.removeItem(this.kept);
+        },
+        open(name) { if (this.names.includes(name)) { this.tab = name; } },
+        show(name) { this.tab = name; history.replaceState(null, '', '#' + name); },
+    }" @submit="sessionStorage.setItem(kept, tab)" @hashchange.window="open(location.hash.slice(1))">
+    <div class="flex gap-2 mb-4 overflow-x-auto pb-1 no-print" role="tablist" aria-label="Client sections">
+        @foreach($tabs as $key => [$label, $icon, $number])
+            <button type="button" role="tab" id="tab-{{ $key }}" aria-controls="panel-{{ $key }}" class="kade-chip shrink-0 !px-4 !py-2 !text-sm {{ $loop->first ? 'active' : '' }}"
+                    :class="{ active: tab === '{{ $key }}' }" :aria-selected="tab === '{{ $key }}'" @click="show('{{ $key }}')">
+                <i class="ph {{ $icon }}"></i> {{ $label }}@if($number) <span class="opacity-70">{{ $number }}</span>@endif
+            </button>
+        @endforeach
     </div>
 
-    <!-- Financial overview -->
-    <div class="lg:col-span-2 space-y-6">
+    <div role="tabpanel" id="panel-loans" aria-labelledby="tab-loans" x-show="tab === 'loans'" class="space-y-4">
         <!-- Loans -->
         <x-data-card title="Loans" :count="$client->loans->count()">
             <x-slot:actions>
@@ -172,6 +141,10 @@
         </x-data-card>
         @endif
 
+        @include('clients._fees', ['fees' => $client->fees])
+    </div>
+
+    <div role="tabpanel" id="panel-savings" aria-labelledby="tab-savings" x-show="tab === 'savings'" x-cloak class="space-y-4">
         <!-- Savings accounts -->
         <x-data-card title="Savings Accounts" :count="$client->savingsAccounts->count()">
             <table class="kade-table">
@@ -245,14 +218,77 @@
                 </div>
             </x-section>
         </div>
+    </div>
 
+    <div role="tabpanel" id="panel-profile" aria-labelledby="tab-profile" x-show="tab === 'profile'" x-cloak class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        <div class="space-y-4">
+        <x-section icon="ph-identification-card" title="Personal Information" subtitle="Profile and identification details">
+            <x-show-row icon="ph-phone" tone="green" label="Phone" value="{{ $client->phone }}{{ $client->phone2 ? ' / ' . $client->phone2 : '' }}" />
+            <x-show-row icon="ph-envelope-simple" tone="blue" label="Email" value="{{ $client->email ?? '—' }}" />
+            <x-show-row icon="ph-map-pin" tone="brand" label="Address" value="{{ implode(', ', array_filter([$client->address, $client->location])) ?: '—' }}" />
+            <x-show-row icon="ph-identification-card" tone="gold" label="ID" value="{{ implode(': ', array_filter([$client->id_type, $client->id_number])) ?: '—' }}" />
+            <x-show-row icon="ph-cake" tone="purple" label="Date of Birth" value="{{ $client->date_of_birth?->format('d M Y') ?? '—' }}" />
+            <x-show-row icon="ph-buildings" tone="gray" label="Branch" value="{{ $client->branch?->name ?? '—' }}" />
+        </x-section>
+
+        <x-section icon="ph-briefcase" title="Work, bank and next of kin">
+            @foreach([
+                ['ph-briefcase', 'blue', 'Employer', [$client->employer, $client->work_station]],
+                ['ph-hash', 'gold', 'Check number, vote and department', [$client->check_no, $client->vote_code, $client->department_code]],
+                ['ph-bank', 'green', 'Bank', [$client->bank_name, $client->bank_account_no]],
+                ['ph-users', 'purple', 'Next of kin', [$client->next_of_kin_name, $client->next_of_kin_relationship, $client->next_of_kin_phone]],
+            ] as [$icon, $tone, $label, $parts])
+                <x-show-row :icon="$icon" :tone="$tone" :label="$label" :value="e(implode(', ', array_filter($parts))) ?: '—'" />
+            @endforeach
+        </x-section>
+        </div>
+        <div class="space-y-4">
+        <x-section icon="ph-vault" title="Financial Assessment" subtitle="BOT Regulation 38 capacity indicators">
+            <x-show-row icon="ph-heart" tone="brand" label="Marital Status" value="{{ $client->marital_status ?? '—' }}" />
+            <x-show-row icon="ph-users-three" tone="blue" label="Dependents" value="{{ $client->dependents ? $client->dependents . ' person(s)' : '—' }}" />
+            <x-show-row icon="ph-coins" tone="green" label="Monthly Income" value="{{ $client->monthly_income ? 'TZS ' . number_format($client->monthly_income) : '—' }}" />
+            <x-show-row icon="ph-receipt" tone="red" label="Monthly Expenses" value="{{ $client->monthly_expenses ? 'TZS ' . number_format($client->monthly_expenses) : '—' }}" />
+            <x-show-row icon="ph-warehouse" tone="gold" label="Estimated Assets" value="{{ $client->estimated_assets ? 'TZS ' . number_format($client->estimated_assets) : '—' }}" />
+            <x-show-row icon="ph-list-bullets" tone="purple" label="Other Loans" value="{{ $client->other_loan_details ?? '—' }}" />
+            <x-show-row icon="ph-eye" tone="{{ $client->is_pep ? 'red' : 'gray' }}" label="PEP Status" value="{{ $client->is_pep ? 'PEP — enhanced due diligence' : 'Not a PEP' }}" />
+            <x-show-row icon="ph-signature" tone="{{ $client->consent_shared ? 'green' : 'gray' }}" label="Data-Sharing Consent" value="{{ $client->consent_shared ? 'Consented ' . ($client->consent_date?->format('d M Y') ?? '') : 'Not consented' }}" />
+            <x-show-row icon="ph-megaphone" tone="{{ $client->no_campaigns ? 'gray' : 'green' }}" label="Campaign messages" value="{{ $client->no_campaigns ? 'Does not want them' : 'Gets them' }}" />
+            @can('clients.manage')<form method="POST" action="{{ route('clients.messages', $client) }}" class="pt-3">@csrf<input type="hidden" name="no_campaigns" value="{{ $client->no_campaigns ? 0 : 1 }}"><button class="kade-btn kade-btn-outline kade-btn-sm">{{ $client->no_campaigns ? 'Send campaign messages again' : 'Stop campaign messages' }}</button></form>@endcan
+        </x-section>
+
+        <x-section icon="ph-users-three" title="Groups & Centers" subtitle="Memberships held by this client">
+            <p class="text-xs font-medium text-gray-400 mb-2">GROUPS</p>
+            @forelse($client->groups as $group)
+                <a href="{{ route('clients.groups.show', $group) }}" class="block mb-2 p-3 rounded-lg border border-gray-200 hover:border-[#4E5186] transition-colors">
+                    <p class="text-sm font-semibold text-gray-900">{{ $group->name }}</p>
+                    <p class="text-xs text-gray-400">{{ $group->code }}</p>
+                </a>
+            @empty
+                <p class="text-sm text-gray-400">No groups</p>
+            @endforelse
+            <p class="text-xs font-medium text-gray-400 mb-2 mt-4">CENTERS</p>
+            @forelse($client->centers as $center)
+                <a href="#" class="block mb-2 p-3 rounded-lg border border-gray-200 hover:border-[#4E5186] transition-colors">
+                    <p class="text-sm font-semibold text-gray-900">{{ $center->name }}</p>
+                </a>
+            @empty
+                <p class="text-sm text-gray-400">No centers</p>
+            @endforelse
+        </x-section>
+        </div>
+    </div>
+
+    <div role="tabpanel" id="panel-checks" aria-labelledby="tab-checks" x-show="tab === 'checks'" x-cloak class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        @include('clients._checks')
+    </div>
+
+    <div role="tabpanel" id="panel-papers" aria-labelledby="tab-papers" x-show="tab === 'papers'" x-cloak class="space-y-4">
+        @include('letters._list', ['letters' => $client->letters, 'templates' => $letterTemplates, 'loan' => null])
+        @include('partials.documents', ['kind' => 'client', 'owner' => $client, 'types' => \App\Models\Document::LOAN_TYPES, 'canAdd' => auth()->user()->can('clients.manage'), 'canDelete' => auth()->user()->can('clients.manage')])
+        <x-extra-forms kind="client" :record="$client" />
         @if($surveys->isNotEmpty() || $client->surveyReplies->isNotEmpty())<section class="card p-5">
             <div class="flex flex-wrap items-center justify-between gap-3 mb-4"><h2 class="font-semibold">Surveys</h2>@can('clients.manage')<div class="flex flex-wrap gap-2">@foreach($surveys as $survey)<a href="{{ route('surveys.ask', [$survey, $client]) }}" class="kade-btn kade-btn-outline kade-btn-sm">{{ $survey->name }}</a>@endforeach</div>@endcan</div>
             <ul class="space-y-2 text-sm">@forelse($client->surveyReplies->sortByDesc('taken_on')->take(10) as $reply)<li class="flex flex-wrap justify-between gap-x-4"><span>{{ $reply->taken_on->format('d M Y') }}, {{ $reply->survey?->name }}</span><span class="font-medium">{{ $reply->score }} points{{ $reply->band ? ', '.$reply->band : '' }}{{ $reply->likelihood !== null ? ' ('.round($reply->likelihood, 1).'%)' : '' }}</span></li>@empty<li class="text-gray-600">Not asked yet.</li>@endforelse</ul></section>@endif
-        @include('clients._fees', ['fees' => $client->fees])
-        @include('letters._list', ['letters' => $client->letters, 'templates' => $letterTemplates, 'loan' => null])
-        <x-extra-forms kind="client" :record="$client" />
-        @include('partials.documents', ['kind' => 'client', 'owner' => $client, 'types' => \App\Models\Document::LOAN_TYPES, 'canAdd' => auth()->user()->can('clients.manage'), 'canDelete' => auth()->user()->can('clients.manage')])
     </div>
 </div>
 @endsection

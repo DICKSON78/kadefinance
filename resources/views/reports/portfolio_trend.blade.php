@@ -17,9 +17,9 @@
 </div>
 
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="ph-file-text" label="New Loans (12 mo)" value="{{ number_format(collect($months)->sum('new_loans')) }}" />
-    <x-stat-card icon="ph-money-wavy" label="Disbursed (12 mo)" value="TZS {{ number_format(collect($months)->sum('disbursed')) }}" />
-    <x-stat-card icon="ph-money-wavy" label="Collected (12 mo)" value="TZS {{ number_format(collect($months)->sum('collections')) }}" />
+    <x-stat-card icon="ph-file-text" label="New Loans (12 mo)" value="{{ number_format(collect($months)->sum('new_loans')) }}" hint2="Loans paid out" />
+    <x-stat-card icon="ph-money-wavy" label="Disbursed (12 mo)" value="TZS {{ number_format(collect($months)->sum('disbursed')) }}" hint2="Given to borrowers" />
+    <x-stat-card icon="ph-money-wavy" label="Collected (12 mo)" value="TZS {{ number_format(collect($months)->sum('collections')) }}" hint2="Paid by borrowers" />
     <x-stat-card icon="ph-warning-circle" label="PAR over 30 days" value="{{ $months->last()['par30'] }}%" hint2="{{ $months->first()['par30'] }}% twelve months ago" />
 </div>
 

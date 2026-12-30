@@ -42,7 +42,7 @@ class ShareController extends Controller
         $canBuy = $request->user()->can('savings.transact');
 
         return view('savings.shares.index', [
-            'products' => $products, 'accounts' => $accounts->paginate(25)->withQueryString(),
+            'products' => $products, 'accounts' => $accounts->listing(),
             'clients' => $canBuy ? Client::where('is_active', true)->orderBy('first_name')->get(['id', 'first_name', 'middle_name', 'last_name', 'client_no']) : collect(),
             'savings' => $canBuy ? SavingsAccount::where('status', 'Active')->get(['id', 'client_id', 'account_no', 'balance'])->groupBy('client_id') : collect(),
         ]);

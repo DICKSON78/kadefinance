@@ -7,7 +7,7 @@
     @if($mayPay && $owed > 0)<button type="button" class="kade-btn kade-btn-primary" onclick="openModal('pay')"><i class="ph ph-hand-coins"></i> Pay commission</button>@endif
 </x-slot:actions></x-page-head>
 <div class="grid lg:grid-cols-3 gap-4 items-start [&>*]:min-w-0">
-    <div class="lg:col-span-2"><section class="card"><div class="card-header"><h2 class="font-semibold">Loans</h2></div><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table"><thead><tr><th>Loan</th><th>Borrower</th><th>Paid out</th><th class="text-right">Amount</th><th class="text-right">Commission</th><th></th></tr></thead><tbody>
+    <div class="lg:col-span-2"><section class="card"><div class="card-header"><h2 class="font-semibold">Loans</h2></div><x-list-tools :rows="$loans" /><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table"><thead><tr><th>Loan</th><th>Borrower</th><th>Paid out</th><th class="text-right">Amount</th><th class="text-right">Commission</th><th></th></tr></thead><tbody>
         @forelse($loans as $loan)<tr><td><a class="font-medium hover:underline" href="{{ route('loans.show', $loan) }}">{{ $loan->loan_no }}</a></td><td>{{ $loan->client?->full_name }}</td><td>{{ $loan->disbursement_date?->format('d M Y') ?? '—' }}</td><td class="text-right tabular-nums">{{ number_format($loan->approved_amount) }}</td><td class="text-right tabular-nums">{{ number_format($loan->originator_commission) }}</td><td><span class="badge badge-gray">{{ str_replace('_', ' ', $loan->status) }}</span></td></tr>
         @empty<tr><td colspan="6"><x-empty icon="ph-money-wavy" title="No loans yet" /></td></tr>@endforelse
     </tbody></table></div></section><div class="mt-4">{{ $loans->links() }}</div></div>

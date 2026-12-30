@@ -16,9 +16,9 @@
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-percent" label="Its part of a loan" :value="(float) $partner->share_percent.'%'" :hint2="'Keeps '.(float) $partner->interest_percent.'% of its interest'" />
-    <x-stat-card icon="ph-users-three" label="With borrowers" :value="Money::short($outstanding)" />
-    <x-stat-card icon="ph-scales" :label="$balance < 0 ? 'It owes us' : 'We owe it'" :value="Money::short(abs($balance))" />
-    <x-stat-card icon="ph-chart-line-up" label="Interest earned in this time" :value="Money::short($rows->sum('interest'))" />
+    <x-stat-card icon="ph-users-three" label="With borrowers" :value="Money::short($outstanding)" hint2="Their part, still lent" />
+    <x-stat-card icon="ph-scales" :label="$balance < 0 ? 'It owes us' : 'We owe it'" :value="Money::short(abs($balance))" hint2="As of today" />
+    <x-stat-card icon="ph-chart-line-up" label="Interest earned in this time" :value="Money::short($rows->sum('interest'))" hint2="Their part of the interest" />
 </div>
 
 <form method="GET" class="flex flex-wrap items-end gap-3 mb-4 no-print">

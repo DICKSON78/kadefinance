@@ -14,6 +14,7 @@
     </x-slot:actions>
 </x-page-head>
 
+<x-list-tools :rows="$products" />
 @if($products->isEmpty())
     <x-data-card title="Loan Products">
         <x-empty icon="ph-package" title="No loan products yet" subtitle="Add a product to start taking applications." />

@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\Hr;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\PayrollController;
 use App\Models\PayrollEmployee;
 use App\Models\PayrollSalary;
 use App\Services\StaffRequests;
 use App\Support\LeaveRules;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\View\View;
 
 /** What an employee sees and asks for without going through the office. */
@@ -64,11 +66,13 @@ class MyWorkController extends Controller
         return back()->with('success', 'Advance requested. You will be told when it is decided.');
     }
 
-    public function payslip(Request $request, PayrollSalary $salary): View
+    public function payslip(Request $request, PayrollSalary $salary): View|Response
     {
         abort_unless($salary->employee_id === $this->employee($request)?->id && in_array($salary->status, ['Approved', 'Paid'], true), 404);
 
-        return view('payroll.payslip', ['salary' => $salary->load(['employee', 'breakdowns.payhead', 'run']), 'backUrl' => route('hr.me')]);
+        $salary->load(['employee', 'breakdowns.payhead', 'run']);
+
+        return $request->query('view') === 'pdf' ? PayrollController::payslipPdf($salary) : view('payroll.payslip', ['salary' => $salary, 'backUrl' => route('hr.me')]);
     }
 
     private function employee(Request $request): ?PayrollEmployee

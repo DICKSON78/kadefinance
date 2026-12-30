@@ -15,6 +15,9 @@
             <x-stat-card icon="{{ ['1000' => 'ph-money', '1200' => 'ph-money', '1400' => 'ph-device-mobile'][$row['account']->code] ?? 'ph-bank' }}" :label="$row['account']->name" :value="\App\Support\Money::short($row['balance'])"
                          :hint2="$row['last'] ? 'Checked up to '.$row['last']->ended_at->format('d M Y') : 'Not checked yet'" :href="route('accounting.reconciliation.create', ['coa_id' => $row['account']->id])" />
         @endforeach
+        @if($accounts->count() % 4 === 3)
+            <x-stat-card icon="ph-check-circle" label="Checked" :value="$accounts->whereNotNull('last')->count().' of '.$accounts->count()" hint2="Accounts checked at least once" />
+        @endif
     </div>
 @endif
 

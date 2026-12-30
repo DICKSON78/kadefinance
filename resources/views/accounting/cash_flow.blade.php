@@ -15,9 +15,9 @@
 <x-period-filter :period="$period" route="accounting.cash_flow" />
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4 no-print">
-    <x-stat-card icon="ph-flag" label="At the start" :value="Money::short($opening)" />
-    <x-stat-card icon="ph-arrow-down-left" label="Money in" :value="Money::short($sections->flatten()->sum('money_in'))" />
-    <x-stat-card icon="ph-arrow-up-right" label="Money out" :value="Money::short($sections->flatten()->sum('money_out'))" />
+    <x-stat-card icon="ph-flag" label="At the start" :value="Money::short($opening)" hint2="Cash, bank and mobile" />
+    <x-stat-card icon="ph-arrow-down-left" label="Money in" :value="Money::short($sections->flatten()->sum('money_in'))" hint2="Received in this time" />
+    <x-stat-card icon="ph-arrow-up-right" label="Money out" :value="Money::short($sections->flatten()->sum('money_out'))" hint2="Paid in this time" />
     <x-stat-card icon="ph-wallet" label="At the end" :value="Money::short($closing)" :hint2="($net < 0 ? 'Down ' : 'Up ').Money::short(abs($net))" />
 </div>
 

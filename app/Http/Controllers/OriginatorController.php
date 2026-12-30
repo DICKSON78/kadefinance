@@ -41,7 +41,7 @@ class OriginatorController extends Controller
 
     public function show(Originator $originator): View
     {
-        return view('loans.originator', ['originator' => $originator, 'owed' => $originator->owed(), 'loans' => $originator->loans()->with('client')->latest('id')->paginate(20), 'payments' => $originator->payments()->latest('id')->get(),
+        return view('loans.originator', ['originator' => $originator, 'owed' => $originator->owed(), 'loans' => $originator->loans()->with('client')->latest('id')->listing(), 'payments' => $originator->payments()->latest('id')->get(),
             'applyLink' => $originator->is_active && InstitutionSetting::getValue($originator->institution_id, 'apply_on') === '1' ? route('apply', ['code' => Tenant::institution()?->code, 'by' => $originator->id]) : null]);
     }
 

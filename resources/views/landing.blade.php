@@ -1,11 +1,13 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="scroll-smooth">
-<head>
+<html translate="no" lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="scroll-smooth">
+<head><meta name="google" content="notranslate">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>FedhaDesk: ERP for microfinance institutions</title>
     <meta name="description" content="Loans, savings, VICOBA, payroll, Bank of Tanzania returns and double-entry accounting in one system.">
     <link rel="icon" type="image/svg+xml" href="/images/mark.svg">
+    {{-- The website is not part of the installed app: whoever comes here inside the app goes to the sign-in page. --}}
+    <script>if (matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) { location.replace(@js(route('login', absolute: false))); }</script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">

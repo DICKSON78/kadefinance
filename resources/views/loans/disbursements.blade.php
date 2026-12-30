@@ -16,11 +16,11 @@
     </x-slot:actions>
 </x-page-head>
 
-@include('partials.filter-search', ['action' => route('loans.disbursements'), 'placeholder' => 'Number, client name...'])
+<x-stat-cards :cards="$cards" />
 
 @php $map = ['Disbursed'=>'brand','Active'=>'green','Paid'=>'green','Bad'=>'red','Written_Off'=>'gray']; @endphp
 
-<x-data-card title="Disbursements" :count="$loans->total()">
+<x-data-card :rows="$loans" title="Disbursements" :count="$loans->total()">
     <table class="kade-table">
         <thead>
             <tr>
@@ -40,7 +40,7 @@
                 <td class="font-semibold" style="color:#4E5186;">{{ $loan->loan_no }}</td>
                 <td>
                     <div class="cell-client">
-                        <x-avatar :name="$loan->client?->full_name ?? ''" tone="brand" />
+                        <x-avatar :name="$loan->client?->full_name ?? ''" />
                         <div><strong>{{ $loan->client?->full_name ?? '—' }}</strong></div>
                     </div>
                 </td>

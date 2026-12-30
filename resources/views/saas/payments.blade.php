@@ -25,7 +25,10 @@
         </x-slot:actions>
     </x-page-head>
 
+    <x-stat-cards :cards="$cards" />
+
     <div class="card">
+        <x-list-tools :rows="$transactions" />
         <div class="card-body p-0">
             <table class="kade-table">
                 <thead>

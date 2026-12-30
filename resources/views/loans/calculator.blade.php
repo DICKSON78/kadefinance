@@ -16,7 +16,7 @@
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <x-section icon="ph-sliders-horizontal" title="Loan Parameters" subtitle="Adjust the inputs to recalculate">
-        <form method="GET" class="space-y-4">
+        <form data-manual method="GET" class="space-y-4">
             <div>
                 <label class="form-label">Loan Product</label>
                 <x-form.select name="product_id" id="product_id" required>
@@ -50,11 +50,11 @@
     <div class="lg:col-span-2">
         @if($summary && $rows)
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6">
-            <x-stat-card icon="ph-percent" tone="brand" label="Total Interest" value="TZS {{ number_format($summary['total_interest']) }}" />
-            <x-stat-card icon="ph-coins" tone="gold" label="Total Repayable" value="TZS {{ number_format($summary['total_repayable']) }}" />
-            <x-stat-card icon="ph-money-wavy" tone="green" label="Net Disbursement" value="TZS {{ number_format($summary['net_disbursement']) }}" />
-            <x-stat-card icon="ph-receipt" tone="blue" label="Processing Fee" value="TZS {{ number_format($summary['processing_fee']) }}" />
-            <x-stat-card icon="ph-shield-check" tone="blue" label="Insurance Fee" value="TZS {{ number_format($summary['insurance_fee']) }}" />
+            <x-stat-card icon="ph-percent" tone="brand" label="Total Interest" value="TZS {{ number_format($summary['total_interest']) }}" hint2="Over the whole loan" />
+            <x-stat-card icon="ph-coins" tone="gold" label="Total Repayable" value="TZS {{ number_format($summary['total_repayable']) }}" hint2="Principal and interest" />
+            <x-stat-card icon="ph-money-wavy" tone="green" label="Net Disbursement" value="TZS {{ number_format($summary['net_disbursement']) }}" hint2="What the borrower receives" />
+            <x-stat-card icon="ph-receipt" tone="blue" label="Processing Fee" value="TZS {{ number_format($summary['processing_fee']) }}" hint2="Taken at payout" />
+            <x-stat-card icon="ph-shield-check" tone="blue" label="Insurance Fee" value="TZS {{ number_format($summary['insurance_fee']) }}" hint2="Taken at payout" />
             <x-stat-card icon="ph-chart-line-up" tone="gold" label="Rate per Year" value="{{ number_format($summary['nominal_rate'], 2) }}%" hint2="Effective: {{ $summary['effective_rate'] === null ? '—' : number_format($summary['effective_rate'], 2) . '%' }}" />
         </div>
 

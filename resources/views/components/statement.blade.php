@@ -4,6 +4,7 @@
 <article class="invoice">
     <header class="invoice-head">
         <div class="text-sm text-gray-600">
+            @include('partials.paper-mark', ['of' => $institution])
             <p class="text-base font-semibold text-gray-900">{{ $institution?->name ?? 'All institutions' }}</p>
             @if($institution?->address)<p>{{ $institution->address }}</p>@endif
             <p>{{ implode(', ', array_filter([$institution?->phone, $institution?->email])) }}</p>

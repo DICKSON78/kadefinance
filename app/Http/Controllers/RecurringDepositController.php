@@ -24,18 +24,16 @@ class RecurringDepositController extends Controller
     {
         $query = RecurringDeposit::with(['client']);
 
-        if ($request->filled('search')) {
-            $query->where(fn ($w) => $w->where('deposit_no', 'like', "%{$request->search}%")
-                ->orWhereHas('client', fn ($q) => $q->where('first_name', 'like', "%{$request->search}%")));
-        }
+        $query->searched($request->query('search'));
 
         $stats = [
             'total' => RecurringDeposit::count(),
             'active' => RecurringDeposit::where('status', 'Active')->count(),
             'balance' => RecurringDeposit::sum('balance'),
+            'each' => RecurringDeposit::where('status', 'Active')->sum('installment_amount'),
         ];
 
-        $deposits = $query->orderByDesc('id')->paginate(15)->withQueryString();
+        $deposits = $query->orderByDesc('id')->listing(search: false);
 
         return view('savings.recurring_deposits.index', compact('deposits', 'stats'));
     }

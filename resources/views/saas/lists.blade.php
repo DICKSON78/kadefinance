@@ -13,7 +13,7 @@
                 <button type="button" class="kade-btn kade-btn-primary kade-btn-sm" onclick="openModal('add-{{ $kind }}')"><i class="ph ph-plus"></i> Add</button>
             </div>
             <div class="overflow-x-auto"><table class="kade-table">
-                <thead><tr><th>Name</th><th>Code</th><th></th></tr></thead>
+                <thead><tr><th data-mark="ph-tag">Name</th><th>Code</th><th></th></tr></thead>
                 <tbody>
                     @forelse($list['rows'] as $row)
                         <tr>

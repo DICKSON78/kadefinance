@@ -17,4 +17,12 @@ class Money
             default => number_format($amount),
         };
     }
+
+    /** A part of a whole in words, as under a figure on a card: "59% of all clients". */
+    public static function share(float|int|string|null $part, float|int|string|null $whole, string $words): string
+    {
+        $percent = (float) $whole > 0 ? (float) $part / (float) $whole * 100 : 0;
+
+        return ($percent > 0 && $percent < 1 ? 'Under 1' : number_format($percent)).'% '.$words;
+    }
 }

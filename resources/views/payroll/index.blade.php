@@ -20,10 +20,10 @@
 
 <!-- Stats -->
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="ph-users-three" label="Active Employees" value="{{ number_format($stats['employees']) }}" />
-    <x-stat-card icon="ph-stack" label="{{ $stats['month'] }} Salaries" value="{{ number_format($salaries->count()) }}" />
-    <x-stat-card icon="ph-file-text" label="Gross Pay" value="TZS {{ number_format($stats['gross']) }}" />
-    <x-stat-card icon="ph-money-wavy" label="Net Pay" value="TZS {{ number_format($stats['net']) }}" />
+    <x-stat-card icon="ph-users-three" label="Active Employees" value="{{ number_format($stats['employees']) }}" hint2="Working here now" />
+    <x-stat-card icon="ph-stack" label="{{ $stats['month'] }} Salaries" value="{{ number_format($salaries->count()) }}" hint2="Prepared so far" />
+    <x-stat-card icon="ph-file-text" label="Gross Pay" value="TZS {{ number_format($stats['gross']) }}" hint2="Before deductions" />
+    <x-stat-card icon="ph-money-wavy" label="Net Pay" value="TZS {{ number_format($stats['net']) }}" :hint2="\App\Support\Money::share($stats['net'], $stats['gross'], 'of gross pay')" />
 </div>
 
 <!-- Process Run + Filter -->

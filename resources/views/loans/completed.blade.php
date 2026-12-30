@@ -16,7 +16,7 @@
     </x-slot:actions>
 </x-page-head>
 
-@include('partials.filter-search', ['action' => route('loans.completed'), 'placeholder' => 'Number, client name...'])
+<x-stat-cards :cards="$cards" />
 
 @include('loans._table', ['loans' => $loans, 'title' => 'Completed Loans'])
 @endsection

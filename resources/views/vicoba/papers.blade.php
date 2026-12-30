@@ -4,7 +4,7 @@
 
 @section('content')
 @include('partials.module-tabs', ['module' => 'vicoba', 'vicobaGroup' => null])
-<x-page-head title="Constitution and papers" :subtitle="$group?->name"><x-slot:actions>@include('vicoba._picker', ['one' => true])@if($group)<a href="{{ route('vicoba.paper', [$group, 'constitution']) }}" target="_blank" class="kade-btn kade-btn-primary"><i class="ph ph-printer"></i> Print constitution</a>@endif</x-slot:actions></x-page-head>
+<x-page-head title="Constitution and papers" :subtitle="$group?->name"><x-slot:actions>@include('vicoba._picker', ['one' => true])@if($group)<a href="{{ route('vicoba.group.certificate', $group) }}" target="_blank" class="kade-btn kade-btn-outline"><i class="ph ph-seal-check"></i> Certificate</a><a href="{{ route('vicoba.paper', [$group, 'constitution']) }}" target="_blank" class="kade-btn kade-btn-primary"><i class="ph ph-printer"></i> Print constitution</a>@endif</x-slot:actions></x-page-head>
 @if(! $group) @include('vicoba._none') @else
 <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_24rem] gap-4 items-start">
     <form method="POST" action="{{ route('vicoba.constitution', $group) }}" class="card p-5 space-y-5">@csrf @method('PUT')

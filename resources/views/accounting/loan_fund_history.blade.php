@@ -14,6 +14,7 @@
 </section>
 
 <section class="card">
+<x-list-tools :rows="$transactions" />
     @include('accounting._fund_table')
     @if($transactions->hasPages())<div class="px-5 py-4">{{ $transactions->links() }}</div>@endif
 </section>

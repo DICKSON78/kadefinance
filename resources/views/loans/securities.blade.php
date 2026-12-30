@@ -11,12 +11,13 @@
     <button type="button" class="kade-btn kade-btn-outline" onclick="openModal('newSecurity')"><i class="ph ph-plus"></i> Add</button>
     @if($trading->isNotEmpty())<button type="button" class="kade-btn kade-btn-primary" onclick="openModal('prices')"><i class="ph ph-tag"></i> New prices</button>@endif
 </x-slot:actions> @endif</x-page-head>
-<div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-    <x-stat-card icon="ph-chart-line" label="Held today" :value="'TZS '.number_format($securities->sum('held_value'))" />
-    <x-stat-card icon="ph-shield-check" label="Counts for" :value="'TZS '.number_format($securities->reject($isOld)->sum(fn ($one) => $one->held_value * $one->lent_share / 100))" />
-    <x-stat-card icon="ph-clock-countdown" label="Prices too old" :value="number_format($trading->filter($isOld)->count())" />
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <x-stat-card icon="ph-chart-line" label="Held today" :value="'TZS '.number_format($securities->sum('held_value'))" hint2="At the latest prices" />
+    <x-stat-card icon="ph-shield-check" label="Counts for" :value="'TZS '.number_format($securities->reject($isOld)->sum(fn ($one) => $one->held_value * $one->lent_share / 100))" hint2="What loans can rely on" />
+    <x-stat-card icon="ph-clock-countdown" label="Prices too old" :value="number_format($trading->filter($isOld)->count())" hint2="Bring new prices" />
+    <x-stat-card icon="ph-list-checks" label="On the list" :value="number_format($securities->count())" :hint2="number_format($trading->count()).' in use'" />
 </div>
-<section class="card"><div class="overflow-x-auto"><table class="kade-table"><thead><tr><th>Name</th><th>Kind</th><th class="text-right">Price</th><th>Of</th><th class="text-right">Lent against</th><th class="text-right">Units held</th><th class="text-right">Worth</th></tr></thead><tbody>
+<section class="card"><div class="overflow-x-auto"><table class="kade-table"><thead><tr><th data-mark="ph-certificate">Name</th><th>Kind</th><th class="text-right">Price</th><th>Of</th><th class="text-right">Lent against</th><th class="text-right">Units held</th><th class="text-right">Worth</th></tr></thead><tbody>
     @forelse($securities as $one)
         <tr><td><a class="font-medium hover:underline" href="{{ route('loans.securities.show', $one) }}">{{ $one->code }}</a> <span class="text-gray-600">{{ $one->name }}</span> @unless($one->is_active)<span class="badge badge-gray">Not taken</span>@endunless</td><td>{{ \App\Models\Security::KINDS[$one->kind] }}</td>
             <td class="text-right tabular-nums">{{ $one->latestPrice ? number_format($one->latestPrice->price, 2) : '—' }}</td><td class="whitespace-nowrap">{{ $one->latestPrice?->priced_on->format('d M Y') }} @if($isOld($one))<span class="badge badge-red">Too old</span>@endif</td>

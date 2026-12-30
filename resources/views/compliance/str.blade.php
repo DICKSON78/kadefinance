@@ -18,6 +18,8 @@
     </div>
 </div>
 
+<x-stat-cards :cards="$cards" />
+
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <div class="card">
         <div class="card-header">

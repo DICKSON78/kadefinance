@@ -23,10 +23,10 @@
 
 <!-- Stats -->
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="ph-invoice" tone="brand" label="Total" value="{{ number_format($stats['total']) }}" />
-    <x-stat-card icon="ph-check-circle" tone="green" label="Active" value="{{ number_format($stats['active']) }}" />
-    <x-stat-card icon="ph-money" tone="blue" label="Total Disbursed" value="TZS {{ number_format($stats['disbursed_total']) }}" />
-    <x-stat-card icon="ph-warning" tone="red" label="Outstanding Balance" value="TZS {{ number_format($stats['outstanding']) }}" />
+    <x-stat-card icon="ph-invoice" tone="brand" label="Total" value="{{ number_format($stats['total']) }}" hint2="Applications and loans" />
+    <x-stat-card icon="ph-check-circle" tone="green" label="Active" value="{{ number_format($stats['active']) }}" :hint2="\App\Support\Money::share($stats['active'], $stats['total'], 'of all loans')" />
+    <x-stat-card icon="ph-money" tone="blue" label="Total Disbursed" value="TZS {{ number_format($stats['disbursed_total']) }}" hint2="Since the start" />
+    <x-stat-card icon="ph-warning" tone="red" label="Outstanding Balance" value="TZS {{ number_format($stats['outstanding']) }}" hint2="Principal and interest left" />
 </div>
 
 <!-- Filters -->

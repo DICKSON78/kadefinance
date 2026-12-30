@@ -19,10 +19,10 @@
     </x-page-head>
 
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-        <x-stat-card icon="ph-desktop-tower" label="In use" :value="number_format($totals['count'])" />
-        <x-stat-card icon="ph-money" label="Cost" :value="Money::short($totals['cost'])" />
-        <x-stat-card icon="ph-trend-down" label="Written off" :value="Money::short($totals['written_off'])" :hint2="$due > 0 ? Money::short($due).' not posted yet' : null" />
-        <x-stat-card icon="ph-scales" label="Worth now" :value="Money::short($totals['value'])" />
+        <x-stat-card icon="ph-desktop-tower" label="In use" :value="number_format($totals['count'])" hint2="In use by the office" />
+        <x-stat-card icon="ph-money" label="Cost" :value="Money::short($totals['cost'])" hint2="What they were bought for" />
+        <x-stat-card icon="ph-trend-down" label="Written off" :value="Money::short($totals['written_off'])" :hint2="$due > 0 ? Money::short($due).' not posted yet' : 'All posted in the books'" />
+        <x-stat-card icon="ph-scales" label="Worth now" :value="Money::short($totals['value'])" :hint2="\App\Support\Money::share($totals['value'], $totals['cost'], 'of the cost')" />
     </div>
 
     <section class="card">
@@ -31,7 +31,7 @@
             <x-form.select name="status" aria-label="Status">@foreach(['In use' => 'In use', 'Disposed' => 'Sold or thrown away', 'all' => 'All'] as $value => $label)<option value="{{ $value }}" @selected($status === $value)>{{ $label }}</option>@endforeach</x-form.select>
             <button type="submit" class="kade-btn kade-btn-outline"><i class="ph ph-funnel"></i> Filter</button>
         </form>
-        <div class="overflow-x-auto [&_td]:whitespace-nowrap">
+        <x-list-tools :rows="$assets" /><div class="overflow-x-auto [&_td]:whitespace-nowrap">
             <table class="kade-table">
                 <thead><tr><th>Asset</th><th>Category</th><th>Held by</th><th>Bought</th><th class="text-right">Cost</th><th class="text-right">Written off</th><th class="text-right">Worth now</th><th></th></tr></thead>
                 <tbody>

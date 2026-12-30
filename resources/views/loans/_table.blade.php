@@ -1,6 +1,6 @@
 {{-- Shared loan list table: expects $loans (paginator).
      Optional: $cols (array of titles), $title, $subtitle, $count --}}
-<x-data-card :title="$title ?? 'Loans'" :subtitle="$subtitle ?? null" :count="$count ?? null">
+<x-data-card :rows="$loans" :title="$title ?? 'Loans'" :subtitle="$subtitle ?? null" :count="$count ?? null">
     <x-slot:actions>
         {{ $actions ?? '' }}
     </x-slot:actions>
@@ -24,7 +24,7 @@
                 <td class="font-semibold" style="color:#4E5186;">{{ $loan->loan_no }}</td>
                 <td>
                     <div class="cell-client">
-                        <x-avatar :name="$loan->client?->full_name ?? '—'" tone="brand" />
+                        <x-avatar :name="$loan->client?->full_name ?? '—'" />
                         <div>
                             <strong>{{ $loan->client?->full_name ?? '—' }}</strong>
                             <small>{{ $loan->client?->client_no ?? '' }}</small>

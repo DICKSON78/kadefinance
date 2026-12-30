@@ -24,7 +24,7 @@
         <table class="kade-table">
             <thead>
                 <tr>
-                    <th>Name</th>
+                    <th data-mark="ph-bank">Name</th>
                     <th>Code</th>
                     <th>Phone</th>
                     <th>Email</th>

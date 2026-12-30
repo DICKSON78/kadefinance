@@ -49,7 +49,7 @@
 @endif
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-vault" label="Set aside" :value="Money::short($claim->reserve())" :hint2="'First estimate '.Money::short($claim->estimate)" />
-    <x-stat-card icon="ph-hand-deposit" label="Paid" :value="Money::short($claim->total('Payment'))" :hint2="$claim->approved_amount !== null ? Money::short($claim->approved_amount).' approved' : null" />
+    <x-stat-card icon="ph-hand-deposit" label="Paid" :value="Money::short($claim->total('Payment'))" :hint2="$claim->approved_amount !== null ? Money::short($claim->approved_amount).' approved' : 'No amount approved yet'" />
     <x-stat-card icon="ph-scales" label="Total cost" :value="Money::short($claim->incurred())" hint2="With fees, less recoveries" />
     <x-stat-card icon="ph-share-network" label="Reinsurers pay" :value="Money::short($reinsured)" :hint2="Money::short($claim->incurred() - $reinsured).' stays with the company'" />
 </div>

@@ -9,10 +9,10 @@
     <x-slot:actions>@can('ins.underwrite')<a href="{{ route('ins.policies.create') }}" class="kade-btn kade-btn-primary"><i class="ph ph-plus"></i> New quotation</a>@endcan</x-slot:actions>
 </x-page-head>
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-shield-check" label="In force" :value="number_format($inForce)" />
-    <x-stat-card icon="ph-scales" label="Sum insured" :value="Money::short($sumInsured)" />
-    <x-stat-card icon="ph-money" label="Premium in force" :value="Money::short($premium)" />
-    <x-stat-card icon="ph-calendar-x" label="End within 60 days" :value="number_format($expiring)" :href="route('ins.renewals')" />
+    <x-stat-card icon="ph-shield-check" label="In force" :value="number_format($inForce)" hint2="Covered today" />
+    <x-stat-card icon="ph-scales" label="Sum insured" :value="Money::short($sumInsured)" hint2="On policies in force" />
+    <x-stat-card icon="ph-money" label="Premium in force" :value="Money::short($premium)" :hint2="'About '.Money::short($inForce > 0 ? $premium / $inForce : 0).' each'" />
+    <x-stat-card icon="ph-calendar-x" label="End within 60 days" :value="number_format($expiring)" :href="route('ins.renewals')" :hint2="\App\Support\Money::share($expiring, $inForce, 'of those in force')" />
 </div>
 <section class="card">
     <form method="GET" class="p-4 grid sm:grid-cols-[1fr_auto_auto_auto] gap-3 border-b border-gray-100">

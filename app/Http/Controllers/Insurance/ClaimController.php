@@ -34,7 +34,7 @@ class ClaimController extends Controller
                 ->when($status === 'late', fn ($query) => $query->whereKey($open->filter->isLate()->modelKeys()))
                 ->when(in_array($status, ['Registered', 'Assessment', 'Approved', 'Settled', 'Rejected'], true), fn ($query) => $query->where('status', $status))
                 ->when($search !== '', fn ($query) => $query->where(fn ($any) => $any->whereLike('claim_no', "%{$search}%")->orWhereLike('claimant_name', "%{$search}%")->orWhereHas('policy', fn ($policy) => $policy->whereLike('policy_no', "%{$search}%"))))
-                ->latest('id')->paginate(20)->withQueryString(),
+                ->latest('id')->listing(search: false),
             'status' => $status, 'open' => $open->count(), 'late' => $open->filter->isLate()->count(), 'flagged' => $open->filter(fn (Claim $claim) => (bool) $claim->screening)->count(), 'reserve' => $open->sum(fn (Claim $claim) => $claim->reserve()),
             'counts' => Claim::toBase()->when(Tenant::currentId(), fn ($query, $id) => $query->where('institution_id', $id))->selectRaw('status, COUNT(*) as number')->groupBy('status')->pluck('number', 'status'),
             'paidThisYear' => (float) ClaimMovement::where('type', 'Payment')->whereDate('moved_on', '>=', today()->startOfYear())->sum('amount'),

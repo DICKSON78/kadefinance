@@ -17,12 +17,12 @@ class NotificationLogController extends Controller
 
         if ($request->filled('q')) {
             $query->where(function ($q) use ($request) {
-                $q->where('recipient', 'like', '%' . $request->input('q') . '%')
-                    ->orWhere('subject', 'like', '%' . $request->input('q') . '%');
+                $q->where('recipient', 'like', '%'.$request->input('q').'%')
+                    ->orWhere('subject', 'like', '%'.$request->input('q').'%');
             });
         }
 
-        $logs = $query->latest()->paginate(50)->withQueryString();
+        $logs = $query->latest()->listing(search: false);
 
         return view('notifications.index', compact('logs'));
     }

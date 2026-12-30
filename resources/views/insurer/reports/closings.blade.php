@@ -16,9 +16,9 @@
     <x-stat-card icon="ph-hourglass-medium" label="Premium not earned" :value="Money::short($now['unearned'])" hint2="As of today" />
     <x-stat-card icon="ph-share-network" label="Reinsurers' part" :value="Money::short($now['ceded_unearned'])" hint2="As of today" />
     <x-stat-card icon="ph-eye-slash" label="Losses not reported yet" :value="Money::short($now['ibnr'])" hint2="As of today" />
-    <x-stat-card icon="ph-calendar-check" label="Closed up to" :value="$last?->closed_to->format('M Y') ?? 'Never'" />
+    <x-stat-card icon="ph-calendar-check" label="Closed up to" :value="$last?->closed_to->format('M Y') ?? 'Never'" hint2="The last month closed" />
 </div>
-<section class="card"><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
+<section class="card"><x-list-tools :rows="$closings" /><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
     <thead><tr><th>Month</th>@foreach($columns as $label)<th class="text-right">{{ $label }}</th>@endforeach</tr></thead>
     <tbody>@forelse($closings as $row)<tr><td class="font-medium">{{ $row->closed_to->format('F Y') }}</td>@foreach($columns as $column => $label)<td class="text-right tabular-nums">{{ number_format($row->$column) }}</td>@endforeach</tr>@empty<tr><td colspan="6"><x-empty icon="ph-calendar-check" title="No month closed yet" subtitle="Until then the accounts show all written premium as income." /></td></tr>@endforelse</tbody>
 </table></div>@if($closings->hasPages())<div class="p-4">{{ $closings->links() }}</div>@endif</section>

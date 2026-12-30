@@ -17,12 +17,13 @@ use App\Models\SavingsTransaction;
 use App\Models\StrLog;
 use App\Models\SystemSetting;
 use App\Services\JournalPoster;
+use App\Services\ListCards;
 use App\Services\LoanBook;
 use App\Services\LoanScheduleCalculator;
+use App\Services\PdfPaper;
 use App\Support\Provisioning;
 use App\Support\Tenant;
 use Carbon\Carbon;
-use Dompdf\Dompdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -279,7 +280,7 @@ class ComplianceController extends Controller
                 ])->toArray(), 'STR_Log_Export.csv');
         }
 
-        return view('compliance.str', ['institution' => $this->institution(), 'strs' => $strs, 'clients' => Client::orderBy('first_name')->get()]);
+        return view('compliance.str', ['institution' => $this->institution(), 'strs' => $strs, 'cards' => app(ListCards::class)->suspicious($strs), 'clients' => Client::orderBy('first_name')->get()]);
     }
 
     public function strStore(Request $request)
@@ -479,9 +480,11 @@ class ComplianceController extends Controller
                 $rows, 'Dormant_Accounts_'.$days.'days.csv');
         }
 
+        $accounts = $this->dormantQuery($threshold)->get();
+
         return view('compliance.dormant', [
             'institution' => $this->institution(), 'days' => $days,
-            'accounts' => $this->dormantQuery($threshold)->get(),
+            'accounts' => $accounts, 'cards' => app(ListCards::class)->dormant($accounts, $days),
         ]);
     }
 
@@ -602,15 +605,6 @@ class ComplianceController extends Controller
     {
         $this->ensurePlanIncludes('pdf_reports', 'PDF returns');
 
-        $html = view($view, $data)->render();
-        $dompdf = new Dompdf([
-            'isRemoteEnabled' => true,
-            'defaultFont' => 'dejavu sans',
-        ]);
-        $dompdf->loadHtml($html);
-        $dompdf->setPaper('A4', 'portrait');
-        $dompdf->render();
-        $dompdf->stream($filename, ['Attachment' => true]);
-        exit;
+        return PdfPaper::download($view, $data, $filename);
     }
 }

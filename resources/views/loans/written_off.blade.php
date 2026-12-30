@@ -12,9 +12,9 @@
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-eraser" label="Written off" :value="number_format($loans->count())" :hint2="Money::short($owed).' owed then'" />
-    <x-stat-card icon="ph-hand-deposit" label="Recovered" :value="Money::short($back)" :hint2="$owed > 0 ? round($back / $owed * 100, 1).'% of it' : null" />
+    <x-stat-card icon="ph-hand-deposit" label="Recovered" :value="Money::short($back)" :hint2="$owed > 0 ? round($back / $owed * 100, 1).'% of it' : 'Nothing written off'" />
     <x-stat-card icon="ph-calendar-check" label="Recovered this quarter" :value="Money::short($thisQuarter)" hint2="For the MSP2 return" />
-    <x-stat-card icon="ph-scales" label="Still owed" :value="Money::short(max(0, $owed - $back))" />
+    <x-stat-card icon="ph-scales" label="Still owed" :value="Money::short(max(0, $owed - $back))" hint2="After what came back" />
 </div>
 
 <x-statement title="Written-off loans" :period="'Up to '.today()->format('d F Y')">

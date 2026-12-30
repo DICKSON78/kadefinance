@@ -14,6 +14,8 @@
     </x-slot:actions>
 </x-page-head>
 
+<x-stat-cards :cards="$cards" />
+
 <!-- Filters -->
 <div class="filter-bar">
     <form method="GET" class="flex flex-wrap items-end gap-4">
@@ -32,7 +34,7 @@
     </form>
 </div>
 
-<x-data-card title="Groups" :count="method_exists($groups, 'total') ? $groups->total() : count($groups ?? [])">
+<x-data-card :rows="$groups" title="Groups" :count="method_exists($groups, 'total') ? $groups->total() : count($groups ?? [])">
     <table class="kade-table">
         <thead>
             <tr>
@@ -49,7 +51,7 @@
             <tr>
                 <td>
                     <div class="cell-client">
-                        <x-avatar :name="$group->name" tone="gold" />
+                        <x-avatar :name="$group->name" />
                         <div>
                             <strong>{{ $group->name }}</strong>
                             <small>{{ $group->code ?? '—' }} · {{ Str::limit($group->description ?? 'No description', 40) }}</small>

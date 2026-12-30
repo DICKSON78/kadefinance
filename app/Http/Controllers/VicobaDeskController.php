@@ -16,6 +16,8 @@ use App\Models\VicobaShareMove;
 use App\Models\VicobaShareOut;
 use App\Models\VicobaTerm;
 use App\Models\VicobaTransfer;
+use App\Services\ListCards;
+use App\Services\PdfPaper;
 use App\Services\SubscriptionService;
 use App\Services\VicobaMoney;
 use App\Services\VicobaPapers;
@@ -23,7 +25,6 @@ use App\Services\VicobaReports;
 use App\Services\VicobaShareOuts;
 use App\Support\Tenant;
 use Carbon\CarbonImmutable;
-use Dompdf\Dompdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
@@ -47,10 +48,10 @@ class VicobaDeskController extends Controller
         $groups = Group::where('is_vicoba', true)->with('branch')
             ->withCount(['vicobaMembers as members_count' => fn (Builder $query) => $query->where('is_active', true), 'meetings'])
             ->withSum('vicobaMembers as shares_total', 'share_capital')->withSum('openVicobaLoans as owed_total', 'balance')->withMax('meetings as last_meeting', 'meeting_date')
-            ->when($request->query('q'), fn (Builder $query, string $text) => $query->where(fn (Builder $any) => $any->where('name', 'like', "%{$text}%")->orWhere('code', 'like', "%{$text}%")))
-            ->orderBy('name')->paginate(20)->withQueryString();
+            ->searched($request->query('q'))
+            ->orderBy('name')->listing(search: false);
 
-        return view('vicoba.groups', ['groups' => $groups]);
+        return view('vicoba.groups', ['cards' => app(ListCards::class)->vicobaGroups(Group::where('is_vicoba', true)->pluck('id')->all()), 'groups' => $groups]);
     }
 
     public function members(Request $request): View
@@ -58,10 +59,9 @@ class VicobaDeskController extends Controller
         $scope = $this->scope($request);
         $members = VicobaMember::whereIn('group_id', $scope['ids'])->with(['client', 'group'])
             ->withSum(['loans as owed' => fn (Builder $query) => $query->where('status', 'Open')], 'balance')
-            ->when($request->query('q'), fn (Builder $query, string $text) => $query->where(fn (Builder $any) => $any->where('member_no', 'like', "%{$text}%")
-                ->orWhereHas('client', fn (Builder $client) => $client->where(fn (Builder $name) => $name->where('first_name', 'like', "%{$text}%")->orWhere('last_name', 'like', "%{$text}%")->orWhere('phone', 'like', "%{$text}%")))))
+            ->searched($request->query('q'))
             ->when($request->query('status') === 'left', fn (Builder $query) => $query->where('is_active', false), fn (Builder $query) => $query->when($request->query('status') !== 'all', fn (Builder $active) => $active->where('is_active', true)))
-            ->orderBy('group_id')->orderBy('member_no')->paginate(30)->withQueryString();
+            ->orderBy('group_id')->orderBy('member_no')->listing(search: false);
         $all = VicobaMember::whereIn('group_id', $scope['ids']);
 
         return view('vicoba.members', $scope + ['members' => $members, 'counts' => [
@@ -88,7 +88,7 @@ class VicobaDeskController extends Controller
         $scope = $this->scope($request);
         $terms = VicobaTerm::whereIn('group_id', $scope['ids'])->with(['member.client', 'group'])->orderByDesc('started_on')->orderByDesc('id')->get();
 
-        return view('vicoba.leaders', $scope + ['now' => $terms->whereNull('ended_on')->sortBy(fn (VicobaTerm $term) => [$term->group->name, array_search($term->role, VicobaTerm::ROLES, true)])->values(),
+        return view('vicoba.leaders', $scope + ['cards' => app(ListCards::class)->vicobaLeaders($scope['ids']), 'now' => $terms->whereNull('ended_on')->sortBy(fn (VicobaTerm $term) => [$term->group->name, array_search($term->role, VicobaTerm::ROLES, true)])->values(),
             'before' => $terms->whereNotNull('ended_on')->take(50)->values(), 'members' => $this->people($scope['ids'])]);
     }
 
@@ -96,10 +96,10 @@ class VicobaDeskController extends Controller
     {
         $scope = $this->scope($request);
         $meetings = VicobaMeeting::whereIn('group_id', $scope['ids'])->with('group')->withCount(['attendance as came' => fn (Builder $query) => $query->whereIn('status', ['Present', 'Late']), 'attendance as listed'])
-            ->orderByDesc('meeting_date')->orderByDesc('id')->paginate(25)->withQueryString();
+            ->orderByDesc('meeting_date')->orderByDesc('id')->listing();
         $next = $scope['groups']->whereIn('id', $scope['ids'])->where('cycle_status', 'Active')->map(fn (Group $group) => ['group' => $group, 'day' => $group->nextMeeting()])->sortBy('day')->values();
 
-        return view('vicoba.meetings', $scope + ['meetings' => $meetings, 'next' => $next]);
+        return view('vicoba.meetings', $scope + ['cards' => app(ListCards::class)->vicobaMeetings($scope['ids']), 'meetings' => $meetings, 'next' => $next]);
     }
 
     public function meeting(VicobaMeeting $meeting): View
@@ -158,7 +158,7 @@ class VicobaDeskController extends Controller
         return view('vicoba.loans', $scope + [
             'tab' => $tab, 'open' => $open, 'late' => $late, 'people' => $this->people($scope['ids']),
             'requests' => VicobaLoanRequest::whereIn('group_id', $scope['ids'])->with(['member.client', 'group', 'decider'])->orderByRaw("case status when 'Waiting' then 0 when 'Approved' then 1 else 2 end")->latest('id')->limit(60)->get(),
-            'closed' => $tab === 'closed' ? VicobaLoan::whereIn('group_id', $scope['ids'])->where('status', '!=', 'Open')->with(['member.client', 'group'])->latest('closed_at')->paginate(25)->withQueryString() : null,
+            'closed' => $tab === 'closed' ? VicobaLoan::whereIn('group_id', $scope['ids'])->where('status', '!=', 'Open')->with(['member.client', 'group'])->latest('closed_at')->listing() : null,
         ]);
     }
 
@@ -176,7 +176,7 @@ class VicobaDeskController extends Controller
         $fines = VicobaFine::whereIn('group_id', $scope['ids'])->with(['member.client', 'group', 'meeting']);
 
         return view('vicoba.fines', $scope + [
-            'fines' => (clone $fines)->when($request->query('show') !== 'all', fn (Builder $query) => $query->where('status', 'Open'))->latest('fined_on')->latest('id')->paginate(30)->withQueryString(),
+            'fines' => (clone $fines)->when($request->query('show') !== 'all', fn (Builder $query) => $query->where('status', 'Open'))->latest('fined_on')->latest('id')->listing(),
             'owed' => (float) (clone $fines)->where('status', 'Open')->get()->sum(fn (VicobaFine $fine) => $fine->owed()), 'open' => (clone $fines)->where('status', 'Open')->count(),
             'paid' => (float) VicobaFundLedger::whereIn('group_id', $scope['ids'])->where('type', 'Fine')->sum('amount'),
             'waived' => (float) (clone $fines)->where('status', 'Waived')->get()->sum(fn (VicobaFine $fine) => $fine->amount - $fine->paid), 'people' => $this->people($scope['ids']),
@@ -193,7 +193,7 @@ class VicobaDeskController extends Controller
             'given' => (float) (clone $ledger)->where('type', 'Social_Fund_Out')->sum('amount'), 'brought' => (float) (clone $ledger)->where('type', 'Social_Fund')->sum('amount'),
             'helped' => (clone $ledger)->where('type', 'Social_Fund_Out')->distinct()->count('member_id'),
             'byReason' => (clone $ledger)->where('type', 'Social_Fund_Out')->get()->groupBy(fn (VicobaFundLedger $row) => $row->category ?? 'Other need')->map(fn ($rows) => (float) $rows->sum('amount'))->sortDesc(),
-            'payouts' => (clone $ledger)->where('type', 'Social_Fund_Out')->with(['member.client', 'group'])->latest('happened_on')->latest('id')->paginate(25)->withQueryString(), 'people' => $this->people($scope['ids']),
+            'payouts' => (clone $ledger)->where('type', 'Social_Fund_Out')->with(['member.client', 'group'])->latest('happened_on')->latest('id')->listing(), 'people' => $this->people($scope['ids']),
         ]);
     }
 
@@ -203,7 +203,7 @@ class VicobaDeskController extends Controller
 
         return view('vicoba.box', $scope + [
             'held' => $scope['groups']->whereIn('id', $scope['ids'])->values(),
-            'transfers' => VicobaTransfer::whereIn('group_id', $scope['ids'])->with('group')->latest('moved_on')->latest('id')->paginate(25)->withQueryString(),
+            'transfers' => VicobaTransfer::whereIn('group_id', $scope['ids'])->with('group')->latest('moved_on')->latest('id')->listing(),
             'counts' => VicobaMeeting::whereIn('group_id', $scope['ids'])->whereNotNull('cash_counted')->with('group')->orderByDesc('meeting_date')->orderByDesc('id')->limit(12)->get(),
         ]);
     }
@@ -217,7 +217,7 @@ class VicobaDeskController extends Controller
             'in' => (float) (clone $rows)->where('direction', 'in')->sum('amount'), 'out' => (float) (clone $rows)->where('direction', 'out')->sum('amount'),
             'borrowed' => (float) $scope['groups']->whereIn('id', $scope['ids'])->sum('borrowed'),
             'costs' => (clone $rows)->where('direction', 'out')->whereNotIn('category', VicobaMoney::BORROWING)->get()->groupBy(fn (VicobaFundLedger $row) => $row->category ?? 'Other money out')->map(fn ($part) => (float) $part->sum('amount'))->sortDesc(),
-            'entries' => (clone $rows)->with('group')->latest('happened_on')->latest('id')->paginate(25)->withQueryString(),
+            'entries' => (clone $rows)->with('group')->latest('happened_on')->latest('id')->listing(),
         ]);
     }
 
@@ -225,11 +225,11 @@ class VicobaDeskController extends Controller
     {
         $scope = $this->scope($request);
 
-        return view('vicoba.share_outs', $scope + [
+        return view('vicoba.share_outs', $scope + ['cards' => app(ListCards::class)->vicobaShareOuts($scope['ids']),
             'running' => $scope['groups']->whereIn('id', $scope['ids'])->where('cycle_status', 'Active')->map(fn (Group $group) => ['group' => $group, 'plan' => $service->preview($group),
                 'ends' => ($group->cycle_started_at ?? $group->created_at)->toImmutable()->addMonths((int) $group->config['cycle_months'])])->values(),
             'ended' => $scope['groups']->whereIn('id', $scope['ids'])->where('cycle_status', '!=', 'Active')->values(),
-            'past' => VicobaShareOut::whereIn('group_id', $scope['ids'])->with('group')->withCount('lines')->latest('shared_on')->latest('id')->paginate(20)->withQueryString(),
+            'past' => VicobaShareOut::whereIn('group_id', $scope['ids'])->with('group')->withCount('lines')->latest('shared_on')->latest('id')->listing(),
         ]);
     }
 
@@ -258,7 +258,7 @@ class VicobaDeskController extends Controller
         $data = $scope + ['group' => $group, 'start' => $start, 'report' => $group ? $reports->quarter($group, $start) : null];
 
         if ($group && $request->query('view') === 'pdf') {
-            $pdf = new Dompdf(['defaultFont' => 'dejavu sans']);
+            return PdfPaper::show('vicoba.quarter_pdf', $data, 'VICOBA_'.$group->code.'_'.$start->year.'_Q'.$start->quarter.'.pdf');
             $pdf->loadHtml(view('vicoba.quarter_pdf', $data)->render());
             $pdf->setPaper('A4');
             $pdf->render();

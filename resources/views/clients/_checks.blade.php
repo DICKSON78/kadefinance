@@ -1,6 +1,5 @@
 {{-- Who the client is, and what credit bureaus say. --}}
 @php $last = $client->checks->first(); $reports = $client->bureauReports; $report = $reports->first(); $manage = auth()->user()->can('clients.manage'); $credit = auth()->user()->can('credit.manage'); @endphp
-<div id="checks" class="scroll-mt-24"></div>
 <x-section icon="ph-identification-card" title="Identity">
     @if($last)
         <div class="flex justify-between items-start gap-3 text-sm"><div><p class="font-medium">{{ $last->passed ? 'Checked' : 'Not proved' }} on {{ $last->checked_on->format('d M Y') }}</p><p class="text-gray-600">{{ $last->risk }} risk, again on {{ $last->next_on->format('d M Y') }}. {{ $last->author?->name }}</p>@if($last->note)<p class="mt-1">{{ $last->note }}</p>@endif</div><span class="badge badge-{{ ! $last->passed ? 'red' : ($last->next_on->lt(today()) ? 'amber' : 'green') }} shrink-0">{{ ! $last->passed ? 'Not proved' : ($last->next_on->lt(today()) ? 'Due again' : 'Checked') }}</span></div>

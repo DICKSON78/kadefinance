@@ -21,7 +21,7 @@ class WorkingDayController extends Controller
     {
         return view('settings.working_days', [
             'settings' => WorkingDays::settings(Tenant::require()), 'branches' => Branch::orderBy('name')->get(['id', 'name']),
-            'holidays' => Holiday::with('branch')->orderByDesc('starts_on')->paginate(25),
+            'holidays' => Holiday::with('branch')->orderByDesc('starts_on')->listing(),
         ]);
     }
 

@@ -9,11 +9,12 @@
 </x-page-head>
 
 @if($groups->isEmpty()) @include('vicoba._none') @else
+<x-stat-cards :cards="$cards" />
 @if($chosen)
 <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     @foreach(['Chairperson', 'Secretary', 'Treasurer', 'Internal controller'] as $role)
         @php $holder = $now->firstWhere('role', $role); @endphp
-        <section class="card p-4"><p class="text-sm text-gray-600">{{ $role }}</p><p class="font-semibold mt-1">{{ $holder?->member?->name ?? 'Nobody yet' }}</p>@if($holder)<p class="text-sm text-gray-500">{{ $holder->member->client?->phone }}</p>@endif</section>
+        <section class="card p-4"><p class="text-sm text-gray-600">{{ $role }}</p><div class="flex items-center gap-3 mt-2">@if($holder)<x-avatar :name="$holder->member->name" />@endif<div class="min-w-0"><p class="font-semibold">{{ $holder?->member?->name ?? 'Nobody yet' }}</p>@if($holder)<p class="text-sm text-gray-500">{{ $holder->member->client?->phone }}</p>@endif</div></div></section>
     @endforeach
 </div>
 @endif
@@ -24,7 +25,7 @@
             @php $ends = $term->started_on->copy()->addMonths((int) $term->group->config['leader_months']); @endphp
             <tr><td class="font-medium">{{ $term->member->name }}</td>@unless($chosen)<td>{{ $term->group->name }}</td>@endunless<td>{{ $term->role }}</td><td>{{ $term->started_on->format('d M Y') }}</td>
                 <td>{{ $ends->format('d M Y') }} @if($ends->isPast())<span class="badge badge-amber">Election due</span>@endif</td>
-                <td class="text-right"><form method="POST" action="{{ route('vicoba.leaders.appoint') }}" data-confirm="Take the post of {{ $term->role }} from {{ $term->member->name }}?">@csrf<input type="hidden" name="member_id" value="{{ $term->member_id }}"><input type="hidden" name="role" value="Member"><input type="hidden" name="day" value="{{ today()->toDateString() }}"><button type="submit" class="kade-btn kade-btn-outline kade-btn-xs">End the term</button></form></td></tr>
+                <td class="text-right"><form method="POST" action="{{ route('vicoba.leaders.appoint') }}" data-confirm="Take the post of {{ $term->role }} from {{ $term->member->name }}?">@csrf<input type="hidden" name="member_id" value="{{ $term->member_id }}"><input type="hidden" name="role" value="Member"><input type="hidden" name="day" value="{{ today()->toDateString() }}"><button type="submit" class="kade-btn kade-btn-outline kade-btn-xs"><i class="ph ph-flag-checkered"></i> End the term</button></form></td></tr>
         @empty
             <tr><td colspan="6"><x-empty icon="ph-crown-simple" title="No leaders yet" subtitle="Record who the members elected." /></td></tr>
         @endforelse

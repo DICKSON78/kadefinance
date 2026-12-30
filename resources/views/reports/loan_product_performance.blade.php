@@ -16,6 +16,8 @@
     <button onclick="window.print()" class="kade-btn kade-btn-outline no-print"><i class="ph ph-printer"></i> Print</button>
 </div>
 
+<x-stat-cards :cards="$cards" />
+
 <div class="card">
     <div class="overflow-x-auto">
         <table class="kade-table">
