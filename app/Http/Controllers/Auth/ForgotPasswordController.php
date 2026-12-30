@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Mail\Auth\PasswordResetMail;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 
 class ForgotPasswordController extends Controller
 {
@@ -29,18 +31,21 @@ class ForgotPasswordController extends Controller
         $user = User::where('email', $request->email)->first();
 
         if ($user) {
-            $token = Str::random(64);
+            // After the answer has gone out: the wait would tell a stranger that this email has an account.
+            defer(function () use ($user): void {
+                $token = Str::random(64);
 
-            DB::table('password_reset_tokens')->updateOrInsert(
-                ['email' => $user->email],
-                ['token' => Hash::make($token), 'created_at' => now()]
-            );
+                DB::table('password_reset_tokens')->updateOrInsert(
+                    ['email' => $user->email],
+                    ['token' => Hash::make($token), 'created_at' => now()]
+                );
 
-            Mail::to($user->email)->send(new PasswordResetMail(
-                token: $token,
-                email: $user->email,
-                name: $user->name,
-            ));
+                Mail::to($user->email)->send(new PasswordResetMail(
+                    token: $token,
+                    email: $user->email,
+                    name: $user->name,
+                ));
+            });
         }
 
         return back()->with('status', 'If that email address exists, we have emailed you a password reset link.');
@@ -49,6 +54,7 @@ class ForgotPasswordController extends Controller
     public function showResetForm(string $token)
     {
         $email = request('email');
+
         return view('auth.reset', ['token' => $token, 'email' => $email]);
     }
 
@@ -57,7 +63,7 @@ class ForgotPasswordController extends Controller
         $request->validate([
             'email' => ['required', 'email'],
             'token' => ['required', 'string'],
-            'password' => ['required', 'string', 'min:8', 'confirmed', 'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/'],
+            'password' => ['required', 'string', 'confirmed', Password::defaults()],
         ]);
 
         $row = DB::table('password_reset_tokens')->where('email', $request->email)->first();
@@ -66,15 +72,16 @@ class ForgotPasswordController extends Controller
             return back()->withErrors(['email' => 'This password reset link is invalid.']);
         }
 
-        if ($row->created_at && \Carbon\Carbon::parse($row->created_at)->lt(now()->subMinutes($this->expiresMinutes))) {
+        if ($row->created_at && Carbon::parse($row->created_at)->lt(now()->subMinutes($this->expiresMinutes))) {
             DB::table('password_reset_tokens')->where('email', $request->email)->delete();
+
             return back()->withErrors(['email' => 'This password reset link has expired. Please request a new one.']);
         }
 
         $user = User::where('email', $request->email)->first();
 
         if (! $user) {
-            return back()->withErrors(['email' => 'We could not find an account with that email address.']);
+            return back()->withErrors(['email' => 'This password reset link is invalid.']);
         }
 
         $user->update(['password' => Hash::make($request->password)]);

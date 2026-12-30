@@ -44,7 +44,7 @@ class GoLiveTest extends TestCase
     private function user(string $type, string $email): User
     {
         return User::create([
-            'name' => $type, 'username' => strstr($email, '@', true), 'email' => $email, 'password' => 'Secret123',
+            'name' => $type, 'username' => strstr($email, '@', true), 'email' => $email, 'password' => 'Ndizi-Mbivu-7',
             'account_type' => $type, 'institution_id' => $this->institution->id, 'is_active' => true,
         ]);
     }
@@ -97,7 +97,7 @@ class GoLiveTest extends TestCase
         $this->actingAs($this->director)->post(route('users.two_factor.start'), ['password' => 'wrong'])->assertSessionHasErrors('password');
         $this->assertNull($this->director->fresh()->two_factor_secret);
 
-        $this->post(route('users.two_factor.start'), ['password' => 'Secret123'])->assertSessionHasNoErrors();
+        $this->post(route('users.two_factor.start'), ['password' => 'Ndizi-Mbivu-7'])->assertSessionHasNoErrors();
         $secret = $this->director->fresh()->two_factor_secret;
         $this->get(route('users.profile'))->assertOk()->assertSee(trim(chunk_split($secret, 4, ' ')));
 
@@ -113,7 +113,7 @@ class GoLiveTest extends TestCase
     {
         $this->turnOnTwoFactor($this->director);
 
-        $this->post(route('login.post'), ['email' => 'director@live.test', 'password' => 'Secret123'])->assertRedirect(route('login.code'));
+        $this->post(route('login.post'), ['email' => 'director@live.test', 'password' => 'Ndizi-Mbivu-7'])->assertRedirect(route('login.code'));
         $this->assertGuest();
         $this->get(route('login.code'))->assertOk();
         $this->post(route('login.code.post'), ['code' => '000000x'])->assertSessionHasErrors('code');
@@ -149,7 +149,7 @@ class GoLiveTest extends TestCase
     public function test_guessing_codes_is_stopped(): void
     {
         $this->turnOnTwoFactor($this->director);
-        $this->post(route('login.post'), ['email' => 'director@live.test', 'password' => 'Secret123']);
+        $this->post(route('login.post'), ['email' => 'director@live.test', 'password' => 'Ndizi-Mbivu-7']);
 
         foreach (range(1, 5) as $try) {
             $this->post(route('login.code.post'), ['code' => 'nope'.$try])->assertStatus(302);

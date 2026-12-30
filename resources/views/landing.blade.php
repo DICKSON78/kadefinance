@@ -16,8 +16,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/regular/style.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/fill/style.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/regular/style.css" integrity="sha384-6p9AefaqUhEVheRlj1mpAkbngHXy9mbYMrIdcIt4Jlc9lOLIablJq3bBsLOjGwZ7" crossorigin="anonymous">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/fill/style.css" integrity="sha384-pPVoXE8ft+zxKtxIDDI7SfTK6y95NHm4qa+hKEg/hs8VkjW5IP+9/dGOPCbDpUPl" crossorigin="anonymous">
     @vite(['resources/css/app.css', 'resources/js/app.js', 'resources/js/site.js'])
 </head>
 @php
@@ -86,7 +86,9 @@
                             <div style="--w:{{ $loop->index }}"><i class="ph-fill {{ $icon }} is-{{ $tone }}"></i><span>{{ $label }}<small>Just now</small></span><b>{{ $sum }}</b></div>
                         @endforeach
                     </div>
-                    <div class="piece-lift" aria-hidden="true"><strong><i class="ph-fill ph-trend-up"></i> Money collected</strong><svg viewBox="0 0 200 70"><path class="is-area" d="M4 60C30 56 40 44 62 46s34-18 56-16 30-20 78-24V70H4Z"/><path d="M4 60C30 56 40 44 62 46s34-18 56-16 30-20 78-24" pathLength="1"/></svg></div>
+                    <div class="piece-lift" aria-hidden="true"><strong><i class="ph-fill ph-chart-donut"></i> Money collected</strong>
+                        <div class="piece-lift-row"><div class="piece-donut"><svg viewBox="0 0 42 42"><circle cx="21" cy="21" r="15.9"/><circle cx="21" cy="21" r="15.9" pathLength="100" style="--part:81;--from:0;stroke:#1B3A39"/><circle cx="21" cy="21" r="15.9" pathLength="100" style="--part:19;--from:-81;stroke:#E2683C"/></svg><b>3.19M</b></div><p><span style="--c:#1B3A39">Principal <b>81%</b></span><span style="--c:#E2683C">Interest <b>19%</b></span></p></div>
+                    </div>
                     <ul class="piece-dots" aria-hidden="true">@foreach(['ph-bank', 'ph-scales', 'ph-shield-check', 'ph-chart-donut'] as $icon)<li><i class="ph-fill {{ $icon }}"></i></li>@endforeach</ul>
                 </div>
                 @foreach($scenes as $scene)

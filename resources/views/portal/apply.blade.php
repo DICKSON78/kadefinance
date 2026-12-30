@@ -2,7 +2,7 @@
 @section('title', __('Ask for a loan'))
 @section('content')
 @if(session('sent'))
-    <section class="card p-6 text-center"><i class="ph ph-check-circle text-5xl text-[#2F5D5B]"></i><h1 class="text-xl font-semibold mt-3">{{ __('We have received it. We will call you.') }}</h1><p class="mt-2 text-gray-600">{{ __('Keep your phone on, and have your ID ready.') }}</p></section>
+    <section class="card p-6 text-center"><span class="mark mark-success text-6xl" aria-hidden="true"><i class="ph-fill ph-seal-check"></i></span><h1 class="text-xl font-semibold mt-3">{{ __('We have received it. We will call you.') }}</h1><p class="mt-2 text-gray-600">{{ __('Keep your phone on, and have your ID ready.') }}</p></section>
 @else
     <h1 class="text-2xl font-semibold mb-1">{{ __('Ask for a loan') }}</h1><p class="text-gray-600 mb-5">{{ __('Write a few details and we will call you. It costs nothing.') }}</p>
     <section class="card p-5"><form method="POST" action="{{ route('apply.send', ['code' => $institution->code, 'by' => request('by')]) }}" class="space-y-4">@csrf

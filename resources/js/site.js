@@ -52,6 +52,15 @@ if (story) {
         const picture = film.querySelector('img[data-src]');
         if (picture) { picture.src = isSmall ? picture.dataset.srcSmall : picture.dataset.src; delete picture.dataset.src; }
     };
+    // The pictures of the later scenes come one after another while the opening is read, so none is missing on a slow line.
+    const fetchNext = () => {
+        const film = films.find(one => one.querySelector('img[data-src]'));
+        if (! film) { return; }
+        const picture = film.querySelector('img');
+        ['load', 'error'].forEach(end => picture.addEventListener(end, fetchNext, { once: true }));
+        dress(film);
+    };
+    addEventListener('load', () => setTimeout(fetchNext, 600));
     const roll = on => {
         if (on) { video.src || (video.src = isSmall ? video.dataset.small : video.dataset.large); video.play().catch(() => {}); } else { video.pause(); }
     };

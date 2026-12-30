@@ -37,6 +37,11 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->append(SecurityHeaders::class);
 
+        // Links in emails are made from the address that was asked for, so a made-up one is refused.
+        $middleware->trustHosts();
+        // A new password ends every other session of the same user.
+        $middleware->authenticateSessions();
+
         $middleware->appendToGroup('web', [
             TenantMiddleware::class,
             SaveFormOnce::class,

@@ -40,7 +40,7 @@
 
         <x-section icon="ph-lock-key" title="Sign-in" :subtitle="$editing ? 'Leave the password empty to keep the old one' : null">
             <div class="grid sm:grid-cols-2 gap-5">
-                <x-field :label="$editing ? 'New password' : 'Password'" name="password" :required="! $editing" :error="$errors->first('password')" hint="At least 8 characters with a small letter, a capital letter and a number."><x-form.input type="password" name="password" id="password" autocomplete="new-password" :required="! $editing" /></x-field>
+                <x-field :label="$editing ? 'New password' : 'Password'" name="password" :required="! $editing" :error="$errors->first('password')" hint="At least 10 characters with a small letter, a capital letter and a number."><x-form.input type="password" name="password" id="password" autocomplete="new-password" :required="! $editing" /></x-field>
                 <x-field label="Password again" name="password_confirmation" :required="! $editing"><x-form.input type="password" name="password_confirmation" id="password_confirmation" autocomplete="new-password" :required="! $editing" /></x-field>
                 <label class="reg-option sm:col-span-2"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" @checked(old('is_active', $user->is_active ?? true)) class="rounded border-gray-300"><span><b>Can sign in</b><span class="block text-sm text-gray-600 mt-0.5">Untick it when the person leaves. Their work stays in the records.</span></span></label>
             </div>

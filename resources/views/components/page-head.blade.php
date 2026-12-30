@@ -6,9 +6,9 @@
             </a>
         @endif
         <div>
-            <h1>{!! $title !!}</h1>
+            <h1>{!! e($title, false) !!}</h1>
             @if(isset($subtitle) && $subtitle)
-                <p class="subtitle">{!! $subtitle !!}</p>
+                <p class="subtitle">{!! e($subtitle, false) !!}</p>
             @endif
         </div>
     </div>

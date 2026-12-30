@@ -134,7 +134,7 @@
             password: '', again: '', shown: false,
 
             get checks() {
-                return [['8 characters', this.password.length >= 8], ['A capital and a small letter', /[a-z]/.test(this.password) && /[A-Z]/.test(this.password)], ['A number', /\d/.test(this.password)], ['Both the same', this.password !== '' && this.password === this.again]];
+                return [['10 characters', this.password.length >= 10], ['A capital and a small letter', /[a-z]/.test(this.password) && /[A-Z]/.test(this.password)], ['A number', /\d/.test(this.password)], ['Both the same', this.password !== '' && this.password === this.again]];
             },
 
             // The first field of a step the browser itself would refuse.

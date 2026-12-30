@@ -6,7 +6,7 @@
     <link rel="icon" type="image/svg+xml" href="/images/mark.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/regular/style.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/regular/style.css" integrity="sha384-6p9AefaqUhEVheRlj1mpAkbngHXy9mbYMrIdcIt4Jlc9lOLIablJq3bBsLOjGwZ7" crossorigin="anonymous">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="bg-[#F6F7FB] min-h-screen flex flex-col">
@@ -25,8 +25,8 @@
         </div></nav>
     @endif
     <main class="max-w-3xl w-full mx-auto px-4 py-6 flex-1">
-        @if(session('success'))<div class="notice notice-info mb-4" role="status"><span>{{ session('success') }}</span></div>@endif
-        @if($errors->any())<div class="notice notice-danger mb-4" role="alert"><span>{{ implode(' ', array_unique($errors->all())) }}</span></div>@endif
+        @if(session('success'))<div class="notice notice-info mb-4" role="status"><span class="mark mark-success text-xl" aria-hidden="true"><i class="ph-fill ph-seal-check"></i></span><span>{{ session('success') }}</span></div>@endif
+        @if($errors->any())<div class="notice notice-danger mb-4" role="alert"><span class="mark mark-error text-xl" aria-hidden="true"><i class="ph-fill ph-x-circle"></i></span><span>{{ implode(' ', array_unique($errors->all())) }}</span></div>@endif
         @yield('content')
     </main>
     <footer class="max-w-3xl w-full mx-auto px-4 py-6 text-sm text-gray-600">{{ $institution->name }}{{ $institution->phone ? ', '.$institution->phone : '' }}</footer>

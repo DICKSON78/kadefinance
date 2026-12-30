@@ -246,7 +246,7 @@ class ModuleGapsTest extends TestCase
     {
         $role = Role::where('code', 'cashier')->sole();
         $this->post(route('users.store'), [
-            'name' => 'Asha', 'email' => 'asha@test.example', 'phone' => '0700000000', 'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'role_id' => $role->id, 'is_active' => 1,
+            'name' => 'Asha', 'email' => 'asha@test.example', 'phone' => '0700000000', 'password' => 'Ndizi-Mbivu-7', 'password_confirmation' => 'Ndizi-Mbivu-7', 'role_id' => $role->id, 'is_active' => 1,
         ])->assertSessionHasNoErrors();
 
         $this->assertSame('0700000000', User::where('email', 'asha@test.example')->sole()->phone);

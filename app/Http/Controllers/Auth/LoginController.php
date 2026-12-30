@@ -9,7 +9,10 @@ use App\Services\TwoFactor;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 
 class LoginController extends Controller
 {
@@ -34,7 +37,8 @@ class LoginController extends Controller
 
         $user = User::where('email', $credentials['email'])->first();
 
-        if (! $user || ! password_verify($credentials['password'], $user->password)) {
+        // An unknown email takes as long as a known one, so the time tells nobody which addresses have an account.
+        if (! Hash::check($credentials['password'], $user->password ?? $this->nobodysPassword()) || ! $user) {
             return back()
                 ->withErrors(['email' => 'Invalid credentials. Please try again.'])
                 ->withInput($request->only('email'));
@@ -54,6 +58,12 @@ class LoginController extends Controller
         }
 
         return $this->signIn($request, $user);
+    }
+
+    /** The hash of a password nobody knows, as slow to check as a real one. */
+    private function nobodysPassword(): string
+    {
+        return Cache::remember('login.nobody', now()->addMonth(), fn (): string => Hash::make(Str::random(40)));
     }
 
     public function showCodeForm(Request $request)
@@ -128,7 +138,7 @@ class LoginController extends Controller
     {
         $request->validate([
             'old_password' => ['required'],
-            'new_password' => ['required', 'string', 'min:8', 'confirmed', 'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/'],
+            'new_password' => ['required', 'string', 'confirmed', Password::defaults()],
         ]);
 
         $user = Auth::user();
@@ -137,6 +147,7 @@ class LoginController extends Controller
         }
 
         $user->update(['password' => Hash::make($request->new_password)]);
+        $request->session()->regenerate();
 
         AuditLog::create([
             'user_id' => $user->id,
@@ -148,6 +159,6 @@ class LoginController extends Controller
             'institution_id' => $user->institution_id,
         ]);
 
-        return back()->with('success', 'Password changed successfully.');
+        return back()->with('success', 'Password changed. Any other computer or phone that was signed in as you has been signed out.');
     }
 }

@@ -38,7 +38,7 @@ class OwnRoleTest extends TestCase
     private function staffWith(Role $role): User
     {
         $email = uniqid().'@test.example';
-        $this->post(route('users.store'), ['name' => 'Staff', 'email' => $email, 'password' => 'Password1', 'password_confirmation' => 'Password1', 'role_id' => $role->id])->assertSessionHasNoErrors();
+        $this->post(route('users.store'), ['name' => 'Staff', 'email' => $email, 'password' => 'Ndizi-Mbivu-7', 'password_confirmation' => 'Ndizi-Mbivu-7', 'role_id' => $role->id])->assertSessionHasNoErrors();
 
         return User::where('email', $email)->sole();
     }
@@ -69,8 +69,8 @@ class OwnRoleTest extends TestCase
         $this->actingAs($clerk);
 
         $this->post(route('users.roles.store'), ['name' => 'Mine', 'abilities' => ['savings.view', 'loans.writeoff']])->assertSessionHasErrors('abilities.1');
-        $this->post(route('users.store'), ['name' => 'X', 'email' => 'x@test.example', 'password' => 'Password1', 'password_confirmation' => 'Password1', 'role_id' => $directorRole->id])->assertSessionHasErrors('role_id');
-        $this->put(route('users.update', $this->director), ['name' => 'D', 'email' => $this->director->email, 'password' => 'Password2', 'password_confirmation' => 'Password2', 'role_id' => $directorRole->id])->assertForbidden();
+        $this->post(route('users.store'), ['name' => 'X', 'email' => 'x@test.example', 'password' => 'Ndizi-Mbivu-7', 'password_confirmation' => 'Ndizi-Mbivu-7', 'role_id' => $directorRole->id])->assertSessionHasErrors('role_id');
+        $this->put(route('users.update', $this->director), ['name' => 'D', 'email' => $this->director->email, 'password' => 'Ndizi-Mbivu-8', 'password_confirmation' => 'Ndizi-Mbivu-8', 'role_id' => $directorRole->id])->assertForbidden();
         $this->put(route('users.update', $clerk), ['name' => 'C', 'email' => $clerk->email, 'role_id' => $directorRole->id])->assertSessionHasErrors('role_id');
         $this->assertNotContains('loans.writeoff', Abilities::of($clerk->fresh()));
     }
@@ -112,7 +112,7 @@ class OwnRoleTest extends TestCase
         $stranger = $this->createStaff($other, 'Director');
         $this->actingAs($stranger)->get(route('users.roles.edit', $role))->assertNotFound();
         $this->get(route('users.create'))->assertOk()->assertDontSee('Branch manager');
-        $this->post(route('users.store'), ['name' => 'X', 'email' => 'x@test.example', 'password' => 'Password1', 'password_confirmation' => 'Password1', 'role_id' => $role->id])->assertSessionHasErrors('role_id');
+        $this->post(route('users.store'), ['name' => 'X', 'email' => 'x@test.example', 'password' => 'Ndizi-Mbivu-7', 'password_confirmation' => 'Ndizi-Mbivu-7', 'role_id' => $role->id])->assertSessionHasErrors('role_id');
         $worker = $this->createStaff($other, 'Nobody');
         $worker->roles()->attach($role);
         $this->assertSame([], Abilities::of($worker->fresh()));

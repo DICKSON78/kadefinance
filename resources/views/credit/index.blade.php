@@ -27,12 +27,6 @@
     </div>
 </div>
 
-@if(session('success'))
-    <div class="mb-6 rounded-xl px-4 py-3" style="background:#f0fdf4; border:1px solid #bbf7d0;">
-        <p class="text-sm" style="color:#15803d;">{{ session('success') }}</p>
-    </div>
-@endif
-
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <!-- Client selector -->
     <div class="lg:col-span-1 space-y-6">

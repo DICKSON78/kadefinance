@@ -3,7 +3,7 @@
 <div {{ $attributes->merge(['class' => 'relative']) }}><canvas role="img" aria-label="{{ $title }}" data-chart="{{ json_encode(['type' => $type, 'labels' => collect($labels)->values(), 'sets' => collect($sets)->map(fn ($set) => ['values' => collect($set['values'])->values()] + $set)->values(), 'unit' => $unit ?? ($money ? 'money' : null)]) }}"></canvas></div>
 @once
     @push('scripts')
-        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4" crossorigin="anonymous"></script>
         <script>
             Chart.defaults.font.family = 'Poppins, sans-serif';
             Chart.defaults.color = '#5C6478';

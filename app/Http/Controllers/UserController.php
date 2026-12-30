@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 
 class UserController extends Controller
 {
@@ -56,7 +57,7 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'username' => ['nullable', 'string', 'max:50', 'unique:users'],
             'email' => ['required', 'email', 'unique:users'],
-            'password' => ['required', 'string', 'min:8', 'confirmed', 'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/'],
+            'password' => ['required', 'string', 'confirmed', Password::defaults()],
             'phone' => ['nullable', 'string', 'max:20'],
             'branch_id' => ['nullable', 'required_if_accepted:branch_only', Tenant::exists('branches')],
             'is_active' => ['nullable', 'boolean'],
@@ -111,7 +112,7 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'username' => ['nullable', 'string', 'max:50', "unique:users,username,{$user->id}"],
             'email' => ['required', 'email', "unique:users,email,{$user->id}"],
-            'password' => ['nullable', 'string', 'min:8', 'confirmed', 'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/'],
+            'password' => ['nullable', 'string', 'confirmed', Password::defaults()],
             'phone' => ['nullable', 'string', 'max:20'],
             'branch_id' => ['nullable', 'required_if_accepted:branch_only', Tenant::exists('branches')],
             'is_active' => ['nullable', 'boolean'],

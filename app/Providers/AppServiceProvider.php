@@ -157,6 +157,7 @@ use App\Models\VicobaTransfer;
 use App\Models\WebhookDelivery;
 use App\Models\WebhookEndpoint;
 use App\Models\YearClosing;
+use App\Rules\NotCommonPassword;
 use App\Services\Approvals;
 use App\Services\Messenger;
 use App\Services\SmsService;
@@ -175,6 +176,8 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -412,8 +415,24 @@ class AppServiceProvider extends ServiceProvider
         Builder::macro('searched', fn (?string $text): Builder => Lists::search($this, $text));
 
         RateLimiter::for('login', function (Request $request) {
-            return Limit::perMinute(5)->by($request->input('email') ?: $request->ip());
+            $email = Str::lower(trim((string) $request->string('email')));
+
+            // One address against one account, one address against many accounts, and many addresses against one account.
+            // The last is loose, so that a stranger cannot easily keep somebody out by guessing wrongly on purpose.
+            return [
+                Limit::perMinute(5)->by('login:'.$email.'|'.$request->ip()),
+                Limit::perMinute(30)->by('login-from:'.$request->ip()),
+                Limit::perHour(100)->by('login-to:'.$email),
+            ];
         });
+        RateLimiter::for('register', fn (Request $request) => [Limit::perMinute(6)->by('register:'.$request->ip()), Limit::perHour(30)->by('register-hour:'.$request->ip())]);
+        RateLimiter::for('forgot', fn (Request $request) => [
+            Limit::perMinute(5)->by('forgot:'.$request->ip()),
+            Limit::perHour(5)->by('forgot-to:'.Str::lower(trim((string) $request->string('email')))),
+        ]);
+        RateLimiter::for('reset', fn (Request $request) => [Limit::perMinute(6)->by('reset:'.$request->ip()), Limit::perHour(20)->by('reset-hour:'.$request->ip())]);
+
+        Password::defaults(fn () => Password::min(10)->mixedCase()->numbers()->rules([new NotCommonPassword]));
 
         // Before the key is checked, so that guessing keys is slowed down too.
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->bearerToken() ? sha1($request->bearerToken()).'|'.$request->ip() : $request->ip()));

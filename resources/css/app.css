@@ -383,6 +383,39 @@ input.form-input:focus,select.form-select:focus,textarea.form-textarea:focus{bor
 
 @keyframes modalPop{from{opacity:0;transform:scale(.98)}}
 
+/* Marks that move once when they appear. They tell the outcome, so they also move where a computer has effects switched off. */
+.mark{display:inline-grid;place-items:center;position:relative;flex-shrink:0;color:#4E5186}
+.mark i{animation:.55s cubic-bezier(.2,1.8,.4,1) .12s backwards markTurn}
+.mark-success{color:#2F8F6B}
+.mark-error,.mark-cancel,.mark-delete{color:#C8432B}
+.mark-warning{color:#C97A16}
+.mark-cancel i,.mark-error i{animation:.5s cubic-bezier(.2,1.8,.4,1) .12s backwards markCross,.45s ease-in-out .68s markShake}
+.mark-delete i{transform-origin:50% 90%;animation:.4s cubic-bezier(.2,1.6,.4,1) .1s backwards markDrop,.6s ease-in-out .55s markSwing}
+.mark-warning i{transform-origin:50% 85%;animation:.4s cubic-bezier(.2,1.6,.4,1) .1s backwards markDrop,.7s ease-in-out .5s markSwing}
+.mark-question i,.mark-info i{animation:.7s cubic-bezier(.2,1.6,.4,1) .1s backwards markFlip}
+.modal-ask{max-width:25rem;padding:2rem 1.75rem 1.5rem;text-align:center;position:relative;overflow:hidden}
+.modal-ask>.modal-close{position:absolute;top:.75rem;right:.75rem}
+.modal-ask h3{margin-top:1rem;color:var(--ink);font-size:1.2rem;font-weight:700}
+.modal-ask p{margin-top:.4rem;color:#4B5563;line-height:1.6;overflow-wrap:anywhere}
+.modal-ask .mark{width:5.5rem;height:5.5rem;font-size:3.6rem;border-radius:50%;background:color-mix(in srgb,currentColor 13%,#fff)}
+.modal-ask .mark:after{content:"";position:absolute;inset:0;border:3px solid;border-radius:50%;opacity:0;animation:.8s ease-out .3s markRing}
+.modal-ask-buttons{display:flex;justify-content:center;flex-wrap:wrap;gap:.75rem;margin-top:1.5rem}
+.modal-ask-buttons .kade-btn{min-width:7rem;justify-content:center}
+.modal-ask-time{position:absolute;left:0;bottom:0;width:100%;height:4px;background:#2F8F6B;transform-origin:0}
+.mark-cancel~.modal-ask-time{background:#C8432B}
+.toast-icon .mark{font-size:1.25rem}
+.modal-overlay:not(.hidden) .section-icon i{animation:.5s cubic-bezier(.2,1.8,.4,1) .1s backwards markTurn}
+.modal-overlay:not(.hidden) .section-icon :is(.ph-trash,.ph-warning,.ph-bell,.ph-prohibit){transform-origin:50% 90%;animation:.7s ease-in-out .15s markSwing}
+.modal-overlay:not(.hidden) .section-icon :is(.ph-x,.ph-x-circle){animation:.5s cubic-bezier(.2,1.8,.4,1) .1s backwards markCross,.45s ease-in-out .65s markShake}
+@keyframes markTurn{from{opacity:0;transform:scale(0) rotate(-60deg)}}
+@keyframes markCross{from{opacity:0;transform:scale(0) rotate(180deg)}}
+@keyframes markDrop{from{opacity:0;transform:translateY(-1em) scale(.6)}}
+@keyframes markFlip{from{opacity:0;transform:scale(.3) rotateY(180deg)}}
+@keyframes markShake{25%{transform:translateX(-.09em)}50%{transform:translateX(.09em)}75%{transform:translateX(-.05em)}}
+@keyframes markSwing{20%{transform:rotate(-14deg)}45%{transform:rotate(11deg)}70%{transform:rotate(-6deg)}85%{transform:rotate(3deg)}}
+@keyframes markRing{from{opacity:.55;transform:scale(1)}to{opacity:0;transform:scale(1.5)}}
+@keyframes markTime{from{transform:none}to{transform:scaleX(0)}}
+
 /* Pill search */
 .header-clock{white-space:nowrap;color:#fff;flex-shrink:0;align-items:center;gap:.875rem;font-size:.8125rem;display:flex}
 .header-clock span{align-items:center;gap:.375rem;display:flex}

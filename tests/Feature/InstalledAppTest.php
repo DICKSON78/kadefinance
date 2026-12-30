@@ -18,7 +18,15 @@ class InstalledAppTest extends TestCase
 
     public function test_the_website_is_not_the_app_and_the_app_starts_at_sign_in(): void
     {
-        $this->get(route('landing'))->assertOk()->assertDontSee('rel="manifest"', false)->assertDontSee('data-install', false);
+        $worker = (string) file_get_contents(public_path('sw.js'));
+        $this->assertSame(1, preg_match('#const WEBSITE = /(.+)/;#', $worker, $website));
+        foreach (['landing', 'register', 'terms', 'privacy', 'credits', 'letters.check'] as $page) {
+            $this->get(route($page))->assertOk()->assertDontSee('rel="manifest"', false)->assertDontSee('data-install', false);
+            $this->assertMatchesRegularExpression("#{$website[1]}#", route($page, absolute: false), $page);
+        }
+        foreach (['login', 'home', 'dashboard'] as $page) {
+            $this->assertDoesNotMatchRegularExpression("#{$website[1]}#", route($page, absolute: false), $page);
+        }
 
         $manifest = json_decode((string) file_get_contents(public_path('manifest.webmanifest')), true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame(route('login', absolute: false), $manifest['start_url']);

@@ -140,7 +140,7 @@ Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:l
 Route::get('/login/code', [LoginController::class, 'showCodeForm'])->name('login.code');
 Route::post('/login/code', [LoginController::class, 'code'])->middleware('throttle:login-code')->name('login.code.post');
 Route::get('/register', [RegisterController::class, 'showRegisterForm'])->name('register');
-Route::post('/register', [RegisterController::class, 'register'])->name('register.post');
+Route::post('/register', [RegisterController::class, 'register'])->middleware('throttle:register')->name('register.post');
 // A certificate is checked by whoever holds the paper, so nobody signs in for it.
 Route::get('/certificates/{code}', [VicobaCertificateController::class, 'check'])->where('code', '[A-Za-z0-9]{24}')->middleware('throttle:60,1')->name('certificates.check');
 
@@ -148,9 +148,9 @@ Route::get('/locations/{level}/{parent}', LocationController::class)->whereIn('l
 
 // ============ Password reset ============
 Route::get('/forgot-password', [ForgotPasswordController::class, 'showLinkRequestForm'])->name('password.request');
-Route::post('/forgot-password', [ForgotPasswordController::class, 'sendResetLink'])->name('password.email');
+Route::post('/forgot-password', [ForgotPasswordController::class, 'sendResetLink'])->middleware('throttle:forgot')->name('password.email');
 Route::get('/reset-password/{token}', [ForgotPasswordController::class, 'showResetForm'])->name('password.reset');
-Route::post('/reset-password', [ForgotPasswordController::class, 'reset'])->name('password.store');
+Route::post('/reset-password', [ForgotPasswordController::class, 'reset'])->middleware('throttle:reset')->name('password.store');
 
 // ============ Email verification ============
 Route::get('/email/verify/{user}/{hash}', function (User $user, string $hash) {

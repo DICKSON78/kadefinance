@@ -84,7 +84,7 @@ class StepFormsTest extends TestCase
 
     public function test_passwords_and_files_are_not_kept_and_the_rest_is_encrypted(): void
     {
-        $id = $this->post(route('drafts.store'), ['_draft_page' => 'users/create', 'name' => 'Asha Mushi', 'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'photo' => UploadedFile::fake()->create('a.pdf', 5)])->assertOk()->json('id');
+        $id = $this->post(route('drafts.store'), ['_draft_page' => 'users/create', 'name' => 'Asha Mushi', 'password' => 'Ndizi-Mbivu-7', 'password_confirmation' => 'Ndizi-Mbivu-7', 'photo' => UploadedFile::fake()->create('a.pdf', 5)])->assertOk()->json('id');
 
         $this->assertSame(['name' => 'Asha Mushi'], FormDraft::find($id)->data);
         $this->assertStringNotContainsString('Asha', DB::table('form_drafts')->value('data'));

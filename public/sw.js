@@ -8,6 +8,8 @@ const FILES = 'fedhadesk-files-1';
 const OFFLINE = '/offline.html';
 const FAR = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 const MOST_FILES = 80;
+// The website, the pages of an institution's clients and the checks of a paper are not the app: nothing is done for them.
+const WEBSITE = /^\/($|(register|terms|privacy|credits|check|check-letter|certificates|apply|my|client-page)(\/|$))/;
 
 self.addEventListener('install', (event) => {
     event.waitUntil(caches.open(SHELL).then((cache) => cache.addAll([OFFLINE, '/images/mark.svg'].map((url) => new Request(url, { cache: 'reload' })))).then(() => self.skipWaiting()));
@@ -42,8 +44,8 @@ self.addEventListener('fetch', (event) => {
     if (request.method !== 'GET' || request.headers.has('range')) { return; }
 
     if (request.mode === 'navigate') {
-        // The website is not the app: the browser shows its own message there.
-        if (new URL(request.url).pathname === '/') { return; }
+        // The browser shows its own message there.
+        if (WEBSITE.test(new URL(request.url).pathname)) { return; }
         event.respondWith(fetch(request).catch(async () => (await caches.match(OFFLINE)) ?? Response.error()));
 
         return;
@@ -53,7 +55,11 @@ self.addEventListener('fetch', (event) => {
     const isFar = FAR.includes(url.hostname);
     // Built files carry a new name each time they change, so an old copy is never wrong.
     if (isFar || (url.origin === self.location.origin && url.pathname.startsWith('/build/assets/'))) {
-        event.respondWith(kept(request, isFar).catch(() => fetch(request)));
+        event.respondWith((async () => {
+            const page = event.clientId ? await self.clients.get(event.clientId) : null;
+
+            return page && WEBSITE.test(new URL(page.url).pathname) ? fetch(request) : kept(request, isFar).catch(() => fetch(request));
+        })());
     } else if (url.origin === self.location.origin && url.pathname === '/images/mark.svg') {
         event.respondWith(fetch(request).catch(async () => (await caches.match('/images/mark.svg')) ?? Response.error()));
     }

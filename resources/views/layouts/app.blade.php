@@ -15,8 +15,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/regular/style.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/fill/style.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/regular/style.css" integrity="sha384-6p9AefaqUhEVheRlj1mpAkbngHXy9mbYMrIdcIt4Jlc9lOLIablJq3bBsLOjGwZ7" crossorigin="anonymous">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/fill/style.css" integrity="sha384-pPVoXE8ft+zxKtxIDDI7SfTK6y95NHm4qa+hKEg/hs8VkjW5IP+9/dGOPCbDpUPl" crossorigin="anonymous">
 
     <!-- Vite -->
     @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -56,7 +56,7 @@
                 @if($errors->any())
                     <div class="notice notice-danger" style="display:block">
                         <div class="flex items-center gap-3 mb-1">
-                            <i class="ph ph-warning" style="color:#dc2626;"></i>
+                            <span class="mark mark-warning" aria-hidden="true"><i class="ph-fill ph-warning"></i></span>
                             <span class="text-sm font-semibold" style="color:#b91c1c;">Please fix the following errors:</span>
                         </div>
                         <ul class="list-disc ml-8 text-sm" style="color:#b91c1c;">
@@ -72,24 +72,27 @@
         </div>
     </div>
 
-    <div id="kf-confirm-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
-        <div class="modal-content">
-            <div class="modal-content-header">
-                <div class="flex items-center gap-3 min-w-0">
-                    <div class="section-icon"><i class="ph" id="kf-confirm-icon"></i></div>
-                    <div class="min-w-0">
-                        <h3 id="kf-confirm-title">Confirm action</h3>
-                    </div>
-                </div>
-                <button type="button" class="modal-close" onclick="closeModal('kf-confirm-modal')" aria-label="Close"><i class="ph ph-x"></i></button>
-            </div>
-            <div class="modal-body">
-                <p id="kf-confirm-message" class="text-gray-600 leading-relaxed"></p>
-            </div>
-            <div class="modal-footer">
+    <div id="kf-confirm-modal" class="modal-overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="kf-confirm-title" aria-describedby="kf-confirm-message">
+        <div class="modal-content modal-ask">
+            <button type="button" class="modal-close" id="kf-confirm-close" aria-label="Close"><i class="ph ph-x"></i></button>
+            <span class="mark" id="kf-confirm-mark" aria-hidden="true"><i></i></span>
+            <h3 id="kf-confirm-title">Confirm action</h3>
+            <p id="kf-confirm-message"></p>
+            <div class="modal-ask-buttons">
                 <button type="button" id="kf-confirm-cancel" class="kade-btn kade-btn-outline"><i class="ph ph-x"></i> Cancel</button>
-                <button type="button" id="kf-confirm-ok" class="kade-btn kade-btn-danger"><i class="ph ph-check"></i> Confirm</button>
+                <button type="button" id="kf-confirm-ok" class="kade-btn kade-btn-danger">Confirm</button>
             </div>
+        </div>
+    </div>
+
+    {{-- What became of the last action. --}}
+    <div id="kf-result-modal" class="modal-overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="kf-result-title" aria-describedby="kf-result-message">
+        <div class="modal-content modal-ask">
+            <span class="mark" id="kf-result-mark" aria-hidden="true"><i></i></span>
+            <h3 id="kf-result-title"></h3>
+            <p id="kf-result-message"></p>
+            <div class="modal-ask-buttons"><button type="button" id="kf-result-ok" class="kade-btn kade-btn-primary">OK</button></div>
+            <span class="modal-ask-time" id="kf-result-time" aria-hidden="true"></span>
         </div>
     </div>
 
@@ -126,35 +129,66 @@
             }
         });
 
+// The marks that move: a tick for what is done, a cross for what failed or was called off, and one for each kind of question.
+        const KF_MARKS = { success: 'ph-seal-check', error: 'ph-x-circle', cancel: 'ph-x-circle', delete: 'ph-trash', warning: 'ph-warning', question: 'ph-question', info: 'ph-info' };
+        function kfMark(place, kind) {
+            const icon = document.createElement('i');
+            icon.className = 'ph-fill ' + (KF_MARKS[kind] || KF_MARKS.info);
+            place.className = 'mark mark-' + kind;
+            place.replaceChildren(icon); // A new one, so that it moves each time.
+        }
+
 // KF confirmation modal (replaces native confirm/alert)
-        function kfConfirm({ title = 'Confirm action', message = '', confirmText = 'Confirm', tone = 'danger' } = {}) {
+        function kfKind(message) {
+            if (/^(are you sure you want to )?(delete|remove)\b/i.test(message)) return 'delete';
+            return /^(agree|approve|ask|bring|claim|confirm this transfer|did you|free|has the|is the|issue|let the|mark|post|record|run|save|send|start)\b/i.test(message) ? 'question' : 'warning';
+        }
+        function kfConfirm({ title = 'Confirm action', message = '', confirmText = 'Confirm', tone = 'danger', kind = null } = {}) {
             return new Promise((resolve) => {
                 const modal = document.getElementById('kf-confirm-modal');
                 if (!modal) return resolve(true);
+                kind = kind || (tone === 'danger' ? kfKind(message) : 'info');
                 modal.querySelector('#kf-confirm-title').textContent = title;
                 modal.querySelector('#kf-confirm-message').textContent = message;
-                modal.querySelector('#kf-confirm-icon').className = tone === 'danger' ? 'ph ph-warning' : 'ph ph-check-circle';
+                kfMark(modal.querySelector('#kf-confirm-mark'), kind);
                 const ok = modal.querySelector('#kf-confirm-ok');
                 ok.textContent = confirmText;
-                ok.className = 'kade-btn ' + (tone === 'danger' ? 'kade-btn-danger' : 'kade-btn-primary');
+                ok.className = 'kade-btn ' + (['delete', 'warning'].includes(kind) ? 'kade-btn-danger' : 'kade-btn-primary');
                 modal.querySelector('#kf-confirm-cancel').style.display = tone === 'danger' ? '' : 'none';
                 modal._kfResolve = resolve;
                 openModal('kf-confirm-modal');
+                modal.querySelector(tone === 'danger' ? '#kf-confirm-cancel' : '#kf-confirm-ok').focus();
             });
         }
         function kfAlert(message) {
             return kfConfirm({ title: 'Notice', message, confirmText: 'OK', tone: 'primary' });
         }
-        document.getElementById('kf-confirm-cancel').addEventListener('click', () => {
+        function kfAnswer(answer) {
             const modal = document.getElementById('kf-confirm-modal');
-            if (modal._kfResolve) { modal._kfResolve(false); modal._kfResolve = null; }
+            if (modal._kfResolve) { modal._kfResolve(answer); modal._kfResolve = null; }
             closeModal('kf-confirm-modal');
-        });
-        document.getElementById('kf-confirm-ok').addEventListener('click', () => {
-            const modal = document.getElementById('kf-confirm-modal');
-            if (modal._kfResolve) { modal._kfResolve(true); modal._kfResolve = null; }
-            closeModal('kf-confirm-modal');
-        });
+        }
+        ['cancel', 'close'].forEach((name) => document.getElementById('kf-confirm-' + name).addEventListener('click', () => kfAnswer(false)));
+        document.getElementById('kf-confirm-ok').addEventListener('click', () => kfAnswer(true));
+
+// The result of an action. Good news leaves by itself; a problem stays until it is read.
+        let kfResultTimer = null;
+        function kfResultClose() { clearTimeout(kfResultTimer); closeModal('kf-result-modal'); }
+        function showResult(message, kind = 'success') {
+            const stay = { success: 2600 + message.length * 25, cancel: 1500 }[kind] || 0;
+            kfMark(document.getElementById('kf-result-mark'), kind);
+            document.getElementById('kf-result-title').textContent = { success: 'Done', error: 'It did not work', cancel: 'Cancelled', warning: 'Please check' }[kind] || 'Notice';
+            document.getElementById('kf-result-message').textContent = message;
+            const time = document.getElementById('kf-result-time');
+            time.style.animation = 'none'; void time.offsetWidth;
+            time.style.animation = stay ? `markTime ${stay}ms linear forwards` : 'none';
+            time.hidden = ! stay;
+            clearTimeout(kfResultTimer);
+            openModal('kf-result-modal');
+            document.getElementById('kf-result-ok').focus({ preventScroll: true });
+            if (stay) kfResultTimer = setTimeout(kfResultClose, stay);
+        }
+        document.getElementById('kf-result-ok').addEventListener('click', kfResultClose);
         document.addEventListener('click', (e) => {
             const el = e.target.closest('[data-confirm]');
             if (!el) return;
@@ -162,7 +196,7 @@
             e.preventDefault();
             e.stopPropagation();
             kfConfirm({ message: el.dataset.confirm }).then(ok => {
-                if (!ok) return;
+                if (!ok) return showResult('Nothing was changed.', 'cancel');
                 el.dataset.kfConfirmed = '1';
                 const form = el.closest('form');
                 if (form) { form.requestSubmit ? form.requestSubmit() : form.submit(); }
@@ -173,13 +207,13 @@
 // Toast notifications (ROC pattern)
         function showToast(message, type = 'success') {
             const container = document.getElementById('toast-container');
-            const icons = { success: 'ph-check-circle', error: 'ph-warning-circle', warning: 'ph-warning', info: 'ph-info' };
             const toast = document.createElement('div');
             toast.className = 'toast toast-' + type;
             toast.innerHTML = `
-                <div class="toast-icon"><i class="ph ${icons[type] || icons.info}"></i></div>
+                <div class="toast-icon"><span class="mark"></span></div>
                 <div class="toast-msg"></div>
                 <button class="toast-close" onclick="this.closest('.toast').remove()"><i class="ph ph-x"></i></button>`;
+            kfMark(toast.querySelector('.mark'), type);
             toast.querySelector('.toast-msg').textContent = message;
             container.appendChild(toast);
             requestAnimationFrame(() => toast.classList.add('show'));
@@ -188,17 +222,8 @@
                 setTimeout(() => toast.remove(), 350);
             }, 4500);
         }
-        @if(session('success'))
-            showToast({{ Js::from(session('success')) }}, 'success');
-        @endif
-        @if(session('info'))
-            showToast({{ Js::from(session('info')) }}, 'info');
-        @endif
-        @if(session('error'))
-            showToast({{ Js::from(session('error')) }}, 'error');
-        @endif
-        @if(session('status'))
-            showToast({{ Js::from(session('status')) }}, 'success');
+        @if($errors->isEmpty() && ($told = collect(['error' => 'error', 'success' => 'success', 'status' => 'success', 'info' => 'info'])->first(fn ($kind, $key) => session($key))))
+            showResult({{ Js::from((string) (session('error') ?? session('success') ?? session('status') ?? session('info'))) }}, '{{ $told }}');
         @endif
     </script>
 
