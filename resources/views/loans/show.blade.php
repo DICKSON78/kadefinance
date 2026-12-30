@@ -25,13 +25,13 @@
             <a href="{{ route('loans.index') }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-left"></i> Back</a>
             <div class="flex flex-wrap items-center gap-2">
         @if($loan->status === 'Pending' && auth()->user()->can('loans.approve', $loan))
-            <button type="button" onclick="openModal('approveModal')" class="kade-btn kade-btn-primary"><i class="ph ph-check"></i> Approve</button>
+            @unless($signing)<button type="button" onclick="openModal('approveModal')" class="kade-btn kade-btn-primary"><i class="ph ph-check"></i> Approve</button>@endunless
             <button onclick="openModal('rejectModal')" class="kade-btn kade-btn-danger">
                 <i class="ph ph-x"></i> Reject
             </button>
         @endif
         <x-record-actions kind="loan" :record="$loan" labels />
-        @if($loan->status === 'Approved' && auth()->user()->can('loans.disburse'))
+        @if($loan->status === 'Approved' && auth()->user()->can('loans.disburse') && ! collect($signing['steps'] ?? [])->contains(fn ($step) => $step['signature']?->user_id === auth()->id()))
             <button onclick="openModal('disburseModal')" class="kade-btn kade-btn-primary">
                 <i class="ph ph-money"></i> Disburse Loan
             </button>
@@ -95,6 +95,7 @@
         @if($shortfall)
             <div class="notice notice-danger mb-4"><span><strong>The collateral is worth too little.</strong> TZS {{ number_format($shortfall->amount) }} is missing, to be made good by {{ $shortfall->cure_by->format('d M Y') }}.</span></div>
         @endif
+        @includeWhen($signing, 'signings._steps', ['state' => $signing, 'what' => $loan->loan_no.', '.$loan->client?->full_name.', TZS '.number_format((float) ($loan->approved_amount ?? $loan->applied_amount)), 'askNote' => $problems !== [] || ((float) $loan->product?->max_installment_share > 0 && ($loan->installmentShare() === null || $loan->installmentShare() > (float) $loan->product->max_installment_share))])
         @includeWhen($loan->skipRequests->contains('status', 'Waiting') || $maySkip, 'loans._skips', ['skips' => $loan->skipRequests])
         @foreach($notes as $note)
             <div class="notice notice-info mb-2"><span>{{ $note }}</span></div>

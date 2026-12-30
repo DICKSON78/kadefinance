@@ -67,7 +67,7 @@ class CreditLines
         AuditLog::record('CLOSE', $line, $line->line_no, 'Closed: '.$reason.'. What is owed is still repaid as agreed.');
     }
 
-    /** Take a part of the limit. It was approved with the line, so it goes straight to the payout. */
+    /** Take a part of the limit. It was approved with the line, so it goes straight to the payout, unless every loan is signed. */
     public function draw(CreditLine $line, float $amount, int $tenor, ?string $purpose, User $user): Loan
     {
         return DB::transaction(function () use ($line, $amount, $tenor, $purpose, $user): Loan {
@@ -84,6 +84,12 @@ class CreditLines
             $loan->load(['client', 'product']);
             if ($problems = $this->limits->problems($loan, $amount)) {
                 throw new \DomainException(implode(' ', $problems));
+            }
+            if (app(Signings::class)->isOn('loan')) {
+                AuditLog::record('CREATE', $loan, $loan->loan_no, 'TZS '.number_format($amount).' asked for under '.$line->line_no.', to be signed');
+                app(Alerts::class)->applicationSubmitted($loan);
+
+                return $loan;
             }
             $loan->update(['status' => 'Approved', 'approval_date' => today()->toDateString(), 'approved_by' => $line->decided_by]);
             AuditLog::record('APPROVE', $loan, $loan->loan_no, 'TZS '.number_format($amount).' taken under '.$line->line_no);

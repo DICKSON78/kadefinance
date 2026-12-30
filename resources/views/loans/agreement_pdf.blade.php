@@ -2,7 +2,7 @@
     $signers = [['Borrower signature and date', $loan->client?->full_name]];
     foreach ($loan->coBorrowers as $person) { $signers[] = ['Co-borrower signature and date', $person->full_name]; }
     foreach (array_filter([$loan->guarantor1, $loan->guarantor2]) as $person) { $signers[] = ['Guarantor signature and date', $person->full_name]; }
-    $signers[] = ['For the lender', 'Name, signature and date'];
+    if (! $signing) { $signers[] = ['For the lender', 'Name, signature and date']; }
 @endphp
 <x-pdf.page title="Loan agreement" :number="$loan->loan_no" :institution="$institution" :lines="array_filter([$institution?->bot_license_no ? 'BOT Licence: '.$institution->bot_license_no : null])" :meta="['Product' => $loan->product?->name, 'Paid out' => $loan->disbursement_date?->format('d M Y'), 'Ends on' => $loan->maturity_date?->format('d M Y')]">
 <h3 style="margin-top:0">1. Parties</h3>
@@ -109,6 +109,7 @@
        sharing of credit information with, and reporting to, credit reference bureaus and regulatory authorities
        as required by law. The Guarantor(s), if any, jointly and severally guarantee repayment of the loan.</p>
 <x-pdf.signs :people="$signers" />
+@if($signing)<h3>For the lender</h3><x-pdf.signed :signing="$signing" />@endif
 <p class="quiet">When signed by all parties, this paper is the binding loan agreement.</p>
 </div>
 </x-pdf.page>

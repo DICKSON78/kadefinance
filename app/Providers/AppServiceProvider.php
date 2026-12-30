@@ -120,6 +120,7 @@ use App\Models\Security;
 use App\Models\ShareAccount;
 use App\Models\ShareMovement;
 use App\Models\ShareProduct;
+use App\Models\Signing;
 use App\Models\SkipRequest;
 use App\Models\StaffAdvance;
 use App\Models\StaffAdvancePayment;
@@ -233,6 +234,7 @@ class AppServiceProvider extends ServiceProvider
         ShareMovement::class,
         Dividend::class,
         ApprovalRequest::class,
+        Signing::class,
         Branch::class,
         Center::class,
         Client::class,

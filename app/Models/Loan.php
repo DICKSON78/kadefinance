@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Signings;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -45,6 +46,16 @@ class Loan extends Model
         'pay_order', 'pay_order_late', 'pays_oldest_first', 'penalty_grace_days', 'round_to', 'day_count', 'broken_interest', 'prepay_pct', 'down_payment_pct', 'deposit_pct',
         'security_deposit', 'first_due_on', 'frozen_on', 'freeze_reason',
     ];
+
+    /** Whatever approves a loan: when loans are signed here, all have signed before it counts as approved. */
+    protected static function booted(): void
+    {
+        static::saving(function (Loan $loan): void {
+            if ($loan->status === 'Approved' && in_array($loan->getOriginal('status'), [null, 'Pending', 'Approved_Level1'], true)) {
+                app(Signings::class)->ensureMayApprove($loan);
+            }
+        });
+    }
 
     protected $casts = [
         'application_date' => 'date',

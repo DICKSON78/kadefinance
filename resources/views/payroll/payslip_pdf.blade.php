@@ -15,4 +15,5 @@
     <td class="cl">@if($of('Statutory')->isNotEmpty())<div class="lb">Paid by the employer, not taken from pay</div><table class="led">@foreach($of('Statutory') as $line)<tr><td>{{ $line->payhead_name }}</td><td class="am">{{ $n($line->amount) }}</td></tr>@endforeach</table>@endif</td><td class="cg"></td>
     <td class="cr"><table class="led"><tr class="tot"><td>NET PAY (TZS)</td><td class="am"><div>{{ $n($salary->net_pay) }}</div></td></tr></table></td>
 </tr></table>
+@if($signing)<x-pdf.signed :signing="$signing" is-small />@endif
 </x-pdf.page>

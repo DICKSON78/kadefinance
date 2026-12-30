@@ -33,6 +33,12 @@ class Alerts
 {
     public function applicationSubmitted(Loan $loan): void
     {
+        $signings = app(Signings::class);
+        if ($signings->isOn('loan', $loan->institution_id)) {
+            $this->signatureWaits($signings->first($loan), $signings->name('loan', $loan, ''), 'Prepared by', $this->path('loans.show', $loan));
+
+            return;
+        }
         $this->send($this->staff($loan->institution_id, 'loans.approve', $loan), new Alert(
             'New loan application', $this->describe($loan, (float) $loan->applied_amount).' waits for a decision.', $this->path('loans.show', $loan), 'ph-tray',
         ));
@@ -213,6 +219,18 @@ class Alerts
     }
 
     /** Somebody wrote a letter that waits for this signature. */
+    /** @param  Collection<int, User>  $people */
+    public function signatureWaits(Collection $people, string $paper, string $step, string $path): void
+    {
+        $this->send($people->toBase(), new Alert('Waits for your signature', "{$paper}. You sign as: {$step}.", $path, 'ph-signature'));
+    }
+
+    /** @param  list<?int>  $people */
+    public function signingSentBack(array $people, string $paper, string $reason, string $path): void
+    {
+        $this->send(User::whereKey(array_filter($people))->where('is_active', true)->get()->toBase(), new Alert('Sent back, to be signed again', "{$paper}: {$reason}", $path, 'ph-arrow-u-up-left'));
+    }
+
     public function letterWaits(Letter $letter): void
     {
         $this->send(User::whereKey($letter->signer_id)->where('is_active', true)->get(), new Alert('Letter to sign', "{$letter->letter_no} to {$letter->receiver()}: {$letter->subject}", $this->path('letters.open', $letter), 'ph-signature'));
@@ -249,10 +267,10 @@ class Alerts
         }
 
         if (Tenant::institution()?->isInsurer()) {
-            return [...$this->insuranceWaiting($user), ...$this->secondPerson($user)];
+            return [...$this->insuranceWaiting($user), ...$this->toSign($user), ...$this->secondPerson($user)];
         }
 
-        $decisions = $user->can('loans.approve') ? Loan::where('status', 'Pending')->get(['id', 'created_by'])->filter(fn (Loan $loan) => $user->can('loans.approve', $loan)) : collect();
+        $decisions = $user->can('loans.approve') && ! app(Signings::class)->isOn('loan') ? Loan::where('status', 'Pending')->get(['id', 'created_by'])->filter(fn (Loan $loan) => $user->can('loans.approve', $loan)) : collect();
         $leads = $user->can('clients.manage') ? Lead::open()->where(fn ($query) => $query->whereNull('assigned_to')->orWhere('assigned_to', $user->id))->where(fn ($query) => $query->where('status', 'New')->orWhereDate('follow_up_on', '<=', today()))->get(['id']) : collect();
         $tasks = $user->can('crm.use') ? CrmTask::open()->where('assigned_to', $user->id)->whereDate('due_on', '<=', today())->get(['id']) : collect();
         $skips = $user->can('loans.restructure') ? Loan::whereIn('id', SkipRequest::where('status', SkipRequest::WAITING)->select('loan_id'))->get(['id']) : collect();
@@ -264,8 +282,20 @@ class Alerts
             $this->waiting($tasks, 'task', 'Calls and visits for today', 'ph-check-square', $this->path('crm.tasks'), 'crm.tasks'),
             $this->waiting($leads, 'lead', 'People to call about a loan', 'ph-user-focus', $this->path('leads.index'), 'leads.show'),
             $this->waiting($payouts, 'approved loan', 'Ready to be paid out', 'ph-hand-deposit', $this->path('loans.index', ['status' => 'Approved'])),
+            ...$this->toSign($user),
             ...$this->secondPerson($user),
         ]));
+    }
+
+    /** @return list<array{title: string, body: string, icon: string, url: string, loans: list<string>}> */
+    private function toSign(User $user): array
+    {
+        $papers = app(Signings::class)->waitingFor($user);
+
+        return $papers->isEmpty() ? [] : [[
+            'title' => $papers->count().' to sign', 'body' => $papers->count() === 1 ? $papers[0]['title'].', '.$papers[0]['body'] : 'Papers that wait for your signature', 'icon' => 'ph-signature',
+            'url' => $papers->count() === 1 ? $papers[0]['url'] : $this->path('approvals.index'), 'loans' => $papers->pluck('url')->all(),
+        ]];
     }
 
     /** @return list<array{title: string, body: string, icon: string, url: string, loans: list<string>}> */

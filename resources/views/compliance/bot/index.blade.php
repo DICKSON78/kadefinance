@@ -48,7 +48,7 @@
                     @endif
                 @else
                     <span class="badge badge-amber"><i class="ph ph-pencil-simple"></i> DRAFT</span>
-                    @if($canSubmit)
+                    @if($canSubmit && ! $signing)
                     <form method="POST" action="{{ route('compliance.bot.submit', $botReturn) }}">
                         @csrf
                         <button class="kade-btn kade-btn-primary"><i class="ph ph-export"></i> Submit Return</button>
@@ -60,10 +60,11 @@
     </div>
 </div>
 
+@includeWhen($signing, 'signings._steps', ['state' => $signing, 'what' => 'BOT return '.$botReturn->quarterLabel()])
 @if(!$botReturn->isSubmitted())
 <div class="card mb-6 no-print p-4 text-sm text-amber-800" style="background:#fef3c7;border-color:#fde68a;">
     <i class="ph ph-info"></i>
-    Draft in progress — figures are stored as entered. Submit once all ten returns are complete; only an administrator or director can submit.
+    Draft in progress — figures are stored as entered. {{ $signing ? 'Sign once all ten returns are complete. The last signature submits them.' : 'Submit once all ten returns are complete; only an administrator or director can submit.' }}
 </div>
 @endif
 

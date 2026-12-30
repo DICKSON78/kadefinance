@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\JournalEntry;
 use App\Models\PayeBand;
 use App\Models\PayrollEmployee;
 use App\Models\PayrollEmployeePayhead;
@@ -228,5 +229,22 @@ class Payroll
         $run->update([
             'total_employees' => $salaries->count(), 'total_gross' => $salaries->sum('gross_pay'), 'total_deductions' => $salaries->sum('total_deductions'), 'total_net' => $salaries->sum('net_pay'),
         ]);
+    }
+
+    /** Posts a salary to the books. */
+    public function approve(PayrollSalary $salary, int $userId): ?JournalEntry
+    {
+        $journals = app(JournalPoster::class);
+        $journal = $journals->post($journals->salaryApproved($salary, $userId));
+
+        $salary->update([
+            'status' => 'Approved',
+            'approved_by' => $userId,
+            'approved_at' => now(),
+            'journal_id' => $journal?->id,
+        ]);
+        $salary->breakdowns()->whereNotNull('advance_id')->with('advance')->get()->each(fn ($item) => $item->advance->closeWhenRepaid());
+
+        return $journal;
     }
 }

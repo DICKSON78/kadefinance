@@ -110,6 +110,7 @@ use App\Http\Controllers\SavingsProductController;
 use App\Http\Controllers\SecurityController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\ShareController;
+use App\Http\Controllers\SigningController;
 use App\Http\Controllers\SkipRequestController;
 use App\Http\Controllers\StandingOrderController;
 use App\Http\Controllers\SupplierBillController;
@@ -200,6 +201,8 @@ Route::get('/client-page/{code}/language/{language}', [PortalController::class, 
 Route::post('/clickpesa/webhook', [ClickpesaWebhookController::class, 'handle']);
 
 // Whoever holds a letter of an institution can see here whether it is true.
+// The same for a loan agreement, a payslip, a return or an approval that was signed here.
+Route::get('/check/{code?}', [SigningController::class, 'check'])->where('code', '[A-Za-z0-9-]{16,24}')->name('signings.check')->middleware('throttle:20,1');
 Route::get('/check-letter', [LetterController::class, 'check'])->name('letters.check')->middleware('throttle:20,1');
 
 Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
@@ -1049,6 +1052,13 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
     });
 
     // ============ Work that needs a second person ============
+    Route::controller(SigningController::class)->prefix('approvals')->name('approvals.')->group(function () {
+        Route::post('/signatures/rules', 'rules')->name('signatures.rules')->middleware('can:settings.manage');
+        Route::post('/sign/{kind}/{id}', 'sign')->name('sign')->whereNumber('id')->middleware('throttle:60,1');
+        Route::post('/sign/{kind}/{id}/back', 'sendBack')->name('send_back')->whereNumber('id');
+        Route::get('/papers/{signing}', 'paper')->name('paper');
+    });
+    Route::post('/approvals/my-signature', [LetterController::class, 'signature'])->name('approvals.signature')->middleware('throttle:20,1');
     Route::controller(ApprovalController::class)->prefix('approvals')->name('approvals.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/rules', 'rules')->name('rules')->middleware('can:settings.manage');

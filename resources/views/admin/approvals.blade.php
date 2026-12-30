@@ -10,9 +10,19 @@
     $colors = ['Agreed' => 'green', 'Refused' => 'red', 'Taken back' => 'gray'];
 @endphp
 @if($decides)@include('partials.module-tabs', ['module' => 'admin'])@endif
-<x-page-head title="Approvals" :subtitle="$decides ? 'Work a colleague did that needs a second person' : 'What you sent to a second person'" />
+<x-page-head title="Approvals" :subtitle="$decides ? 'Work a colleague did that needs a second person' : 'What you sent to a second person'"><x-slot:actions><button type="button" class="kade-btn kade-btn-outline" onclick="openModal('mySignature')"><i class="ph ph-signature"></i> My signature</button></x-slot:actions></x-page-head>
+<x-signature-modal />
 
 <x-stat-cards :cards="$cards" />
+
+@if($toSign->isNotEmpty())
+<section class="card mb-4 min-w-0">
+    <div class="card-header"><h2 class="font-semibold">Waiting for your signature</h2><span class="badge badge-amber">{{ $toSign->count() }}</span></div>
+    <div class="divide-y divide-gray-100">@foreach($toSign as $paper)
+        <a href="{{ $paper['url'] }}" class="flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-[#EDF0F9]"><span class="min-w-0"><b class="block font-semibold">{{ $paper['title'] }}</b><span class="text-sm text-gray-600">{{ $paper['body'] }}</span></span><span class="kade-btn kade-btn-primary kade-btn-sm shrink-0"><i class="ph ph-signature"></i> Read and sign</span></a>
+    @endforeach</div>
+</section>
+@endif
 
 <section class="card mb-4 min-w-0">
     <div class="card-header"><h2 class="font-semibold">Waiting</h2><span class="badge badge-{{ $waiting->isEmpty() ? 'gray' : 'amber' }}">{{ $waiting->count() }}</span></div>
@@ -50,6 +60,25 @@
 </section>
 
 @if($sets)
+<section class="card mb-4" id="signatures">
+    <div class="card-header"><div><h2 class="font-semibold">Signed in the system</h2><p class="text-sm text-gray-600">Each step is signed by a different person. A paper carries the signatures, the stamp and a code that anybody can check.</p></div></div>
+    <form method="POST" action="{{ route('approvals.signatures.rules') }}" class="p-5">
+        @csrf
+        <div class="divide-y divide-gray-100">
+            @foreach($signKinds as $kind => $one)
+                @php $isOn = old('_token') ? in_array($kind, old('on', []), true) : isset($signs[$kind]); @endphp
+                <div class="py-4 first:pt-0" x-data="{ on: @js($isOn) }">
+                    <label class="flex items-start gap-2.5"><input type="checkbox" name="on[]" value="{{ $kind }}" x-model="on" class="mt-1" @checked($isOn)><span><b class="font-medium">{{ $one['label'] }}</b><span class="block text-sm text-gray-600">{{ $one['about'] }}</span></span></label>
+                    @if($one['steps'][0][1] !== null)<div class="grid sm:grid-cols-3 gap-4 mt-3 sm:pl-7" x-show="on" @unless($isOn) x-cloak @endunless>
+                        @foreach($one['steps'] as $at => [$title, $role])<div><label class="form-label" for="role_{{ $kind }}_{{ $at }}">{{ $at + 1 }}. {{ $title }}</label><x-form.select id="role_{{ $kind }}_{{ $at }}" name="role[{{ $kind }}][{{ $at }}]">@foreach($signRoles as $code => $name)<option value="{{ $code }}" @selected(old("role.$kind.$at", $signs[$kind][$at] ?? $role) === $code)>{{ $name }}</option>@endforeach</x-form.select></div>@endforeach
+                    </div>@endif
+                </div>
+            @endforeach
+        </div>
+        @if($unsigned->isNotEmpty())<p class="text-sm text-gray-600 mt-2">No signature put in yet: {{ $unsigned->take(8)->implode(', ') }}{{ $unsigned->count() > 8 ? ' and '.($unsigned->count() - 8).' more' : '' }}. Each puts in their own with the button My signature on this page.</p>@endif
+        <div class="flex justify-end mt-4"><button type="submit" class="kade-btn kade-btn-primary">Save</button></div>
+    </form>
+</section>
 <section class="card mb-4" id="rules">
     <div class="card-header"><div><h2 class="font-semibold">What needs a second person</h2><p class="text-sm text-gray-600">{{ $deciders->count() }} {{ $deciders->count() === 1 ? 'person' : 'people' }} can agree: {{ $deciders->pluck('name')->implode(', ') }}. Nobody can agree to their own work.</p></div></div>
     <form method="POST" action="{{ route('approvals.rules') }}" class="p-5">
@@ -70,12 +99,12 @@
 <section class="card min-w-0">
     <div class="card-header"><h2 class="font-semibold">Decided</h2></div>
     <x-list-tools :rows="$decided" /><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
-        <thead><tr><th>Date</th><th>What</th><th class="text-right">Amount</th><th>Asked by</th><th>Decided by</th><th>Answer</th></tr></thead>
+        <thead><tr><th>Date</th><th>What</th><th class="text-right">Amount</th><th>Asked by</th><th>Decided by</th><th>Answer</th><th></th></tr></thead>
         <tbody>@forelse($decided as $held)
             <tr><td>{{ $held->decided_at?->format('d M Y H:i') }}</td><td class="!whitespace-normal min-w-48 font-medium">{{ $held->label() }}<span class="block text-xs font-normal text-gray-600">{{ $held->subject }}</span></td>
                 <td class="text-right tabular-nums">{{ $held->amount !== null ? number_format($held->amount) : '' }}</td><td>{{ $held->maker?->name }}</td><td>{{ $held->decider?->name }}</td>
-                <td class="!whitespace-normal"><span class="badge badge-{{ $colors[$held->status] ?? 'gray' }}">{{ $held->status }}</span>@if($held->note)<span class="block text-xs text-gray-600 mt-1">{{ $held->note }}</span>@endif</td></tr>
-        @empty<tr><td colspan="6"><x-empty icon="ph-clock-counter-clockwise" title="Nothing decided yet" /></td></tr>@endforelse</tbody>
+                <td class="!whitespace-normal"><span class="badge badge-{{ $colors[$held->status] ?? 'gray' }}">{{ $held->status }}</span>@if($held->note)<span class="block text-xs text-gray-600 mt-1">{{ $held->note }}</span>@endif</td><td class="text-right">@isset($papers[$held->id])<a href="{{ route('approvals.paper', $papers[$held->id]) }}" class="kade-btn kade-btn-outline kade-btn-xs"><i class="ph ph-file-pdf"></i> PDF</a>@endisset</td></tr>
+        @empty<tr><td colspan="7"><x-empty icon="ph-clock-counter-clockwise" title="Nothing decided yet" /></td></tr>@endforelse</tbody>
     </table></div>
     @if($decided->hasPages())<div class="px-5 py-4">{{ $decided->links() }}</div>@endif
 </section>

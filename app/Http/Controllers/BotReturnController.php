@@ -8,6 +8,7 @@ use App\Models\District;
 use App\Models\LoanProduct;
 use App\Models\Sector;
 use App\Services\PdfPaper;
+use App\Services\Signings;
 use App\Support\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -375,6 +376,7 @@ class BotReturnController extends Controller
             'year' => $year,
             'quarter' => $quarter,
             'canSubmit' => Auth::user()?->isAdministrator(),
+            'signing' => app(Signings::class)->state('bot', $botReturn, $request->user()),
         ]);
     }
 
@@ -417,6 +419,7 @@ class BotReturnController extends Controller
             'referencesByReport' => $refsByReport,
             'districts' => District::with('region')->where('is_listed', true)->orderBy('name')->get(['id', 'name', 'region_id']),
             'canSubmit' => Auth::user()?->isAdministrator(),
+            'signing' => app(Signings::class)->state('bot', $botReturn, $request->user()),
             'year' => $year,
             'quarter' => $quarter,
         ]);
@@ -564,6 +567,7 @@ class BotReturnController extends Controller
             'schema' => $schema,
             'entries' => $entries,
             'request' => $request,
+            'signing' => app(Signings::class)->finished('bot', $botReturn),
         ];
 
         if ($request->query('view') === 'pdf') {
@@ -572,14 +576,6 @@ class BotReturnController extends Controller
             $wide = $schema['kind'] !== 'single' && collect($schema['sections'])->sum(fn (array $section): int => count($section['fields'])) > 5;
 
             return PdfPaper::download('compliance.bot.return_pdf', $data + ['wide' => $wide], strtoupper($report).'_'.$botReturn->quarterLabel().'.pdf', $wide ? 'landscape' : 'portrait');
-            $dompdf->loadHtml($html);
-            $dompdf->setPaper('A4', 'portrait');
-            $dompdf->render();
-
-            return response($dompdf->output(), 200, [
-                'Content-Type' => 'application/pdf',
-                'Content-Disposition' => 'attachment; filename="'.strtoupper($report).'_'.$botReturn->quarterLabel().'.pdf"',
-            ]);
         }
 
         return view('compliance.bot.print', $data);
@@ -588,6 +584,9 @@ class BotReturnController extends Controller
     public function submit(Request $request, BotMsp2Return $botReturn)
     {
         $this->authorizeDirector();
+        if (app(Signings::class)->isOn('bot')) {
+            return back()->withErrors(['general' => 'Returns are signed here. The last signature submits them.']);
+        }
 
         if (! $botReturn->isSubmitted()) {
             $botReturn->update([
@@ -606,6 +605,7 @@ class BotReturnController extends Controller
         $this->authorizeDirector();
 
         $botReturn->update(['status' => 'draft', 'submitted_by' => null, 'submitted_at' => null]);
+        app(Signings::class)->void('bot', $botReturn, 'Opened again', $request->user());
 
         return redirect()->route('compliance.bot.index', ['year' => $botReturn->year, 'quarter' => $botReturn->quarter])
             ->with('success', 'BOT return '.$botReturn->quarterLabel().' reopened for editing.');

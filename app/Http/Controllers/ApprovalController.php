@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\ApprovalRequest;
 use App\Models\AuditLog;
 use App\Models\InstitutionSetting;
+use App\Models\Signing;
 use App\Models\User;
 use App\Services\Approvals;
 use App\Services\ListCards;
+use App\Services\Signings;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,7 +19,7 @@ use Illuminate\View\View;
 class ApprovalController extends Controller
 {
     /** Those who decide see everything; everybody else sees what they asked for. */
-    public function index(Request $request): View
+    public function index(Request $request, Signings $signings): View
     {
         $user = $request->user();
         Tenant::require();
@@ -30,7 +32,9 @@ class ApprovalController extends Controller
             'waiting' => $waiting, 'cards' => app(ListCards::class)->approvals($waiting, ApprovalRequest::where('status', '!=', ApprovalRequest::WAITING)->tap($mine)),
             'decided' => ApprovalRequest::with(['maker', 'decider'])->where('status', '!=', ApprovalRequest::WAITING)->tap($mine)->latest('decided_at')->latest('id')->listing(),
             'actions' => Approvals::actionsFor($institution),
-            'rules' => Approvals::rules($institution->id),
+            'rules' => Approvals::rules($institution->id), 'toSign' => $signings->waitingFor($user), 'signs' => Signings::rules($institution->id), 'signKinds' => Signings::kindsFor($institution), 'signRoles' => Signings::roles($institution),
+            'unsigned' => User::where('institution_id', $institution->id)->where('is_active', true)->whereNull('signature_path')->orderBy('name')->pluck('name'),
+            'papers' => Signing::where('kind', 'approval')->where('status', Signing::COMPLETE)->pluck('id', 'signable_id'),
             'deciders' => User::where('institution_id', $institution->id)->where('is_active', true)->with('roles')->get()->filter(fn (User $one) => Gate::forUser($one)->allows('approvals.decide')),
         ]);
     }

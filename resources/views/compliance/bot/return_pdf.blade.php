@@ -25,5 +25,5 @@
     @foreach($entries as $entry)<tr><td>{{ $entry->reference_label }}</td>@foreach($fields as $key => $field)<td class="r">{{ $show($entry->data[$key] ?? 0, $field['type']) }}</td>@endforeach</tr>@endforeach
     </tbody></table>
 @endif
-<x-pdf.signs :people="[['Prepared by', 'Name and signature'], ['Reviewed by Director', 'Name and signature'], ['Date', '']]" />
+@if($signing)<x-pdf.signed :signing="$signing" />@else<x-pdf.signs :people="[['Prepared by', 'Name and signature'], ['Reviewed by Director', 'Name and signature'], ['Date', '']]" />@endif
 </x-pdf.page>

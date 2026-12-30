@@ -34,7 +34,7 @@ class Approvals
 
     private bool $running = false;
 
-    public function __construct(private readonly Router $router) {}
+    public function __construct(private readonly Router $router, private readonly Signings $signings) {}
 
     /** @return array<string, array{label: string, amount?: string, for?: string}> */
     public static function actionsFor(?Institution $institution): array
@@ -81,6 +81,14 @@ class Approvals
             return back()->withInput()->withErrors(['general' => 'This needs a second person, and nobody else here can agree to it. Add a director or an accountant.']);
         }
 
+        if ($this->signings->isOn('approval', $institution->id)) {
+            try {
+                $this->signings->ensureCanSign($maker, $institution->id);
+            } catch (\DomainException $problem) {
+                return back()->withInput()->withErrors(['general' => $problem->getMessage()]);
+            }
+        }
+
         DB::beginTransaction();
         try {
             $response = $work();
@@ -101,11 +109,16 @@ class Approvals
             return back()->with('info', 'This is already waiting for a second person.');
         }
 
-        $held = ApprovalRequest::create([
-            'institution_id' => $institution->id, 'action' => $action, 'method' => $request->method(), 'path' => $path,
-            'from_path' => parse_url(url()->previous(), PHP_URL_PATH) ?: null, 'subject' => $this->subject($request),
-            'amount' => $field ? (float) $request->input($field) : null, 'input' => $input, 'made_by' => $maker->id,
-        ]);
+        $held = DB::transaction(function () use ($institution, $action, $request, $path, $field, $input, $maker): ApprovalRequest {
+            $held = ApprovalRequest::create([
+                'institution_id' => $institution->id, 'action' => $action, 'method' => $request->method(), 'path' => $path,
+                'from_path' => parse_url(url()->previous(), PHP_URL_PATH) ?: null, 'subject' => $this->subject($request),
+                'amount' => $field ? (float) $request->input($field) : null, 'input' => $input, 'made_by' => $maker->id,
+            ]);
+            $this->signings->ask($held, $maker);
+
+            return $held;
+        });
         AuditLog::record('ASK', $held, $held->subject, 'Asked for a second person: '.$held->describe());
         app(Alerts::class)->approvalAsked($held);
 
@@ -122,6 +135,11 @@ class Approvals
             }
             if (! $held->maker?->is_active) {
                 throw ValidationException::withMessages(['general' => 'The person who asked for this no longer has a login. Refuse it and do it again.']);
+            }
+            try {
+                $this->signings->answer($held, $checker);
+            } catch (\DomainException $problem) {
+                throw ValidationException::withMessages(['general' => $problem->getMessage()]);
             }
             $held->update(['status' => 'Agreed', 'decided_by' => $checker->id, 'decided_at' => now()]);
             AuditLog::record('APPROVE', $held, $held->subject, 'Agreed to: '.$held->describe());
@@ -140,6 +158,7 @@ class Approvals
             $held = $this->lock($held);
             $own = $held->made_by === $user->id;
             $held->update(['status' => $own ? 'Taken back' : 'Refused', 'decided_by' => $user->id, 'decided_at' => now(), 'note' => $note]);
+            $this->signings->void('approval', $held, $own ? 'Taken back' : 'Refused: '.$note, $user);
             AuditLog::record('REJECT', $held, $held->subject, ($own ? 'Took back: ' : 'Refused: ').$held->describe());
         });
         app(Alerts::class)->approvalDecided($held->refresh());

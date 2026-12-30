@@ -46,6 +46,7 @@
     </div>
 </div>
 
+@includeWhen($signing, 'signings._steps', ['state' => $signing, 'what' => 'Salaries of '.$month.', TZS '.number_format($salaries->where('status', 'Draft')->sum('net_pay')).' net'])
 @include('payroll._extras')
 
 <!-- Salaries -->
@@ -64,6 +65,7 @@
             <a href="{{ route('payroll.bank_file', ['month' => request('month', $month), 'format' => 'txt']) }}" class="kade-btn kade-btn-outline kade-btn-sm" title="Download fixed-width bank payment file">
                 <i class="ph ph-file-text"></i> TXT
             </a>
+            @foreach($papers as $paper)<a href="{{ route('approvals.paper', $paper) }}" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-signature"></i> Signed PDF{{ $papers->count() > 1 ? ', '.$paper->completed_at->format('d M') : '' }}</a>@endforeach
         </form>
     </div>
     @php $drafts = $salaries->where('status', 'Draft'); $toPay = $salaries->where('status', 'Approved'); @endphp
@@ -74,10 +76,10 @@
             @csrf <input type="hidden" name="month" value="{{ $month }}">
             <button class="kade-btn kade-btn-outline kade-btn-sm" title="After changing attendance or leave"><i class="ph ph-arrows-clockwise"></i> Work out again</button>
         </form>
-        <form method="POST" action="{{ route('payroll.approve_all') }}" data-confirm="Approve {{ $drafts->count() }} salaries, TZS {{ number_format($drafts->sum('net_pay')) }} net, and post them to accounting?">
+        @unless($signing)<form method="POST" action="{{ route('payroll.approve_all') }}" data-confirm="Approve {{ $drafts->count() }} salaries, TZS {{ number_format($drafts->sum('net_pay')) }} net, and post them to accounting?">
             @csrf <input type="hidden" name="month" value="{{ $month }}">
             <button class="kade-btn kade-btn-primary kade-btn-sm"><i class="ph ph-checks"></i> Approve all {{ $drafts->count() }} drafts</button>
-        </form>
+        </form>@endunless
         @endif
         @if($toPay->isNotEmpty())
         <form method="POST" action="{{ route('payroll.pay_all') }}" class="flex items-center gap-2" data-confirm="Mark {{ $toPay->count() }} salaries, TZS {{ number_format($toPay->sum('net_pay')) }}, as paid?">
@@ -124,10 +126,10 @@
                         <div class="flex items-center justify-end gap-1">
                             <a href="{{ route('payroll.payslip', $salary) }}" class="kade-btn kade-btn-outline kade-btn-sm" title="Payslip"><i class="ph ph-file-text"></i></a>
                             @if($salary->status === 'Draft')
-                            <form method="POST" action="{{ route('payroll.salary.approve', $salary) }}" data-confirm="Approve and post {{ $salary->employee?->full_name }}'s salary to accounting?">
+                            @unless($signing)<form method="POST" action="{{ route('payroll.salary.approve', $salary) }}" data-confirm="Approve and post {{ $salary->employee?->full_name }}'s salary to accounting?">
                                 @csrf
                                 <button class="kade-btn kade-btn-outline kade-btn-sm" title="Approve & Post"><i class="ph ph-check"></i></button>
-                            </form>
+                            </form>@endunless
                             <form method="POST" action="{{ route('payroll.salary.cancel', $salary) }}" data-confirm="Cancel this draft salary?">
                                 @csrf
                                 <button class="kade-btn kade-btn-outline kade-btn-sm" title="Cancel"><i class="ph ph-x"></i></button>

@@ -37,6 +37,7 @@ use App\Services\LendingLimits;
 use App\Services\ListCards;
 use App\Services\LoanApplications;
 use App\Services\LoanCare;
+use App\Services\LoanDecisions;
 use App\Services\LoanPayouts;
 use App\Services\LoanScheduleCalculator;
 use App\Services\LoanSchedules;
@@ -45,6 +46,7 @@ use App\Services\RecordKeeper;
 use App\Services\Recoveries;
 use App\Services\RepaymentService;
 use App\Services\SalesLoans;
+use App\Services\Signings;
 use App\Services\SkipRequests;
 use App\Services\Webhooks;
 use App\Support\Pictures;
@@ -62,7 +64,7 @@ use Illuminate\View\View;
 
 class LoanController extends Controller
 {
-    public function __construct(private readonly LoanApplications $applications) {}
+    public function __construct(private readonly LoanApplications $applications, private readonly Signings $signings) {}
 
     public function index(Request $request)
     {
@@ -95,7 +97,7 @@ class LoanController extends Controller
 
         $applications = $query->orderByDesc('id')->listing();
 
-        return view('loans.applications', compact('applications') + ['cards' => app(ListCards::class)->waitingLoans()]);
+        return view('loans.applications', compact('applications') + ['isSigned' => $this->signings->isOn('loan'), 'cards' => app(ListCards::class)->waitingLoans()]);
     }
 
     public function active(Request $request)
@@ -425,7 +427,7 @@ class LoanController extends Controller
             $loan->terms(),
         );
 
-        return PdfPaper::download('loans.agreement_pdf', compact('loan', 'institution', 'nominalRate', 'effectiveRate'), 'Loan_Agreement_'.$loan->loan_no.'.pdf');
+        return PdfPaper::download('loans.agreement_pdf', compact('loan', 'institution', 'nominalRate', 'effectiveRate') + ['signing' => $this->signings->finished('loan', $loan)], 'Loan_Agreement_'.$loan->loan_no.'.pdf');
     }
 
     public function approve(Request $request, Loan $loan): RedirectResponse
@@ -437,40 +439,15 @@ class LoanController extends Controller
             'approval_note' => ['nullable', 'string', 'max:255'],
         ]);
 
-        if ($loan->product?->requires_collateral && ! $loan->collaterals()->where('status', 'Active')->exists()) {
-            return back()->withErrors(['general' => 'This product requires collateral. Register it on the loan before approving.']);
+        if ($this->signings->isOn('loan')) {
+            return back()->withErrors(['general' => 'Loans are signed step by step here. Sign it on the page of the loan.']);
         }
 
-        if ($stop = $this->waitsForForms('loan.approve', $loan->client, $loan)) {
-            return $stop;
+        try {
+            $amount = app(LoanDecisions::class)->approve($loan, $request->user(), isset($data['approved_amount']) ? (float) $data['approved_amount'] : null, $data['approval_note'] ?? null);
+        } catch (\DomainException $problem) {
+            return back()->withErrors(['general' => $problem->getMessage()]);
         }
-
-        $amount = (float) ($data['approved_amount'] ?? $loan->approved_amount ?? $loan->applied_amount);
-        $limit = $request->user()->approval_limit;
-        if ($limit !== null && $amount > $limit) {
-            return back()->withErrors(['general' => 'You may approve up to TZS '.number_format($limit).'. Ask someone with a higher limit.']);
-        }
-
-        DB::transaction(function () use ($loan, $amount, $data, $request): void {
-            if ($amount !== (float) $loan->approved_amount) {
-                $this->applications->ensureWithinProduct($loan->product, $amount, (int) $loan->tenor);
-                $loan->update(['approved_amount' => $amount, ...$this->applications->fees($loan->product, $amount)]);
-                $this->applications->noteCharges($loan, Auth::id());
-                app(LoanSchedules::class)->build($loan, $amount);
-                $loan->load('schedules');
-            }
-            $this->ensureAffordable($loan, $request->user(), $data['approval_note'] ?? null);
-            $this->ensureWithinLimits($loan, $amount, $request->user(), $data['approval_note'] ?? null);
-
-            $loan->update([
-                'status' => 'Approved',
-                'approval_date' => now()->toDateString(),
-                'approved_by' => Auth::id(),
-                'approval_note' => $data['approval_note'] ?? null,
-            ]);
-            AuditLog::record('APPROVE', $loan, $loan->loan_no, 'Loan approved, TZS '.number_format($amount).(filled($data['approval_note'] ?? null) ? ': '.$data['approval_note'] : ''));
-            app(Webhooks::class)->loan('loan.approved', $loan);
-        });
 
         app(Alerts::class)->loanApproved($loan);
 
@@ -487,23 +464,6 @@ class LoanController extends Controller
         } catch (\DomainException $problem) {
             return back()->withErrors(['general' => $problem->getMessage()]);
         }
-    }
-
-    /** The product may cap the share of the client's spare money an installment takes. A director may go above it, in writing. */
-    private function ensureAffordable(Loan $loan, User $user, ?string $note): void
-    {
-        $limit = (float) $loan->product?->max_installment_share;
-        $share = $limit > 0 ? $loan->installmentShare() : 0.0;
-
-        if ($limit <= 0 || ($share !== null && $share <= $limit) || ($user->isAdministrator() && filled($note))) {
-            return;
-        }
-
-        $problem = $share === null
-            ? "The client's monthly income is not recorded, so the installment cannot be checked."
-            : 'The installment of TZS '.number_format($loan->monthlyInstallment()).' a month '.($loan->monthlyCapacity() > 0 ? 'takes '.round($share).'% of what the client keeps; the product allows '.$limit.'%.' : 'is more than the client keeps after living costs.');
-
-        throw ValidationException::withMessages(['general' => $problem.($user->isAdministrator() ? ' Write a reason to approve it anyway.' : ' A director can approve it with a reason.')]);
     }
 
     /** @return array<string, mixed> What stands behind the loan, for its page. */
@@ -524,22 +484,11 @@ class LoanController extends Controller
             'savers' => $isRunning || $isWaiting ? SavingsAccount::with('client')->where('status', 'Active')->where('balance', '>', 0)->orderByRaw('client_id = ? desc', [$loan->client_id])->orderBy('account_no')->limit(500)->get() : collect(),
             'toReturn' => app(ClientRefunds::class)->owed($loan), 'depositDue' => app(ClientRefunds::class)->depositDue($loan), 'deposit' => app(LoanCare::class)->deposit($loan), 'mayUseDeposit' => app(LoanCare::class)->mayUse($loan),
             'people' => $isWaiting ? Client::where('is_active', true)->whereKeyNot($loan->client_id)->orderBy('first_name')->get(['id', 'first_name', 'middle_name', 'last_name', 'client_no']) : collect(),
+            'signing' => $this->signings->state('loan', $loan, Auth::user()),
             'letterTemplates' => LetterTemplate::where('is_active', true)->where('about', 'loan')->orderBy('name')->get(['id', 'name']), 'maySkip' => $isRunning && app(SkipRequests::class)->whyNot($loan) === null,
             'salesDue' => (float) $loan->sales_share > 0 ? app(SalesLoans::class)->due($loan) : 0.0,
             'ownSavings' => SavingsAccount::where('client_id', $loan->client_id)->where('status', 'Active')->get(['id', 'account_no']),
         ];
-    }
-
-    /** Too much debt, too little collateral or savings behind it: a director may go on, in writing. */
-    private function ensureWithinLimits(Loan $loan, float $amount, User $user, ?string $note): void
-    {
-        if ($refused = app(LendingLimits::class)->refusals($loan, $amount)) {
-            throw ValidationException::withMessages(['general' => 'Your rules refuse this loan. '.implode(' ', $refused)]);
-        }
-        $problems = app(LendingLimits::class)->problems($loan, $amount);
-        if ($problems !== [] && ! ($user->isAdministrator() && filled($note))) {
-            throw ValidationException::withMessages(['general' => implode(' ', $problems).($user->isAdministrator() ? ' Write a reason to approve it anyway.' : ' A director can approve it with a reason.')]);
-        }
     }
 
     public function reject(Request $request, Loan $loan)
@@ -554,6 +503,7 @@ class LoanController extends Controller
             'refusal_reason' => $request->refusal_reason,
             'notes' => trim($loan->notes.' | Rejected: '.$reason, ' |'),
         ]);
+        $this->signings->void('loan', $loan, 'Refused', $request->user());
 
         AuditLog::create([
             'user_id' => Auth::id(),
@@ -750,6 +700,7 @@ class LoanController extends Controller
             $this->applications->noteCharges($loan, Auth::id());
             app(LoanSchedules::class)->build($loan, (float) $loan->applied_amount);
             AuditLog::record('UPDATE', $loan, $loan->loan_no, 'Loan application corrected');
+            $this->signings->refresh('loan', $loan);
         });
 
         return redirect()->route('loans.show', $loan)

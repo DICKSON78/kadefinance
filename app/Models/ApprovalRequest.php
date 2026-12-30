@@ -41,6 +41,6 @@ class ApprovalRequest extends Model
     public function details(): array
     {
         return collect($this->input)->filter(fn ($value) => is_scalar($value) && filled($value))
-            ->mapWithKeys(fn ($value, string $key) => [Str::headline(preg_replace('/_id$/', '', $key)) => (string) $value])->all();
+            ->mapWithKeys(fn ($value, string $key) => $key === 'coa_id' ? ['Account' => ($account = Coa::find($value)) ? $account->code.' '.$account->name : (string) $value] : [Str::headline(preg_replace('/_id$/', '', $key)) => (string) $value])->all();
     }
 }

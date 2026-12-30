@@ -241,7 +241,7 @@ class ListCards
     public function approvals(Collection $waiting, Builder $decided): array
     {
         $rows = $decided->reorder()->get(['id', 'status', 'decided_at', 'created_at']);
-        $yes = $rows->where('status', 'Approved')->count();
+        $yes = $rows->where('status', 'Agreed')->count();
         $hours = $rows->whereNotNull('decided_at')->avg(fn (ApprovalRequest $one) => $one->created_at->diffInHours($one->decided_at));
 
         return [

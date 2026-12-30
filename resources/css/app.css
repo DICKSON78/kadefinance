@@ -1074,3 +1074,11 @@ main :has(>.stat-card){border:.38mm solid #000;gap:0!important;margin-bottom:5mm
 .invoice-due{border-top:.38mm solid #000;border-bottom:1.1mm double #000;font-weight:700}
 .invoice .progress{display:none}
 }
+
+/* The signatures of a paper, step by step. */
+.sign-steps{display:grid;gap:1rem;padding:1.125rem 1.25rem}
+.sign-steps li{display:flex;gap:.75rem;font-size:.875rem;line-height:1.45;min-width:0}
+.sign-dot{display:grid;place-items:center;flex:none;width:2rem;height:2rem;border-radius:999px;background:#EDF0F9;color:var(--ink-muted);font-size:.8125rem;font-weight:600}
+.sign-steps .is-done .sign-dot{background:#2F5D5B;color:#fff}
+.sign-steps .is-now .sign-dot{background:#FCC077;color:#1A2233}
+@media (min-width:768px){.sign-steps{grid-template-columns:repeat(var(--steps),minmax(0,1fr))}}

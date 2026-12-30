@@ -51,7 +51,7 @@
                         <a href="{{ route('loans.show', $loan) }}" class="kade-icon-btn kade-icon-btn-brand" title="View">
                             <i class="ph ph-eye"></i>
                         </a>
-                        @if(($loan->status ?? '') === 'Pending' && auth()->user()->can('loans.approve', $loan))
+                        @if(($loan->status ?? '') === 'Pending' && ! $isSigned && auth()->user()->can('loans.approve', $loan))
                         <form action="{{ route('loans.approve', $loan) }}" method="POST"
                               data-confirm="Approve this loan?">
                             @csrf

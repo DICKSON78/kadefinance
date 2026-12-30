@@ -49,6 +49,7 @@ class LoanPayouts
             if ($loan->status !== 'Approved') {
                 throw new \DomainException('This loan was already paid out, or is not approved.');
             }
+            app(Signings::class)->ensureMayPay($loan, $userId);
             if ($firstDue?->lte($date)) {
                 throw new \DomainException('The first installment must be due after the loan is paid out.');
             }
@@ -112,6 +113,7 @@ class LoanPayouts
             if ($loan->frozen_on) {
                 throw new \DomainException('This loan is frozen.');
             }
+            app(Signings::class)->ensureNotSigner($loan, $userId);
             if ($loan->daysOverdue() > 0) {
                 throw new \DomainException('The loan is late. The next part is paid when nothing is late.');
             }

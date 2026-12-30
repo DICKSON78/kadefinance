@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\Coa;
 use App\Models\Institution;
-use App\Models\JournalEntry;
 use App\Models\JournalEntryLine;
 use App\Models\PayrollEmployee;
 use App\Models\PayrollEmployeePayhead;
@@ -19,6 +18,7 @@ use App\Models\StatutoryPayment;
 use App\Services\JournalPoster;
 use App\Services\Payroll;
 use App\Services\PdfPaper;
+use App\Services\Signings;
 use App\Support\Tenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -57,6 +57,8 @@ class PayrollController extends Controller
         return view('payroll.index', [
             'departments' => $counted->groupBy(fn (PayrollSalary $salary) => $salary->employee?->department ?: 'No department')->sortKeys(),
             'month' => $month,
+            'signing' => Tenant::institution() ? app(Signings::class)->state('payroll', Tenant::institution(), $request->user(), $month) : null,
+            'papers' => Tenant::institution() ? app(Signings::class)->papers('payroll', Tenant::institution(), $month) : collect(),
             'extras' => PayrollExtra::with('employee')->where('payroll_month', $month)->latest('id')->get(),
             'employees' => $payroll->employees($month)->sortBy('first_name'),
             'salaries' => $salaries,
@@ -376,11 +378,14 @@ class PayrollController extends Controller
 
     public function salaryApprove(Request $request, PayrollSalary $salary)
     {
+        if (app(Signings::class)->isOn('payroll')) {
+            return back()->withErrors(['general' => 'Salaries are signed here for the whole month. The last signature approves them.']);
+        }
         if ($salary->status !== 'Draft') {
             return back()->withErrors(['general' => 'Only draft salaries can be approved.']);
         }
 
-        $journal = DB::transaction(fn () => $this->approveSalary($salary, $request->user()->id));
+        $journal = DB::transaction(fn () => app(Payroll::class)->approve($salary, $request->user()->id));
 
         return redirect()->route('payroll.index', ['month' => $salary->payroll_month])
             ->with('success', 'Salary approved and posted to accounting'.($journal ? " (JE {$journal->journal_no})." : '.'));
@@ -389,33 +394,20 @@ class PayrollController extends Controller
     /** Approve every draft of the month, all or none. */
     public function approveAll(Request $request): RedirectResponse
     {
+        if (app(Signings::class)->isOn('payroll')) {
+            return back()->withErrors(['general' => 'Salaries are signed here for the whole month. The last signature approves them.']);
+        }
         $month = $request->validate(['month' => ['required', 'date_format:Y-m']])['month'];
 
         $count = DB::transaction(function () use ($month, $request): int {
             $drafts = PayrollSalary::where('payroll_month', $month)->where('status', 'Draft')->with('employee')->lockForUpdate()->get();
-            $drafts->each(fn (PayrollSalary $salary) => $this->approveSalary($salary, $request->user()->id));
+            $drafts->each(fn (PayrollSalary $salary) => app(Payroll::class)->approve($salary, $request->user()->id));
 
             return $drafts->count();
         });
 
         return redirect()->route('payroll.index', ['month' => $month])
             ->with($count ? 'success' : 'error', $count ? $count.' salaries approved and posted to accounting.' : 'There are no draft salaries for '.$month.'.');
-    }
-
-    private function approveSalary(PayrollSalary $salary, int $userId): ?JournalEntry
-    {
-        $journals = app(JournalPoster::class);
-        $journal = $journals->post($journals->salaryApproved($salary, $userId));
-
-        $salary->update([
-            'status' => 'Approved',
-            'approved_by' => $userId,
-            'approved_at' => now(),
-            'journal_id' => $journal?->id,
-        ]);
-        $salary->breakdowns()->whereNotNull('advance_id')->with('advance')->get()->each(fn ($item) => $item->advance->closeWhenRepaid());
-
-        return $journal;
     }
 
     public function salaryPaid(Request $request, PayrollSalary $salary)
@@ -483,6 +475,6 @@ class PayrollController extends Controller
 
     public static function payslipPdf(PayrollSalary $salary): Response
     {
-        return PdfPaper::download('payroll.payslip_pdf', ['salary' => $salary, 'institution' => Tenant::institution()], 'Payslip_'.$salary->employee->emp_no.'_'.$salary->payroll_month.'.pdf', 'landscape', 'A5');
+        return PdfPaper::download('payroll.payslip_pdf', ['salary' => $salary, 'institution' => Tenant::institution(), 'signing' => app(Signings::class)->ofSalary($salary)], 'Payslip_'.$salary->employee->emp_no.'_'.$salary->payroll_month.'.pdf', 'landscape', 'A5');
     }
 }

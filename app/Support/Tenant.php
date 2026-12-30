@@ -26,6 +26,25 @@ class Tenant
         static::$tenantId = null;
     }
 
+    /**
+     * Do something as if in this institution, and go back to where we were.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $work
+     * @return T
+     */
+    public static function runAs(int $id, callable $work): mixed
+    {
+        $before = static::$tenantId;
+        static::$tenantId = $id;
+        try {
+            return $work();
+        } finally {
+            static::$tenantId = $before;
+        }
+    }
+
     public static function currentId(): ?int
     {
         if (static::$tenantId !== null) {
