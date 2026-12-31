@@ -7,10 +7,10 @@
     main{background:#fff;max-width:190mm;margin:24px auto;padding:20mm 18mm;box-shadow:0 2px 14px rgba(0,0,0,.12)}
     h1{font-size:20px;text-align:center;text-transform:uppercase;margin:0 0 6px} h2{font-size:16px;margin:22px 0 4px} .sub{text-align:center;margin:0 0 20px}
     table{width:100%;border-collapse:collapse;margin-top:14px} th{background:#ebebeb;font-weight:600;print-color-adjust:exact;-webkit-print-color-adjust:exact}th,td{border:1px solid #000;padding:7px 9px;text-align:left} .n{width:28px}
-    .print{position:fixed;top:16px;right:16px;background:#2F5D5B;color:#fff;border:0;border-radius:10px;padding:10px 18px;font:600 14px Poppins,sans-serif;cursor:pointer}
+    .is-framed .print{display:none}.print{position:fixed;top:16px;right:16px;background:#2F5D5B;color:#fff;border:0;border-radius:10px;padding:10px 18px;font:600 14px Poppins,sans-serif;cursor:pointer}
     @media (max-width:700px){main{margin:0;padding:18px}} @media print{body{background:#fff}main{box-shadow:none;margin:0;padding:0;max-width:none}.print{display:none}tr,h2{break-inside:avoid;break-after:auto}h2{break-after:avoid}@page{size:A4;margin:18mm 16mm}}
 </style></head>
-<body><button class="print" onclick="window.print()">Print</button><main>
+<body><script>if (window !== window.top) { document.documentElement.classList.add('is-framed'); }</script><button class="print" onclick="window.print()">Print</button><main>
 @if($paper === 'constitution')
     <h1>Katiba ya {{ $legal }}</h1><p class="sub">Imeandaliwa kwa mujibu wa Kanuni ya 6(2) ya Kanuni za Huduma Ndogo za Fedha (Vikundi vya Kijamii vya Huduma Ndogo za Fedha) za Mwaka 2019, GN 678</p>
     @foreach($sections as $part)<h2>{{ $loop->iteration }}. {{ $part['title'] }}</h2><div>{!! nl2br(e($part['text'])) !!}</div>@endforeach

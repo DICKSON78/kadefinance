@@ -24,7 +24,7 @@
         <div class="flex gap-2">
             <a href="{{ route('compliance.bot.editor', ['report' => $schema['id'], 'year' => $botReturn->year, 'quarter' => $botReturn->quarter]) }}" class="kade-btn kade-btn-outline"><i class="ph ph-pencil-simple"></i> Back to Editor</a>
             <button onclick="window.print()" class="kade-btn kade-btn-primary"><i class="ph ph-printer"></i> Print</button>
-            <a href="{{ route('compliance.bot.print', ['report' => $schema['id'], 'year' => $botReturn->year, 'quarter' => $botReturn->quarter, 'view' => 'pdf']) }}" class="kade-btn kade-btn-gold"><i class="ph ph-file-pdf"></i> PDF</a>
+            <a href="{{ route('compliance.bot.print', ['report' => $schema['id'], 'year' => $botReturn->year, 'quarter' => $botReturn->quarter, 'view' => 'pdf']) }}" data-look="pdf" data-look-url="{{ route('compliance.bot.print', ['report' => $schema['id'], 'year' => $botReturn->year, 'quarter' => $botReturn->quarter, 'view' => 'pdf']) }}" data-look-name="{{ $schema['id'] }} return" class="kade-btn kade-btn-gold"><i class="ph ph-file-pdf"></i> PDF</a>
         </div>
     </div>
 </div>

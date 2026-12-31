@@ -7,7 +7,7 @@
     $tones = ['High' => 'red', 'Medium' => 'amber', 'Low' => 'blue'];
 @endphp
 <x-page-head title="Audit desk" subtitle="{{ $period->label() }}, every record gone through and not a sample">
-    <x-slot:actions><a href="{{ route('audit.index', $period->query() + ['again' => 1]) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrows-clockwise"></i> Check again</a><a href="{{ route('audit.report', $period->query()) }}" class="kade-btn kade-btn-primary"><i class="ph ph-file-pdf"></i> Audit report</a></x-slot:actions>
+    <x-slot:actions><a href="{{ route('audit.index', $period->query() + ['again' => 1]) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrows-clockwise"></i> Check again</a><a href="{{ route('audit.report', $period->query()) }}" data-look="pdf" data-look-url="{{ route('audit.report', $period->query()) }}" data-look-name="Audit report" class="kade-btn kade-btn-primary"><i class="ph ph-file-pdf"></i> Audit report</a></x-slot:actions>
 </x-page-head>
 <x-period-filter :period="$period" route="audit.index" />
 <x-stat-cards :cards="[

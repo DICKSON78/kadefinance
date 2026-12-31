@@ -495,15 +495,7 @@ class VicobaController extends Controller
         ];
 
         if ($request->query('view') === 'pdf') {
-            return PdfPaper::download('vicoba.report_pdf', $data, 'VICOBA_'.$group->code.'_CycleReport.pdf', 'landscape');
-            $dompdf->loadHtml($html);
-            $dompdf->setPaper('A4', 'landscape');
-            $dompdf->render();
-
-            return response($dompdf->output(), 200, [
-                'Content-Type' => 'application/pdf',
-                'Content-Disposition' => 'attachment; filename="VICOBA_'.$group->code.'_CycleReport.pdf"',
-            ]);
+            return PdfPaper::show('vicoba.report_pdf', $data, 'VICOBA_'.$group->code.'_CycleReport.pdf', 'landscape');
         }
 
         return view('vicoba.report', $data);

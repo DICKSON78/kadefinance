@@ -6,7 +6,7 @@
 
 @section('content')
 <x-page-head :title="$decision->outcome === 'Approved' ? 'Why this loan was approved' : 'Why this loan was refused'" :subtitle="$loan->loan_no.', '.$loan->client?->full_name" :backUrl="route('loans.show', $loan)">
-    <x-slot:actions><a href="{{ route('loans.decision.pdf', [$loan, $decision]) }}" class="kade-btn kade-btn-primary"><i class="ph ph-file-pdf"></i> Download</a></x-slot:actions>
+    <x-slot:actions><a href="{{ route('loans.decision.pdf', [$loan, $decision]) }}" data-look="pdf" data-look-url="{{ route('loans.decision.pdf', [$loan, $decision]) }}" data-look-name="Decision on {{ $loan->loan_no }}" class="kade-btn kade-btn-primary"><i class="ph ph-file-pdf"></i> Download</a></x-slot:actions>
 </x-page-head>
 
 @if($decision->isUntouched())

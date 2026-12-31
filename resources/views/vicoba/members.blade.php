@@ -38,7 +38,7 @@
                     <td class="text-right tabular-nums {{ $member->owed > 0 ? 'text-red-700 font-semibold' : '' }}">{{ number_format($member->owed) }}</td>
                     <td class="text-right"><div class="flex justify-end gap-1">
                         @can('clients.manage')<a href="{{ route('clients.edit', $member->client_id) }}" class="kade-icon-btn kade-icon-btn-brand" title="Edit details" aria-label="Edit details of {{ $member->name }}"><i class="ph ph-pencil-simple"></i></a>@endcan
-                        <a href="{{ route('vicoba.certificate', $member->id) }}" class="kade-icon-btn kade-icon-btn-brand" target="_blank" title="Share certificate" aria-label="Share certificate of {{ $member->name }}"><i class="ph ph-medal"></i></a>
+                        <a href="{{ route('vicoba.certificate', $member->id) }}" data-look="pdf" data-look-url="{{ route('vicoba.certificate', [$member->id, 'view' => 'pdf']) }}" data-look-name="Share certificate of {{ $member->name }}" class="kade-icon-btn kade-icon-btn-brand" title="Share certificate" aria-label="Share certificate of {{ $member->name }}"><i class="ph ph-medal"></i></a>
                         @if($member->is_active)<button type="button" class="kade-icon-btn kade-icon-btn-red" title="Leaves the group" aria-label="{{ $member->name }} leaves the group" onclick="openModal('leave{{ $member->id }}')"><i class="ph ph-sign-out"></i></button>@else<form method="POST" action="{{ route('vicoba.member.update', [$member->group_id, $member->id]) }}" class="inline">@csrf @method('PATCH')<input type="hidden" name="is_active" value="1"><button type="submit" class="kade-btn kade-btn-outline kade-btn-xs">Take back</button></form>@endif
                     </div></td>
                 </tr>

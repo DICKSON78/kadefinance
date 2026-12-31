@@ -506,7 +506,7 @@ class LoanController extends Controller
     {
         abort_unless($decision->loan_id === $loan->id, 404);
 
-        return PdfPaper::download('loans.decision_pdf', ['loan' => $loan->load('client', 'product', 'institution'), 'decision' => $decision, 'facts' => $decision->content()], "Decision_{$loan->loan_no}.pdf");
+        return PdfPaper::show('loans.decision_pdf', ['loan' => $loan->load('client', 'product', 'institution'), 'decision' => $decision, 'facts' => $decision->content()], "Decision_{$loan->loan_no}.pdf");
     }
 
     /** The repayment schedule as a paper for the borrower. */
@@ -514,11 +514,11 @@ class LoanController extends Controller
     {
         $loan->load(['client', 'product', 'institution', 'schedules' => fn ($query) => $query->orderBy('installment_no')]);
 
-        return PdfPaper::download('loans.schedule_pdf', ['loan' => $loan], 'Schedule_'.$loan->loan_no.'.pdf');
+        return PdfPaper::show('loans.schedule_pdf', ['loan' => $loan], 'Schedule_'.$loan->loan_no.'.pdf');
     }
 
     /** The agreement to be signed. Before the payout it shows the dates as they would be if it were paid out today. */
-    public function agreement(Request $request, Loan $loan): Response
+    public function agreement(Loan $loan): Response
     {
         $loan->load(['client', 'coBorrowers', 'product', 'schedules' => fn ($q) => $q->orderBy('installment_no'),
             'collaterals.type', 'vendor', 'goods', 'guarantor1', 'guarantor2', 'charges.charge']);
@@ -544,7 +544,7 @@ class LoanController extends Controller
         $paper += ['face' => LoanPapers::face($loan->client), 'stamp' => $loan->isGranted() && ! $paper['signing'] ? Stamp::onPaper($institution) : null];
         $name = 'Loan_Agreement_'.$loan->loan_no.'.pdf';
 
-        return $request->boolean('download') ? PdfPaper::download('loans.agreement_pdf', $paper, $name) : PdfPaper::show('loans.agreement_pdf', $paper, $name);
+        return PdfPaper::show('loans.agreement_pdf', $paper, $name);
     }
 
     public function approve(Request $request, Loan $loan): RedirectResponse
@@ -996,13 +996,13 @@ class LoanController extends Controller
     }
 
     /** The paper a client takes home after paying. A reversed payment still opens, and says so. */
-    public function receipt(Request $request, int $repayment): Response
+    public function receipt(int $repayment): Response
     {
         $payment = LoanRepayment::withoutGlobalScope('not_reversed')->with(['loan.client', 'loan.institution', 'createdBy'])->findOrFail($repayment);
         $data = ['payment' => $payment, 'left' => $payment->loan->isRunning() ? $payment->loan->outstandingBalance : 0, 'next' => $payment->loan->isRunning() ? $payment->loan->nextInstallment : null];
         $name = "Receipt_{$payment->payment_no}.pdf";
 
-        return $request->boolean('download') ? PdfPaper::download('loans.receipt_pdf', $data, $name) : PdfPaper::show('loans.receipt_pdf', $data, $name);
+        return PdfPaper::show('loans.receipt_pdf', $data, $name);
     }
 
     public function repayments(Request $request)

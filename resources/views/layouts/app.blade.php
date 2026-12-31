@@ -33,6 +33,8 @@
 <body class="bg-canvas {{ auth()->user()?->isAuditor() ? 'only-looks' : '' }}">
     <script>
         document.documentElement.classList.add('css-ready');
+        // Inside the preview only the paper itself is shown.
+        if (window !== window.top) { document.documentElement.classList.add('is-framed'); }
     </script>
 
     @include('partials.header')

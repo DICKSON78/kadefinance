@@ -14,7 +14,7 @@
 
 <x-dashboard :title="$group->name" :subtitle="$group->code.', meets on '.$cf['meeting_day'].', a share is TZS '.number_format($cf['share_value']).'. Cycle '.$group->cycle_number.($open ? ' is open' : ' was shared out').'.'">
     <x-slot:actions>
-        <a href="{{ route('vicoba.group.certificate', $group) }}" target="_blank" class="kade-btn kade-btn-outline"><i class="ph ph-seal-check"></i> Certificate</a>
+        <a href="{{ route('vicoba.group.certificate', $group) }}" data-look="pdf" data-look-url="{{ route('vicoba.group.certificate', [$group, 'view' => 'pdf']) }}" data-look-name="Certificate of {{ $group->name }}" class="kade-btn kade-btn-outline"><i class="ph ph-seal-check"></i> Certificate</a>
         <button type="button" onclick="window.print()" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</button>
         @if($open)
             <a href="{{ route('vicoba.meeting.create', $group) }}" class="kade-btn kade-btn-primary"><i class="ph ph-calendar-dots"></i> Record meeting</a>
@@ -100,7 +100,7 @@
                         <td class="text-right">
                             <div class="flex justify-end gap-2 text-xs">
                                 <a href="{{ route('vicoba.passbook', $mb->id) }}" class="text-[#4E5186] hover:underline">Passbook</a>
-                                <a href="{{ route('vicoba.certificate', $mb->id) }}" class="text-gray-600 hover:underline" target="_blank">Certificate</a>
+                                <a href="{{ route('vicoba.certificate', $mb->id) }}" data-look="pdf" data-look-url="{{ route('vicoba.certificate', [$mb->id, 'view' => 'pdf']) }}" data-look-name="Share certificate of {{ $mb->name }}" class="text-gray-600 hover:underline">Certificate</a>
                                 @if (! $mb->hasHistory())
                                 <form method="POST" action="{{ route('vicoba.member.destroy', [$group->id, $mb->id]) }}" data-confirm="Remove this member?">
                                     @csrf @method('DELETE')

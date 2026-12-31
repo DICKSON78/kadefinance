@@ -32,7 +32,7 @@
                             <input type="text" name="client_id" x-model="form.client_id" class="sr-only" tabindex="-1" aria-hidden="true" required>
                             <ul id="borrowerList" role="listbox" class="borrower-list" x-show="finding" x-cloak>
                                 <template x-for="one in found" :key="one.id"><li role="option" tabindex="0" @click="choose(one)" @keydown.enter.prevent="choose(one)"><span class="table-avatar avatar-1"><template x-if="one.photo"><img :src="one.photo" alt=""></template><template x-if="! one.photo"><span x-text="one.name[0]"></span></template></span><span class="min-w-0"><strong x-text="one.name"></strong><small x-text="[one.no, one.phone, one.work].filter(Boolean).join(', ')"></small></span></li></template>
-                                <li class="is-empty" x-show="! found.length" x-text="looking ? 'Looking…' : 'No active client was found.'"></li>
+                                <li class="is-empty" x-show="! found.length"><span class="inline-flex items-center gap-2" x-show="looking"><span class="wheel" aria-hidden="true"></span> Looking…</span><span x-show="! looking">No active client was found.</span></li>
                             </ul>
                         </div>
                         @else<x-form.input id="client_id" :value="$loan->client?->full_name.', '.$loan->client?->client_no" disabled />@endif
@@ -233,7 +233,7 @@
         <section class="card" x-show="form.client_id" x-cloak>
             <div class="card-header"><h2 class="font-semibold">Credit score</h2></div>
             <div class="card-body text-sm">
-                <p class="text-gray-600" x-show="scoring">Working it out...</p>
+                <div class="text-gray-600" x-show="scoring"><p class="flex items-center gap-2"><span class="wheel" aria-hidden="true"></span> Working it out…</p></div>
                 <p class="text-gray-600" x-show="! scoring && ! score">No score for this client.</p>
                 <template x-if="! scoring && score">
                     <div class="space-y-3">

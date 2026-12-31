@@ -76,11 +76,11 @@ class SigningController extends Controller
             abort_unless($user->can('payroll.manage'), 403);
             $salaries = PayrollSalary::with('employee')->whereIn('id', array_column($signing->said(), 'id'))->orderBy('id')->get();
 
-            return PdfPaper::download('payroll.month_pdf', ['signing' => $signing, 'salaries' => $salaries, 'institution' => $signing->institution], 'Salaries_'.$signing->ref.'.pdf');
+            return PdfPaper::show('payroll.month_pdf', ['signing' => $signing, 'salaries' => $salaries, 'institution' => $signing->institution], 'Salaries_'.$signing->ref.'.pdf');
         }
         abort_unless($user->can('approvals.decide') || $signing->signable->made_by === $user->id, 403);
 
-        return PdfPaper::download('admin.approval_pdf', ['signing' => $signing, 'held' => $signing->signable, 'institution' => $signing->institution], 'Approval_'.$signing->signable_id.'.pdf');
+        return PdfPaper::show('admin.approval_pdf', ['signing' => $signing, 'held' => $signing->signable, 'institution' => $signing->institution], 'Approval_'.$signing->signable_id.'.pdf');
     }
 
     /** Whoever holds a paper sees here whether it is true. It tells who signed, never whose loan it is or how much. */

@@ -47,7 +47,7 @@
         @endunless
     </nav>
     <a href="{{ route('users.profile') }}" class="sidebar-user">
-        <span class="header-user-avatar">{{ Str::upper(mb_substr(auth()->user()?->name ?? 'U', 0, 1)) }}</span>
+        <span class="header-user-avatar">@if($face = auth()->user()?->photoUrl())<img src="{{ $face }}" alt="">@else{{ \App\Support\Person::letter(auth()->user()?->name ?? 'U') }}@endif</span>
         <span class="min-w-0">
             <strong>{{ auth()->user()?->name }}</strong>
             <small>{{ $tenant?->name ?? 'Platform-wide' }}</small>

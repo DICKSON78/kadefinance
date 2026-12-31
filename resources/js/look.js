@@ -1,4 +1,6 @@
-// Look at a paper without leaving the page: a picture that can be made larger and turned, or a PDF (anything with data-look).
+// Look at a paper without leaving the page: a picture that can be made larger and turned, a PDF, or a page made to be printed (anything with data-look).
+import { wheel } from './wheel';
+
 let box = null;
 let turn = 0;
 let size = 1;
@@ -69,7 +71,7 @@ function open(kind, url, name) {
     const more = extra => local ? url : `${url}${url.includes('?') ? '&' : '?'}${extra}`;
     box.querySelector('[data-do=tab]').href = url;
     box.querySelector('[data-do=save]').href = more('download=1');
-    box.querySelector('[data-do=save]').toggleAttribute('hidden', local);
+    box.querySelector('[data-do=save]').toggleAttribute('hidden', local || kind === 'page');
     const body = box.querySelector('.look-body');
     if (kind === 'pdf' && ! showsPdf()) {
         body.innerHTML = '<div class="look-open"><i class="ph ph-file-pdf"></i><p></p><a class="kade-btn kade-btn-primary" target="_blank" rel="noopener">Open it</a></div>';
@@ -78,10 +80,13 @@ function open(kind, url, name) {
         reveal();
         return;
     }
-    const show = document.createElement(kind === 'pdf' ? 'iframe' : 'img');
+    const show = document.createElement(kind === 'image' ? 'img' : 'iframe');
     show.src = kind === 'pdf' ? `${url}#navpanes=0&view=FitH` : url;
-    if (kind === 'pdf') { show.title = name; } else { show.alt = name; show.onerror = () => body.replaceChildren(Object.assign(document.createElement('p'), { textContent: 'This picture could not be opened.' })); }
-    body.replaceChildren(show);
+    if (kind !== 'image') { show.title = name; } else { show.alt = name; show.onerror = () => body.replaceChildren(Object.assign(document.createElement('p'), { textContent: 'This picture could not be opened.' })); }
+    // The wheel stands in the middle until the paper is there.
+    const turning = wheel();
+    show.addEventListener('load', () => turning.remove());
+    body.replaceChildren(turning, show);
     reveal();
 }
 

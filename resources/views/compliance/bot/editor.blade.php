@@ -15,7 +15,7 @@
     </div>
     <div class="flex gap-2">
         <a href="{{ route('compliance.bot.index', ['year' => $year, 'quarter' => $quarter]) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-left"></i> All Returns</a>
-        <a href="{{ route('compliance.bot.print', ['report' => $report, 'year' => $year, 'quarter' => $quarter]) }}" target="_blank" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print / PDF</a>
+        <a href="{{ route('compliance.bot.print', ['report' => $report, 'year' => $year, 'quarter' => $quarter]) }}" data-look="{{ $paperKind }}" data-look-url="{{ route('compliance.bot.print', ['report' => $report, 'year' => $year, 'quarter' => $quarter] + $paperView) }}" data-look-name="{{ $report }} return" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print / PDF</a>
     </div>
 </div>
 
@@ -143,7 +143,7 @@
 
                         <div class="mt-6 flex gap-2">
                             <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Save {{ strtoupper($sc['id']) }}</button>
-                            <a href="{{ route('compliance.bot.print', ['report' => $sc['id'], 'year' => $year, 'quarter' => $quarter]) }}" target="_blank" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</a>
+                            <a href="{{ route('compliance.bot.print', ['report' => $sc['id'], 'year' => $year, 'quarter' => $quarter]) }}" data-look="{{ $paperKind }}" data-look-url="{{ route('compliance.bot.print', ['report' => $sc['id'], 'year' => $year, 'quarter' => $quarter] + $paperView) }}" data-look-name="{{ $sc['id'] }} return" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</a>
                         </div>
                     @else
                         <p class="text-sm text-gray-500"><i class="ph ph-lock-simple"></i> This return was submitted and is locked. Reopen from the returns page to edit.</p>

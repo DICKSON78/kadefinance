@@ -259,11 +259,6 @@ class VicobaDeskController extends Controller
 
         if ($group && $request->query('view') === 'pdf') {
             return PdfPaper::show('vicoba.quarter_pdf', $data, 'VICOBA_'.$group->code.'_'.$start->year.'_Q'.$start->quarter.'.pdf');
-            $pdf->loadHtml(view('vicoba.quarter_pdf', $data)->render());
-            $pdf->setPaper('A4');
-            $pdf->render();
-
-            return response($pdf->output(), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="VICOBA_'.$group->code.'_'.$start->year.'_Q'.$start->quarter.'.pdf"']);
         }
 
         return view('vicoba.quarter', $data);

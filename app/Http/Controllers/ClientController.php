@@ -15,6 +15,7 @@ use App\Services\ClientStatement;
 use App\Services\CreditBureau;
 use App\Services\IdentityRegister;
 use App\Services\Mailings;
+use App\Services\PdfPaper;
 use App\Services\RecordKeeper;
 use App\Services\SubscriptionService;
 use App\Services\Webhooks;
@@ -142,7 +143,7 @@ class ClientController extends Controller
     {
         $period = ReportPeriod::fromRequest($request, 'year');
         if ($request->boolean('pdf')) {
-            return response($statements->pdf($client, $period->start, $period->end), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="statement-'.$client->client_no.'.pdf"']);
+            return PdfPaper::answer($statements->pdf($client, $period->start, $period->end), 'statement-'.$client->client_no.'.pdf');
         }
 
         return view('clients.statement', ['period' => $period, ...$statements->of($client, $period->start, $period->end)]);

@@ -180,7 +180,7 @@ class StaffController extends Controller
             'Started' => $employee->joining_date?->format('d F Y'), 'Last working day' => $employee->exit_date->format('d F Y')], filled(...)));
 
         return $request->query('view') === 'pdf'
-            ? PdfPaper::download('hr.staff._paper_pdf', ['employee' => $employee, 'rows' => $rows, 'title' => 'Certificate of service', 'words' => 'This is to certify that the person named below was employed by us as follows.',
+            ? PdfPaper::show('hr.staff._paper_pdf', ['employee' => $employee, 'rows' => $rows, 'title' => 'Certificate of service', 'words' => 'This is to certify that the person named below was employed by us as follows.',
                 'people' => [['For the employer', 'Name, position, signature and date', true]], 'institution' => Tenant::institution()], 'Certificate_'.$employee->emp_no.'.pdf')
             : view('hr.staff.certificate', ['employee' => $employee, 'rows' => $rows]);
     }
@@ -216,7 +216,7 @@ class StaffController extends Controller
         ];
 
         return $request->query('view') === 'pdf'
-            ? PdfPaper::download('hr.staff._paper_pdf', ['employee' => $employee, 'rows' => $rows, 'title' => 'Particulars of employment',
+            ? PdfPaper::show('hr.staff._paper_pdf', ['employee' => $employee, 'rows' => $rows, 'title' => 'Particulars of employment',
                 'people' => [['For the employer', 'Name, signature and date', true], ['Employee', $employee->full_name]], 'institution' => Tenant::institution()], 'Particulars_'.$employee->emp_no.'.pdf')
             : view('hr.staff.particulars', ['employee' => $employee, 'rows' => $rows]);
     }

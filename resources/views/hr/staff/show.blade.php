@@ -15,8 +15,8 @@
 <div x-data="{ tab: @js(array_keys($tabs)).includes(location.hash.slice(1)) ? location.hash.slice(1) : 'details', show(name) { this.tab = name; history.replaceState(null, '', '#' + name); } }">
     <x-page-head :title="e($employee->full_name)" :subtitle="e(implode(', ', array_filter([$employee->emp_no, $employee->designation, $employee->department])))" :backUrl="route('hr.staff.index')">
         <x-slot:actions>
-            <a href="{{ route('hr.staff.particulars', $employee) }}" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Particulars</a>
-            @if($employee->exit_date)<a href="{{ route('hr.staff.certificate', $employee) }}" class="kade-btn kade-btn-outline"><i class="ph ph-certificate"></i> Certificate</a>@endif
+            <a href="{{ route('hr.staff.particulars', $employee) }}" data-look="pdf" data-look-url="{{ route('hr.staff.particulars', [$employee, 'view' => 'pdf']) }}" data-look-name="Particulars of employment, {{ $employee->full_name }}" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Particulars</a>
+            @if($employee->exit_date)<a href="{{ route('hr.staff.certificate', $employee) }}" data-look="pdf" data-look-url="{{ route('hr.staff.certificate', [$employee, 'view' => 'pdf']) }}" data-look-name="Certificate of service, {{ $employee->full_name }}" class="kade-btn kade-btn-outline"><i class="ph ph-certificate"></i> Certificate</a>@endif
             @if($employee->status !== 'Active' || $employee->exit_date)
                 <form method="POST" action="{{ route('hr.staff.back', $employee) }}" data-confirm="Bring {{ $employee->full_name }} back to work? Final dues not paid yet are removed.">@csrf<button type="submit" class="kade-btn kade-btn-outline">{{ $employee->status === 'Active' ? 'Cancel leaving' : 'Bring back' }}</button></form>
             @else
@@ -82,7 +82,7 @@
                 <thead><tr><th>Month</th><th class="text-right">Gross</th><th class="text-right">Deductions</th><th class="text-right">Net</th><th>Status</th><th></th></tr></thead>
                 <tbody>@forelse($salaries as $salary)
                     <tr><td class="font-medium">{{ $salary->payroll_month }}</td><td class="text-right tabular-nums">{{ number_format($salary->gross_pay) }}</td><td class="text-right tabular-nums">{{ number_format($salary->total_deductions) }}</td><td class="text-right tabular-nums font-semibold">{{ number_format($salary->net_pay) }}</td><td><span class="badge badge-{{ $tone[$salary->status] ?? 'gray' }}">{{ $salary->status }}</span></td>
-                        <td class="text-right">@can('payroll.manage')<a href="{{ route('payroll.payslip', $salary) }}" class="kade-icon-btn kade-icon-btn-brand" aria-label="Payslip {{ $salary->payroll_month }}"><i class="ph ph-eye"></i></a>@endcan</td></tr>
+                        <td class="text-right">@can('payroll.manage')<a href="{{ route('payroll.payslip', $salary) }}" data-look="pdf" data-look-url="{{ route('payroll.payslip', [$salary, 'view' => 'pdf']) }}" data-look-name="Payslip, {{ $employee->full_name }}, {{ $salary->payroll_month }}" class="kade-icon-btn kade-icon-btn-brand" aria-label="Payslip {{ $salary->payroll_month }}"><i class="ph ph-eye"></i></a>@endcan</td></tr>
                 @empty<tr><td colspan="6" class="text-center py-8 text-gray-600">No salary yet.</td></tr>@endforelse</tbody>
             </table></div>
         </section>

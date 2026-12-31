@@ -135,7 +135,7 @@ class AuditController extends Controller
         $id = $this->institution();
         $period = ReportPeriod::fromRequest($request, 'year');
 
-        return PdfPaper::download('audit.report_pdf', ['institution' => Tenant::institution(), 'period' => $period, 'checks' => $this->results($id, $period), 'places' => $trail->places($id, $period)->filter(fn (array $row) => $row['opening'] != 0 || $row['in'] != 0 || $row['out'] != 0),
+        return PdfPaper::show('audit.report_pdf', ['institution' => Tenant::institution(), 'period' => $period, 'checks' => $this->results($id, $period), 'places' => $trail->places($id, $period)->filter(fn (array $row) => $row['opening'] != 0 || $row['in'] != 0 || $row['out'] != 0),
             'proof' => $this->isInsurer() ? [] : $trail->proof($id, $period->end->toDateString()), 'look' => $this->seals->lastLook($id), 'by' => $request->user(),
             'findings' => AuditFinding::with(['creator', 'answerer', 'closer'])->where(fn ($query) => $query->where('status', '!=', 'Closed')->orWhereBetween('created_at', [$period->start->startOfDay(), $period->end->endOfDay()]))->orderBy('id')->get()], 'Audit_'.$period->end->toDateString().'.pdf');
     }

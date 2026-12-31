@@ -82,6 +82,15 @@ class VicobaCertificateTest extends TestCase
         $this->assertSame(0, VicobaCertificate::withoutGlobalScopes()->count());
     }
 
+    public function test_the_certificate_opens_in_the_preview_and_is_sent_as_a_file_only_when_asked(): void
+    {
+        $url = route('vicoba.group.certificate', [$this->group, 'view' => 'pdf']);
+
+        $this->get(route('vicoba.show', $this->group))->assertOk()->assertSee('data-look-url="'.e($url).'"', false);
+        $this->assertStringStartsWith('inline', (string) $this->get($url)->assertOk()->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('attachment', (string) $this->get($url.'&download=1')->assertOk()->headers->get('Content-Disposition'));
+    }
+
     public function test_the_pdf_is_one_page(): void
     {
         $pdf = $this->get(route('vicoba.group.certificate', [$this->group, 'view' => 'pdf']))->assertOk()->assertHeader('Content-Type', 'application/pdf')->getContent();

@@ -17,7 +17,7 @@
     </div>
     <div class="flex flex-wrap gap-2 no-print">
         <button type="button" class="kade-btn kade-btn-outline" onclick="openModal('correct')"><i class="ph ph-pencil-simple"></i> Correct a fund</button>
-        <a href="{{ route('vicoba.fund', [$group->id, 'view' => 'print']) }}" target="_blank" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</a>
+        <a href="{{ route('vicoba.fund', [$group->id, 'view' => 'print']) }}" data-look="page" data-look-url="{{ route('vicoba.fund', [$group->id, 'view' => 'print']) }}" data-look-name="Fund ledger of {{ $group->name }}" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</a>
         <a href="{{ route('vicoba.fund', [$group->id, 'view' => 'csv']) }}" class="kade-btn kade-btn-primary"><i class="ph ph-file-csv"></i> CSV</a>
     </div>
 </div>
@@ -88,6 +88,6 @@
 </div>
 
 @if (request('view') === 'print')
-    <script>window.addEventListener('load', () => window.print());</script>
+    <script>if (window === window.top) { window.addEventListener('load', () => window.print()); }</script>
 @endif
 @endsection

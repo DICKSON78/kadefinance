@@ -1,13 +1,12 @@
+import { wheel } from './wheel';
+
 // While somebody waits to be let in: the button of the form turns a wheel and says what is happening, and a second press sends nothing.
 function start(button) {
     const before = [...button.childNodes];
-    const wheel = document.createElement('i');
-    wheel.className = 'wait-wheel';
-    wheel.setAttribute('aria-hidden', 'true');
     const words = document.createElement('span');
     words.setAttribute('role', 'status');
     words.textContent = button.dataset.wait || 'Please wait…';
-    button.replaceChildren(wheel, words);
+    button.replaceChildren(wheel(), words);
     button.classList.add('is-waiting');
     button.setAttribute('aria-busy', 'true');
     // The browser keeps the page as it was; coming back to it must not find the wheel still turning.

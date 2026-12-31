@@ -402,6 +402,16 @@ class InsuranceEngineTest extends TestCase
         $this->assertSame(['repeat', 'twin'], $found($this->claim($policy, 1000000, '2027-03-01')));
     }
 
+    public function test_a_settled_claim_still_opens_with_its_voucher(): void
+    {
+        $claim = $this->approved($this->claim($this->issuePolicy($this->insurer), 5000000), 4000000, 3000000);
+        app(Claims::class)->pay($claim, ['moved_on' => '2027-01-01', 'amount' => 3000000, 'method' => 'Bank']);
+
+        $this->assertSame('Settled', $claim->fresh()->status);
+        $this->get(route('ins.claims.show', $claim))->assertOk()->assertSee('data-look-url="'.route('ins.claims.voucher', $claim).'"', false);
+        $this->get(route('ins.claims.voucher', $claim))->assertOk();
+    }
+
     public function test_claim_checks_are_set_by_those_who_approve_claims(): void
     {
         $this->actingAs($this->createInsuranceStaff($this->insurer));

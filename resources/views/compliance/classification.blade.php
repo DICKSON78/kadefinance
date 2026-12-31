@@ -29,7 +29,7 @@
         <div class="flex gap-2 ml-auto">
             <a href="{{ route('compliance.classification', ['as_of' => $asOf]) }}" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</a>
             <a href="{{ route('compliance.classification', ['view' => 'csv', 'as_of' => $asOf]) }}" class="kade-btn kade-btn-outline"><i class="ph ph-file-csv"></i> CSV</a>
-            <a href="{{ route('compliance.classification', ['view' => 'pdf', 'as_of' => $asOf]) }}" class="kade-btn kade-btn-primary"><i class="ph ph-file-pdf"></i> BOT PDF</a>
+            <a href="{{ route('compliance.classification', ['view' => 'pdf', 'as_of' => $asOf]) }}" data-look="pdf" data-look-url="{{ route('compliance.classification', ['view' => 'pdf', 'as_of' => $asOf]) }}" data-look-name="Loan classification" class="kade-btn kade-btn-primary"><i class="ph ph-file-pdf"></i> BOT PDF</a>
         </div>
     </div>
 </div>

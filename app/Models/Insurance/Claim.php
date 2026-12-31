@@ -153,7 +153,7 @@ class Claim extends Model
 
     public function isLate(): bool
     {
-        return $this->nextStep()['due']?->lt(today()) ?? false;
+        return ($this->nextStep()['due'] ?? null)?->lt(today()) ?? false;
     }
 
     public function reportedLate(): bool

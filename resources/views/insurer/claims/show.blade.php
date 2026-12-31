@@ -15,7 +15,7 @@
 @endphp
 <x-page-head :title="$claim->claim_no" :subtitle="e($claim->cause).', '.e($policy->customer->name)" :backUrl="route('ins.claims.index')">
     <x-slot:actions>
-        @if($claim->approved_amount !== null)<a href="{{ route('ins.claims.voucher', $claim) }}" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Discharge voucher</a>@endif
+        @if($claim->approved_amount !== null)<a href="{{ route('ins.claims.voucher', $claim) }}" data-look="page" data-look-url="{{ route('ins.claims.voucher', $claim) }}" data-look-name="Discharge voucher {{ $claim->claim_no }}" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Discharge voucher</a>@endif
         @if($claim->isOpen())
             @can('ins.claims')<button type="button" class="kade-btn kade-btn-outline" onclick="openModal('reserve')">Change reserve</button>@endcan
         @else

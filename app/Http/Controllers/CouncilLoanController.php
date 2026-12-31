@@ -59,14 +59,6 @@ class CouncilLoanController extends Controller
 
         if ($request->query('view') === 'pdf') {
             return PdfPaper::show('vicoba.council.pdf', $data, $group->code.'_council_loan.pdf');
-            $dompdf->loadHtml(view('vicoba.council.pdf', $data)->render());
-            $dompdf->setPaper('A4', 'portrait');
-            $dompdf->render();
-
-            return response($dompdf->output(), 200, [
-                'Content-Type' => 'application/pdf',
-                'Content-Disposition' => 'inline; filename="'.$group->code.'_council_loan.pdf"',
-            ]);
         }
 
         return view('vicoba.council.show', $data);

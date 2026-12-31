@@ -11,7 +11,7 @@
     <div class="sm:text-right">
         <h2 class="invoice-title">{{ $title }}</h2>
         <p class="text-sm text-gray-600 mt-1">{{ $number }}</p>
-        @isset($pdf)<a href="{{ $pdf }}" class="kade-btn kade-btn-primary kade-btn-sm mt-3 no-print"><i class="ph ph-file-pdf"></i> PDF</a>
+        @isset($pdf)<a href="{{ $pdf }}" data-look="pdf" data-look-url="{{ $pdf }}" data-look-name="{{ $title }}, {{ $number }}" class="kade-btn kade-btn-primary kade-btn-sm mt-3 no-print"><i class="ph ph-file-pdf"></i> PDF</a>
         @else<button type="button" onclick="window.print()" class="kade-btn kade-btn-primary kade-btn-sm mt-3 no-print"><i class="ph ph-printer"></i> Print</button>@endisset
     </div>
 </header>

@@ -606,6 +606,6 @@ class ComplianceController extends Controller
     {
         $this->ensurePlanIncludes('pdf_reports', 'PDF returns');
 
-        return PdfPaper::download($view, $data, $filename);
+        return PdfPaper::show($view, $data, $filename);
     }
 }

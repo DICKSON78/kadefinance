@@ -74,7 +74,7 @@
 
         <div class="relative" x-data="{ open: false }">
             <button type="button" class="header-user" @click="open = !open" aria-label="Account menu">
-                <span class="header-user-avatar">{{ Str::upper(mb_substr(auth()->user()?->name ?? 'U', 0, 1)) }}</span>
+                <span class="header-user-avatar">@if($face = auth()->user()?->photoUrl())<img src="{{ $face }}" alt="">@else{{ \App\Support\Person::letter(auth()->user()?->name ?? 'U') }}@endif</span>
                 <span class="header-user-name">{{ auth()->user()?->name }}</span>
                 <i class="ph ph-caret-down text-[10px]"></i>
             </button>

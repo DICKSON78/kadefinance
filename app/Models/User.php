@@ -44,6 +44,14 @@ class User extends Authenticatable
         return Str::before(preg_replace('/^((dr|mr|mrs|ms|miss|prof|eng|adv|rev|hon|capt)\b\.?\s+)+/i', '', $name) ?: $name, ' ');
     }
 
+    /** The address of their picture; it changes with the picture, so a browser never shows the old one. */
+    public function photoUrl(): ?string
+    {
+        $photo = (string) ($this->attributes['photo'] ?? '');
+
+        return $photo !== '' ? route('users.photo', ['user' => $this->id, 'v' => substr($photo, -12, 8)], false) : null;
+    }
+
     /** Whether signing in also asks for a code from the user's phone. */
     public function usesTwoFactor(): bool
     {

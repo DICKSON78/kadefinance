@@ -17,7 +17,7 @@
 
 <x-dashboard :title="$group->name.': council loan'" subtitle="What the council asks for, and what this group's own records show.">
     <x-slot:actions>
-        <a href="{{ route('vicoba.council.show', [$group, 'view' => 'pdf']) }}" target="_blank" class="kade-btn kade-btn-primary"><i class="ph ph-file-pdf"></i> Report for the council</a>
+        <a href="{{ route('vicoba.council.show', [$group, 'view' => 'pdf']) }}" data-look="pdf" data-look-url="{{ route('vicoba.council.show', [$group, 'view' => 'pdf']) }}" data-look-name="Report for the council, {{ $group->name }}" class="kade-btn kade-btn-primary"><i class="ph ph-file-pdf"></i> Report for the council</a>
     </x-slot:actions>
 
     <x-slot:banner><x-hero class="!mb-0" :title="$group->name" over="VICOBA group" :status="$group->cycle_status === 'Active' ? 'Active' : 'Shared out'" :tone="$group->cycle_status === 'Active' ? 'green' : 'gray'" :facts="[['ph-hash', $group->code], ['ph-users', $group->vicobaMembers->where('is_active', true)->count().' members'], ['ph-calendar-blank', 'Cycle '.$group->cycle_number], ['ph-calendar-dots', 'Meets on '.($group->config['meeting_day'] ?? '')]]" /></x-slot:banner>

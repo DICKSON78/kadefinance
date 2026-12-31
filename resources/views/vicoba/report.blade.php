@@ -21,7 +21,7 @@
     </div>
     <div class="flex flex-wrap gap-2 no-print">
         @if($group->cycle_number > 1)<form method="GET"><x-form.select name="cycle" aria-label="Cycle">@for($no = $group->cycle_number; $no >= 1; $no--)<option value="{{ $no }}" @selected($no === $cycle)>Cycle {{ $no }}</option>@endfor</x-form.select></form>@endif
-        <a href="{{ route('vicoba.reports', [$group->id, 'view' => 'pdf', 'cycle' => $cycle]) }}" target="_blank" class="kade-btn kade-btn-primary"><i class="ph ph-file-pdf"></i> PDF</a>
+        <a href="{{ route('vicoba.reports', [$group->id, 'view' => 'pdf', 'cycle' => $cycle]) }}" data-look="pdf" data-look-url="{{ route('vicoba.reports', [$group->id, 'view' => 'pdf', 'cycle' => $cycle]) }}" data-look-name="Cycle report of {{ $group->name }}" class="kade-btn kade-btn-primary"><i class="ph ph-file-pdf"></i> PDF</a>
         <a href="{{ route('vicoba.show', $group->id) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-left"></i> Back</a>
     </div>
 </div>

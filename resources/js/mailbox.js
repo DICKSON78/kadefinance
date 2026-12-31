@@ -1,3 +1,5 @@
+import { hideWheel, showWheel } from './wheel';
+
 // The Mail page (resources/views/campaigns/mailbox.blade.php): reading, and the window messages are written in.
 
 const NOTICE = 'mail-notice';
@@ -42,7 +44,8 @@ export default (config) => {
         async read(id, address) {
             this.open = id;
             this.reading = true;
-            const answer = await fetch(url('message', id), { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+            showWheel();
+            const answer = await fetch(url('message', id), { headers: { 'X-Requested-With': 'XMLHttpRequest' } }).finally(hideWheel);
             if (! answer.ok) { location.href = address; return; }
             this.$refs.pane.innerHTML = await answer.text();
             this.$refs.pane.scrollTop = 0;

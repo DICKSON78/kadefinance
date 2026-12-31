@@ -27,7 +27,7 @@
     </div>
     <div class="flex gap-2 no-print">
         <button onclick="window.print()" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</button>
-        <a href="{{ route('vicoba.certificate', $member->id) }}" target="_blank" class="kade-btn kade-btn-primary"><i class="ph ph-medal"></i> Share Certificate</a>
+        <a href="{{ route('vicoba.certificate', $member->id) }}" data-look="pdf" data-look-url="{{ route('vicoba.certificate', [$member->id, 'view' => 'pdf']) }}" data-look-name="Share certificate of {{ $member->name }}" class="kade-btn kade-btn-primary"><i class="ph ph-medal"></i> Share Certificate</a>
     </div>
 </div>
 

@@ -65,7 +65,7 @@
             <a href="{{ route('payroll.bank_file', ['month' => request('month', $month), 'format' => 'txt']) }}" class="kade-btn kade-btn-outline kade-btn-sm" title="Download fixed-width bank payment file">
                 <i class="ph ph-file-text"></i> TXT
             </a>
-            @foreach($papers as $paper)<a href="{{ route('approvals.paper', $paper) }}" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-signature"></i> Signed PDF{{ $papers->count() > 1 ? ', '.$paper->completed_at->format('d M') : '' }}</a>@endforeach
+            @foreach($papers as $paper)<a href="{{ route('approvals.paper', $paper) }}" data-look="pdf" data-look-url="{{ route('approvals.paper', $paper) }}" data-look-name="Signed salaries" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-signature"></i> Signed PDF{{ $papers->count() > 1 ? ', '.$paper->completed_at->format('d M') : '' }}</a>@endforeach
         </form>
     </div>
     @php $drafts = $salaries->where('status', 'Draft'); $toPay = $salaries->where('status', 'Approved'); @endphp
@@ -121,7 +121,7 @@
                     </td>
                     <td>
                         <div class="flex items-center justify-end gap-1">
-                            <a href="{{ route('payroll.payslip', $salary) }}" class="kade-btn kade-btn-outline kade-btn-sm" title="Payslip"><i class="ph ph-file-text"></i></a>
+                            <a href="{{ route('payroll.payslip', $salary) }}" data-look="pdf" data-look-url="{{ route('payroll.payslip', [$salary, 'view' => 'pdf']) }}" data-look-name="Payslip, {{ $salary->employee->full_name }}, {{ $salary->payroll_month }}" class="kade-btn kade-btn-outline kade-btn-sm" title="Payslip"><i class="ph ph-file-text"></i></a>
                             @if($salary->status === 'Draft')
                             @unless($signing)<form method="POST" action="{{ route('payroll.salary.approve', $salary) }}" data-confirm="Approve and post {{ $salary->employee?->full_name }}'s salary to accounting?">
                                 @csrf

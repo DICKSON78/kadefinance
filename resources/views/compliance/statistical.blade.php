@@ -41,7 +41,7 @@
         <div class="flex gap-2 ml-auto">
             <a href="{{ route('compliance.statistical', ['year' => $year, 'quarter' => $qtr]) }}" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</a>
             <a href="{{ route('compliance.statistical', ['view' => 'csv', 'year' => $year, 'quarter' => $qtr]) }}" class="kade-btn kade-btn-outline"><i class="ph ph-file-csv"></i> CSV</a>
-            <a href="{{ route('compliance.statistical', ['view' => 'pdf', 'year' => $year, 'quarter' => $qtr]) }}" class="kade-btn kade-btn-primary"><i class="ph ph-file-pdf"></i> BOT PDF</a>
+            <a href="{{ route('compliance.statistical', ['view' => 'pdf', 'year' => $year, 'quarter' => $qtr]) }}" data-look="pdf" data-look-url="{{ route('compliance.statistical', ['view' => 'pdf', 'year' => $year, 'quarter' => $qtr]) }}" data-look-name="Statistical return" class="kade-btn kade-btn-primary"><i class="ph ph-file-pdf"></i> BOT PDF</a>
         </div>
     </div>
 </div>

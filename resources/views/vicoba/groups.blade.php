@@ -26,7 +26,7 @@
                 <td class="text-right tabular-nums">{{ number_format($group->loan_fund) }}</td><td class="text-right tabular-nums">{{ number_format($group->social_fund) }}</td><td class="text-right tabular-nums">{{ number_format($group->owed_total) }}</td>
                 <td>{{ $group->last_meeting ? \Carbon\CarbonImmutable::parse($group->last_meeting)->format('d M Y') : 'None yet' }}</td>
                 <td><span class="badge badge-{{ $group->cycle_status === 'Active' ? 'green' : 'amber' }}">{{ $group->cycle_status === 'Active' ? 'Cycle '.$group->cycle_number : 'Shared out' }}</span></td>
-                <td class="text-right"><a href="{{ route('vicoba.group.certificate', $group) }}" target="_blank" class="kade-icon-btn kade-icon-btn-brand" title="Certificate of the group" aria-label="Certificate of {{ $group->name }}"><i class="ph ph-seal-check"></i></a></td>
+                <td class="text-right"><a href="{{ route('vicoba.group.certificate', $group) }}" data-look="pdf" data-look-url="{{ route('vicoba.group.certificate', [$group, 'view' => 'pdf']) }}" data-look-name="Certificate of {{ $group->name }}" class="kade-icon-btn kade-icon-btn-brand" title="Certificate of the group" aria-label="Certificate of {{ $group->name }}"><i class="ph ph-seal-check"></i></a></td>
             </tr>
         @empty
             <tr><td colspan="9" class="text-center py-8 text-gray-500">No group matches “{{ request('q') }}”.</td></tr>

@@ -98,7 +98,7 @@
                 @if(!$botReturn->isSubmitted())
                 <a href="{{ route('compliance.bot.editor', ['report' => $sc['id'], 'year' => $year, 'quarter' => $quarter]) }}" class="kade-btn kade-btn-primary kade-btn-sm"><i class="ph ph-pencil-simple"></i> Enter Data</a>
                 @endif
-                <a href="{{ route('compliance.bot.print', ['report' => $sc['id'], 'year' => $year, 'quarter' => $quarter]) }}" target="_blank" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-printer"></i> Print / PDF</a>
+                <a href="{{ route('compliance.bot.print', ['report' => $sc['id'], 'year' => $year, 'quarter' => $quarter]) }}" data-look="{{ $paperKind }}" data-look-url="{{ route('compliance.bot.print', ['report' => $sc['id'], 'year' => $year, 'quarter' => $quarter] + $paperView) }}" data-look-name="{{ $sc['id'] }} return" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-printer"></i> Print / PDF</a>
             </div>
         </div>
     @endforeach

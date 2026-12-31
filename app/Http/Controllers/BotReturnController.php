@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\BotBank;
 use App\Models\BotMsp2Return;
 use App\Models\District;
+use App\Models\Institution;
 use App\Models\LoanProduct;
 use App\Models\Sector;
 use App\Services\PdfPaper;
@@ -377,7 +378,18 @@ class BotReturnController extends Controller
             'quarter' => $quarter,
             'canSubmit' => Auth::user()?->isAdministrator(),
             'signing' => app(Signings::class)->state('bot', $botReturn, $request->user()),
+            ...self::preview($institution),
         ]);
+    }
+
+    /**
+     * A return opens as a PDF where the plan has them, and as a page to print where it does not.
+     *
+     * @return array{paperKind: string, paperView: array<string, string>}
+     */
+    private static function preview(Institution $institution): array
+    {
+        return $institution->isFeatureEnabled('pdf_reports') ? ['paperKind' => 'pdf', 'paperView' => ['view' => 'pdf']] : ['paperKind' => 'page', 'paperView' => []];
     }
 
     public function editor(Request $request, string $report)
@@ -420,6 +432,7 @@ class BotReturnController extends Controller
             'districts' => District::with('region')->where('is_listed', true)->orderBy('name')->get(['id', 'name', 'region_id']),
             'canSubmit' => Auth::user()?->isAdministrator(),
             'signing' => app(Signings::class)->state('bot', $botReturn, $request->user()),
+            ...self::preview($institution),
             'year' => $year,
             'quarter' => $quarter,
         ]);
@@ -575,7 +588,7 @@ class BotReturnController extends Controller
             // A return with many columns lies on its side.
             $wide = $schema['kind'] !== 'single' && collect($schema['sections'])->sum(fn (array $section): int => count($section['fields'])) > 5;
 
-            return PdfPaper::download('compliance.bot.return_pdf', $data + ['wide' => $wide], strtoupper($report).'_'.$botReturn->quarterLabel().'.pdf', $wide ? 'landscape' : 'portrait');
+            return PdfPaper::show('compliance.bot.return_pdf', $data + ['wide' => $wide], strtoupper($report).'_'.$botReturn->quarterLabel().'.pdf', $wide ? 'landscape' : 'portrait');
         }
 
         return view('compliance.bot.print', $data);

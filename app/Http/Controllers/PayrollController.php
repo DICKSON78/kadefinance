@@ -475,6 +475,6 @@ class PayrollController extends Controller
 
     public static function payslipPdf(PayrollSalary $salary): Response
     {
-        return PdfPaper::download('payroll.payslip_pdf', ['salary' => $salary, 'institution' => Tenant::institution(), 'signing' => app(Signings::class)->ofSalary($salary)], 'Payslip_'.$salary->employee->emp_no.'_'.$salary->payroll_month.'.pdf', 'landscape', 'A5');
+        return PdfPaper::show('payroll.payslip_pdf', ['salary' => $salary, 'institution' => Tenant::institution(), 'signing' => app(Signings::class)->ofSalary($salary)], 'Payslip_'.$salary->employee->emp_no.'_'.$salary->payroll_month.'.pdf', 'landscape', 'A5');
     }
 }

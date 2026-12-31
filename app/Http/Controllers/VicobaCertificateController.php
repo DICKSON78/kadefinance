@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Group;
 use App\Models\VicobaCertificate;
 use App\Models\VicobaMember;
+use App\Services\PdfPaper;
 use App\Services\VicobaCertificates;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -41,7 +42,7 @@ class VicobaCertificateController extends Controller
     private function show(Request $request, VicobaCertificate $certificate, string $file): Response
     {
         if ($request->query('view') === 'pdf') {
-            return response($this->certificates->pdf($certificate), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="'.preg_replace('/[^\w-]+/', '_', $file).'.pdf"']);
+            return PdfPaper::answer($this->certificates->pdf($certificate), $file.'.pdf');
         }
 
         return response()->view('vicoba.certificate', $this->certificates->sheet($certificate));

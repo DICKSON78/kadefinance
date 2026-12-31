@@ -31,7 +31,7 @@
         <template x-if="far"><div class="sm:col-span-2 space-y-3">
             <label class="reg-option"><input type="checkbox" name="through_gateway" value="1" x-model="through" @change="seen = null"><span><b>Send it now from our ClickPesa account</b><small class="block text-gray-600">Leave it off when you already sent the money at the bank or by phone.</small></span></label>
             <div x-show="through" class="space-y-2">
-                <button type="button" class="kade-btn kade-btn-outline kade-btn-sm" :disabled="looking || ! account || ! provider" @click="look()"><i class="ph ph-magnifying-glass"></i> <span x-text="looking ? 'Asking…' : 'Whose account is it?'"></span></button>
+                <button type="button" class="kade-btn kade-btn-outline kade-btn-sm" :disabled="looking || ! account || ! provider" @click="look()"><i class="ph ph-magnifying-glass" x-show="! looking"></i><span class="wheel" aria-hidden="true" x-show="looking" x-cloak></span> <span x-text="looking ? 'Asking…' : 'Whose account is it?'"></span></button>
                 <template x-if="seen && seen.ok"><div class="notice" :class="seen.same ? 'notice-info' : 'notice-warning'"><span><strong x-text="seen.known ? seen.name : 'The name is not known'"></strong> <span x-text="(seen.known && ! seen.same ? 'This is another name than the one above. Write why below. ' : '') + 'TZS ' + Number(seen.amount).toLocaleString() + ' leaves, and the fee is TZS ' + Number(seen.fee).toLocaleString() + '.'"></span></span></div></template>
                 <template x-if="seen && ! seen.ok"><div class="notice notice-danger"><span x-text="seen.message"></span></div></template>
             </div>

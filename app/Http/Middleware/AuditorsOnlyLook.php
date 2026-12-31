@@ -6,10 +6,10 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/** Whoever audits the books may not also keep them: an auditor can open pages, and change only findings and their own sign-in. */
+/** Whoever audits the books may not also keep them: an auditor can open pages, and change only findings and their own account. */
 class AuditorsOnlyLook
 {
-    private const OPEN = ['audit.*', 'logout', 'login.*', 'users.password', 'users.two_factor.start', 'users.two_factor.confirm', 'users.two_factor.destroy', 'users.work_accounts.*', 'alerts.read', 'portal.language'];
+    private const OPEN = ['audit.*', 'logout', 'login.*', 'users.password', 'users.details', 'users.photo.*', 'users.two_factor.start', 'users.two_factor.confirm', 'users.two_factor.destroy', 'users.work_accounts.*', 'alerts.read', 'portal.language'];
 
     public function handle(Request $request, Closure $next): Response
     {

@@ -84,11 +84,12 @@ class VicobaCertificates
     public function sheet(VicobaCertificate $certificate, bool $isPdf = false): array
     {
         $group = $certificate->details['group'] ?? $certificate->details['name'];
-        $art = fn (string $name): string => 'data:image/png;base64,'.base64_encode((string) file_get_contents(resource_path('certificates/'.$name.'.png')));
+        $art = fn (string $name, string $type = 'png'): string => "data:image/{$type};base64,".base64_encode((string) file_get_contents(resource_path('certificates/'.$name.'.'.($type === 'jpeg' ? 'jpg' : $type))));
 
         return [
             'certificate' => $certificate, 'about' => $certificate->details, 'isPdf' => $isPdf,
-            'paper' => $art('paper'), 'mark' => $art('mark'),
+            // A JPEG goes into the PDF as it is; a large PNG would be taken apart first, which takes seconds.
+            'paper' => $art('paper', 'jpeg'), 'mark' => $art('mark'),
             'badge' => GoldBadge::picture('FedhaDesk', $group, $certificate->member_id ? 'SHARES' : 'VICOBA'),
             'qr' => QrCode::picture(route('certificates.check', $certificate->code)),
         ];

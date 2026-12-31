@@ -103,7 +103,7 @@
         <tbody>@forelse($decided as $held)
             <tr><td>{{ $held->decided_at?->format('d M Y H:i') }}</td><td class="!whitespace-normal min-w-48 font-medium">{{ $held->label() }}<span class="block text-xs font-normal text-gray-600">{{ $held->subject }}</span></td>
                 <td class="text-right tabular-nums">{{ $held->amount !== null ? number_format($held->amount) : '' }}</td><td>{{ $held->maker?->name }}</td><td>{{ $held->decider?->name }}</td>
-                <td class="!whitespace-normal"><span class="badge badge-{{ $colors[$held->status] ?? 'gray' }}">{{ $held->status }}</span>@if($held->note)<span class="block text-xs text-gray-600 mt-1">{{ $held->note }}</span>@endif</td><td class="text-right">@isset($papers[$held->id])<a href="{{ route('approvals.paper', $papers[$held->id]) }}" class="kade-btn kade-btn-outline kade-btn-xs"><i class="ph ph-file-pdf"></i> PDF</a>@endisset</td></tr>
+                <td class="!whitespace-normal"><span class="badge badge-{{ $colors[$held->status] ?? 'gray' }}">{{ $held->status }}</span>@if($held->note)<span class="block text-xs text-gray-600 mt-1">{{ $held->note }}</span>@endif</td><td class="text-right">@isset($papers[$held->id])<a href="{{ route('approvals.paper', $papers[$held->id]) }}" data-look="pdf" data-look-url="{{ route('approvals.paper', $papers[$held->id]) }}" data-look-name="Signed approval" class="kade-btn kade-btn-outline kade-btn-xs"><i class="ph ph-file-pdf"></i> PDF</a>@endisset</td></tr>
         @empty<tr><td colspan="7"><x-empty icon="ph-clock-counter-clockwise" title="Nothing decided yet" /></td></tr>@endforelse</tbody>
     </table></div>
     @if($decided->hasPages())<div class="px-5 py-4">{{ $decided->links() }}</div>@endif

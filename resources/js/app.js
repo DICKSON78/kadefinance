@@ -10,6 +10,7 @@ import photo from './photo';
 import { paperDrop } from './shrink';
 import steps from './steps';
 import wait from './wait';
+import wheels from './wheel';
 
 window.Alpine = Alpine;
 
@@ -122,3 +123,4 @@ lists();
 wait();
 live();
 look();
+wheels();

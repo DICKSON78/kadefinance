@@ -29,7 +29,7 @@
             @php $price = (float) $member->group->config['share_value']; $all = (float) $members->where('group_id', $member->group_id)->sum('share_capital'); @endphp
             <tr><td><x-person :of="$member" :href="route('vicoba.passbook', $member->id)" /></td>@unless($chosen)<td>{{ $member->group->name }}</td>@endunless
                 <td class="text-right tabular-nums">{{ $price > 0 ? rtrim(rtrim(number_format($member->share_capital / $price, 1), '0'), '.') : '' }}</td><td class="text-right tabular-nums">{{ number_format($member->share_capital) }}</td><td class="text-right tabular-nums">{{ $all > 0 ? number_format($member->share_capital / $all * 100, 1) : 0 }}%</td>
-                <td class="text-right"><a href="{{ route('vicoba.certificate', $member->id) }}" target="_blank" class="kade-icon-btn kade-icon-btn-brand" title="Share certificate" aria-label="Share certificate of {{ $member->name }}"><i class="ph ph-medal"></i></a></td></tr>
+                <td class="text-right"><a href="{{ route('vicoba.certificate', $member->id) }}" data-look="pdf" data-look-url="{{ route('vicoba.certificate', [$member->id, 'view' => 'pdf']) }}" data-look-name="Share certificate of {{ $member->name }}" class="kade-icon-btn kade-icon-btn-brand" title="Share certificate" aria-label="Share certificate of {{ $member->name }}"><i class="ph ph-medal"></i></a></td></tr>
         @empty<tr><td colspan="6"><x-empty icon="ph-coins" title="No shares yet" /></td></tr>@endforelse</tbody>
     </table></div></section>
     <div class="space-y-4">

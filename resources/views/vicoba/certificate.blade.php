@@ -53,7 +53,7 @@ body{font-family:Poppins,'dejavu sans',sans-serif;color:#1A2233;font-size:14px;l
 </style>
 </head>
 <body>
-@unless($isPdf)<div class="bar"><a href="{{ request()->fullUrlWithQuery(['view' => 'pdf']) }}">Download PDF</a><button type="button" onclick="window.print()">Print</button></div>@endunless
+@unless($isPdf)<div class="bar"><a href="{{ request()->fullUrlWithQuery(['view' => 'pdf', 'download' => 1]) }}">Download PDF</a><button type="button" onclick="window.print()">Print</button></div>@endunless
 <div class="sheet">
     <img class="paper" src="{{ $paper }}" alt="">
     <img src="{{ $mark }}" alt="" style="left:138px;top:109px;width:56px;height:56px">

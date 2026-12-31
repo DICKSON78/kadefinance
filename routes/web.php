@@ -109,6 +109,7 @@ use App\Http\Controllers\PaymentFileController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\PayrollReportController;
 use App\Http\Controllers\PortalController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProvisionController;
 use App\Http\Controllers\RecordController;
 use App\Http\Controllers\RecoveryController;
@@ -1155,6 +1156,10 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
     Route::get('/drafts/{draft}', [FormDraftController::class, 'show'])->whereNumber('draft')->name('drafts.show');
     Route::delete('/drafts/{draft}', [FormDraftController::class, 'destroy'])->whereNumber('draft')->name('drafts.destroy');
     Route::get('/profile', [LoginController::class, 'profile'])->name('users.profile');
+    Route::put('/profile', [ProfileController::class, 'update'])->name('users.details')->middleware('throttle:20,1');
+    Route::post('/profile/photo', [ProfileController::class, 'storePhoto'])->name('users.photo.store')->middleware('throttle:20,1');
+    Route::delete('/profile/photo', [ProfileController::class, 'destroyPhoto'])->name('users.photo.destroy');
+    Route::get('/users/{user}/photo', [ProfileController::class, 'photo'])->name('users.photo');
     Route::post('/profile/password', [LoginController::class, 'changePassword'])->name('users.password');
     Route::post('/profile/two-factor', [TwoFactorController::class, 'start'])->name('users.two_factor.start');
     Route::post('/profile/two-factor/confirm', [TwoFactorController::class, 'confirm'])->name('users.two_factor.confirm')->middleware('throttle:10,1');

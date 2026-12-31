@@ -1,3 +1,5 @@
+import { hideWheel, showWheel } from './wheel';
+
 /**
  * Lists that answer at once: typing in a search box or choosing a filter, an order or a page size fetches the page
  * and changes only what differs, without loading everything again. The address follows, so a list can be shared or kept.
@@ -100,6 +102,7 @@ async function ask(url, form) {
     asking?.abort();
     const mine = asking = new AbortController();
     page().classList.add('is-asking');
+    showWheel();
 
     try {
         const response = await fetch(url, { signal: mine.signal, headers: { Accept: 'text/html' }, credentials: 'same-origin' });
@@ -118,7 +121,7 @@ async function ask(url, form) {
     } catch (problem) {
         if (problem.name !== 'AbortError') { visit(url, form); }
     } finally {
-        if (asking === mine) { asking = null; page().classList.remove('is-asking'); }
+        if (asking === mine) { asking = null; page().classList.remove('is-asking'); hideWheel(); }
     }
 }
 

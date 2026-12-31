@@ -28,20 +28,19 @@ class PdfPaper
         return (string) $pdf->output();
     }
 
-    /** @param  array<string, mixed>  $data */
-    public static function download(string $view, array $data, string $name, string $orientation = 'portrait', string $size = 'A4'): Response
-    {
-        return self::answer(self::render($view, $data, $orientation, $size), $name, 'attachment');
-    }
-
-    /** @param  array<string, mixed>  $data */
+    /**
+     * Shown in the preview of the system; ?download=1 sends it as a file.
+     *
+     * @param  array<string, mixed>  $data
+     */
     public static function show(string $view, array $data, string $name, string $orientation = 'portrait', string $size = 'A4'): Response
     {
-        return self::answer(self::render($view, $data, $orientation, $size), $name, 'inline');
+        return self::answer(self::render($view, $data, $orientation, $size), $name);
     }
 
-    private static function answer(string $pdf, string $name, string $as): Response
+    public static function answer(string $pdf, string $name): Response
     {
+        $as = request()->boolean('download') ? 'attachment' : 'inline';
         // A number such as LN/12 must not end the name of the file.
         $name = preg_replace('/[^\w.\-]+/', '_', $name);
 

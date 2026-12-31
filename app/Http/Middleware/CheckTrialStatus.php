@@ -40,7 +40,7 @@ class CheckTrialStatus
             return $this->signOut($request, 'Your institution\'s account is not active. Contact FedhaDesk support.');
         }
 
-        if ($request->routeIs('billing.*', 'logout', 'users.profile', 'users.password', 'users.two_factor.*', 'users.work_accounts.*', 'login.with.back')) {
+        if ($request->routeIs('billing.*', 'logout', 'users.profile', 'users.password', 'users.photo', 'users.two_factor.*', 'users.work_accounts.*', 'login.with.back')) {
             return $next($request);
         }
 
