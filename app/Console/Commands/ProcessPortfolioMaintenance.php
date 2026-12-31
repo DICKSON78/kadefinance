@@ -14,6 +14,7 @@ use App\Models\LoanTransfer;
 use App\Models\NightlyRun;
 use App\Models\PartnerClaim;
 use App\Models\RecurringDeposit;
+use App\Models\RecurringDepositInstallment;
 use App\Models\SavingsAccount;
 use App\Models\SavingsProduct;
 use App\Models\StandingOrder;
@@ -23,13 +24,18 @@ use App\Services\BaseRates;
 use App\Services\CollateralCover;
 use App\Services\CollectionCases;
 use App\Services\InterestEarned;
+use App\Services\InterestOwed;
 use App\Services\LoanClasses;
 use App\Services\LoanTransfers;
 use App\Services\LossCover;
 use App\Services\Overdrafts;
 use App\Services\SalesLoans;
 use App\Services\SavingsCharges;
+use App\Services\SavingsFees;
+use App\Services\SavingsNotices;
+use App\Services\SavingsRates;
 use App\Services\SavingsService;
+use App\Services\SavingsStatements;
 use App\Services\StandingOrders;
 use App\Services\TermDeposits;
 use Carbon\CarbonImmutable;
@@ -77,11 +83,17 @@ class ProcessPortfolioMaintenance extends Command
         });
         $this->step('Sleeping loans', $asOf, [$asOf], fn () => $this->flagDormantLoans($asOf));
         $this->step('Sleeping savings accounts', $asOf, [$asOf], fn () => $this->flagDormantSavings($asOf));
+        $this->step('New savings rates', $asOf, [$asOf], fn () => app(SavingsRates::class)->refresh(CarbonImmutable::parse($asOf)));
+        $this->step('New savings fees', $asOf, [$asOf], fn () => app(SavingsFees::class)->refresh(CarbonImmutable::parse($asOf)));
         $this->savingsInterest($asOf);
         $this->savingsCharges($asOf);
         $this->unclaimedSavings($asOf);
         $this->matureDeposits($asOf);
         $this->step('Accounts below zero', $asOf, SavingsProduct::withoutGlobalScopes()->where('overdraft_max', '>', 0)->distinct()->pluck('institution_id'), fn (int $id) => app(Overdrafts::class)->post($id, $asOf));
+        $this->tellDepositors($asOf);
+        $statements = app(SavingsStatements::class);
+        $due = $statements->due(CarbonImmutable::parse($asOf));
+        $this->step('Monthly statements', $asOf, is_array($due) ? $due : $due->lazyById(200), fn (SavingsAccount $account) => $statements->queue($account, CarbonImmutable::parse($asOf)));
         $this->countInterest($asOf);
 
         $this->info("Portfolio maintenance complete (as of {$asOf->toDateString()}).");
@@ -118,6 +130,24 @@ class ProcessPortfolioMaintenance extends Command
     {
         $institutions = InstitutionSetting::where('setting_key', InterestEarned::SETTING)->where('setting_value', 'earned')->pluck('institution_id');
         $this->step('Interest earned', $asOf, $institutions, fn (int $id) => app(InterestEarned::class)->post($id, CarbonImmutable::parse($asOf)->subDay()));
+        $savers = InstitutionSetting::where('setting_key', InterestOwed::SETTING)->where('setting_value', 'earned')->pluck('institution_id');
+        $this->step('Interest owed to savers', $asOf, $savers, fn (int $id) => app(InterestOwed::class)->post($id, CarbonImmutable::parse($asOf)->subDay()));
+    }
+
+    /** Contributions that did not come, and deposits that end within the week. */
+    protected function tellDepositors(Carbon $asOf): void
+    {
+        $notices = app(SavingsNotices::class);
+        $missed = RecurringDepositInstallment::where('status', 'Pending')->whereNull('told_on')->whereDate('due_date', '<', $asOf)->whereHas('recurringDeposit', fn (Builder $query) => $query->withoutGlobalScopes()->where('status', 'Active'))->with(['recurringDeposit' => fn ($query) => $query->withoutGlobalScopes()]);
+        $this->step('Contributions that did not come', $asOf, $missed->lazyById(200), function (RecurringDepositInstallment $installment) use ($notices, $asOf): void {
+            if ($installment->due_date->copy()->addDays((int) $installment->recurringDeposit->grace_days)->lt($asOf)) {
+                $notices->missed($installment);
+            }
+        });
+        foreach ([FixedDeposit::class, RecurringDeposit::class] as $kind) {
+            $ending = $kind::withoutGlobalScopes()->where('status', 'Active')->whereNull('told_on')->whereDate('maturity_date', '>', $asOf)->whereDate('maturity_date', '<=', $asOf->copy()->addDays(SavingsNotices::BEFORE_END));
+            $this->step('Deposits that end soon', $asOf, $ending->lazyById(200), fn (FixedDeposit|RecurringDeposit $deposit) => $notices->endsSoon($deposit));
+        }
     }
 
     /** A case opens with the first missed day, and closes when nothing is late. */
@@ -166,10 +196,7 @@ class ProcessPortfolioMaintenance extends Command
         $savings = app(SavingsService::class);
         $lastDay = CarbonImmutable::parse($asOf)->subDay();
         $this->step('Interest on savings', $asOf, $savings->interestDue($lastDay), function (SavingsProduct $product) use ($savings, $lastDay): void {
-            $first = match ($product->interest_posting_frequency) {
-                'quarterly' => $lastDay->startOfQuarter(), 'annually' => $lastDay->startOfYear(), default => $lastDay->startOfMonth(),
-            };
-            $result = $savings->postInterest($product, $lastDay, $first, (int) $product->created_by);
+            $result = $savings->postInterest($product, $lastDay, null, (int) $product->created_by);
             if ($result['errors']) {
                 throw new \RuntimeException(implode(' ', $result['errors']));
             }
@@ -181,7 +208,7 @@ class ProcessPortfolioMaintenance extends Command
         $charges = app(SavingsCharges::class);
         $this->step('Savings charges of the period', $asOf, $charges->repeating(), fn (Charge $charge) => $charges->fallDue($charge, $asOf));
         $owing = ChargeApplication::withoutGlobalScopes()->where('reference_type', 'savings_account')->where('status', ChargeApplication::DUE)->distinct()->pluck('reference_id');
-        $this->step('Savings charges collected', $asOf, SavingsAccount::withoutGlobalScopes()->whereKey($owing)->lazyById(200), fn (SavingsAccount $account) => $charges->collect($account, (int) $account->created_by));
+        $this->step('Savings charges collected', $asOf, SavingsAccount::withoutGlobalScopes()->whereKey($owing)->where('is_dormant', false)->lazyById(200), fn (SavingsAccount $account) => $charges->collect($account, (int) $account->created_by));
     }
 
     protected function unclaimedSavings(Carbon $asOf): void
@@ -260,9 +287,16 @@ class ProcessPortfolioMaintenance extends Command
     protected function flagDormantSavings(Carbon $asOf): void
     {
         $own = SavingsProduct::withoutGlobalScopes()->where('dormant_days', '>', 0)->pluck('dormant_days', 'id');
-        $this->markSleeping($asOf, (int) (SystemSetting::getValue('dormant_days') ?? 90), fn (Builder $query) => $query->where(fn (Builder $any) => $any->whereNull('product_id')->orWhereNotIn('product_id', $own->keys())));
+        $this->markSleeping($asOf, (int) (SystemSetting::getValue('dormant_days') ?? SavingsAccount::DORMANT_DAYS), fn (Builder $query) => $query->where(fn (Builder $any) => $any->whereNull('product_id')->orWhereNotIn('product_id', $own->keys())));
         foreach ($own as $product => $days) {
             $this->markSleeping($asOf, (int) $days, fn (Builder $query) => $query->where('product_id', $product));
+        }
+
+        // Inactive after five months. Accounts that were already long silent when this began are marked without a message.
+        $since = $asOf->copy()->subMonthsNoOverflow(SavingsAccount::INACTIVE_MONTHS);
+        $longSilent = SavingsAccount::withoutGlobalScopes()->untouchedSince($since->copy()->subMonth())->pluck('id')->flip();
+        foreach (SavingsAccount::withoutGlobalScopes()->untouchedSince($since)->whereNull('inactive_since')->lazyById(200) as $account) {
+            $longSilent->has($account->id) ? $account->update(['inactive_since' => $asOf->toDateString()]) : app(SavingsNotices::class)->nowInactive($account, $asOf);
         }
     }
 
@@ -270,8 +304,10 @@ class ProcessPortfolioMaintenance extends Command
     private function markSleeping(Carbon $asOf, int $days, \Closure $which): void
     {
         $threshold = $asOf->copy()->subDays($days);
-        SavingsAccount::withoutGlobalScopes()->tap($which)->untouchedSince($threshold)->where('is_dormant', false)
-            ->update(['is_dormant' => true, 'dormant_date' => $asOf->toDateString()]);
+        SavingsAccount::withoutGlobalScopes()->tap($which)->untouchedSince($threshold)->where('is_dormant', false)->lazyById(200)->each(function (SavingsAccount $account) use ($asOf): void {
+            $account->update(['is_dormant' => true, 'dormant_date' => $asOf->toDateString()]);
+            app(SavingsNotices::class)->nowDormant($account);
+        });
 
         // The client came back (a movement wakes the account at once; this also covers older records).
         SavingsAccount::withoutGlobalScopes()->tap($which)->where('is_dormant', true)

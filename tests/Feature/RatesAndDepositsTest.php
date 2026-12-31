@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ApprovalRequest;
 use App\Models\BaseRate;
 use App\Models\Charge;
 use App\Models\ChargeApplication;
@@ -352,20 +353,20 @@ class RatesAndDepositsTest extends TestCase
         $this->night('2026-07-05');
         $this->night('2026-07-06');
         $this->assertEquals([8000, 500], [(int) $rich->refresh()->balance, (int) $poor->refresh()->balance]);
-        $this->assertSame(1, $poor->chargesDue()->count());
+        // The law allows no fee on an account that holds less than the fee.
+        $this->assertSame(0, $poor->chargesDue()->count());
         $this->assertSame(-2000.0, $this->balance('4200'));
 
+        // Held money cannot pay the fee, so it waits until there is other money.
         app(SavingsService::class)->deposit($poor, 3000, 'Cash', null, $this->director->id);
-        $this->assertEquals(1500, $poor->refresh()->balance);
-        $this->assertSame(-4000.0, $this->balance('4200'));
-
+        $poor->refresh()->update(['held_amount' => 3000, 'held_reason' => 'Security']);
         $this->night('2026-08-05');
-        $this->assertEquals(6000, $rich->refresh()->balance);
+        $this->assertEquals([6000, 3500], [(int) $rich->refresh()->balance, (int) $poor->refresh()->balance]);
         $due = ChargeApplication::where('status', ChargeApplication::DUE)->sole();
         $this->actingAs($this->createStaff($this->institution, 'Cashier'))->post(route('savings.charges.waive', $due), ['reason' => 'Asked nicely'])->assertForbidden();
         $this->actingAs($this->director)->post(route('savings.charges.waive', $due), ['reason' => 'A loyal client'])->assertSessionHasNoErrors();
         $this->night('2026-08-06');
-        $this->assertEquals(1500, $poor->refresh()->balance);
+        $this->assertEquals(3500, $poor->refresh()->balance);
     }
 
     public function test_a_withdrawal_and_a_new_account_carry_their_charge(): void
@@ -384,28 +385,33 @@ class RatesAndDepositsTest extends TestCase
         $this->assertSame([-4000.0, 0.0], [$this->balance('4200'), $this->balance('2000')]);
     }
 
-    public function test_savings_nobody_uses_pay_at_most_what_they_hold_and_then_wait_for_their_owner(): void
+    public function test_savings_nobody_uses_pay_no_fee_and_then_wait_for_their_owner(): void
     {
-        $this->charge(Charge::DORMANT, 700);
+        $this->post(route('accounting.charges.store'), ['name' => 'Asleep', 'code' => 'SLEEP', 'charge_type' => 'flat', 'amount' => 700, 'module' => 'savings', 'collection_type' => Charge::DORMANT, 'is_active' => 1])->assertSessionHasErrors('collection_type');
+        $this->charge(Charge::MONTHLY, 700);
         $account = $this->account(1000, ['dormant_days' => 30, 'unclaimed_days' => 400]);
         $big = $this->account(50000, ['dormant_days' => 30, 'unclaimed_days' => 400]);
 
         $this->night('2026-08-05');
         $this->assertTrue($account->refresh()->is_dormant);
-        $this->assertEquals(300, $account->balance);
+        $this->assertEquals(1000, $account->balance);
         $this->night('2026-09-05');
-        $this->assertEquals(0, $account->refresh()->balance);
+        $this->assertEquals(1000, $account->refresh()->balance);
 
         $this->night('2027-08-10');
-        $this->assertSame('Active', $account->refresh()->status);
         $this->assertSame('Unclaimed', $big->refresh()->status);
         $left = (float) $big->unclaimed_amount;
         $this->assertGreaterThan(0, $left);
-        $this->assertSame(-$left, $this->balance('2390'));
+        $this->assertSame(-$left - (float) $account->refresh()->unclaimed_amount, $this->balance('2390'));
         $this->get(route('savings.show', $big))->assertOk()->assertSee('Give back to the owner');
 
+        // Nobody gives such money back alone.
+        $this->post(route('savings.give_back', $big))->assertSessionHasErrors('general');
+        $accountant = $this->createStaff($this->institution, 'Accountant');
         $this->post(route('savings.give_back', $big))->assertSessionHasNoErrors();
-        $this->assertEquals([$left, 'Active', 0.0], [(float) $big->refresh()->balance, $big->status, $this->balance('2390')]);
+        $this->assertSame('Unclaimed', $big->refresh()->status);
+        $this->actingAs($accountant)->post(route('approvals.agree', ApprovalRequest::sole()))->assertSessionHasNoErrors();
+        $this->assertEquals([$left, 'Active', -(float) $account->unclaimed_amount], [(float) $big->refresh()->balance, $big->status, $this->balance('2390')]);
         $this->assertBooksBalance();
     }
 

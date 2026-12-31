@@ -6,7 +6,8 @@
                 <tr>
                     <td>{{ $transaction->created_at?->format('d M Y') }}</td>
                     <td class="!whitespace-normal min-w-48"><span class="font-medium">{{ $transaction->name() }}</span><span class="block text-xs text-gray-600">{{ $transaction->description }}</span></td>
-                    <td>{{ $transaction->reference }}
+                    <td>{{ $transaction->reference }}@if($transaction->payer_reference)<span class="block text-xs text-gray-600">{{ $transaction->payer_reference }}</span>@endif
+                        @if(in_array($transaction->type, ['Deposit', 'Withdrawal']))<button type="button" class="block text-xs text-[#4E5186] hover:underline no-print" data-look="pdf" data-look-url="{{ route('savings.receipt', $transaction) }}" data-look-name="Receipt {{ $transaction->reference }}">Receipt</button>@endif
                         @if($transaction->reversed_at)<span class="badge badge-gray" title="{{ $transaction->reversal_reason }}">Reversed</span>
                         @elseif(in_array($transaction->type, ['Deposit', 'Withdrawal']) && $account->status === 'Active' && auth()->user()->can('savings.reverse'))
                             <button type="button" class="js-reverse block text-xs text-red-700 hover:underline no-print" data-url="{{ route('savings.reverse', $transaction) }}" data-what="{{ $transaction->reference }}, TZS {{ number_format($transaction->amount) }}">Reverse</button>

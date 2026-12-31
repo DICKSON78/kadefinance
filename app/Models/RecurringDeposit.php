@@ -17,7 +17,7 @@ class RecurringDeposit extends Model
         'installment_frequency', 'total_installments', 'paid_installments', 'balance',
         'start_date', 'maturity_date', 'status', 'closed_date', 'interest_paid',
         'savings_account_id', 'at_maturity', 'compounding', 'early_cut', 'early_rate', 'tax_withheld', 'paid_into', 'auto_pay', 'early_close_penalty',
-        'institution_id', 'branch_id', 'created_by',
+        'institution_id', 'branch_id', 'created_by', 'paid_reference', 'cancel_reason', 'grace_days', 'missed_fee', 'told_on',
     ];
 
     protected $casts = [
@@ -25,6 +25,7 @@ class RecurringDeposit extends Model
         'maturity_date' => 'date',
         'closed_date' => 'date',
         'auto_pay' => 'boolean',
+        'told_on' => 'date',
     ];
 
     public const EVERY = ['weekly' => 'Every week', 'monthly' => 'Every month', 'quarterly' => 'Every three months'];
@@ -62,10 +63,22 @@ class RecurringDeposit extends Model
         ));
     }
 
+    /** What is charged for a contribution that comes after its days of grace. */
+    public function feeFor(RecurringDepositInstallment $installment, Carbon $date): float
+    {
+        return (float) $this->missed_fee > 0 && $installment->due_date->copy()->addDays((int) $this->grace_days)->lt($date->copy()->startOfDay()) ? (float) $this->missed_fee : 0.0;
+    }
+
     /** @return BelongsTo<SavingsAccount, $this> */
     public function savingsAccount(): BelongsTo
     {
         return $this->belongsTo(SavingsAccount::class);
+    }
+
+    /** @return BelongsTo<Institution, $this> */
+    public function institution(): BelongsTo
+    {
+        return $this->belongsTo(Institution::class);
     }
 
     public function client()

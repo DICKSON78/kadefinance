@@ -34,12 +34,13 @@ class StandingOrderController extends Controller
             'savings_account_id' => ['required', Tenant::exists('savings_accounts')], 'pays' => ['required', 'in:loan,account'],
             'loan_id' => ['nullable', 'required_if:pays,loan', Tenant::exists('loans')], 'to_account_id' => ['nullable', 'required_if:pays,account', 'different:savings_account_id', Tenant::exists('savings_accounts')],
             'every' => ['required', 'in:due,week,month'], 'amount' => ['nullable', 'required_unless:every,due', 'numeric', 'min:1'],
-            'next_on' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'], 'ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:next_on'],
+            'next_on' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'], 'ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:next_on'], 'all_signed' => ['nullable', 'boolean'],
         ]);
         $account = SavingsAccount::findOrFail($data['savings_account_id']);
         $forLoan = $data['pays'] === 'loan';
         $loan = $forLoan ? Loan::findOrFail($data['loan_id']) : null;
         $problem = match (true) {
+            (int) $account->signs_needed > 1 && ! $request->boolean('all_signed') => ['all_signed' => 'This account needs '.$account->signs_needed.' signatures. Have the order signed and tick that they signed it.'],
             $forLoan && $loan->client_id !== $account->client_id => ['loan_id' => 'Choose a loan of the owner of the account.'],
             $forLoan && ! in_array($loan->status, ['Disbursed', 'Active'], true) => ['loan_id' => 'This loan is not running.'],
             ! $forLoan && $data['every'] === StandingOrder::WHEN_DUE => ['every' => 'Choose every week or every month for a transfer.'],

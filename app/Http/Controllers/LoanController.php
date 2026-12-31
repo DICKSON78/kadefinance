@@ -11,6 +11,7 @@ use App\Models\CollateralShortfall;
 use App\Models\CollateralType;
 use App\Models\CreditScore;
 use App\Models\Document;
+use App\Models\FixedDeposit;
 use App\Models\FundingPartner;
 use App\Models\GatewayPayout;
 use App\Models\Group;
@@ -474,7 +475,7 @@ class LoanController extends Controller
     {
         $loan->load(['client', 'product', 'schedules' => fn ($q) => $q->orderBy('installment_no'),
             'repayments' => fn ($q) => $q->withoutGlobalScope('not_reversed')->orderByDesc('id'),
-            'collaterals.type', 'vendor', 'goods.deliverer', 'goods.collateral', 'transfers', 'sendings.settler', 'sendings.coa', 'sendings.gateway', 'decisions', 'letters.author', 'skipRequests', 'creditLine', 'originator', 'coBorrowers', 'sales', 'salesChecks', 'loanOfficer', 'guarantor1.documents', 'guarantor2.documents', 'client.documents.checker', 'collaterals.documents', 'documents.checker', 'insurer', 'charges.charge', 'claims', 'followUps.officer', 'classChanges', 'group', 'sector', 'branch', 'documents', 'refinances', 'pauses', 'adjustments', 'payouts', 'cheques', 'standingOrders.account', 'fundingPartner', 'guarantees.account.client', 'collateralSales.collateral', 'refunds', 'recoveries' => fn ($q) => $q->orderByDesc('id')]);
+            'collaterals.type', 'vendor', 'goods.deliverer', 'goods.collateral', 'transfers', 'sendings.settler', 'sendings.coa', 'sendings.gateway', 'decisions', 'letters.author', 'skipRequests', 'creditLine', 'originator', 'coBorrowers', 'sales', 'salesChecks', 'loanOfficer', 'guarantor1.documents', 'guarantor2.documents', 'client.documents.checker', 'collaterals.documents', 'documents.checker', 'insurer', 'charges.charge', 'claims', 'followUps.officer', 'classChanges', 'group', 'sector', 'branch', 'documents', 'refinances', 'pauses', 'adjustments', 'payouts', 'cheques', 'standingOrders.account', 'fundingPartner', 'guarantees.account.client', 'guarantees.deposit.client', 'collateralSales.collateral', 'refunds', 'recoveries' => fn ($q) => $q->orderByDesc('id')]);
 
         $payoff = $loan->status === 'Written_Off' ? app(Recoveries::class)->left($loan) : app(RepaymentService::class)->payoffAmount($loan, now());
         $partners = $loan->status === 'Approved' ? FundingPartner::where('is_active', true)->orderBy('name')->get() : collect();
@@ -599,6 +600,7 @@ class LoanController extends Controller
             'shortfall' => CollateralShortfall::where('loan_id', $loan->id)->whereNull('cured_on')->first(),
             'otherItems' => $isRunning || $isWaiting ? Collateral::with('type', 'loan')->where('status', 'Active')->where('loan_id', '!=', $loan->id)->whereHas('loan', fn ($query) => $query->where('client_id', $loan->client_id))->get() : collect(),
             'securities' => $isRunning || $isWaiting ? Security::with('latestPrice')->where('is_active', true)->has('latestPrice')->orderBy('name')->get() : collect(),
+            'heldDeposits' => $isRunning || $isWaiting ? FixedDeposit::with('client')->whereIn('status', ['Active', 'Matured'])->orderByRaw('client_id = ? desc', [$loan->client_id])->orderBy('deposit_no')->limit(500)->get() : collect(),
             'savers' => $isRunning || $isWaiting ? SavingsAccount::with('client')->where('status', 'Active')->where('balance', '>', 0)->orderByRaw('client_id = ? desc', [$loan->client_id])->orderBy('account_no')->limit(500)->get() : collect(),
             'toReturn' => app(ClientRefunds::class)->owed($loan), 'depositDue' => app(ClientRefunds::class)->depositDue($loan), 'deposit' => app(LoanCare::class)->deposit($loan), 'mayUseDeposit' => app(LoanCare::class)->mayUse($loan),
             'people' => $isWaiting ? Client::where('is_active', true)->whereKeyNot($loan->client_id)->orderBy('first_name')->get(['id', 'first_name', 'middle_name', 'last_name', 'client_no']) : collect(),

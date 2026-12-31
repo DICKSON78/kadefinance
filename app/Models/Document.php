@@ -24,7 +24,9 @@ class Document extends Model
 
     public const LOAN_TYPES = [self::AGREEMENT, 'Application letter', 'Guarantor statement', 'Salary slip', 'Bank statement', 'Business licence', 'TIN certificate', 'Collateral document', 'Local government letter', 'Employer letter', self::GOODS, 'Invoice of the seller', 'Photo', 'Other'];
 
-    public const CLIENT_TYPES = ['ID card, front', 'ID card, back', 'Passport photo', 'Local government letter', 'Employer letter', 'Salary slip', 'Bank statement', 'Business licence', 'TIN certificate', 'Photo', 'Other'];
+    public const CLIENT_TYPES = ['ID card, front', 'ID card, back', 'Passport photo', 'Local government letter', 'Employer letter', 'Salary slip', 'Bank statement', 'Business licence', 'TIN certificate', 'Death certificate', 'Letter of administration', 'Photo', 'Other'];
+
+    public const SAVINGS_TYPES = ['Signed account form', 'Minutes of the group', 'Letter of the owner', 'Order of a court', 'Other'];
 
     public const GUARANTOR_TYPES = ['Passport photo', 'ID card, front', 'ID card, back', 'Local government letter', 'Employer letter', 'Salary slip', 'Other'];
 
@@ -73,7 +75,7 @@ class Document extends Model
         return ['file', 'mimes:'.self::FILES, 'max:'.self::maxKilobytes()];
     }
 
-    public static function attach(Loan|Client|Guarantor|Collateral|PayrollEmployee|Insurance\Customer|Insurance\Policy|Insurance\Claim $to, UploadedFile $file, string $type): self
+    public static function attach(Loan|Client|SavingsAccount|Guarantor|Collateral|PayrollEmployee|Insurance\Customer|Insurance\Policy|Insurance\Claim $to, UploadedFile $file, string $type): self
     {
         return $to->documents()->create([
             'institution_id' => $to->institution_id,

@@ -178,6 +178,8 @@ class JournalPoster
 
     public const INTEREST_TAX = '2510';
 
+    public const ACCRUED_INTEREST = '2400';
+
     public const RETAINED_EARNINGS = '3100';
 
     public const STATUTORY_RESERVE = '3200';
@@ -195,6 +197,9 @@ class JournalPoster
     /** Payment method of a loan settled by the institution's own insurance cover. */
     public const OWN_COVER = 'Insurance';
 
+    /** A deposit that was already running when the books were opened here: no money moves. */
+    public const BROUGHT_OVER = 'Opening';
+
     /** Payment method of a loan paid out of the client's own savings. */
     public const FROM_SAVINGS = 'Savings';
 
@@ -209,7 +214,8 @@ class JournalPoster
         'year_close', 'year_close_reversal',
         'originator_commission', 'originator_commission_reversal', 'originator_payment', 'originator_payment_reversal',
         'savings_deposit', 'savings_withdrawal', 'savings_interest', 'savings_reversal', 'savings_transfer', 'savings_tax', 'savings_overdraft_interest', 'savings_unclaimed', 'savings_unclaimed_return', 'savings_overdrafts', 'interest_tax_payment',
-        'fixed_deposit_interest', 'fixed_deposit_open', 'fixed_deposit_close', 'fixed_deposit_renewal',
+        'savings_interest_correction', 'savings_tax_correction', 'savings_interest_reversal', 'savings_tax_reversal', 'savings_overdraft_interest_reversal', 'savings_accrual', 'charge_reversal',
+        'fixed_deposit_open_reversal', 'recurring_deposit_payment_reversal', 'fixed_deposit_interest', 'fixed_deposit_open', 'fixed_deposit_close', 'fixed_deposit_renewal',
         'recurring_deposit_payment', 'recurring_deposit_close',
         'payroll_salary', 'payroll_payment', 'loan_fund',
         'share_movement', 'share_movement_reversal', 'dividend', 'dividend_payment',
@@ -747,6 +753,14 @@ class JournalPoster
                 $this->credit(self::CLIENT_SAVINGS, $amount, 'Savings interest accrued - '.$account->account_no, $product?->coa_liability),
             ]],
             'Tax' => ['savings_tax', $this->fromSavings($amount, $product, self::INTEREST_TAX, 'Tax kept back from interest')],
+            'Interest_Correction' => ['savings_interest_correction', [
+                $this->debit(self::CLIENT_SAVINGS, $amount, 'Client savings', $product?->coa_liability),
+                $this->credit(self::INTEREST_ON_DEPOSITS, $amount, 'Interest taken back', $product?->coa_interest_expense),
+            ]],
+            'Tax_Correction' => ['savings_tax_correction', [
+                $this->debit(self::INTEREST_TAX, $amount, 'Tax on interest taken back'),
+                $this->credit(self::CLIENT_SAVINGS, $amount, 'Client savings', $product?->coa_liability),
+            ]],
             'Overdraft_Interest' => ['savings_overdraft_interest', $this->fromSavings($amount, $product, self::OVERDRAFT_INCOME, 'Interest on the overdraft')],
             'Unclaimed' => ['savings_unclaimed', $this->fromSavings($amount, $product, self::UNCLAIMED, 'Nobody claimed these savings')],
             'Unclaimed_Return' => ['savings_unclaimed_return', [
@@ -783,6 +797,14 @@ class JournalPoster
             : [$this->debit(self::CLIENT_SAVINGS, -$change, 'Accounts below zero', $savingsAccountId), $this->credit(self::OVERDRAFTS, -$change, 'Overdrafts repaid')]);
     }
 
+    /** @return Draft The change in interest that savers have earned and not been given yet. */
+    public function interestOwed(int $institutionId, ?int $branchId, int $expenseAccount, float $change, string $date, ?int $createdBy): array
+    {
+        return $this->draft('savings_accrual', $expenseAccount, $institutionId, $branchId, $date, 'Interest owed to savers up to '.$date, $createdBy, $change >= 0
+            ? [$this->debit(self::INTEREST_ON_DEPOSITS, $change, 'Interest savers earned', $expenseAccount), $this->credit(self::ACCRUED_INTEREST, $change, 'Earned, not given yet')]
+            : [$this->debit(self::ACCRUED_INTEREST, -$change, 'Given to savers'), $this->credit(self::INTEREST_ON_DEPOSITS, -$change, 'Interest counted before', $expenseAccount)]);
+    }
+
     /** @return Draft */
     public function interestTaxPaid(InterestTaxPayment $payment): array
     {
@@ -799,7 +821,11 @@ class JournalPoster
      */
     private function moneySide(FixedDeposit|RecurringDeposit $deposit, ?string $method, float $amount, bool $in): array
     {
-        [$code, $own] = $method === self::FROM_SAVINGS ? [self::CLIENT_SAVINGS, SavingsAccount::withoutGlobalScopes()->find($deposit->savings_account_id)?->product?->coa_liability] : [$this->cashAccount($method), null];
+        [$code, $own] = match ($method) {
+            self::FROM_SAVINGS => [self::CLIENT_SAVINGS, SavingsAccount::withoutGlobalScopes()->find($deposit->savings_account_id)?->product?->coa_liability],
+            self::BROUGHT_OVER => [self::OPENING_BALANCES, null],
+            default => [$this->cashAccount($method), null],
+        };
 
         return $in ? $this->debit($code, $amount, 'Money received', $own) : $this->credit($code, $amount, 'Money paid out', $own);
     }
@@ -909,8 +935,9 @@ class JournalPoster
         $amount = (float) $installment->amount;
 
         return $this->depositDraft($deposit, 'recurring_deposit_payment', $installment->id, $installment->paid_date->toDateString(), 'Recurring deposit '.$deposit->deposit_no.' installment '.$installment->installment_no, $createdBy, [
-            $this->moneySide($deposit, $installment->payment_method, $amount, true),
+            $this->moneySide($deposit, $installment->payment_method, $amount + (float) $installment->late_fee, true),
             $this->credit(self::RECURRING_DEPOSITS, $amount, 'Recurring deposit contribution'),
+            $this->credit(self::PENALTY_INCOME, (float) $installment->late_fee, 'Fee for a late contribution'),
         ]);
     }
 

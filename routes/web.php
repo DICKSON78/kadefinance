@@ -51,6 +51,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DecisionController;
 use App\Http\Controllers\DividendController;
 use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\EstateController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExtraFormController;
 use App\Http\Controllers\FamilyMemberController;
@@ -118,6 +119,7 @@ use App\Http\Controllers\ReportsController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SaasController;
 use App\Http\Controllers\SavingsAccountController;
+use App\Http\Controllers\SavingsPaperController;
 use App\Http\Controllers\SavingsProductController;
 use App\Http\Controllers\SecurityController;
 use App\Http\Controllers\SettingsController;
@@ -616,7 +618,27 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         });
         Route::post('/savings/accounts/{account}/overdraft', [SavingsAccountController::class, 'overdraft'])->name('savings.overdraft')->middleware(['can:savings.overdraft', 'second']);
         Route::post('/savings/accounts/{account}/interest-to', [SavingsAccountController::class, 'interestTo'])->name('savings.interest_to')->middleware('can:savings.transact');
-        Route::post('/savings/accounts/{account}/give-back', [SavingsAccountController::class, 'giveBack'])->name('savings.give_back')->middleware('can:savings.waive');
+        Route::post('/savings/accounts/{account}/give-back', [SavingsAccountController::class, 'giveBack'])->name('savings.give_back')->middleware(['can:savings.waive', 'second']);
+        Route::post('/savings/accounts/{account}/wake', [SavingsAccountController::class, 'wake'])->name('savings.wake')->middleware(['can:savings.transact', 'second']);
+        Route::post('/savings/accounts/{account}/owners', [SavingsAccountController::class, 'owners'])->name('savings.owners')->middleware(['can:savings.hold', 'second']);
+        Route::controller(SavingsPaperController::class)->middleware('can:savings.view')->group(function () {
+            Route::get('/savings/transactions/{transaction}/receipt', 'receipt')->name('savings.receipt');
+            Route::get('/savings/accounts/{account}/opening-form', 'opening')->name('savings.opening_form');
+            Route::get('/savings/accounts/{account}/passbook', 'passbook')->name('savings.passbook');
+        });
+        Route::controller(EstateController::class)->prefix('savings/estates/{client}')->name('savings.estate')->group(function () {
+            Route::get('/', 'show')->middleware('can:savings.view');
+            Route::post('/', 'store')->name('.store')->middleware('can:savings.waive');
+            Route::post('/undo', 'undo')->name('.undo')->middleware(['can:savings.waive', 'second']);
+            Route::post('/gather', 'gather')->name('.gather')->middleware('can:savings.transact');
+            Route::post('/accounts/{account}/pay', 'pay')->name('.pay')->middleware(['can:savings.transact', 'till', 'second']);
+        });
+        Route::post('/savings/messages', [SavingsAccountController::class, 'messages'])->name('savings.messages')->middleware('can:savings.products');
+        Route::post('/savings/accounts/{account}/goal', [SavingsAccountController::class, 'goal'])->name('savings.goal')->middleware('can:savings.transact');
+        Route::post('/savings/accounts/{account}/block', [SavingsAccountController::class, 'block'])->name('savings.block')->middleware('can:savings.hold');
+        Route::post('/savings/accounts/{account}/unblock', [SavingsAccountController::class, 'unblock'])->name('savings.unblock')->middleware(['can:savings.hold', 'second']);
+        Route::post('/savings/products/{product}/cancel-rate', [SavingsProductController::class, 'cancelRate'])->name('savings.products.cancel_rate')->middleware('can:savings.products');
+        Route::post('/savings/licence', [SavingsAccountController::class, 'licence'])->name('savings.licence')->middleware('can:savings.products');
         Route::post('/savings/charges/{application}/waive', [SavingsAccountController::class, 'waiveCharge'])->name('savings.charges.waive')->middleware('can:savings.waive');
         Route::controller(StandingOrderController::class)->middleware('can:savings.transact')->group(function () {
             Route::get('/savings/standing-orders', 'index')->name('savings.standing_orders');
@@ -628,10 +650,10 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::get('/savings/accounts/{account}', [SavingsAccountController::class, 'show'])->name('savings.show')->middleware('can:savings.view');
         Route::post('/savings/accounts/{account}/deposit', [SavingsAccountController::class, 'deposit'])->name('savings.deposit')->middleware(['can:savings.transact', 'till']);
         Route::post('/savings/accounts/{account}/withdraw', [SavingsAccountController::class, 'withdraw'])->name('savings.withdraw')->middleware(['can:savings.transact', 'till', 'second']);
-        Route::post('/savings/accounts/{account}/pay-loan', [SavingsAccountController::class, 'payLoan'])->name('savings.pay_loan')->middleware('can:savings.transact');
+        Route::post('/savings/accounts/{account}/pay-loan', [SavingsAccountController::class, 'payLoan'])->name('savings.pay_loan')->middleware(['can:savings.transact', 'second']);
         Route::post('/savings/accounts/{account}/hold', [SavingsAccountController::class, 'hold'])->name('savings.hold')->middleware('can:savings.hold');
         Route::post('/savings/transactions/{transaction}/reverse', [SavingsAccountController::class, 'reverse'])->name('savings.reverse')->middleware(['can:savings.reverse', 'second']);
-        Route::post('/savings/accounts/{account}/close', [SavingsAccountController::class, 'close'])->name('savings.close')->middleware('can:savings.transact');
+        Route::post('/savings/accounts/{account}/close', [SavingsAccountController::class, 'close'])->name('savings.close')->middleware(['can:savings.transact', 'till', 'second']);
         Route::get('/savings/accounts/{account}/transactions', [SavingsAccountController::class, 'transactions'])->name('savings.transactions')->middleware('can:savings.view');
         Route::get('/savings/accounts/{account}/transfer', [SavingsAccountController::class, 'transferForm'])->name('savings.transfer')->middleware('can:savings.transact');
         Route::post('/savings/accounts/{account}/transfer', [SavingsAccountController::class, 'transfer'])->name('savings.transfer.post')->middleware(['can:savings.transact', 'second']);
@@ -641,6 +663,8 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::get('/savings/post-interest', [SavingsAccountController::class, 'postInterestForm'])->name('savings.post_interest')->middleware('can:savings.interest');
         Route::post('/savings/post-interest', [SavingsAccountController::class, 'postInterest'])->name('savings.post_interest.post')->middleware('can:savings.interest');
         Route::get('/savings/interest-history', [SavingsAccountController::class, 'interestHistory'])->name('savings.interest_history')->middleware('can:savings.interest');
+        Route::post('/savings/interest-history/{posting}/undo', [SavingsAccountController::class, 'undoInterest'])->name('savings.interest.undo')->middleware(['can:savings.interest', 'second']);
+        Route::post('/savings/interest-cost', [SavingsAccountController::class, 'interestCost'])->name('savings.interest.cost')->middleware('can:savings.interest');
 
         // Bidhaa za Akiba
         Route::get('/savings/products', [SavingsProductController::class, 'index'])->name('savings.products')->middleware('can:savings.view');
@@ -680,7 +704,9 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::get('/savings/fixed-deposits/create', [FixedDepositController::class, 'create'])->name('savings.fixed_deposits.create')->middleware('can:savings.transact');
         Route::post('/savings/fixed-deposits', [FixedDepositController::class, 'store'])->name('savings.fixed_deposits.store')->middleware(['can:savings.transact', 'till']);
         Route::get('/savings/fixed-deposits/{deposit}', [FixedDepositController::class, 'show'])->name('savings.fixed_deposits.show')->middleware('can:savings.view');
-        Route::post('/savings/fixed-deposits/{deposit}/close', [FixedDepositController::class, 'close'])->name('savings.fixed_deposits.close')->middleware(['can:savings.transact', 'till']);
+        Route::post('/savings/fixed-deposits/{deposit}/close', [FixedDepositController::class, 'close'])->name('savings.fixed_deposits.close')->middleware(['can:savings.transact', 'till', 'second']);
+        Route::post('/savings/fixed-deposits/{deposit}/cancel', [FixedDepositController::class, 'cancel'])->name('savings.fixed_deposits.cancel')->middleware(['can:savings.reverse', 'second']);
+        Route::get('/savings/fixed-deposits/{deposit}/certificate', [FixedDepositController::class, 'certificate'])->name('savings.fixed_deposits.certificate')->middleware('can:savings.view');
 
         // Amana za Mara kwa Mara (Recurring Deposits)
         Route::get('/savings/recurring-deposits', [RecurringDepositController::class, 'index'])->name('savings.recurring_deposits')->middleware('can:savings.view');
@@ -688,7 +714,9 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::post('/savings/recurring-deposits', [RecurringDepositController::class, 'store'])->name('savings.recurring_deposits.store')->middleware('can:savings.transact');
         Route::get('/savings/recurring-deposits/{deposit}', [RecurringDepositController::class, 'show'])->name('savings.recurring_deposits.show')->middleware('can:savings.view');
         Route::post('/savings/recurring-deposits/{deposit}/pay', [RecurringDepositController::class, 'pay'])->name('savings.recurring_deposits.pay')->middleware(['can:savings.transact', 'till']);
-        Route::post('/savings/recurring-deposits/{deposit}/close', [RecurringDepositController::class, 'close'])->name('savings.recurring_deposits.close')->middleware(['can:savings.transact', 'till']);
+        Route::post('/savings/recurring-deposits/{deposit}/close', [RecurringDepositController::class, 'close'])->name('savings.recurring_deposits.close')->middleware(['can:savings.transact', 'till', 'second']);
+        Route::post('/savings/recurring-deposits/{deposit}/undo', [RecurringDepositController::class, 'undo'])->name('savings.recurring_deposits.undo')->middleware(['can:savings.reverse', 'second']);
+        Route::get('/savings/recurring-deposits/{deposit}/certificate', [RecurringDepositController::class, 'certificate'])->name('savings.recurring_deposits.certificate')->middleware('can:savings.view');
     });
 
     // ============ Cashier till ============
@@ -1264,7 +1292,7 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
 
     // ============ Documents ============
     // Who may see or change a file depends on whose file it is, so the controller asks.
-    Route::post('/documents/{kind}/{id}', [DocumentController::class, 'store'])->whereIn('kind', ['loan', 'client', 'guarantor', 'collateral', 'staff', 'insured', 'policy', 'claim'])->name('documents.store');
+    Route::post('/documents/{kind}/{id}', [DocumentController::class, 'store'])->whereIn('kind', ['loan', 'client', 'guarantor', 'collateral', 'staff', 'insured', 'policy', 'claim', 'savings'])->name('documents.store');
     Route::get('/documents/{document}', [DocumentController::class, 'show'])->name('documents.show');
     Route::get('/documents/{document}/thumb', [DocumentController::class, 'thumb'])->name('documents.thumb');
     Route::post('/documents/{document}/check', [DocumentController::class, 'check'])->name('documents.check');

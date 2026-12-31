@@ -87,7 +87,12 @@ class Campaigns
                 continue;
             }
             $client = Client::withoutGlobalScopes()->find($message->client_id);
-            if ($client && app(Messenger::class)->toClient($client, $message->channel, $message->subject ?: 'Message', $message->text, $message) > 0) {
+            $files = $message->savings_account_id ? rescue(fn () => app(SavingsStatements::class)->attachment($message), []) : [];
+            // A statement without its paper says nothing.
+            if ($message->savings_account_id && $files === []) {
+                continue;
+            }
+            if ($client && app(Messenger::class)->toClient($client, $message->channel, $message->subject ?: 'Message', $message->text, $message, $files) > 0) {
                 $message->update(['status' => 'Sent', 'sent_at' => now()]);
                 $sent++;
             }

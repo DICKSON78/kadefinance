@@ -15,6 +15,7 @@
         @can('savings.products')
             <a href="{{ route('savings.products.edit', $product) }}" class="kade-btn kade-btn-primary"><i class="ph ph-pencil-simple"></i> Edit</a>
         @endcan
+        @if($planned && auth()->user()->can('savings.products'))<form method="POST" action="{{ route('savings.products.cancel_rate', $product) }}" data-confirm="The rate of {{ $product->interest_rate + 0 }}% goes on, and the savers are told. Take the new rate back?">@csrf<button type="submit" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-counter-clockwise"></i> Cancel the new rate</button></form>@endif
     </x-slot:actions>
 </x-page-head>
 <x-hero :title="$product->name" icon="ph-piggy-bank" :over="$types[$product->type] ?? 'Savings'" :status="$product->is_active ? 'Active' : 'Inactive'" :tone="$product->is_active ? 'green' : 'gray'" :facts="[['ph-hash', $product->code], ['ph-percent', (float) $product->interest_rate.'% a year']]" />
@@ -52,13 +53,16 @@
 @if($product->type === 'savings')
     <div class="grid lg:grid-cols-2 gap-4 mb-4">
         <x-terms title="Below zero" :items="['Most an account may go' => $money($product->overdraft_max, 'Not allowed'), 'Interest on it' => (float) $product->overdraft_rate.'% a year']" />
-        <x-terms title="Accounts nobody uses" :items="['Called dormant after' => $product->dormant_days ? number_format($product->dormant_days).' days' : 'The usual days', 'Moved to unclaimed after' => $product->unclaimed_days ? number_format($product->unclaimed_days).' days' : 'Never']" />
+        <x-terms title="Accounts nobody uses" :items="['Called dormant after' => $product->dormant_days ? number_format($product->dormant_days).' days' : number_format(\App\Models\SavingsAccount::DORMANT_DAYS).' days', 'Moved to unclaimed after' => $product->unclaimed_days ? number_format($product->unclaimed_days).' days' : 'Never']" />
+        @if($product->is_compulsory)<x-terms title="Savings that come with a loan" :items="['Given back' => 'When the loan is paid', 'Kept in' => $product->keptIn?->name ?? 'No bank account chosen']" />@endif
+        @if($past->count() > 1 || $planned)<x-terms title="Rates" :items="[...$past->mapWithKeys(fn ($rate) => [$rate->from_date->year === 2000 ? 'At first' : 'From '.$rate->from_date->format('d M Y') => (float) $rate->interest_rate.'% a year'])->all(), ...($planned ? ['Begins on '.$planned->from_date->format('d M Y') => (float) $planned->interest_rate.'% a year, '.$planned->told.' told'] : [])]" />@endif
     </div>
 @else
     <div class="grid lg:grid-cols-2 gap-4 mb-4 items-start">
         <x-terms title="Time and early end" :items="[
             'Shortest' => $product->min_days ? number_format($product->min_days).' days' : 'No limit', 'Longest' => $product->max_days ? number_format($product->max_days).' days' : 'No limit',
             'Interest is added to the amount' => \App\Support\DepositInterest::COMPOUNDING[$product->compounding ?? 'none'],
+            ...($product->type === 'recurring_deposit' ? ['Late contribution' => (float) $product->missed_fee > 0 ? 'TZS '.number_format($product->missed_fee).' after '.$product->grace_days.' days' : 'No fee'] : []),
             'Closed early' => ($product->early_rate === 'held' ? 'Rate of the days it was held' : 'Agreed rate').((float) $product->early_cut > 0 ? ', less '.(float) $product->early_cut.'%' : ''),
         ]" />
         @if($product->rateSteps->isNotEmpty())

@@ -114,10 +114,11 @@ class ModuleGapsTest extends TestCase
         $this->assertEquals(100000, $savings->fresh()->balance);
 
         $this->travelTo('2026-07-02');
-        $this->post(route('savings.close', $savings), ['payment_method' => 'Mobile_Money'])->assertSessionHasNoErrors();
+        $this->post(route('savings.close', $savings), ['payment_method' => 'Mobile_Money', 'reference' => 'MP1'])->assertSessionHasNoErrors();
 
         $this->assertSame('Closed', $savings->fresh()->status);
-        $this->assertEquals(-100000, $this->balance('1400'));
+        // With the interest of the days since the account opened.
+        $this->assertEqualsWithDelta(-100424.66, $this->balance('1400'), 0.01);
         $this->get(route('savings.show', $savings))->assertOk()->assertDontSee('depositModal');
     }
 

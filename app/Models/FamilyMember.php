@@ -12,7 +12,7 @@ class FamilyMember extends Model
 
     protected $guarded = ['id'];
 
-    protected $casts = ['date_of_birth' => 'date', 'is_dependent' => 'boolean'];
+    protected $casts = ['date_of_birth' => 'date', 'is_dependent' => 'boolean', 'heir_share' => 'float'];
 
     public function client(): BelongsTo
     {

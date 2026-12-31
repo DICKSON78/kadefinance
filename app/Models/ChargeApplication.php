@@ -13,7 +13,7 @@ class ChargeApplication extends Model
     protected $fillable = [
         'institution_id', 'charge_id', 'reference_type', 'reference_id', 'amount',
         'payment_method', 'collected_at', 'status', 'created_by',
-        'period', 'due_on', 'waive_reason', 'waived_by',
+        'period', 'due_on', 'waive_reason', 'waived_by', 'savings_transaction_id',
     ];
 
     protected $casts = ['collected_at' => 'datetime', 'due_on' => 'date'];

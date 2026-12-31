@@ -22,7 +22,7 @@ class DecisionRecords
     /** Called inside the transaction of the decision: without its record, no decision stands. */
     public function keep(Loan $loan, string $outcome, ?User $by, ?string $note = null): LoanDecision
     {
-        $loan = Loan::withoutGlobalScopes()->findOrFail($loan->id)->load(['product', 'client', 'coBorrowers', 'schedules', 'guarantor1', 'guarantor2', 'guarantees.account.client', 'refinances', 'creditLine', 'loanOfficer', 'branch', 'sector']);
+        $loan = Loan::withoutGlobalScopes()->findOrFail($loan->id)->load(['product', 'client', 'coBorrowers', 'schedules', 'guarantor1', 'guarantor2', 'guarantees.account.client', 'guarantees.deposit.client', 'refinances', 'creditLine', 'loanOfficer', 'branch', 'sector']);
         $amount = (float) ($loan->approved_amount ?? $loan->applied_amount);
 
         $decision = new LoanDecision([
@@ -141,7 +141,7 @@ class DecisionRecords
         return [
             ...collect([$loan->guarantor1, $loan->guarantor2])->filter()->map(fn (Guarantor $person): array => ['Guarantor', implode(', ', array_filter([$person->full_name, $person->relationship, $person->phone, $person->occupation, $person->monthly_income ? 'earns '.$this->money((float) $person->monthly_income).' a month' : null]))])->all(),
             ...$this->cover->items($loan)->map(fn (Collateral $item): array => [$item->type?->name ?? 'Collateral', $item->description.', worth '.$this->money((float) $item->value).($item->valuation_date ? ' on '.$item->valuation_date->format('d M Y') : '').', counts for '.$this->money($this->cover->lendable($item))])->all(),
-            ...$loan->guarantees->whereNull('released_at')->map(fn (LoanGuarantee $held): array => ['Savings held', $this->money((float) $held->amount).' of '.$held->account?->client?->full_name.', '.$held->account?->account_no])->all(),
+            ...$loan->guarantees->whereNull('released_at')->map(fn (LoanGuarantee $held): array => ['Savings held', $this->money((float) $held->amount).' of '.$held->owner()?->full_name.', '.$held->place()])->all(),
             ['Collateral counts for', $this->money($this->cover->cover($loan))], ['Collateral needed', $needed > 0 ? $this->money($needed) : 'None'], ['Written on the application', $loan->collateral_details],
         ];
     }

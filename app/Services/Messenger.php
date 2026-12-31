@@ -26,16 +26,17 @@ class Messenger
 
     /**
      * @param  string  $channel  sms, email or both.
+     * @param  array<string, string>  $files  Go with the email: file name => contents.
      * @return int How many messages left without a problem.
      */
-    public function toClient(Client $client, string $channel, string $subject, string $text, ?Model $about = null): int
+    public function toClient(Client $client, string $channel, string $subject, string $text, ?Model $about = null, array $files = []): int
     {
         $sent = 0;
         if ($channel !== 'email' && filled($client->phone)) {
             $sent += $this->sms->send($client->phone, $text, $client->institution_id, $about)->status === 'Sent' ? 1 : 0;
         }
         if ($channel !== 'sms' && filled($client->email)) {
-            $sent += $this->email($client->email, $subject, $text, $client->institution_id, $about) ? 1 : 0;
+            $sent += $this->email($client->email, $subject, $text, $client->institution_id, $about, $files) ? 1 : 0;
         }
 
         return $sent;

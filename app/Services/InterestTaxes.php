@@ -38,11 +38,20 @@ class InterestTaxes
 
     public function note(Client $client, string $source, int $sourceId, string $recordNo, float $interest, float $tax, string $date, ?float $rate = null): void
     {
-        if ($tax > 0) {
+        if ($tax != 0) {
             InterestTax::create([
                 'institution_id' => $client->institution_id, 'client_id' => $client->id, 'source' => $source, 'source_id' => $sourceId, 'record_no' => $recordNo,
                 'withheld_on' => $date, 'interest' => $interest, 'rate' => $rate ?? self::rate((int) $client->institution_id), 'tax' => $tax,
             ]);
+        }
+    }
+
+    /** Interest was taken back, so the tax on it is no longer owed. What was already handed over lowers the next payment. */
+    public function takeBack(string $source, int $sourceId, string $date): void
+    {
+        foreach (InterestTax::withoutGlobalScopes()->where('source', $source)->where('source_id', $sourceId)->where('tax', '>', 0)->get() as $row) {
+            $back = $row->replicate(['interest_tax_payment_id']);
+            $back->fill(['withheld_on' => $date, 'interest' => -(float) $row->interest, 'tax' => -(float) $row->tax])->save();
         }
     }
 
@@ -65,9 +74,10 @@ class InterestTaxes
     {
         return DB::transaction(function () use ($institutionId, $month, $method, $reference, $paidOn, $userId): InterestTaxPayment {
             $first = CarbonImmutable::createFromFormat('!Y-m', $month);
-            $rows = InterestTax::where('institution_id', $institutionId)->whereNull('interest_tax_payment_id')
-                ->whereDate('withheld_on', '>=', $first)->whereDate('withheld_on', '<=', $first->endOfMonth())->lockForUpdate()->get();
-            if ($rows->isEmpty()) {
+            // Tax given back in an earlier month was paid too much, so it is taken off here.
+            $rows = InterestTax::where('institution_id', $institutionId)->whereNull('interest_tax_payment_id')->whereDate('withheld_on', '<=', $first->endOfMonth())
+                ->where(fn ($query) => $query->whereDate('withheld_on', '>=', $first)->orWhere('tax', '<', 0))->lockForUpdate()->get();
+            if ($rows->sum('tax') <= 0) {
                 throw new \DomainException('No tax is owed for this month.');
             }
             $payment = InterestTaxPayment::create(['institution_id' => $institutionId, 'month' => $month, 'amount' => $rows->sum('tax'), 'payment_method' => $method, 'reference' => $reference, 'paid_on' => $paidOn, 'created_by' => $userId]);

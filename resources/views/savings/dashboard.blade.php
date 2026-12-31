@@ -66,9 +66,9 @@
                         @php
                             $badge = ['Deposit' => 'green', 'Withdrawal' => 'red', 'Interest' => 'blue', 'Transfer_In' => 'amber', 'Transfer_Out' => 'amber'];
                         @endphp
-                        <span class="badge badge-{{ $badge[$t->type] ?? 'gray' }}">{{ $t->type }}</span>
+                        <span class="badge badge-{{ $badge[$t->type] ?? 'gray' }}">{{ $t->name() }}</span>
                     </td>
-                    <td class="text-right tabular-nums font-semibold {{ $t->type === 'Deposit' || $t->type === 'Transfer_In' ? 'text-emerald-600' : 'text-red-600' }}">TZS {{ number_format($t->amount) }}</td>
+                    <td class="text-right tabular-nums font-semibold {{ $t->isCredit() ? 'text-emerald-600' : 'text-red-600' }}">TZS {{ number_format($t->amount) }}</td>
                 </tr>
                 @empty
                 <tr>
@@ -82,10 +82,46 @@
         </div>
     </section>
 
+    @if($liquidity || $isTierTwo || $compulsory->isNotEmpty())
+        <section class="card">
+            <div class="card-header"><h2 class="font-semibold">What the law asks</h2>@if($isTierTwo && auth()->user()->can('savings.products'))<button type="button" class="kade-btn kade-btn-outline kade-btn-sm" onclick="openModal('licenceModal')">{{ $licence ? 'Permission '.$licence : 'Write a permission' }}</button>@endif</div>
+            <div class="overflow-x-auto"><table class="kade-table"><thead><tr><th>Rule</th><th class="text-right">Have</th><th class="text-right">Need</th><th>Status</th></tr></thead><tbody>
+                @if($liquidity)<tr><td class="min-w-56"><strong>Money at hand, 15% of what savers have</strong><span class="block text-xs text-gray-600">Cash, bank and phone. Bank loans are not counted in</span></td><td class="text-right tabular-nums whitespace-nowrap">{{ $liquidity['pct'] === null ? '—' : $liquidity['pct'].'%' }}</td><td class="text-right tabular-nums">15%</td><td>@if($liquidity['needed'] > 0)<span class="badge badge-red">TZS {{ number_format($liquidity['needed']) }} short</span>@else<span class="badge badge-green">Enough</span>@endif</td></tr>@endif
+                @if($isTierTwo)<tr><td class="min-w-56"><strong>No deposits from the public</strong><span class="block text-xs text-gray-600">Tier 2 takes only compulsory savings, unless the Bank of Tanzania permits it</span></td><td class="text-right">{{ $licence ? 'Permitted' : 'Compulsory only' }}</td><td></td><td><span class="badge badge-green">Kept by the system</span></td></tr>@endif
+                @foreach($compulsory as $row)<tr><td class="min-w-56"><strong>{{ $row['product']->name }} in a bank account of its own</strong><span class="block text-xs text-gray-600">{{ $row['bank']?->name ?? 'No bank account was chosen on the product' }}</span></td><td class="text-right tabular-nums whitespace-nowrap">TZS {{ number_format($row['held']) }}</td><td class="text-right tabular-nums whitespace-nowrap">TZS {{ number_format($row['owed']) }}</td><td>@if($row['short'] > 0)<span class="badge badge-red">TZS {{ number_format($row['short']) }} missing</span>@else<span class="badge badge-green">All there</span>@endif</td></tr>@endforeach
+            </tbody></table></div>
+        </section>
+    @endif
+    @if($toGiveBack->isNotEmpty())
+        <section class="card">
+            <div class="card-header"><h2 class="font-semibold">Loans are paid, give these savings back</h2></div>
+            <div class="overflow-x-auto"><table class="kade-table"><tbody>@foreach($toGiveBack->take(10) as $one)<tr><td><x-person :of="$one->client" :sub="$one->account_no" /></td><td class="text-right tabular-nums font-semibold">TZS {{ number_format($one->balance) }}</td><td class="text-right"><a href="{{ route('savings.show', $one) }}" class="kade-btn kade-btn-outline kade-btn-xs">Open</a></td></tr>@endforeach</tbody></table></div>
+        </section>
+    @endif
+    @if($isTierTwo && auth()->user()->can('savings.products'))
+        <x-modal id="licenceModal" icon="ph-scales" title="Permission to take deposits" subtitle="The letter of the Bank of Tanzania"><form method="POST" action="{{ route('savings.licence') }}" class="space-y-4">@csrf
+            <x-field label="Number of the letter" name="deposit_licence" hint="Leave empty if there is none"><x-form.input id="deposit_licence" name="deposit_licence" maxlength="100" value="{{ $licence }}" /></x-field>
+            @include('insurer._buttons', ['modal' => 'licenceModal', 'label' => 'Save'])</form></x-modal>
+    @endif
+
     <x-slot:rail>
         <x-rail-figures title="Money held for savers" :rows="[
             ['ph-piggy-bank', '#2E7D5B', Money::short($stats['total_balance']), 'Savings accounts'],
             ['ph-lock-simple', '#5F6299', Money::short($termDeposits), 'Fixed and recurring deposits'],
+        ]" />
+        @can('savings.products')
+            <section class="card p-5"><h2 class="font-semibold mb-2">Messages to savers</h2><p class="text-sm text-gray-600 mb-3">Notices the law asks for are {{ $notices }}. Movements: {{ ['off' => 'none', 'out' => 'money that leaves', 'all' => 'every movement'][$alerts] }}. Monthly statements by email are {{ $statements }}.</p><button type="button" class="kade-btn kade-btn-outline kade-btn-sm" onclick="openModal('messagesModal')"><i class="ph ph-chat-text"></i> Change</button></section>
+            <x-modal id="messagesModal" icon="ph-chat-text" title="Messages to savers" subtitle="Sent by SMS, or by email to those without a phone"><form method="POST" action="{{ route('savings.messages') }}" class="space-y-4">@csrf
+                <x-field label="Notices the law asks for" name="savings_notices" hint="New rates and fees, an account that sleeps, a deposit that ends, a missed contribution"><x-form.select id="savings_notices" name="savings_notices"><option value="on" @selected($notices === 'on')>Sent by the system</option><option value="off" @selected($notices === 'off')>We tell savers ourselves</option></x-form.select></x-field>
+                <x-field label="Movements on the account" name="savings_alerts" hint="Every message uses your SMS credit"><x-form.select id="savings_alerts" name="savings_alerts"><option value="off" @selected($alerts === 'off')>No message</option><option value="out" @selected($alerts === 'out')>When money leaves</option><option value="all" @selected($alerts === 'all')>Every deposit and withdrawal</option></x-form.select></x-field>
+                <x-field label="Monthly statements" name="savings_statements" hint="Sent by email in the first days of each month to savers who have an email address"><x-form.select id="savings_statements" name="savings_statements"><option value="off" @selected($statements === 'off')>Not sent</option><option value="on" @selected($statements === 'on')>Sent by email</option></x-form.select></x-field>
+                @include('insurer._buttons', ['modal' => 'messagesModal', 'label' => 'Save'])</form></x-modal>
+        @endcan
+        <x-rail-counts title="To look at" :rows="[
+            ['Inactive for five months', number_format($inactive), route('savings.index', ['sleep' => 'inactive'])],
+            ['Dormant accounts', number_format($asleep), route('savings.index', ['sleep' => 'dormant'])],
+            ['Fixed deposits ending in 30 days', number_format($endingSoon), route('savings.fixed_deposits')],
+            ['Recurring deposits running late', number_format($lateContributions), route('savings.recurring_deposits')],
         ]" />
         <x-rail-counts title="Accounts by product" :rows="$byProduct->map(fn ($row) => [$row->product?->name ?? 'No product', number_format($row->accounts), $row->product ? route('savings.products.show', $row->product) : null])">No active accounts yet.</x-rail-counts>
         <x-donut-card title="Locked in" :percent="$lockedRatio" :caption="$lockedRatio === null ? 'No money held yet' : 'of savers\' money is in term deposits'" />

@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Charge;
 use App\Models\ChargeApplication;
 use App\Models\SavingsAccount;
+use App\Models\SavingsTransaction;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -25,6 +26,9 @@ class SavingsCharges
             if ($amount <= 0) {
                 throw new \DomainException('This charge comes to zero here.');
             }
+            if ($account->isBlocked('out')) {
+                throw new \DomainException($account->blockedText());
+            }
             if ($account->status !== 'Active' || $account->freeToSpend() < $amount) {
                 throw new \DomainException('The account must be active and hold at least TZS '.number_format($amount).'.');
             }
@@ -40,13 +44,19 @@ class SavingsCharges
     }
 
     /** Call inside the transaction of the withdrawal, after it. */
-    public function takeForWithdrawal(SavingsAccount $account, float $amount, int $userId): void
+    public function takeForWithdrawal(SavingsAccount $account, float $amount, int $userId, ?SavingsTransaction $withdrawal = null): void
     {
         foreach ($this->withdrawalCharges($account) as $charge) {
             if (($fee = $charge->amountOn($amount)) > 0) {
-                $this->take($account, $this->note($account, $charge, $fee, $userId), $userId);
+                $this->take($account, $this->note($account, $charge, $fee, $userId, of: $withdrawal), $userId);
             }
         }
+    }
+
+    /** @return Collection<int, ChargeApplication> What was taken with a withdrawal. */
+    public function ofTransaction(SavingsTransaction $transaction): Collection
+    {
+        return ChargeApplication::withoutGlobalScopes()->where('savings_transaction_id', $transaction->id)->where('status', 'Collected')->get();
     }
 
     /** A new account owes these; the first deposit pays them. */
@@ -65,7 +75,7 @@ class SavingsCharges
         return DB::transaction(function () use ($account, $userId): float {
             $account = $this->lock($account);
             $taken = 0.0;
-            foreach ($account->status === 'Active' ? $account->chargesDue()->withoutGlobalScopes()->with(['charge' => fn ($query) => $query->withoutGlobalScopes()])->get() : [] as $due) {
+            foreach ($account->status === 'Active' && ! $account->isBlocked('out') ? $account->chargesDue()->withoutGlobalScopes()->with(['charge' => fn ($query) => $query->withoutGlobalScopes()])->get() : [] as $due) {
                 // A charge for being below zero may take the account further below.
                 if ($due->charge->collection_type !== Charge::OVERDRAWN && $account->freeToSpend() < (float) $due->amount) {
                     break;
@@ -94,7 +104,7 @@ class SavingsCharges
     /** @return Collection<int, Charge> Charges that come round by themselves, of all institutions. */
     public function repeating(): Collection
     {
-        return Charge::withoutGlobalScopes()->where('is_active', true)->whereIn('module', ['savings', 'both'])->whereIn('collection_type', Charge::REPEATS)->get();
+        return Charge::withoutGlobalScopes()->where('is_active', true)->whereIn('module', ['savings', 'both'])->whereIn('collection_type', Charge::REPEATS)->where(fn (Builder $begun) => $begun->whereNull('starts_on')->orWhereDate('starts_on', '<=', today()))->get();
     }
 
     /** Writes down one charge of this period on every account that must pay it. Running it twice changes nothing. */
@@ -105,18 +115,20 @@ class SavingsCharges
         if ($day->gt($date) || $charge->created_at->copy()->startOfDay()->gt($day)) {
             return 0;
         }
+        $unused = SavingsAccount::withoutGlobalScopes()->where('institution_id', $charge->institution_id)->untouchedSince($date->copy()->subMonthsNoOverflow(SavingsAccount::INACTIVE_MONTHS))->select('id');
         $accounts = SavingsAccount::withoutGlobalScopes()->where('institution_id', $charge->institution_id)->where('status', 'Active')
             ->when($charge->savings_product_id, fn (Builder $query, int $id) => $query->where('product_id', $id))
-            ->when($charge->collection_type === Charge::DORMANT, fn (Builder $query) => $query->where('is_dormant', true)->where('balance', '>', 0))
+            // The law allows no fee for keeping an account that nobody uses.
+            ->when($charge->collection_type !== Charge::OVERDRAWN, fn (Builder $query) => $query->where('is_dormant', false)->whereNotIn('id', $unused))
             ->when($charge->collection_type === Charge::OVERDRAWN, fn (Builder $query) => $query->where('balance', '<', 0))
             ->where(fn (Builder $opened) => $opened->whereNull('opened_at')->orWhere('opened_at', '<', $day->copy()->addDay()))
             ->whereNotExists(fn ($query) => $query->from('charge_applications')->whereColumn('reference_id', 'savings_accounts.id')->where('reference_type', 'savings_account')->where('charge_id', $charge->id)->where('period', $period));
         $count = 0;
         foreach ($accounts->lazyById(200) as $account) {
             $amount = $charge->amountOn(abs((float) $account->balance));
-            if ($charge->collection_type === Charge::DORMANT) {
-                // An account nobody uses is never asked for more than it holds.
-                $amount = min($amount, floor(max(0, $account->freeToSpend())));
+            // Nor one from an account that holds less than the fee.
+            if ($charge->collection_type !== Charge::OVERDRAWN && (float) $account->balance < $amount) {
+                continue;
             }
             if ($amount > 0) {
                 $this->note($account, $charge, $amount, (int) $charge->created_by, $period, $day);
@@ -156,11 +168,11 @@ class SavingsCharges
         return Charge::withoutGlobalScopes()->where('institution_id', $account->institution_id)->usableOn('savings', $when, $account->product_id)->get();
     }
 
-    private function note(SavingsAccount $account, Charge $charge, float $amount, int $userId, ?string $period = null, ?Carbon $due = null): ChargeApplication
+    private function note(SavingsAccount $account, Charge $charge, float $amount, int $userId, ?string $period = null, ?Carbon $due = null, ?SavingsTransaction $of = null): ChargeApplication
     {
         $note = new ChargeApplication([
             'charge_id' => $charge->id, 'reference_type' => 'savings_account', 'reference_id' => $account->id, 'amount' => $amount, 'status' => ChargeApplication::DUE,
-            'period' => $period, 'due_on' => ($due ?? today())->toDateString(), 'institution_id' => $account->institution_id, 'created_by' => $userId ?: null,
+            'period' => $period, 'due_on' => ($due ?? today())->toDateString(), 'institution_id' => $account->institution_id, 'created_by' => $userId ?: null, 'savings_transaction_id' => $of?->id,
         ]);
         $note->save();
 

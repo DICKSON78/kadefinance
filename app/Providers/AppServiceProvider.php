@@ -129,7 +129,9 @@ use App\Models\RecurringDeposit;
 use App\Models\RepaymentSchedule;
 use App\Models\SavedReport;
 use App\Models\SavingsAccount;
+use App\Models\SavingsPerson;
 use App\Models\SavingsProduct;
+use App\Models\SavingsProductRate;
 use App\Models\SavingsTransaction;
 use App\Models\Scopes\BranchScope;
 use App\Models\Scopes\InstitutionScope;
@@ -308,6 +310,8 @@ class AppServiceProvider extends ServiceProvider
         FixedDeposit::class,
         RecurringDeposit::class,
         SavingsProduct::class,
+        SavingsProductRate::class,
+        SavingsPerson::class,
         SavingsAccount::class,
         LoanRepayment::class,
         LoanRecovery::class,

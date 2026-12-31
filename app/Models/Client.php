@@ -27,6 +27,7 @@ class Client extends Model
         'consent_shared', 'consent_date', 'loan_limit',
         'has_disability', 'is_formally_employed',
         'next_of_kin_name', 'next_of_kin_relationship', 'next_of_kin_phone', 'bank_name', 'bank_account_no',
+        'died_on', 'death_certificate_no', 'estate_letter_no',
         'check_no', 'vote_code', 'department_code', 'work_station',
     ];
 
@@ -34,6 +35,7 @@ class Client extends Model
         'is_tax_exempt' => 'boolean',
         'no_campaigns' => 'boolean',
         'date_of_birth' => 'date',
+        'died_on' => 'date',
         'is_active' => 'boolean',
         'dependents' => 'integer',
         'is_pep' => 'boolean',
@@ -145,6 +147,12 @@ class Client extends Model
     public function family(): HasMany
     {
         return $this->hasMany(FamilyMember::class)->orderBy('id');
+    }
+
+    /** @return HasMany<FamilyMember, $this> Who gets the money when the client dies. */
+    public function heirs(): HasMany
+    {
+        return $this->family()->where('heir_share', '>', 0);
     }
 
     public function letters(): HasMany

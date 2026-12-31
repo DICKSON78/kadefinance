@@ -7,26 +7,35 @@
     <x-slot:actions>
         @can('crm.use')<a href="{{ route('crm.timeline', $client) }}" class="kade-btn kade-btn-outline"><i class="ph ph-clock-counter-clockwise"></i><span>Story</span></a>@endcan
         <a href="{{ route('clients.statement', $client) }}" class="kade-btn kade-btn-outline"><i class="ph ph-file-text"></i><span>Statement</span></a>
-        @can('loans.apply')
+        @if(! $client->died_on && auth()->user()->can('loans.apply'))
         <a href="{{ route('loans.create', ['client_id' => $client->id]) }}" class="kade-btn kade-btn-primary">
             <i class="ph ph-money-wavy"></i>
             <span>Issue Loan</span>
         </a>
-        @endcan
+        @endif
         @can('clients.manage')
         <a href="{{ route('clients.edit', $client) }}" class="kade-btn kade-btn-outline">
             <i class="ph ph-pencil-simple"></i>
             <span>Edit</span>
         </a>
         @can('clients.move')<a href="{{ route('clients.moves', ['client' => $client->id]) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrows-left-right"></i><span>Move</span></a>@endcan
+        @if(! $client->died_on && auth()->user()->can('savings.waive'))<button type="button" class="kade-btn kade-btn-outline" onclick="openModal('deathModal')"><i class="ph ph-flower-lotus"></i><span>Died</span></button>@endif
         <x-record-actions kind="client" :record="$client" labels />
         @endcan
     </x-slot:actions>
 </x-page-head>
 
 <!-- Status hero -->
-<x-hero :of="$client" :title="$client->full_name" :over="$client->occupation ?? 'Client'" :status="$client->is_active ? 'Active' : 'Inactive'" :tone="$client->is_active ? 'green' : 'gray'"
+<x-hero :of="$client" :title="$client->full_name" :over="$client->occupation ?? 'Client'" :status="$client->died_on ? 'Died' : ($client->is_active ? 'Active' : 'Inactive')" :tone="$client->is_active ? 'green' : 'gray'"
     :facts="[['ph-hash', $client->client_no], ['ph-phone', $client->phone.($client->phone2 ? ' / '.$client->phone2 : '')], ['ph-envelope-simple', $client->email], ['ph-map-pin', implode(', ', array_filter([$client->region?->name, $client->district?->name]))]]" />
+
+@if($client->died_on)<div class="notice notice-warning mb-4"><i class="ph ph-flower-lotus"></i><span>This client died on {{ $client->died_on->format('d M Y') }}. @can('savings.view')<a class="font-semibold underline" href="{{ route('savings.estate', $client) }}">Open the estate</a>@endcan</span></div>@endif
+@if(! $client->died_on && auth()->user()->can('savings.waive'))
+    <x-modal id="deathModal" icon="ph-flower-lotus" title="The client has died" subtitle="Nothing moves on the accounts any more until the heirs are paid"><form method="POST" action="{{ route('savings.estate.store', $client) }}" class="space-y-4">@csrf
+        <x-field label="Date of death" name="died_on" required><x-form.input type="date" id="died_on" name="died_on" max="{{ today()->toDateString() }}" required /></x-field>
+        <x-field label="Number of the death certificate" name="death_certificate_no" hint="Keep a copy under Papers and letters" required><x-form.input id="death_certificate_no" name="death_certificate_no" maxlength="100" required /></x-field>
+        @include('insurer._buttons', ['modal' => 'deathModal', 'label' => 'Save'])</form></x-modal>
+@endif
 
 <!-- Stats -->
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">

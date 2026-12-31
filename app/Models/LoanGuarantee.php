@@ -55,6 +55,23 @@ class LoanGuarantee extends Model
         return $this->belongsTo(SavingsAccount::class, 'savings_account_id');
     }
 
+    /** @return BelongsTo<FixedDeposit, $this> */
+    public function deposit(): BelongsTo
+    {
+        return $this->belongsTo(FixedDeposit::class, 'fixed_deposit_id');
+    }
+
+    public function owner(): ?Client
+    {
+        return $this->account?->client ?? $this->deposit?->client;
+    }
+
+    /** The number of the account or deposit that is held. */
+    public function place(): string
+    {
+        return (string) ($this->account?->account_no ?? $this->deposit?->deposit_no);
+    }
+
     public function takings(): HasMany
     {
         return $this->hasMany(SavingsTransaction::class);

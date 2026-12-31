@@ -48,8 +48,13 @@ class FamilyMemberController extends Controller
         $data = $request->validate([
             'full_name' => ['required', 'string', 'max:255'], 'relationship' => ['required', Rule::in(FamilyMember::RELATIONSHIPS)], 'gender' => ['nullable', 'in:Male,Female'],
             'date_of_birth' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'phone' => ['nullable', 'string', 'max:20'], 'occupation' => ['nullable', 'string', 'max:255'],
-            'same_client_no' => ['nullable', 'string', 'max:50'],
+            'same_client_no' => ['nullable', 'string', 'max:50'], 'heir_share' => ['nullable', 'numeric', 'between:0,100'], 'id_number' => ['nullable', 'string', 'max:60'],
         ]);
+        $data['heir_share'] = (float) ($data['heir_share'] ?? 0);
+        $others = (float) $client->heirs()->when($request->route('member'), fn ($query, $member) => $query->whereKeyNot($member->id))->sum('heir_share');
+        if (round($others + $data['heir_share'], 2) > 100) {
+            throw ValidationException::withMessages(['heir_share' => 'The other heirs already have '.$others.'%. Together they cannot pass 100%.']);
+        }
         $same = null;
         if (filled($data['same_client_no'] ?? null)) {
             $same = Client::where('client_no', trim($data['same_client_no']))->whereKeyNot($client->id)->first();

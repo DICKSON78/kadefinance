@@ -9,7 +9,7 @@
     $paid = min($deposit->paid_installments, $total);
     $pct = round($paid / $total * 100);
 
-    $instStatusMap = ['Paid' => 'green', 'Pending' => 'gray', 'Overdue' => 'red', 'Partially_Paid' => 'amber'];
+    $instStatusMap = ['Paid' => 'green', 'Pending' => 'gray', 'Overdue' => 'red', 'Late' => 'red', 'Partially_Paid' => 'amber'];
 @endphp
 
 <x-page-head icon="ph-calendar-blank" title="Deposit {{ $deposit->deposit_no }}" subtitle="{{ $deposit->client?->full_name ?? '—' }}">
@@ -24,6 +24,8 @@
         <button type="button" onclick="openModal('closeDepositModal')" class="kade-btn kade-btn-outline text-red-600"><i class="ph ph-x"></i> Close Deposit</button>
         @endif
         @endcan
+        <button type="button" class="kade-btn kade-btn-outline" data-look="pdf" data-look-url="{{ route('savings.recurring_deposits.certificate', $deposit) }}" data-look-name="Contributions {{ $deposit->deposit_no }}"><i class="ph ph-certificate"></i> Contributions</button>
+        @if($paid > 0 && in_array($deposit->status, ['Active', 'Matured'])) @can('savings.reverse')<button type="button" onclick="openModal('undoModal')" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-counter-clockwise"></i> Undo last</button>@endcan @endif
         <x-record-actions kind="recurring-deposit" :record="$deposit" labels />
         <a href="{{ route('savings.recurring_deposits') }}" class="kade-btn kade-btn-outline">
             <i class="ph ph-arrow-left"></i>
@@ -107,7 +109,7 @@
                         <td class="font-semibold" style="color:#4E5186;">{{ $inst->installment_no }}</td>
                         <td class="text-right tabular-nums font-semibold text-gray-900">TZS {{ number_format($inst->amount) }}</td>
                         <td class="text-gray-500">{{ $inst->due_date?->format('d M Y') }}</td>
-                        <td class="text-gray-500">{{ $inst->paid_date?->format('d M Y') ?? '—' }}</td>
+                        <td class="text-gray-500">{{ $inst->paid_date?->format('d M Y') ?? '—' }}@if((float) $inst->late_fee > 0)<span class="block text-xs">Late fee TZS {{ number_format($inst->late_fee) }}</span>@endif</td>
                         <td>
                             <span class="badge badge-{{ $instStatusMap[$inst->status] ?? 'gray' }}">{{ str_replace('_', ' ', $inst->status) }}</span>
                         </td>
@@ -140,7 +142,8 @@
             <label class="form-label">Number of installments</label>
             <x-form.input type="number" name="installments" min="1" max="{{ $total - $deposit->paid_installments }}" value="1" required/>
         </div>
-        <x-field label="Paid in" name="payment_method" required><x-form.select id="pay_method" name="payment_method"><option value="Cash">Cash</option><option value="Bank">Bank</option><option value="Mobile_Money">Mobile Money</option>@if($deposit->savingsAccount)<option value="Savings">From savings {{ $deposit->savingsAccount->account_no }}</option>@endif</x-form.select></x-field>
+        @include('savings._money', ['id' => 'pay', 'label' => 'Paid in'] + ($deposit->savingsAccount ? ['savings' => 'From savings '.$deposit->savingsAccount->account_no] : []))
+        @if($lateFee > 0)<p class="text-sm text-gray-600">A contribution that came after its {{ $deposit->grace_days }} days of grace costs TZS {{ number_format($deposit->missed_fee) }} more. Now that is TZS {{ number_format($lateFee) }} in all.</p>@endif
         <div class="flex items-center justify-end gap-3">
             <button type="button" onclick="closeModal('payInstallmentModal')" class="kade-btn kade-btn-outline">Cancel</button>
             <button type="submit" class="kade-btn kade-btn-primary">Receive</button>
@@ -155,4 +158,9 @@
     @endphp
     @include('savings._deposit_close', ['action' => route('savings.recurring_deposits.close', $deposit)])
 @endif
+@can('savings.reverse')
+    <x-modal id="undoModal" icon="ph-arrow-counter-clockwise" title="Take back the last contribution" subtitle="The journal is taken back, and the contribution is due again"><form action="{{ route('savings.recurring_deposits.undo', $deposit) }}" method="POST" class="space-y-4">@csrf
+        <x-field label="Reason" name="reason" required><x-form.input id="undo_reason" name="reason" minlength="5" maxlength="255" required placeholder="e.g. Typed for the wrong client" /></x-field>
+        <div class="flex justify-end gap-3"><button type="button" onclick="closeModal('undoModal')" class="kade-btn kade-btn-outline">Back</button><button type="submit" class="kade-btn kade-btn-danger">Take it back</button></div></form></x-modal>
+@endcan
 @endsection

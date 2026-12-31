@@ -18,7 +18,7 @@ class FixedDeposit extends Model
         'auto_renewal', 'status', 'closed_date', 'early_close_penalty',
         'interest_paid', 'renewed_from_id', 'savings_account_id', 'at_maturity', 'compounding', 'early_cut', 'early_rate',
         'tax_withheld', 'paid_into', 'payment_method', 'interest_every', 'interest_paid_out', 'interest_paid_until',
-        'institution_id', 'branch_id', 'created_by',
+        'institution_id', 'branch_id', 'created_by', 'payer_reference', 'paid_reference', 'cancel_reason', 'told_on',
     ];
 
     protected $casts = [
@@ -27,6 +27,7 @@ class FixedDeposit extends Model
         'closed_date' => 'date',
         'auto_renewal' => 'boolean',
         'interest_paid_until' => 'date',
+        'told_on' => 'date',
     ];
 
     /** What happens by itself on the last day. */
@@ -57,6 +58,12 @@ class FixedDeposit extends Model
     private function interestAt(float $rate, Carbon $date): float
     {
         return round(DepositInterest::earned((float) $this->principal_amount, $rate, $this->start_date, $date->copy()->startOfDay()->min($this->maturity_date), $this->compounding ?? 'none'));
+    }
+
+    /** What of it stands behind loans today. */
+    public function guaranteed(): float
+    {
+        return round(LoanGuarantee::withoutGlobalScopes()->where('fixed_deposit_id', $this->id)->standing()->get()->sum(fn (LoanGuarantee $guarantee) => $guarantee->left()), 2);
     }
 
     /** @return BelongsTo<SavingsAccount, $this> Where interest, or the whole deposit, goes. */

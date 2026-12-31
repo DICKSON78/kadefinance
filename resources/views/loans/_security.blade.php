@@ -50,7 +50,7 @@
             @forelse($loan->guarantees as $guarantee)
                 @php $left = $guarantee->left(); $may = $left > 0 ? app(\App\Services\Guarantees::class)->mayTake($guarantee) : 0; @endphp
                 <div class="py-3 border-b border-gray-100 last:border-0 text-sm flex justify-between items-start gap-3">
-                    <div><p class="font-semibold">{{ $guarantee->account?->client?->full_name }}@if($guarantee->account?->client_id === $loan->client_id) <span class="font-normal text-gray-600">the borrower</span>@endif</p><p class="text-gray-600">{{ $guarantee->account?->account_no }}, TZS {{ number_format($left) }} held of {{ number_format($guarantee->amount) }}{{ $guarantee->taken() > 0 ? ', '.number_format($guarantee->taken()).' paid the loan' : '' }}</p></div>
+                    <div><p class="font-semibold">{{ $guarantee->owner()?->full_name }}@if($guarantee->owner()?->id === $loan->client_id) <span class="font-normal text-gray-600">the borrower</span>@endif</p><p class="text-gray-600">{{ $guarantee->deposit ? 'Fixed deposit ' : '' }}{{ $guarantee->place() }}, TZS {{ number_format($left) }} held of {{ number_format($guarantee->amount) }}{{ $guarantee->taken() > 0 ? ', '.number_format($guarantee->taken()).' paid the loan' : '' }}</p></div>
                     <span class="flex flex-wrap justify-end gap-2 shrink-0">
                         @if($left <= 0)<span class="badge badge-gray">Released</span>@else
                             @if($may > 0 && auth()->user()->can('loans.writeoff'))<button type="button" class="kade-btn kade-btn-outline kade-btn-xs" onclick="document.querySelector('#take form').action = @js(route('loans.guarantees.take', $guarantee)); document.getElementById('take_amount').value = document.getElementById('take_amount').max = {{ $may }}; openModal('take')">Pay the loan</button>@endif
@@ -61,7 +61,7 @@
             @empty
                 <p class="text-sm text-gray-600">No savings are held{{ (float) $loan->product?->guaranteed_pct > 0 ? '. This product needs '.(float) $loan->product->guaranteed_pct.'% of the loan' : '' }}.</p>
             @endforelse
-            @if($mayAdd && $savers->isNotEmpty())<button type="button" onclick="openModal('holdSavings')" class="kade-btn kade-btn-outline kade-btn-sm mt-3"><i class="ph ph-plus"></i> Hold savings</button>@endif
+            @if($mayAdd && ($savers->isNotEmpty() || $heldDeposits->isNotEmpty()))<button type="button" onclick="openModal('holdSavings')" class="kade-btn kade-btn-outline kade-btn-sm mt-3"><i class="ph ph-plus"></i> Hold savings</button>@endif
         </x-section>
         @if($people->isNotEmpty() || $loan->coBorrowers->isNotEmpty())
         @php $mayJoin = $people->isNotEmpty() && auth()->user()->can('loans.apply'); @endphp

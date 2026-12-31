@@ -12,6 +12,7 @@ use App\Models\Insurance\Customer;
 use App\Models\Insurance\Policy;
 use App\Models\Loan;
 use App\Models\PayrollEmployee;
+use App\Models\SavingsAccount;
 use App\Support\Pictures;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,6 +29,7 @@ class DocumentController extends Controller
         $owner = match ($kind) {
             'loan' => Loan::findOrFail($id),
             'client' => Client::findOrFail($id),
+            'savings' => SavingsAccount::findOrFail($id),
             'guarantor' => Guarantor::findOrFail($id),
             'collateral' => Collateral::findOrFail($id),
             'staff' => PayrollEmployee::findOrFail($id),
@@ -111,6 +113,9 @@ class DocumentController extends Controller
         if ($owner instanceof PayrollEmployee && $owner->user_id !== $request->user()->id) {
             Gate::authorize('hr.manage');
         }
+        if ($owner instanceof SavingsAccount) {
+            Gate::authorize('savings.view');
+        }
         if ($owner instanceof Customer || $owner instanceof Policy || $owner instanceof Claim) {
             Gate::authorize('ins.view');
         }
@@ -150,6 +155,8 @@ class DocumentController extends Controller
             $this->ensureNotDecidedOn($document, $owner);
         }
 
+        // Whoever takes money in may not make the signed form disappear.
+        $owner instanceof SavingsAccount && Gate::authorize('savings.hold');
         abort_if($owner instanceof Claim && ! $owner->isOpen(), 403, 'The papers of a decided claim are kept.');
 
         $document->delete();
@@ -158,11 +165,12 @@ class DocumentController extends Controller
         return back()->with('success', 'Document deleted.');
     }
 
-    private function ability(Loan|Client|Guarantor|Collateral|PayrollEmployee|Customer|Policy|Claim $owner): string
+    private function ability(Loan|Client|SavingsAccount|Guarantor|Collateral|PayrollEmployee|Customer|Policy|Claim $owner): string
     {
         return match (true) {
             $owner instanceof Loan, $owner instanceof Collateral => 'loans.apply',
             $owner instanceof Client, $owner instanceof Guarantor => 'clients.manage',
+            $owner instanceof SavingsAccount => 'savings.transact',
             $owner instanceof Customer, $owner instanceof Policy => 'ins.underwrite',
             $owner instanceof Claim => 'ins.claims',
             default => 'hr.manage',

@@ -10,6 +10,8 @@
 |
 | amount  the form field that holds the money; without it, every use is checked.
 | for     'lenders' or 'insurers', when only that kind of institution has it.
+| always  nobody may do it alone, whatever the institution chose.
+| asleep  the same, on a savings account that nobody used for a long time.
 */
 
 return [
@@ -46,8 +48,21 @@ return [
     'accounting.sold_loans.back' => ['label' => 'Buy a loan back from an investor', 'for' => 'lenders'],
     'accounting.partners.pay' => ['label' => 'Record money of a lending partner', 'amount' => 'amount', 'for' => 'lenders'],
     'loans.repayments.reverse' => ['label' => 'Reverse a repayment', 'for' => 'lenders'],
-    'savings.withdraw' => ['label' => 'Savings withdrawal', 'amount' => 'amount', 'for' => 'lenders'],
-    'savings.transfer.post' => ['label' => 'Transfer between savings accounts', 'amount' => 'amount', 'for' => 'lenders'],
+    'savings.withdraw' => ['label' => 'Savings withdrawal', 'amount' => 'amount', 'for' => 'lenders', 'asleep' => true],
+    'savings.transfer.post' => ['label' => 'Transfer between savings accounts', 'amount' => 'amount', 'for' => 'lenders', 'asleep' => true],
+    'savings.close' => ['label' => 'Close a savings account', 'for' => 'lenders', 'asleep' => true],
+    'savings.pay_loan' => ['label' => 'Pay a loan from savings', 'amount' => 'amount', 'for' => 'lenders', 'asleep' => true],
+    'savings.owners' => ['label' => 'Change who owns an account or signs for it', 'for' => 'lenders', 'always' => true],
+    'savings.unblock' => ['label' => 'Take the block off a savings account', 'for' => 'lenders', 'always' => true],
+    'savings.wake' => ['label' => 'Use an account again that nobody used', 'for' => 'lenders', 'always' => true],
+    'savings.give_back' => ['label' => 'Give unclaimed savings back to the owner', 'for' => 'lenders', 'always' => true],
+    'savings.interest.undo' => ['label' => 'Undo interest posted to savers', 'for' => 'lenders'],
+    'savings.fixed_deposits.close' => ['label' => 'Close a fixed deposit', 'for' => 'lenders'],
+    'savings.fixed_deposits.cancel' => ['label' => 'Cancel a fixed deposit opened by mistake', 'for' => 'lenders'],
+    'savings.recurring_deposits.close' => ['label' => 'Close a recurring deposit', 'for' => 'lenders'],
+    'savings.recurring_deposits.undo' => ['label' => 'Take back a contribution to a deposit', 'for' => 'lenders'],
+    'savings.estate.pay' => ['label' => 'Pay the heirs of a client who died', 'for' => 'lenders', 'always' => true],
+    'savings.estate.undo' => ['label' => 'Take back the death of a client', 'for' => 'lenders', 'always' => true],
     'savings.overdraft' => ['label' => 'Overdraft on a savings account', 'amount' => 'overdraft_limit', 'for' => 'lenders'],
     'savings.reverse' => ['label' => 'Reverse a savings movement', 'for' => 'lenders'],
     'savings.shares.sell' => ['label' => 'Give shares back', 'for' => 'lenders'],

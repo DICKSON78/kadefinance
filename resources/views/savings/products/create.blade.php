@@ -27,15 +27,17 @@
                     <x-form.input type="text" name="code" value="{{ old('code', $product->code) }}" placeholder="SP-001" />
                 </x-field>
                 <x-field label="Product Type" name="type" required>
-                    <x-form.select name="type" x-model="type" required>
+                    <x-form.select name="type" x-model="type" required :disabled="isset($editing)">
                         <option value="savings" {{ old('type', $product->type ?? 'savings') === 'savings' ? 'selected' : '' }}>Regular Savings</option>
                         <option value="fixed_deposit" {{ old('type', $product->type ?? '') === 'fixed_deposit' ? 'selected' : '' }}>Fixed Deposit</option>
                         <option value="recurring_deposit" {{ old('type', $product->type ?? '') === 'recurring_deposit' ? 'selected' : '' }}>Recurring Deposit</option>
                     </x-form.select>
                 </x-field>
                 <x-field label="Interest Rate (%)" name="interest_rate" required>
-                    <x-form.input type="number" name="interest_rate" value="{{ old('interest_rate', $product->interest_rate) }}" step="0.01" required />
+                    <x-form.input type="number" name="interest_rate" value="{{ old('interest_rate', $product->interest_rate === null ? '' : (float) $product->interest_rate) }}" step="0.01" required />
                 </x-field>
+                @isset($editing)<input type="hidden" name="type" value="{{ $product->type }}">
+                @if($product->type === 'savings')<x-field label="New rates begin on" name="rate_from" hint="Savers are told. A rate that is worse for them needs {{ \App\Services\SavingsService::NOTICE_DAYS }} days of notice" :error="$errors->first('rate_from')"><x-form.input type="date" id="rate_from" name="rate_from" min="{{ today()->toDateString() }}" value="{{ old('rate_from', today()->toDateString()) }}" /></x-field>@endif @endisset
                 <x-field label="Interest Frequency" name="interest_frequency">
                     <x-form.select name="interest_frequency">
                         <option value="monthly" {{ old('interest_frequency', $product->interest_frequency ?? 'monthly') === 'monthly' ? 'selected' : '' }}>Monthly</option>

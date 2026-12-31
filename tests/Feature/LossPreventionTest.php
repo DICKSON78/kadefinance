@@ -309,9 +309,9 @@ class LossPreventionTest extends TestCase
         $account = $this->account(100000);
         $this->hold($loan, $account, 90000);
 
-        $this->post(route('savings.withdraw', $account), ['amount' => 20000, 'payment_method' => 'Bank']);
+        $this->post(route('savings.withdraw', $account), ['amount' => 20000, 'payment_method' => 'Bank', 'reference' => 'B1'])->assertSessionHasErrors('amount');
         $this->assertSame(100000.0, (float) $account->fresh()->balance);
-        $this->post(route('savings.close', $account), ['reason' => 'Leaving', 'payment_method' => 'Bank']);
+        $this->post(route('savings.close', $account), ['payment_method' => 'Bank', 'reference' => 'B1'])->assertSessionHasErrors('amount');
         $this->assertSame('Active', $account->fresh()->status);
         $this->post(route('loans.guarantees.store', $loan), ['savings_account_id' => $account->id, 'amount' => 20000])->assertSessionHasErrors('general');
         $this->get(route('savings.show', $account))->assertOk()->assertSee('Behind loans');
@@ -319,7 +319,7 @@ class LossPreventionTest extends TestCase
         // A third of the principal is repaid, so a third of the savings is free.
         app(RepaymentService::class)->record($loan, 130000, today(), 'Bank', null, $this->director->id);
         $this->assertSame(60000.0, $account->fresh()->guaranteed());
-        $this->post(route('savings.withdraw', $account), ['amount' => 40000, 'payment_method' => 'Bank'])->assertSessionHasNoErrors();
+        $this->post(route('savings.withdraw', $account), ['amount' => 40000, 'payment_method' => 'Bank', 'reference' => 'B1'])->assertSessionHasNoErrors();
         $this->assertSame(60000.0, (float) $account->fresh()->balance);
     }
 

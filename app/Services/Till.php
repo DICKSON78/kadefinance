@@ -32,6 +32,8 @@ class Till
         'originator_payment_reversal' => ['originator_payment'],
         'share_movement_reversal' => ['share_movement'],
         'savings_reversal' => ['savings_deposit', 'savings_withdrawal'],
+        'fixed_deposit_open_reversal' => ['fixed_deposit_open'],
+        'recurring_deposit_payment_reversal' => ['recurring_deposit_payment'],
         'expense_reversal' => ['expense'],
         'vicoba_meeting_reversal' => ['vicoba_meeting'],
         'ins_receipt_reversal' => ['ins_receipt'],

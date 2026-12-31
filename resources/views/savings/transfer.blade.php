@@ -39,6 +39,7 @@
                         </x-field>
                     </div>
                 </div>
+                @include('savings._signed')
                 <div class="flex items-center gap-3 pt-2">
                     <button type="submit" class="kade-btn kade-btn-primary" data-confirm="Confirm this transfer? Review the amount before proceeding.">
                         <i class="ph ph-arrows-left-right"></i>

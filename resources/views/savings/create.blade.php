@@ -12,6 +12,7 @@
     </x-slot:actions>
 </x-page-head>
 
+@if($onlyCompulsory)<div class="notice notice-info mb-4"><i class="ph ph-scales"></i><span>A Tier 2 institution takes only compulsory savings, so only those products are listed.</span></div>@endif
 <form action="{{ route('savings.store') }}" method="POST">
     @csrf
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -30,15 +31,13 @@
                         <x-form.select name="product_id" required>
                             <option value="">Select product...</option>
                             @foreach($products as $product)
-                                <option value="{{ $product->id }}" {{ old('product_id') == $product->id ? 'selected' : '' }}>{{ $product->name }} — {{ number_format($product->interest_rate, 2) }}% a year</option>
+                                <option value="{{ $product->id }}" {{ old('product_id') == $product->id ? 'selected' : '' }}>{{ $product->name }} — {{ (float) $product->interest_rate }}% a year</option>
                             @endforeach
                         </x-form.select>
                     </x-field>
-                    <x-field label="Opening Date" name="opened_at">
-                        <x-form.input type="date" name="opened_at" value="{{ old('opened_at', now()->toDateString()) }}" />
-                    </x-field>
                 </div>
             </x-section>
+            <x-section class="mt-6" icon="ph-users" title="Owners and signatures" subtitle="Who the account belongs to, and who signs when money leaves">@include('savings._owners')</x-section>
         </div>
 
         <div class="lg:col-span-1">
@@ -50,8 +49,8 @@
                     </h3>
                 </div>
                 <div class="card-body space-y-3 text-sm text-gray-500">
-                    <p>The account number will be generated automatically by the system.</p>
-                    <p>The opening balance will be <strong class="text-gray-900">TZS 0</strong>. The first deposit can be made after the account is opened.</p>
+                    <p>The account number is given by the system.</p>
+                    <p>Money is paid in after the account is open. Then print the account form and have it signed.</p>
                     <p>Minimum deposit: <strong class="text-gray-900">TZS {{ number_format(optional($products->first())->min_deposit ?? 500, 0) }}</strong></p>
                     <p>Minimum balance to earn interest: <strong class="text-gray-900">TZS {{ number_format(optional($products->first())->min_balance_for_interest ?? 0, 0) }}</strong></p>
                 </div>

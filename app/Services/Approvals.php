@@ -8,6 +8,7 @@ use App\Models\ApprovalRequest;
 use App\Models\AuditLog;
 use App\Models\Institution;
 use App\Models\InstitutionSetting;
+use App\Models\SavingsAccount;
 use App\Models\User;
 use Illuminate\Auth\Middleware\Authorize;
 use Illuminate\Database\Eloquent\Model;
@@ -41,7 +42,7 @@ class Approvals
     {
         $kind = $institution?->isInsurer() ? 'insurers' : 'lenders';
 
-        return array_filter(config('approvals'), fn (array $action) => ($action['for'] ?? $kind) === $kind);
+        return array_filter(config('approvals'), fn (array $action) => ($action['for'] ?? $kind) === $kind && ! ($action['always'] ?? false));
     }
 
     /** @return array<string, float> Route name => amount from which a second person is needed. */
@@ -56,10 +57,25 @@ class Approvals
         if ($this->running || ! $institution || ! isset(config('approvals')[$action])) {
             return false;
         }
+        if ($this->isAlwaysNeeded($request, config('approvals')[$action])) {
+            return true;
+        }
         $from = self::rules($institution->id)[$action] ?? null;
         $field = config('approvals')[$action]['amount'] ?? null;
 
         return $from !== null && ($field === null || (float) $request->input($field) >= $from);
+    }
+
+    /**
+     * Some work is never for one person alone, whatever the institution chose.
+     *
+     * @param  array<string, mixed>  $action
+     */
+    private function isAlwaysNeeded(Request $request, array $action): bool
+    {
+        $account = $request->route('account');
+
+        return ($action['always'] ?? false) || (($action['asleep'] ?? false) && $account instanceof SavingsAccount && $account->isWatched());
     }
 
     /** @return bool Whether anybody else can agree to what this person does. */
@@ -238,7 +254,7 @@ class Approvals
     {
         foreach ($request->route()->parameters() as $record) {
             if ($record instanceof Model) {
-                $number = collect(['loan_no', 'payment_no', 'account_no', 'transaction_no', 'receipt_no', 'journal_no', 'bill_no', 'description'])->map(fn (string $key) => $record->getAttribute($key))->first(fn ($value) => filled($value));
+                $number = collect(['loan_no', 'payment_no', 'account_no', 'deposit_no', 'client_no', 'transaction_no', 'receipt_no', 'journal_no', 'bill_no', 'description'])->map(fn (string $key) => $record->getAttribute($key))->first(fn ($value) => filled($value));
 
                 return Str::limit(implode(' ', array_filter([$number, $record->client?->full_name ?? $record->loan?->client?->full_name ?? $record->employee?->full_name ?? null])), 200) ?: null;
             }

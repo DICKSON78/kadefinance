@@ -12,6 +12,7 @@ use App\Models\SavingsAccount;
 use App\Models\SavingsProduct;
 use App\Services\JournalPoster;
 use App\Services\SavingsCharges;
+use App\Services\SavingsFees;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -41,7 +42,7 @@ class ChargeController extends Controller
         return view('accounting.charges', compact('charges', 'coaAccounts', 'products', 'savingsProducts', 'stats'));
     }
 
-    public function store(Request $request)
+    public function store(Request $request, SavingsFees $fees)
     {
         $data = $request->validate([
             'id' => ['nullable', Tenant::exists('charges')],
@@ -87,7 +88,8 @@ class ChargeController extends Controller
 
         if (! empty($data['id'])) {
             $charge = Charge::findOrFail($data['id']);
-            $charge->update($payload);
+            $charge->update($fees->prepare($charge, $payload));
+            $told = $fees->tell($charge);
 
             AuditLog::create([
                 'user_id' => Auth::id(),
@@ -100,7 +102,7 @@ class ChargeController extends Controller
                 'institution_id' => $institution?->id,
             ]);
 
-            return redirect()->route('accounting.charges')->with('success', 'Charge updated.');
+            return redirect()->route('accounting.charges')->with('success', 'Charge updated.'.$this->notice($charge, $told));
         }
 
         $payload = array_merge($payload, [
@@ -109,7 +111,8 @@ class ChargeController extends Controller
             'created_by' => Auth::id(),
         ]);
 
-        $charge = Charge::create($payload);
+        $charge = Charge::create($fees->prepare(null, $payload));
+        $told = $fees->tell($charge);
 
         AuditLog::create([
             'user_id' => Auth::id(),
@@ -122,7 +125,14 @@ class ChargeController extends Controller
             'institution_id' => $institution?->id,
         ]);
 
-        return redirect()->route('accounting.charges')->with('success', 'Charge created.');
+        return redirect()->route('accounting.charges')->with('success', 'Charge created.'.$this->notice($charge, $told));
+    }
+
+    private function notice(Charge $charge, int $told): string
+    {
+        $from = $charge->next_from ?? ($charge->starts_on?->isFuture() ? $charge->starts_on : null);
+
+        return $from ? ' For savers it begins on '.$from->format('d M Y').', and '.$told.' of them will be told.' : '';
     }
 
     /** Savings accounts have no payout, and loans have no withdrawals: what does not fit is added by staff. */

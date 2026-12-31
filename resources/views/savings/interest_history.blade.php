@@ -24,6 +24,7 @@
                 <th class="text-right">Accounts</th>
                 <th class="text-right">Total Interest</th>
                 <th>Status</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
@@ -38,13 +39,14 @@
                     @if($p->status === 'Posted')
                         <span class="badge badge-green">Posted</span>
                     @else
-                        <span class="badge badge-amber">{{ $p->status }}</span>
+                        <span class="badge badge-{{ $p->status === 'Undone' ? 'gray' : 'amber' }}">{{ $p->status }}</span>@if($p->undo_reason)<span class="block text-xs text-gray-600 mt-1">{{ $p->undo_reason }}, {{ $p->undoneBy?->name }}</span>@endif
                     @endif
                 </td>
+                <td class="text-right">@if($newest->contains($p->id))<button type="button" class="kade-btn kade-btn-outline kade-btn-xs" onclick="document.getElementById('undoForm').action = '{{ route('savings.interest.undo', $p) }}'; openModal('undoModal')">Undo</button>@endif</td>
             </tr>
             @empty
             <tr>
-                <td colspan="6">
+                <td colspan="7">
                     <x-empty icon="ph-clock-counter-clockwise" title="No interest postings yet" subtitle="Interest postings will appear here once processed." />
                 </td>
             </tr>
@@ -55,4 +57,7 @@
         <div class="px-6 py-4">{{ $postings->links() }}</div>
     </x-slot:footer>
 </x-data-card>
+<x-modal id="undoModal" icon="ph-arrow-counter-clockwise" title="Undo this interest" subtitle="It is taken back from every account that got it, with its tax"><form id="undoForm" method="POST" class="space-y-4">@csrf
+    <x-field label="Reason" name="reason" required><x-form.input id="undo_reason" name="reason" minlength="5" maxlength="255" required placeholder="e.g. The rate was wrong" /></x-field>
+    <div class="flex justify-end gap-3"><button type="button" onclick="closeModal('undoModal')" class="kade-btn kade-btn-outline">Back</button><button type="submit" class="kade-btn kade-btn-danger">Undo the interest</button></div></form></x-modal>
 @endsection

@@ -7,12 +7,14 @@ use App\Models\RecurringDeposit;
 use App\Models\SavingsAccount;
 use App\Models\SavingsProduct;
 use App\Services\InterestTaxes;
+use App\Services\PdfPaper;
 use App\Services\TermDeposits;
 use App\Support\Tenant;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -87,17 +89,17 @@ class RecurringDepositController extends Controller
         $deposit->load(['client', 'product.rateSteps', 'savingsAccount', 'installments' => fn ($q) => $q->orderBy('installment_no')]);
         $interest = $deposit->interestIfClosedOn(today());
 
-        return view('savings.recurring_deposits.show', ['deposit' => $deposit, 'interest' => $interest, 'tax' => $this->taxes->on($deposit->client, $interest)]);
+        return view('savings.recurring_deposits.show', ['deposit' => $deposit, 'interest' => $interest, 'lateFee' => $deposit->installments->where('status', '!=', 'Paid')->sum(fn ($one) => $deposit->feeFor($one, today())), 'tax' => $this->taxes->on($deposit->client, $interest)]);
     }
 
     /** Receive the next unpaid contributions. */
     public function pay(Request $request, RecurringDeposit $deposit): RedirectResponse
     {
         abort_unless($deposit->status === 'Active', 403, 'This deposit is not active.');
-        $data = $request->validate(['installments' => ['nullable', 'integer', 'min:1'], 'payment_method' => ['nullable', 'in:Cash,Bank,Mobile_Money,Savings']]);
+        $data = $request->validate(['installments' => ['nullable', 'integer', 'min:1'], 'payment_method' => ['nullable', 'in:Cash,Bank,Mobile_Money,Savings'], 'reference' => ['nullable', 'required_if:payment_method,Bank,Mobile_Money', 'string', 'max:100']]);
 
         try {
-            $received = $this->deposits->contribute($deposit, (int) ($data['installments'] ?? 1), $data['payment_method'] ?? 'Cash', $request->user()->id);
+            $received = $this->deposits->contribute($deposit, (int) ($data['installments'] ?? 1), $data['payment_method'] ?? 'Cash', $request->user()->id, $data['reference'] ?? null);
         } catch (\DomainException $e) {
             throw ValidationException::withMessages(['installments' => $e->getMessage()]);
         }
@@ -105,14 +107,34 @@ class RecurringDepositController extends Controller
         return back()->with('success', 'Received TZS '.number_format($received).'.');
     }
 
+    /** Take back the last contribution, typed by mistake. */
+    public function undo(Request $request, RecurringDeposit $deposit): RedirectResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:255']]);
+
+        try {
+            $amount = $this->deposits->undoContribution($deposit, $data['reason'], $request->user()->id);
+        } catch (\DomainException $e) {
+            return back()->withErrors(['general' => $e->getMessage()]);
+        }
+
+        return back()->with('success', 'A contribution of TZS '.number_format($amount).' was taken back.');
+    }
+
+    /** What the client has paid in so far, to take home. */
+    public function certificate(RecurringDeposit $deposit): Response
+    {
+        return PdfPaper::show('savings.papers.contributions', ['deposit' => $deposit->load(['client', 'product', 'institution', 'installments' => fn ($query) => $query->orderBy('installment_no')])], 'deposit-'.$deposit->deposit_no.'.pdf');
+    }
+
     /** Return the contributions with the interest earned so far. */
     public function close(Request $request, RecurringDeposit $deposit): RedirectResponse
     {
         abort_unless(in_array($deposit->status, ['Active', 'Matured'], true), 403, 'This deposit is already closed.');
-        $data = $request->validate(['payment_method' => ['nullable', 'in:Cash,Bank,Mobile_Money,Savings']]);
+        $data = $request->validate(['payment_method' => ['nullable', 'in:Cash,Bank,Mobile_Money,Savings'], 'reference' => ['nullable', 'required_if:payment_method,Bank,Mobile_Money', 'string', 'max:100']]);
 
         try {
-            $pays = $this->deposits->closeRecurring($deposit, $data['payment_method'] ?? 'Cash', $request->user()->id);
+            $pays = $this->deposits->closeRecurring($deposit, $data['payment_method'] ?? 'Cash', $request->user()->id, $data['reference'] ?? null);
         } catch (\DomainException $e) {
             return back()->withErrors(['general' => $e->getMessage()]);
         }

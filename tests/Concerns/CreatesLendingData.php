@@ -58,6 +58,7 @@ trait CreatesLendingData
     {
         return Client::create([
             'client_no' => 'CUS-'.uniqid(),
+            'id_number' => 'T-'.uniqid(),
             'first_name' => 'Bob',
             'last_name' => 'Client',
             'gender' => 'Male',

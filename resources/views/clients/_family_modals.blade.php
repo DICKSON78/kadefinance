@@ -11,6 +11,10 @@
             <x-field label="Work" :name="$id.'_work'"><x-form.input :id="$id.'_work'" name="occupation" maxlength="255" :value="$member?->occupation" /></x-field>
             <x-field label="Client number" :name="$id.'_same'" hint="When this person is a client too"><x-form.input :id="$id.'_same'" name="same_client_no" maxlength="50" :value="$member?->asClient?->client_no" /></x-field>
         </div>
+        <div class="grid sm:grid-cols-2 gap-4">
+            <x-field label="Share as an heir (%)" :name="$id.'_heir'" hint="0 if not an heir. All heirs together come to 100"><x-form.input type="number" :id="$id.'_heir'" name="heir_share" min="0" max="100" step="0.01" :value="$member?->heir_share ?? 0" /></x-field>
+            <x-field label="ID number" :name="$id.'_idno'"><x-form.input :id="$id.'_idno'" name="id_number" maxlength="60" :value="$member?->id_number" /></x-field>
+        </div>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="is_dependent" value="1" @checked($member?->is_dependent)> Depends on the client's income</label>
         @include('insurer._buttons', ['modal' => $id, 'label' => $member ? 'Save' : 'Add'])</form></x-modal>
 @endforeach

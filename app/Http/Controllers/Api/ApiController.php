@@ -158,7 +158,7 @@ class ApiController extends Controller
         ]);
 
         try {
-            $deposit = $savings->deposit($account, (float) $data['amount'], $data['method'], 'Deposit, reference '.$data['reference'], $request->user()->id);
+            $deposit = $savings->deposit($account, (float) $data['amount'], $data['method'], 'Deposit, reference '.$data['reference'], $request->user()->id, ['payer_reference' => $data['reference']]);
         } catch (\DomainException $e) {
             throw ValidationException::withMessages(['amount' => $e->getMessage()]);
         }

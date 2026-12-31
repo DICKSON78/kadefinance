@@ -4,7 +4,7 @@
 
 @section('content')
 @php
-    $statusMap = ['Active' => 'green', 'Matured' => 'amber', 'Closed' => 'red', 'Renewed' => 'blue'];
+    $statusMap = ['Active' => 'green', 'Matured' => 'amber', 'Closed' => 'red', 'Renewed' => 'blue', 'Cancelled' => 'gray'];
     $earned = $deposit->interestEarnedBy(today());
     $isEarly = today()->lt($deposit->maturity_date);
     $daysTotal = $deposit->tenor_days ?: 1;
@@ -17,6 +17,9 @@
 
 <x-page-head icon="ph-clock" title="Deposit {{ $deposit->deposit_no }}" subtitle="{{ $deposit->client?->full_name ?? '—' }}">
     <x-slot:actions>
+        @if($deposit->status !== 'Cancelled')<button type="button" class="kade-btn kade-btn-outline" data-look="pdf" data-look-url="{{ route('savings.fixed_deposits.certificate', $deposit) }}" data-look-name="Certificate {{ $deposit->deposit_no }}"><i class="ph ph-certificate"></i> Certificate</button>
+        @endif
+        @if($deposit->status === 'Active' && ! $deposit->renewed_from_id && (float) $deposit->interest_paid_out == 0) @can('savings.reverse')<button type="button" onclick="openModal('undoModal')" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-counter-clockwise"></i> Opened by mistake</button>@endcan @endif
         @if(in_array($deposit->status, ['Active', 'Matured']))
             @can('savings.transact')
             <button onclick="openModal('closeDepositModal')" class="kade-btn kade-btn-outline text-red-600">
@@ -43,10 +46,11 @@
     <x-stat-card icon="ph-hourglass-medium" tone="blue" label="Days Remaining" value="{{ $deposit->status === 'Closed' ? '—' : number_format($daysRemaining) }}" :hint2="'Until '.$deposit->maturity_date?->format('d M Y')" />
 </div>
 
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+<div class="flex flex-col-reverse gap-6">
     <!-- Deposit details -->
-    <div class="lg:col-span-1 space-y-6">
+    <div>
         <x-section icon="ph-info" title="Deposit Details" subtitle="Deposit and maturity information">
+            <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8">
             <x-show-row icon="ph-hash" tone="brand" label="No." value="{{ $deposit->deposit_no }}" />
             <x-show-row icon="ph-user" tone="amber" label="Client" value="{{ $deposit->client?->full_name ?? '—' }}" />
             <x-show-row icon="ph-phone" tone="green" label="Phone" value="{{ $deposit->client?->phone ?? '—' }}" />
@@ -61,12 +65,16 @@
             <x-show-row icon="ph-scales" tone="gold" label="Tax kept back" value="{{ (float) $deposit->tax_withheld ? 'TZS '.number_format($deposit->tax_withheld) : '—' }}" />
             <x-show-row icon="ph-coins" tone="blue" label="Interest is paid" value="{{ \App\Models\FixedDeposit::INTEREST_EVERY[$deposit->interest_every ?? 'end'] }}{{ (float) $deposit->interest_paid_out ? ', TZS '.number_format($deposit->interest_paid_out).' so far' : '' }}" />
             <x-show-row icon="ph-piggy-bank" tone="brand" label="Savings account" value="{{ $deposit->savingsAccount?->account_no ?? '—' }}" />
+            <x-show-row icon="ph-money-wavy" tone="green" label="Paid in" value="{{ $deposit->payment_method === 'Opening' ? 'Brought over from before' : str_replace('_', ' ', $deposit->payment_method ?? 'Cash') }}{{ $deposit->payer_reference ? ', '.$deposit->payer_reference : '' }}" />
+            @if($behind > 0)<x-show-row icon="ph-shield-check" tone="amber" label="Behind loans" value="TZS {{ number_format($behind) }}" />@endif
+            @if($deposit->cancel_reason)<x-show-row icon="ph-prohibit" tone="red" label="Cancelled" value="{{ $deposit->cancel_reason }}" />@endif
             <x-show-row icon="ph-arrow-clockwise" tone="gray" label="On the last day" value="{{ \App\Models\FixedDeposit::AT_MATURITY[$deposit->at_maturity ?? 'wait'] }}" />
+            </div>
         </x-section>
     </div>
 
     <!-- Progress -->
-    <div class="lg:col-span-2">
+    <div>
         <div class="card">
             <div class="card-header">
                 <div>
@@ -115,4 +123,9 @@
     @endphp
     @include('savings._deposit_close', ['action' => route('savings.fixed_deposits.close', $deposit)] + ($isEarly && $deposit->early_cut === null ? ['typed' => $earned] : []))
 @endif
+@can('savings.reverse')
+    <x-modal id="undoModal" icon="ph-arrow-counter-clockwise" title="Cancel the deposit" subtitle="The money goes back where it came from, and the journal is taken back"><form action="{{ route('savings.fixed_deposits.cancel', $deposit) }}" method="POST" class="space-y-4">@csrf
+        <x-field label="Reason" name="reason" required><x-form.input id="undo_reason" name="reason" minlength="5" maxlength="255" required placeholder="e.g. Typed for the wrong client" /></x-field>
+        <div class="flex justify-end gap-3"><button type="button" onclick="closeModal('undoModal')" class="kade-btn kade-btn-outline">Back</button><button type="submit" class="kade-btn kade-btn-danger">Cancel the deposit</button></div></form></x-modal>
+@endcan
 @endsection

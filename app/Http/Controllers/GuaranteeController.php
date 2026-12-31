@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\FixedDeposit;
 use App\Models\Loan;
 use App\Models\LoanGuarantee;
 use App\Models\SavingsAccount;
@@ -17,9 +18,11 @@ class GuaranteeController extends Controller
 
     public function store(Request $request, Loan $loan): RedirectResponse
     {
-        $data = $request->validate(['savings_account_id' => ['required', Tenant::exists('savings_accounts')], 'amount' => ['required', 'numeric', 'min:1']]);
+        $data = $request->validate(['savings_account_id' => ['required_without:fixed_deposit_id', Tenant::exists('savings_accounts')], 'fixed_deposit_id' => ['nullable', Tenant::exists('fixed_deposits')], 'amount' => ['required', 'numeric', 'min:1']]);
 
-        return $this->attempt(fn () => $this->guarantees->add($loan, SavingsAccount::findOrFail($data['savings_account_id']), round((float) $data['amount'], 2), $request->user()->id), 'The savings are held for this loan.');
+        $held = isset($data['fixed_deposit_id']) ? FixedDeposit::findOrFail($data['fixed_deposit_id']) : SavingsAccount::findOrFail($data['savings_account_id']);
+
+        return $this->attempt(fn () => $this->guarantees->add($loan, $held, round((float) $data['amount'], 2), $request->user()->id), 'The savings are held for this loan.');
     }
 
     public function release(LoanGuarantee $guarantee): RedirectResponse

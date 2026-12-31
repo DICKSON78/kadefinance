@@ -46,7 +46,7 @@ class SavingsRulesTest extends TestCase
         $this->deposit(365000);
         $this->travelTo('2026-06-21');
         $this->deposit(365000);
-        $this->travelTo('2026-06-30');
+        $this->travelTo('2026-07-01');
 
         // 365,000 for twenty days and 730,000 for ten, at 10% a year: 100 a day, then 200 a day.
         $this->post(route('savings.post_interest.post'), ['as_of_date' => '2026-06-30', 'first_day' => '2026-06-01'])->assertOk();
@@ -55,7 +55,7 @@ class SavingsRulesTest extends TestCase
 
         // The next posting starts the day after, on the balance that includes the interest.
         $this->post(route('savings.post_interest.post'), ['as_of_date' => '2026-06-30']);
-        $this->travelTo('2026-07-01');
+        $this->travelTo('2026-07-02');
         $this->post(route('savings.post_interest.post'), ['as_of_date' => '2026-07-01']);
         $this->assertEqualsWithDelta(734201.10, $this->account->fresh()->balance, 0.01);
     }
@@ -64,7 +64,7 @@ class SavingsRulesTest extends TestCase
     {
         $this->travelTo('2026-06-29');
         $this->deposit(3650000);
-        $this->travelTo('2026-06-30');
+        $this->travelTo('2026-07-01');
 
         $this->post(route('savings.post_interest.post'), ['as_of_date' => '2026-06-30']);
 
@@ -123,7 +123,7 @@ class SavingsRulesTest extends TestCase
     public function test_an_account_falls_asleep_without_client_movements_and_wakes_with_one(): void
     {
         $this->deposit(100000);
-        $this->travelTo('2026-10-01');
+        $this->travelTo('2027-06-02');
         // Interest is the institution's doing: it does not keep the account awake.
         app(SavingsService::class)->postInterest($this->product, now()->toImmutable()->startOfDay(), null, auth()->id());
 

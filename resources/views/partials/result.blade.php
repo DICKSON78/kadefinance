@@ -16,7 +16,7 @@
         <span class="mark {{ $kind ? 'mark-'.$kind : '' }}" id="kf-result-mark" aria-hidden="true"><i class="{{ $kind ? 'ph-fill '.(['success' => 'ph-seal-check', 'error' => 'ph-x-circle'][$kind] ?? 'ph-info') : '' }}"></i></span>
         <h3 id="kf-result-title">{{ $title }}</h3>
         <div id="kf-result-message">@if($said->count() > 1)<ul>@foreach($said as $line)<li>{{ $line }}</li>@endforeach</ul>@elseif($said->isNotEmpty())<p>{{ $said->first() }}</p>@endif</div>
-        <div class="modal-ask-buttons"><button type="button" id="kf-result-ok" class="kade-btn kade-btn-primary">{{ $say('OK') }}</button></div>
+        <div class="modal-ask-buttons">@if($kind === 'success' && session('receipt'))<button type="button" class="kade-btn kade-btn-outline" data-look="pdf" data-look-url="{{ session('receipt') }}" data-look-name="{{ session('receipt_name', 'Receipt') }}" onclick="kfResultClose()"><i class="ph ph-receipt"></i> {{ session('receipt_name', 'Receipt') }}</button>@endif<button type="button" id="kf-result-ok" class="kade-btn kade-btn-primary">{{ $say('OK') }}</button></div>
         <span class="modal-ask-time" id="kf-result-time" aria-hidden="true" hidden></span>
     </div>
 </div>
@@ -31,7 +31,7 @@
     }
 
     // Good news leaves by itself; a problem stays until it is read.
-    const kfResult = document.getElementById('kf-result-modal'), KF_TITLES = {{ Js::from($titles) }}, KF_STAYS = {{ Js::from((bool) ($stays ?? false)) }};
+    const kfResult = document.getElementById('kf-result-modal'), KF_TITLES = {{ Js::from($titles) }}, KF_STAYS = {{ Js::from((bool) ($stays ?? false) || session()->has('receipt')) }};
     let kfResultTimer = null;
     function kfResultClose() {
         clearTimeout(kfResultTimer);
