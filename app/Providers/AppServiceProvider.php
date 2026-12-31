@@ -47,6 +47,7 @@ use App\Models\DunningRule;
 use App\Models\Expense;
 use App\Models\ExtraForm;
 use App\Models\ExtraRow;
+use App\Models\FamilyMember;
 use App\Models\FixedAsset;
 use App\Models\FixedDeposit;
 use App\Models\FormDraft;
@@ -76,9 +77,11 @@ use App\Models\LoanAdjustment;
 use App\Models\LoanCategory;
 use App\Models\LoanCheque;
 use App\Models\LoanClassChange;
+use App\Models\LoanDecision;
 use App\Models\LoanFundAccount;
 use App\Models\LoanFundTransaction;
 use App\Models\LoanGuarantee;
+use App\Models\LoanOffer;
 use App\Models\LoanOfficerChange;
 use App\Models\LoanPause;
 use App\Models\LoanPayout;
@@ -89,6 +92,7 @@ use App\Models\LoanRepayment;
 use App\Models\LoanRestructure;
 use App\Models\LoanSale;
 use App\Models\LoanSalesCheck;
+use App\Models\LoanTransfer;
 use App\Models\MailFile;
 use App\Models\Mailing;
 use App\Models\MailLabel;
@@ -209,6 +213,10 @@ class AppServiceProvider extends ServiceProvider
         Letter::class => 'branch_id',
         SkipRequest::class => 'loan',
         PartnerClaim::class => 'loan',
+        LoanTransfer::class => 'loan',
+        LoanOffer::class => 'loan',
+        LoanDecision::class => 'loan',
+        FamilyMember::class => 'client',
         BureauReport::class => 'client',
         ClientCheck::class => 'client',
         Lead::class => 'branch_id',
@@ -263,6 +271,10 @@ class AppServiceProvider extends ServiceProvider
         YearClosing::class,
         LoanCategory::class,
         PartnerClaim::class,
+        LoanTransfer::class,
+        LoanOffer::class,
+        LoanDecision::class,
+        FamilyMember::class,
         DecisionRule::class,
         BureauReport::class,
         ClientCheck::class,

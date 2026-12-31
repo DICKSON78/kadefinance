@@ -22,6 +22,9 @@ use Illuminate\Support\Facades\Log;
  */
 class SmsService
 {
+    /** What the gateway calls the message it just took, so that we can ask later what became of it. */
+    protected ?string $reference = null;
+
     public function send(string $phone, string $message, ?int $institutionId = null, $related = null, ?string $kept = null): NotificationLog
     {
         // A secret, such as a code, is sent but not kept where staff can read it.
@@ -42,6 +45,7 @@ class SmsService
 
         $status = 'Sent';
         $error = null;
+        $this->reference = null;
 
         try {
             $this->dispatch($gateway, $recipient, $message, $settings);
@@ -51,7 +55,12 @@ class SmsService
             Log::error('SMS send failed', ['to' => $recipient, 'gateway' => $gateway, 'error' => $error]);
         }
 
-        return $this->log($recipient, $kept, $institutionId, $related, $status, $error);
+        $log = $this->log($recipient, $kept, $institutionId, $related, $status, $error);
+        if ($status === 'Sent' && $this->reference !== null) {
+            $log->update(['gateway' => $gateway, 'gateway_ref' => $this->reference, 'delivery' => SmsDelivery::WAITING]);
+        }
+
+        return $log;
     }
 
     /** @param  array<string, ?string>  $settings */
@@ -84,16 +93,18 @@ class SmsService
                 if (! $answer->successful() || $answer->json('success') !== true || ($row['action_status'] ?? false) !== true) {
                     throw new \RuntimeException('MackSMS: '.($row['description'] ?? $row['status'] ?? $answer->json('message') ?: 'error '.$answer->status()));
                 }
+                $this->reference = filled($row['messageID'] ?? null) ? (string) $row['messageID'] : null;
                 break;
 
             case 'twilio':
                 $sid = (string) $settings['sms_username'];
-                Http::timeout(15)->asForm()->withBasicAuth($sid, (string) $settings['sms_api_key'])
+                $answer = Http::timeout(15)->asForm()->withBasicAuth($sid, (string) $settings['sms_api_key'])
                     ->post('https://api.twilio.com/2010-04-01/Accounts/'.$sid.'/Messages.json', [
                         'From' => $settings['sms_sender_id'],
                         'To' => $this->e164($recipient),
                         'Body' => $message,
                     ])->throw();
+                $this->reference = $answer->json('sid');
                 break;
 
             case 'log':

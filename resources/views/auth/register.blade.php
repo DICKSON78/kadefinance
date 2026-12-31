@@ -32,12 +32,6 @@
         @endforeach
     </ol>
 
-    @if($errors->any())
-        <div class="notice notice-danger !block" role="alert">
-            <ul class="list-disc ml-5">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
-        </div>
-    @endif
-
     <form method="POST" action="{{ route('register.post') }}" novalidate x-ref="form" @submit="submit($event)">
         @csrf
 

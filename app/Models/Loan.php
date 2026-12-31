@@ -43,7 +43,7 @@ class Loan extends Model
         'is_restructured', 'restructured_at', 'restructure_count',
         'group_id', 'repayment_source', 'monthly_income', 'monthly_expenses', 'other_installments', 'payout_method', 'payout_account',
         'approval_note', 'refinances_loan_id', 'refinanced_amount',
-        'funding_partner_id', 'partner_share', 'partner_interest_share', 'min_cover', 'credit_line_id', 'originator_id', 'originator_commission', 'sales_share', 'expected_sales', 'sales_near_pct', 'sales_breach_pct',
+        'funding_partner_id', 'partner_share', 'partner_interest_share', 'partner_fee_share', 'min_cover', 'credit_line_id', 'originator_id', 'originator_commission', 'sales_share', 'expected_sales', 'sales_near_pct', 'sales_breach_pct',
         'pay_order', 'pay_order_late', 'pays_oldest_first', 'penalty_grace_days', 'round_to', 'day_count', 'broken_interest', 'prepay_pct', 'down_payment_pct', 'deposit_pct',
         'security_deposit', 'first_due_on', 'frozen_on', 'freeze_reason',
     ];
@@ -185,6 +185,30 @@ class Loan extends Model
     public function partnerInterest(float $interest): float
     {
         return round($interest * (float) $this->partner_share / 100 * (float) $this->partner_interest_share / 100, 2);
+    }
+
+    /** The part of a fee or late charge the partner gets. */
+    public function partnerFees(float $fees): float
+    {
+        return round($fees * (float) $this->partner_share / 100 * (float) $this->partner_fee_share / 100, 2);
+    }
+
+    /** What the borrower answered to the terms, latest first. */
+    public function offers(): HasMany
+    {
+        return $this->hasMany(LoanOffer::class)->latest('id');
+    }
+
+    /** What each decision on the loan was based on, latest first. */
+    public function decisions(): HasMany
+    {
+        return $this->hasMany(LoanDecision::class)->latest('id');
+    }
+
+    /** Each time the loan was sold to an investor, latest first. */
+    public function transfers(): HasMany
+    {
+        return $this->hasMany(LoanTransfer::class)->latest('id');
     }
 
     public function charges()

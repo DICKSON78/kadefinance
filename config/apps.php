@@ -81,6 +81,7 @@ return [
             ['route' => 'accounting.reconciliation.index', 'label' => 'Bank Reconciliation', 'icon' => 'ph-handshake', 'section' => 'Ledgers'],
             ['route' => 'accounting.loan_fund', 'for' => 'lenders',       'label' => 'Loan Fund',          'icon' => 'ph-coins', 'section' => 'Lending funds'],
             ['route' => 'accounting.partners', 'for' => 'lenders', 'label' => 'Lending Partners', 'icon' => 'ph-handshake', 'section' => 'Lending funds'],
+            ['route' => 'accounting.sold_loans', 'for' => 'lenders', 'label' => 'Sold Loans', 'icon' => 'ph-swap', 'section' => 'Lending funds'],
             ['route' => 'accounting.provisions', 'for' => 'lenders',      'label' => 'Provisions',         'icon' => 'ph-shield-check', 'section' => 'Lending funds'],
             ['route' => 'accounting.interest', 'for' => 'lenders', 'label' => 'Interest Earned', 'icon' => 'ph-percent', 'section' => 'Lending funds'],
             ['route' => 'accounting.assets', 'label' => 'Office Assets', 'icon' => 'ph-desktop-tower', 'section' => 'Ledgers'],

@@ -67,7 +67,12 @@
                 'GET /loans/{loan_no}/payoff' => 'What clears the loan today, or on a later day with ?on=',
                 'GET /loans/{loan_no}/payments' => 'Payments received',
                 'POST /loans/{loan_no}/payments' => 'Records a payment: amount, method (Bank or Mobile_Money), reference, paid_on',
-                'GET /savings' => 'Savings accounts',
+                'GET /savings' => 'Savings accounts. ?client_no= narrows it',
+                'GET /savings/{account_no}' => 'One savings account with its balance',
+                'GET /savings/{account_no}/transactions' => 'Money in and out of the account',
+                'POST /savings/{account_no}/deposits' => 'Records a deposit: amount, method (Bank or Mobile_Money), reference',
+                'GET /branches' => 'Branches',
+                'POST /leads' => 'Adds somebody who wants a loan: first_name, last_name, phone. Also amount, tenor, purpose, product and branch (their codes)',
                 'GET /policies' => 'Insurance companies only: policies. ?policy_no= or ?identifier=, such as a number plate',
             ] as $call => $about)<tr><td class="font-mono whitespace-nowrap">{{ $call }}</td><td class="min-w-60">{{ $about }}</td></tr>@endforeach</tbody>
         </table></div>

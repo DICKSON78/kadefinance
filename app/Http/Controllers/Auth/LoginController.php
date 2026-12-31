@@ -2,11 +2,12 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Http\Controllers\Auth\Concerns\SignsPeopleIn;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\User;
 use App\Services\TwoFactor;
-use Illuminate\Http\RedirectResponse;
+use App\Services\WorkAccounts;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -16,6 +17,8 @@ use Illuminate\Validation\Rules\Password;
 
 class LoginController extends Controller
 {
+    use SignsPeopleIn;
+
     /** Session key of a sign-in that still needs its code. */
     public const WAITING = 'login.waiting';
 
@@ -25,7 +28,7 @@ class LoginController extends Controller
             return redirect()->route('dashboard');
         }
 
-        return view('auth.login');
+        return view('auth.login', ['providers' => WorkAccounts::open()]);
     }
 
     public function login(Request $request)
@@ -44,20 +47,7 @@ class LoginController extends Controller
                 ->withInput($request->only('email'));
         }
 
-        if (! $user->is_active) {
-            return back()
-                ->withErrors(['email' => 'Your account has been disabled. Contact the administrator.'])
-                ->withInput($request->only('email'));
-        }
-
-        if ($user->usesTwoFactor()) {
-            $request->session()->regenerate();
-            $request->session()->put(self::WAITING, ['id' => $user->id, 'until' => now()->addMinutes(10)->timestamp]);
-
-            return redirect()->route('login.code');
-        }
-
-        return $this->signIn($request, $user);
+        return $this->admit($request, $user);
     }
 
     /** The hash of a password nobody knows, as slow to check as a real one. */
@@ -98,28 +88,6 @@ class LoginController extends Controller
             : null;
     }
 
-    private function signIn(Request $request, User $user): RedirectResponse
-    {
-        Auth::login($user);
-        $request->session()->regenerate();
-
-        $user->update(['last_login_at' => now()]);
-
-        AuditLog::create([
-            'user_id' => $user->id,
-            'username' => $user->username ?? $user->email,
-            'action' => 'LOGIN',
-            'entity_type' => 'User',
-            'entity_id' => $user->id,
-            'summary' => 'User logged in',
-            'ip_address' => $request->ip(),
-            'user_agent' => substr((string) $request->userAgent(), 0, 500),
-            'institution_id' => $user->institution_id,
-        ]);
-
-        return redirect()->route('home');
-    }
-
     public function logout(Request $request)
     {
         Auth::logout();
@@ -131,7 +99,7 @@ class LoginController extends Controller
 
     public function profile()
     {
-        return view('settings.profile', ['user' => Auth::user()]);
+        return view('settings.profile', ['user' => Auth::user(), 'providers' => WorkAccounts::open(), 'workAccounts' => Auth::user()->workAccounts->keyBy('provider')]);
     }
 
     public function changePassword(Request $request)

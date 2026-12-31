@@ -15,6 +15,7 @@ use App\Services\ClickpesaService;
 use App\Services\ClientSignIn;
 use App\Services\ClientStatement;
 use App\Services\GatewayPayments;
+use App\Services\LoanOffers;
 use App\Services\RepaymentService;
 use App\Services\SkipRequests;
 use App\Support\Tenant;
@@ -109,7 +110,10 @@ class PortalController extends Controller
         $loan = $this->client($request)->loans()->with(['product', 'schedules' => fn ($rows) => $rows->orderBy('installment_no'), 'repayments' => fn ($rows) => $rows->latest('payment_date')->latest('id')])->whereIn('status', self::SHOWN)->findOrFail($loan);
         $isRunning = in_array($loan->status, ['Disbursed', 'Active'], true);
 
-        return view('portal.loan', ['loan' => $loan, 'isRunning' => $isRunning, 'payoff' => $isRunning ? app(RepaymentService::class)->payoffAmount($loan, today()) : 0.0,
+        $offers = app(LoanOffers::class);
+        $terms = $loan->status === 'Approved' ? $offers->terms($loan) : null;
+
+        return view('portal.loan', ['terms' => $terms, 'mark' => $terms ? $offers->mark($terms) : null, 'answer' => $terms ? $offers->answer($loan) : null, 'loan' => $loan, 'isRunning' => $isRunning, 'payoff' => $isRunning ? app(RepaymentService::class)->payoffAmount($loan, today()) : 0.0,
             'dueNow' => $isRunning ? (float) $loan->schedules->filter(fn ($row) => $row->due_date?->lte(today()))->sum('balance') : 0.0, 'maySkip' => $isRunning && app(SkipRequests::class)->whyNot($loan) === null, 'skips' => $loan->skipRequests, 'canPay' => $isRunning && app(ClickpesaService::class)->isConfigured($loan->institution_id)]);
     }
 
@@ -128,6 +132,21 @@ class PortalController extends Controller
         }
 
         return back()->with('success', $sent['processed'] ? __('Your payment has arrived. Thank you.') : __('Look at your phone and confirm the payment.'));
+    }
+
+    /** The borrower agrees to the terms of an approved loan, or does not want it. */
+    public function offer(Request $request, string $code, int $loan, LoanOffers $offers): RedirectResponse
+    {
+        $client = $this->client($request);
+        $loan = $client->loans()->where('status', 'Approved')->findOrFail($loan);
+        $data = $request->validate(['answer' => ['required', 'in:yes,no'], 'agreed' => ['required_if:answer,yes', 'accepted_if:answer,yes'], 'seen' => ['required', 'string', 'size:64'], 'reason' => ['nullable', 'string', 'max:255']], ['agreed.*' => __('Tick that you have read the terms.')]);
+        try {
+            $offers->record($loan, $client, $data['answer'] === 'yes', $data['seen'], $data['reason'] ?? null, $request->ip(), $request->userAgent());
+        } catch (\DomainException $problem) {
+            throw ValidationException::withMessages(['answer' => __($problem->getMessage())]);
+        }
+
+        return back()->with('success', $data['answer'] === 'yes' ? __('Thank you. We will pay the loan out soon.') : __('We have received your answer.'));
     }
 
     /** Asks the office to move the next installment on by one period. */

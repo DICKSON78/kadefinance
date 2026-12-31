@@ -54,6 +54,25 @@ class DecisionRules
         return $said;
     }
 
+    /** @return list<array{name: string, asks: string, found: string, result: string}> Every rule that was looked at, what was found, and what followed. */
+    public function ledger(Loan $loan, float $amount): array
+    {
+        $rules = $this->rules($loan);
+        $facts = $this->facts($loan->client, $loan, $amount, $rules->pluck('field')->all());
+        $number = fn (float $value): string => rtrim(rtrim(number_format($value, 2), '0'), '.');
+
+        return $rules->map(fn (DecisionRule $rule): array => [
+            'name' => $rule->name,
+            'asks' => self::FIELDS[$rule->field].' '.DecisionRule::TESTS[$rule->test].($rule->test === 'unknown' ? '' : ' '.$number((float) $rule->value)),
+            'found' => $facts[$rule->field] === null ? 'Not known' : $number($facts[$rule->field]),
+            'result' => match (true) {
+                ! $this->holds($rule, $facts[$rule->field]) => 'Did not apply',
+                $rule->outcome === 'points' => 'Score '.($rule->points > 0 ? '+' : '').$rule->points,
+                default => DecisionRule::OUTCOMES[$rule->outcome],
+            },
+        ])->all();
+    }
+
     /** @return list<array{name: string, points: int}> Points that rules add to a score, or take away. */
     public function points(Client $client, ?Loan $loan): array
     {

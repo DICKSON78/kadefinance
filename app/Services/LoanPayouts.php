@@ -50,6 +50,7 @@ class LoanPayouts
                 throw new \DomainException('This loan was already paid out, or is not approved.');
             }
             app(Signings::class)->ensureMayPay($loan, $userId);
+            app(LoanOffers::class)->ensureAgreed($loan);
             if ($firstDue?->lte($date)) {
                 throw new \DomainException('The first installment must be due after the loan is paid out.');
             }
@@ -78,6 +79,7 @@ class LoanPayouts
                 'funding_partner_id' => $partner?->id,
                 'partner_share' => $partner ? ($partnerShare ?? $partner->share_percent) : 0,
                 'partner_interest_share' => $partner?->interest_percent ?? 0,
+                'partner_fee_share' => $partner?->fee_percent ?? 0,
                 'insurer_id' => $insurer?->id,
                 'insurance_premium' => $insurer ? round($loan->insurance_fee * (100 - $insurer->commission_pct) / 100) : 0,
             ]);
@@ -160,7 +162,7 @@ class LoanPayouts
                 }
             }
             $loan->update(['status' => 'Approved', 'disbursed_amount' => null, 'disbursement_date' => null, 'disbursed_by' => null, 'maturity_date' => null, 'first_due_on' => null, 'refinanced_amount' => 0,
-                'funding_partner_id' => null, 'partner_share' => 0, 'partner_interest_share' => 0, 'insurance_premium' => 0, 'frozen_on' => null, 'freeze_reason' => null]);
+                'funding_partner_id' => null, 'partner_share' => 0, 'partner_interest_share' => 0, 'partner_fee_share' => 0, 'insurance_premium' => 0, 'frozen_on' => null, 'freeze_reason' => null]);
             $loan->charges()->update(['status' => 'Pending', 'collected_at' => null]);
             $loan->payouts()->update(['paid_on' => null]);
             $this->schedules->build($loan, (float) $loan->approved_amount);

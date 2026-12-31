@@ -109,7 +109,7 @@ class ClientController extends Controller
     public function show(Client $client)
     {
         $client->load([
-            'sharedLoans.client', 'checks.author', 'bureauReports', 'letters.author', 'fees.charge',
+            'sharedLoans.client', 'family.asClient', 'checks.author', 'bureauReports', 'letters.author', 'fees.charge',
             'loans' => fn ($q) => $q->with('nextInstallment')->orderByDesc('id'),
             'savingsAccounts',
             'groups',

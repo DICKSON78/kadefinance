@@ -13,10 +13,12 @@ class NotificationLog extends Model
         'institution_id', 'channel', 'recipient', 'subject', 'content',
         'status', 'error', 'related_type', 'related_id', 'sent_at', 'files', 'created_by',
         'direction', 'html', 'people', 'from_name', 'from_email', 'message_id', 'thread_id', 'imap_uid', 'read_at', 'archived_at', 'mail_label_id',
+        'gateway', 'gateway_ref', 'delivery', 'delivery_note', 'delivered_at',
     ];
 
     protected $casts = [
         'sent_at' => 'datetime',
+        'delivered_at' => 'datetime',
         'files' => 'array',
         'people' => 'array',
         'read_at' => 'datetime',

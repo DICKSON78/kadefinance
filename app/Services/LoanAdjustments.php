@@ -34,6 +34,7 @@ class LoanAdjustments
             LoanAdjustment::RATE => $this->newRate($loan, $schedules, $date, (float) $change->rate),
             LoanAdjustment::PAYOUT => $this->payOut($loan, $schedules, $date, (float) $change->amount),
             LoanAdjustment::CHARGEBACK, LoanAdjustment::CORRECTION => $this->addPrincipal($loan, $schedules, $date, (float) $change->amount),
+            LoanAdjustment::SOLD, LoanAdjustment::BOUGHT_BACK => $schedules,
             default => throw new \LogicException("Unknown change {$change->kind}."),
         };
     }

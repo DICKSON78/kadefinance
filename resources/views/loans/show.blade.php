@@ -96,6 +96,13 @@
             <div class="notice notice-danger mb-4"><span><strong>The collateral is worth too little.</strong> TZS {{ number_format($shortfall->amount) }} is missing, to be made good by {{ $shortfall->cure_by->format('d M Y') }}.</span></div>
         @endif
         @includeWhen($signing, 'signings._steps', ['state' => $signing, 'what' => $loan->loan_no.', '.$loan->client?->full_name.', TZS '.number_format((float) ($loan->approved_amount ?? $loan->applied_amount)), 'askNote' => $problems !== [] || ((float) $loan->product?->max_installment_share > 0 && ($loan->installmentShare() === null || $loan->installmentShare() > (float) $loan->product->max_installment_share))])
+        @if($offer?->is_agreed)
+            <div class="notice notice-info mb-4"><span><strong>{{ $offer->client?->full_name }} agreed to the terms</strong> on the client page on {{ $offer->answered_at->format('d M Y, H:i') }}. Number {{ $offer->code }}.@unless($offer->isUntouched()) <strong>This record was changed after that.</strong>@endunless</span></div>
+        @elseif($offer)
+            <div class="notice notice-warning mb-4"><span><strong>The borrower does not want this loan.</strong> {{ $offer->reason ?: 'No reason was given.' }}</span></div>
+        @elseif($offerNeeded)
+            <div class="notice notice-warning mb-4"><span><strong>Waiting for the borrower.</strong> The loan can be paid out after they agree to its terms on the client page.</span></div>
+        @endif
         @includeWhen($loan->skipRequests->contains('status', 'Waiting') || $maySkip, 'loans._skips', ['skips' => $loan->skipRequests])
         @foreach($notes as $note)
             <div class="notice notice-info mb-2"><span>{{ $note }}</span></div>
@@ -169,7 +176,7 @@
                         <x-show-row icon="ph-megaphone-simple" tone="gold" label="Brought by" :value="e($loan->originator->name).((float) $loan->originator_commission > 0 ? ', commission TZS '.number_format($loan->originator_commission) : '')" />
                     @endif
                     @if($loan->fundingPartner)
-                        <x-show-row icon="ph-handshake" tone="blue" label="Lent together with" :value="e($loan->fundingPartner->name).', '.(float) $loan->partner_share.'%'" />
+                        <x-show-row icon="ph-handshake" tone="blue" :label="$loan->transfers->contains(fn ($transfer) => $transfer->sale_adjustment_id && ! $transfer->return_adjustment_id) ? 'Sold to' : 'Lent together with'" :value="e($loan->fundingPartner->name).', '.(float) $loan->partner_share.'%'" />
                     @endif
                     @if($isOpen)
                         <div class="flex flex-wrap gap-2 pt-3 no-print">
@@ -196,6 +203,9 @@
         @if($loan->approval_note)
             <p class="card p-4 mt-4 text-sm"><i class="ph ph-note-pencil"></i> Note at approval: {{ $loan->approval_note }}</p>
         @endif
+        @foreach($loan->decisions as $decision)
+            <p class="card p-4 mt-4 text-sm"><i class="ph ph-seal-check"></i> {{ $decision->outcome }} by {{ $decision->decided_by_name }} on {{ $decision->decided_at->format('d M Y') }}. <a class="font-medium underline" href="{{ route('loans.decision', [$loan, $decision]) }}">See what it was based on</a></p>
+        @endforeach
         @foreach($loan->claims as $claim)
             <p class="card p-4 mt-4 text-sm"><i class="ph ph-umbrella"></i> Insurance claim {{ $claim->claim_no }} for {{ Str::lower($claim->event) }} on {{ $claim->event_date?->format('d M Y') }}: <strong>{{ $claim->status === 'Submitted' ? 'waiting for an answer' : Str::lower($claim->status) }}</strong>{{ $claim->status === 'Paid' ? ', TZS '.number_format($claim->amount_paid) : '' }}.</p>
         @endforeach

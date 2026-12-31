@@ -30,7 +30,16 @@ class LoanAdjustment extends Model
     /** The base rate that the loan follows has changed. */
     public const RATE = 'rate';
 
+    /** Sold to an investor; nothing changes for the borrower. */
+    public const SOLD = 'sold';
+
+    public const BOUGHT_BACK = 'bought_back';
+
+    /** Others are part of what happened too, and cannot be taken back alone. */
+    public const OWNER_CHANGES = [self::SOLD, self::BOUGHT_BACK];
+
     public const NAMES = [
+        self::SOLD => 'Sold', self::BOUGHT_BACK => 'Bought back',
         self::RATE => 'New interest rate',
         self::WAIVER => 'Waived', self::SPREAD => 'Late amounts shared out', self::EXTEND => 'Late amounts moved to the end',
         self::PAYOUT => 'Paid out', self::CHARGEBACK => 'Payment taken back', self::CORRECTION => 'Principal added',

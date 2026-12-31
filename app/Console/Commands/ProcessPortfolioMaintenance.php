@@ -10,6 +10,7 @@ use App\Models\FixedDeposit;
 use App\Models\InstitutionSetting;
 use App\Models\Loan;
 use App\Models\LoanRepayment;
+use App\Models\LoanTransfer;
 use App\Models\NightlyRun;
 use App\Models\PartnerClaim;
 use App\Models\RecurringDeposit;
@@ -23,6 +24,7 @@ use App\Services\CollateralCover;
 use App\Services\CollectionCases;
 use App\Services\InterestEarned;
 use App\Services\LoanClasses;
+use App\Services\LoanTransfers;
 use App\Services\LossCover;
 use App\Services\Overdrafts;
 use App\Services\SalesLoans;
@@ -65,6 +67,8 @@ class ProcessPortfolioMaintenance extends Command
         $this->reclassifyLoans($asOf);
         $this->followLateLoans($asOf);
         $this->checkCollateral($asOf);
+        // Last night's payments are already on the loan, so the price is right. A price is of the day itself, never of a past one.
+        $this->step('Loans sold and bought back', $asOf, app(LoanTransfers::class)->due($asOf->min(today()))->lazyById(200), fn (LoanTransfer $transfer) => app(LoanTransfers::class)->carryOut($transfer));
         $this->step('Loss cover of partners', $asOf, PartnerClaim::withoutGlobalScopes()->whereIn('status', [PartnerClaim::HELD, PartnerClaim::USED])->lazyById(200), fn (PartnerClaim $claim) => app(LossCover::class)->follow($claim, $asOf));
         $this->step('Loans repaid from sales', $asOf, Loan::withoutGlobalScopes()->whereIn('status', ['Disbursed', 'Active'])->where('sales_share', '>', 0)->lazyById(200), function (Loan $loan) use ($asOf): void {
             foreach (app(SalesLoans::class)->check($loan, $asOf) as $check) {

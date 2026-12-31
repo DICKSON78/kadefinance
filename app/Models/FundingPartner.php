@@ -10,7 +10,7 @@ class FundingPartner extends Model
 {
     protected $guarded = ['id'];
 
-    protected $casts = ['share_percent' => 'decimal:2', 'interest_percent' => 'decimal:2', 'is_active' => 'boolean'];
+    protected $casts = ['share_percent' => 'decimal:2', 'interest_percent' => 'decimal:2', 'fee_percent' => 'decimal:2', 'is_active' => 'boolean'];
 
     public function loans(): HasMany
     {
@@ -20,6 +20,11 @@ class FundingPartner extends Model
     public function claims(): HasMany
     {
         return $this->hasMany(PartnerClaim::class);
+    }
+
+    public function transfers(): HasMany
+    {
+        return $this->hasMany(LoanTransfer::class);
     }
 
     public function payments(): HasMany

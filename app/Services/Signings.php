@@ -295,7 +295,10 @@ class Signings
             return $signing;
         });
         if ($signing->isComplete()) {
-            $kind === 'loan' && app(Alerts::class)->loanApproved($subject->refresh());
+            if ($kind === 'loan') {
+                app(Alerts::class)->loanApproved($subject->refresh());
+                app(LoanOffers::class)->invite($subject);
+            }
         } else {
             $this->tellNext($signing, $subject);
         }

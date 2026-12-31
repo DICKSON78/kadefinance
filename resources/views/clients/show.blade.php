@@ -3,7 +3,7 @@
 @section('title', 'Client - ' . $client->full_name)
 
 @section('content')
-<x-page-head icon="ph-user-circle" title="{{ $client->full_name }}" subtitle="{{ $client->client_no }} · <a href='{{ route('clients.index') }}' class='hover:underline' style='color:#4E5186;'>Clients</a>">
+<x-page-head icon="ph-user-circle" title="{{ $client->full_name }}" subtitle="{{ $client->client_no }}" :backUrl="route('clients.index')">
     <x-slot:actions>
         @can('crm.use')<a href="{{ route('crm.timeline', $client) }}" class="kade-btn kade-btn-outline"><i class="ph ph-clock-counter-clockwise"></i><span>Story</span></a>@endcan
         <a href="{{ route('clients.statement', $client) }}" class="kade-btn kade-btn-outline"><i class="ph ph-file-text"></i><span>Statement</span></a>
@@ -241,6 +241,7 @@
                 <x-show-row :icon="$icon" :tone="$tone" :label="$label" :value="e(implode(', ', array_filter($parts))) ?: '—'" />
             @endforeach
         </x-section>
+        @include('clients._family')
         </div>
         <div class="space-y-4">
         <x-section icon="ph-vault" title="Financial Assessment" subtitle="BOT Regulation 38 capacity indicators">
@@ -291,4 +292,5 @@
             <ul class="space-y-2 text-sm">@forelse($client->surveyReplies->sortByDesc('taken_on')->take(10) as $reply)<li class="flex flex-wrap justify-between gap-x-4"><span>{{ $reply->taken_on->format('d M Y') }}, {{ $reply->survey?->name }}</span><span class="font-medium">{{ $reply->score }} points{{ $reply->band ? ', '.$reply->band : '' }}{{ $reply->likelihood !== null ? ' ('.round($reply->likelihood, 1).'%)' : '' }}</span></li>@empty<li class="text-gray-600">Not asked yet.</li>@endforelse</ul></section>@endif
     </div>
 </div>
+@include('clients._family_modals')
 @endsection

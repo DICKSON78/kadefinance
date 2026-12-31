@@ -228,6 +228,10 @@ class RepaymentService
                 throw new \DomainException('Something was already recorded on this loan on '.$last->format('d M Y').'. Use that day or a later one.');
             }
 
+            if ($change->kind === LoanAdjustment::CHARGEBACK && $loan->transfers()->withoutGlobalScopes()->whereNotNull('sale_adjustment_id')->whereNull('return_adjustment_id')->first()?->saleAdjustment->sequence > $change->repayment?->sequence) {
+                throw new \DomainException('This payment came in before the loan was sold, so the investor does not carry it. Buy the loan back first.');
+            }
+
             $change->fill(['institution_id' => $loan->institution_id, 'loan_id' => $loan->id, 'created_by' => $userId]);
             $this->applyChange($loan, $change);
             $this->journals->post($this->journals->loanAdjustment($loan, $change));
@@ -324,6 +328,7 @@ class RepaymentService
             'columns' => [
                 ...$paid, 'excess_to' => $excessTo, 'state_before' => $before, 'sequence' => $this->nextSequence($loan),
                 'partner_principal' => $loan->partnerPrincipal($paid['principal']), 'partner_interest' => $loan->partnerInterest($paid['interest']),
+                'partner_fees' => round($loan->partnerFees($paid['fees']) + $loan->partnerFees($paid['penalty']), 2),
             ],
             'excess' => round($amount - array_sum($paid), 2),
         ];
@@ -422,6 +427,9 @@ class RepaymentService
     {
         if ($events->contains(fn ($event) => $event instanceof LoanRepayment && $event->payment_method === JournalPoster::TOP_UP)) {
             return 'This loan was cleared by a new loan, so its payments stand as long as that loan does.';
+        }
+        if ($events->contains(fn ($event) => $event instanceof LoanAdjustment && in_array($event->kind, LoanAdjustment::OWNER_CHANGES, true))) {
+            return 'The loan was sold or bought back after this, at a price that counted on it, so it cannot be undone.';
         }
         if ($events->contains(fn ($event) => ! $event->state_before)) {
             return 'This payment, or one after it, was recorded before reversals were supported and cannot be undone automatically.';

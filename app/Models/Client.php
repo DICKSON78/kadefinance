@@ -136,6 +136,11 @@ class Client extends Model
         return $this->hasMany(BureauReport::class)->latest('reported_on')->latest('id');
     }
 
+    public function family(): HasMany
+    {
+        return $this->hasMany(FamilyMember::class)->orderBy('id');
+    }
+
     public function letters(): HasMany
     {
         return $this->hasMany(Letter::class)->latest('id');

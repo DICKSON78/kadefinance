@@ -41,6 +41,8 @@ return [
     'loans.refunds.store' => ['label' => 'Give money back to a borrower', 'amount' => 'amount', 'for' => 'lenders'],
     'loans.refunds.reverse' => ['label' => 'Reverse money given back to a borrower', 'for' => 'lenders'],
     'accounting.partners.claim' => ['label' => 'Claim loss cover from a lending partner', 'for' => 'lenders'],
+    'accounting.sold_loans.store' => ['label' => 'Sell loans to an investor', 'for' => 'lenders'],
+    'accounting.sold_loans.back' => ['label' => 'Buy a loan back from an investor', 'for' => 'lenders'],
     'accounting.partners.pay' => ['label' => 'Record money of a lending partner', 'amount' => 'amount', 'for' => 'lenders'],
     'loans.repayments.reverse' => ['label' => 'Reverse a repayment', 'for' => 'lenders'],
     'savings.withdraw' => ['label' => 'Savings withdrawal', 'amount' => 'amount', 'for' => 'lenders'],

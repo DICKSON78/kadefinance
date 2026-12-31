@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\ClientPages;
 use App\Models\InstitutionSetting;
 use App\Models\MailAccount;
 use App\Models\SystemSetting;
@@ -15,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Symfony\Component\Mailer\Transport\Smtp\SmtpTransport;
 
 class SettingsController extends Controller
@@ -28,6 +30,9 @@ class SettingsController extends Controller
     /** Whom institutions call; only the platform sets it. */
     private const SUPPORT = ['support_email', 'support_phone', 'support_whatsapp'];
 
+    /** Keys of the platform at Google and Microsoft; staff of every institution sign in through them. */
+    private const SIGN_IN = ['google_client_id', 'google_client_secret', 'microsoft_client_id', 'microsoft_client_secret'];
+
     private const KEYS = [
         'company_name', 'company_phone', 'company_email', 'company_address',
         'currency_code', 'default_country', 'timezone',
@@ -37,9 +42,9 @@ class SettingsController extends Controller
     ];
 
     /** Only an institution has these; the platform's gateway account is in its environment file. */
-    private const OWN_KEYS = ['clickpesa_enabled', 'clickpesa_client_id', 'clickpesa_api_key', 'clickpesa_webhook_secret', 'require_two_factor', 'apply_on', 'portal_on'];
+    private const OWN_KEYS = ['clickpesa_enabled', 'clickpesa_client_id', 'clickpesa_api_key', 'clickpesa_webhook_secret', 'require_two_factor', 'apply_on', 'portal_on', 'offer_needed', 'portal_colour'];
 
-    private const SECRETS = ['smtp_password', 'imap_password', 'sms_api_key', 'clickpesa_api_key', 'clickpesa_webhook_secret'];
+    private const SECRETS = ['smtp_password', 'imap_password', 'sms_api_key', 'clickpesa_api_key', 'clickpesa_webhook_secret', 'google_client_secret', 'microsoft_client_secret'];
 
     public function index()
     {
@@ -132,7 +137,7 @@ class SettingsController extends Controller
     /** @return list<string> */
     private function keys(bool $isInstitution, bool $canConnectMail): array
     {
-        $keys = $isInstitution ? [...self::KEYS, ...self::OWN_KEYS, ...self::INCOMING] : [...self::KEYS, ...self::SUPPORT];
+        $keys = $isInstitution ? [...self::KEYS, ...self::OWN_KEYS, ...self::INCOMING] : [...self::KEYS, ...self::SUPPORT, ...self::SIGN_IN];
 
         return $canConnectMail ? $keys : array_values(array_diff($keys, self::MAIL, self::INCOMING));
     }
@@ -165,6 +170,7 @@ class SettingsController extends Controller
             'support_email' => ['nullable', 'email', 'max:150'],
             'support_phone' => ['nullable', 'string', 'max:30'],
             'support_whatsapp' => ['nullable', 'string', 'max:30'],
+            ...array_fill_keys(self::SIGN_IN, ['nullable', 'string', 'max:255']),
             'sms_gateway' => ['nullable', 'in:log,macksms,africastalking,twilio'],
             'sms_username' => ['nullable', 'string', 'max:100'],
             'sms_api_key' => ['nullable', 'string', 'max:255'],
@@ -177,6 +183,8 @@ class SettingsController extends Controller
             'require_two_factor' => ['nullable', 'boolean'],
             'apply_on' => ['nullable', 'boolean'],
             'portal_on' => ['nullable', 'boolean'],
+            'offer_needed' => ['nullable', 'boolean'],
+            'portal_colour' => ['nullable', Rule::in(array_keys(ClientPages::COLOURS))],
         ], ['clickpesa_client_id.required_if_accepted' => 'Enter the client ID from your Clickpesa account.']);
 
         $canConnectMail = Gate::allows('platform.manage');

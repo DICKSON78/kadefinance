@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Client;
 use App\Models\CreditLine;
 use App\Models\Loan;
+use App\Models\LoanDecision;
 use App\Models\LoanProduct;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -93,6 +94,7 @@ class CreditLines
             }
             $loan->update(['status' => 'Approved', 'approval_date' => today()->toDateString(), 'approved_by' => $line->decided_by]);
             AuditLog::record('APPROVE', $loan, $loan->loan_no, 'TZS '.number_format($amount).' taken under '.$line->line_no);
+            app(DecisionRecords::class)->keep($loan, LoanDecision::APPROVED, User::find($line->decided_by), "Taken under line {$line->line_no}, which was approved before.");
 
             return $loan;
         });

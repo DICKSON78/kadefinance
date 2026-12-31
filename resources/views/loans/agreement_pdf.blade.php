@@ -108,6 +108,7 @@
     <p class="txt">The Borrower confirms the information provided is true and complete and consents to the processing and
        sharing of credit information with, and reporting to, credit reference bureaus and regulatory authorities
        as required by law. The Guarantor(s), if any, jointly and severally guarantee repayment of the loan.</p>
+@if($offer?->isUntouched())<p class="txt">{{ $offer->client?->full_name }} agreed to the terms of this loan on the client page of the Lender on {{ $offer->answered_at->format('d M Y, H:i') }}, signed in with a code sent to {{ $offer->phone }}. Number of the answer: {{ $offer->code }}.</p>@endif
 <x-pdf.signs :people="$signers" />
 @if($signing)<h3>For the lender</h3><x-pdf.signed :signing="$signing" />@endif
 <p class="quiet">When signed by all parties, this paper is the binding loan agreement.</p>

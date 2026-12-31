@@ -17,6 +17,7 @@ use App\Models\Guarantor;
 use App\Models\Lead;
 use App\Models\LetterTemplate;
 use App\Models\Loan;
+use App\Models\LoanDecision;
 use App\Models\LoanProduct;
 use App\Models\LoanRepayment;
 use App\Models\LoanRestructure;
@@ -29,6 +30,7 @@ use App\Services\Alerts;
 use App\Services\BaseRates;
 use App\Services\ClientRefunds;
 use App\Services\CollateralCover;
+use App\Services\DecisionRecords;
 use App\Services\DecisionRules;
 use App\Services\ExtraForms;
 use App\Services\GatewayPayments;
@@ -39,6 +41,7 @@ use App\Services\LoanApplications;
 use App\Services\LoanCare;
 use App\Services\LoanClasses;
 use App\Services\LoanDecisions;
+use App\Services\LoanOffers;
 use App\Services\LoanPayouts;
 use App\Services\LoanScheduleCalculator;
 use App\Services\LoanSchedules;
@@ -389,7 +392,7 @@ class LoanController extends Controller
     {
         $loan->load(['client', 'product', 'schedules' => fn ($q) => $q->orderBy('installment_no'),
             'repayments' => fn ($q) => $q->withoutGlobalScope('not_reversed')->orderByDesc('id'),
-            'collaterals.type', 'letters.author', 'skipRequests', 'creditLine', 'originator', 'coBorrowers', 'sales', 'salesChecks', 'loanOfficer', 'guarantor1', 'guarantor2', 'insurer', 'charges.charge', 'claims', 'followUps.officer', 'classChanges', 'group', 'sector', 'branch', 'documents', 'refinances', 'pauses', 'adjustments', 'payouts', 'cheques', 'standingOrders.account', 'fundingPartner', 'guarantees.account.client', 'collateralSales.collateral', 'refunds', 'recoveries' => fn ($q) => $q->orderByDesc('id')]);
+            'collaterals.type', 'transfers', 'decisions', 'letters.author', 'skipRequests', 'creditLine', 'originator', 'coBorrowers', 'sales', 'salesChecks', 'loanOfficer', 'guarantor1', 'guarantor2', 'insurer', 'charges.charge', 'claims', 'followUps.officer', 'classChanges', 'group', 'sector', 'branch', 'documents', 'refinances', 'pauses', 'adjustments', 'payouts', 'cheques', 'standingOrders.account', 'fundingPartner', 'guarantees.account.client', 'collateralSales.collateral', 'refunds', 'recoveries' => fn ($q) => $q->orderByDesc('id')]);
 
         $payoff = $loan->status === 'Written_Off' ? app(Recoveries::class)->left($loan) : app(RepaymentService::class)->payoffAmount($loan, now());
         $partners = $loan->status === 'Approved' ? FundingPartner::where('is_active', true)->orderBy('name')->get() : collect();
@@ -400,7 +403,25 @@ class LoanController extends Controller
 
         $score = $loan->status === 'Pending' ? CreditScore::where('client_id', $loan->client_id)->latest('id')->first() : null;
 
-        return view('loans.show', compact('loan', 'payoff', 'collateralTypes', 'extraCharges', 'score', 'partners') + $this->security($loan));
+        return view('loans.show', compact('loan', 'payoff', 'collateralTypes', 'extraCharges', 'score', 'partners') + [
+            'offerNeeded' => $loan->status === 'Approved' && LoanOffers::isNeeded((int) $loan->institution_id),
+            'offer' => $loan->status === 'Approved' ? app(LoanOffers::class)->answer($loan) : $loan->offers()->where('is_agreed', true)->first(),
+        ] + $this->security($loan));
+    }
+
+    /** What a decision was based on, on the day it was made. */
+    public function decision(Loan $loan, LoanDecision $decision): View
+    {
+        abort_unless($decision->loan_id === $loan->id, 404);
+
+        return view('loans.decision', ['loan' => $loan->load('client', 'product'), 'decision' => $decision, 'facts' => $decision->content()]);
+    }
+
+    public function decisionPaper(Loan $loan, LoanDecision $decision): Response
+    {
+        abort_unless($decision->loan_id === $loan->id, 404);
+
+        return PdfPaper::download('loans.decision_pdf', ['loan' => $loan->load('client', 'product', 'institution'), 'decision' => $decision, 'facts' => $decision->content()], "Decision_{$loan->loan_no}.pdf");
     }
 
     /** The repayment schedule as a paper for the borrower. */
@@ -428,7 +449,7 @@ class LoanController extends Controller
             $loan->terms(),
         );
 
-        return PdfPaper::download('loans.agreement_pdf', compact('loan', 'institution', 'nominalRate', 'effectiveRate') + ['signing' => $this->signings->finished('loan', $loan)], 'Loan_Agreement_'.$loan->loan_no.'.pdf');
+        return PdfPaper::download('loans.agreement_pdf', compact('loan', 'institution', 'nominalRate', 'effectiveRate') + ['signing' => $this->signings->finished('loan', $loan), 'offer' => $loan->offers()->where('is_agreed', true)->first()], 'Loan_Agreement_'.$loan->loan_no.'.pdf');
     }
 
     public function approve(Request $request, Loan $loan): RedirectResponse
@@ -451,6 +472,7 @@ class LoanController extends Controller
         }
 
         app(Alerts::class)->loanApproved($loan);
+        app(LoanOffers::class)->invite($loan);
 
         return back()->with('success', 'Loan '.$loan->loan_no.' approved for TZS '.number_format($amount).'.');
     }
@@ -499,11 +521,15 @@ class LoanController extends Controller
         $request->validate(['refusal_reason' => ['nullable', Rule::in(array_keys(Loan::REFUSALS))], 'notes' => ['nullable', 'required_without:refusal_reason', 'required_if:refusal_reason,other', 'string', 'max:500']], ['notes.*' => 'Write the reason.']);
         $reason = implode('. ', array_filter([$request->refusal_reason === 'other' ? null : (Loan::REFUSALS[$request->refusal_reason] ?? null), $request->notes]));
 
-        $loan->update([
-            'status' => 'Rejected',
-            'refusal_reason' => $request->refusal_reason,
-            'notes' => trim($loan->notes.' | Rejected: '.$reason, ' |'),
-        ]);
+        DB::transaction(function () use ($loan, $request, $reason): void {
+            // First, while the loan is still what was looked at.
+            app(DecisionRecords::class)->keep($loan, LoanDecision::REFUSED, $request->user(), $reason);
+            $loan->update([
+                'status' => 'Rejected',
+                'refusal_reason' => $request->refusal_reason,
+                'notes' => trim($loan->notes.' | Rejected: '.$reason, ' |'),
+            ]);
+        });
         $this->signings->void('loan', $loan, 'Refused', $request->user());
 
         AuditLog::create([

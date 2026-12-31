@@ -16,6 +16,7 @@ use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\TwoFactorController;
+use App\Http\Controllers\Auth\WorkAccountController;
 use App\Http\Controllers\BaseRateController;
 use App\Http\Controllers\BillingController;
 use App\Http\Controllers\BotReturnController;
@@ -48,6 +49,7 @@ use App\Http\Controllers\DividendController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExtraFormController;
+use App\Http\Controllers\FamilyMemberController;
 use App\Http\Controllers\FixedDepositController;
 use App\Http\Controllers\FormDraftController;
 use App\Http\Controllers\FundingPartnerController;
@@ -88,6 +90,7 @@ use App\Http\Controllers\LoanFundController;
 use App\Http\Controllers\LoanPauseController;
 use App\Http\Controllers\LoanProductController;
 use App\Http\Controllers\LoanSalesController;
+use App\Http\Controllers\LoanTransferController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\MailboxController;
 use App\Http\Controllers\MailingController;
@@ -127,6 +130,7 @@ use App\Http\Controllers\VicobaMoneyController;
 use App\Http\Controllers\WorkingDayController;
 use App\Http\Controllers\YearClosingController;
 use App\Models\User;
+use App\Services\WorkAccounts;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -139,6 +143,8 @@ Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:login')->name('login.post');
 Route::get('/login/code', [LoginController::class, 'showCodeForm'])->name('login.code');
 Route::post('/login/code', [LoginController::class, 'code'])->middleware('throttle:login-code')->name('login.code.post');
+Route::get('/login/with/{provider}', [WorkAccountController::class, 'go'])->whereIn('provider', array_keys(WorkAccounts::PROVIDERS))->middleware('throttle:20,1')->name('login.with');
+Route::get('/login/with/{provider}/back', [WorkAccountController::class, 'back'])->whereIn('provider', array_keys(WorkAccounts::PROVIDERS))->middleware('throttle:20,1')->name('login.with.back');
 Route::get('/register', [RegisterController::class, 'showRegisterForm'])->name('register');
 Route::post('/register', [RegisterController::class, 'register'])->middleware('throttle:register')->name('register.post');
 // A certificate is checked by whoever holds the paper, so nobody signs in for it.
@@ -186,6 +192,7 @@ Route::controller(PortalController::class)->prefix('my/{code}')->name('portal.')
         Route::get('/loans/{loan}', 'loan')->name('loan')->whereNumber('loan');
         Route::post('/loans/{loan}/skip', 'skip')->name('skip')->whereNumber('loan')->middleware('throttle:apply');
         Route::post('/loans/{loan}/pay', 'pay')->name('pay')->whereNumber('loan')->middleware('throttle:client-pay');
+        Route::post('/loans/{loan}/offer', 'offer')->name('offer')->whereNumber('loan')->middleware('throttle:apply');
         Route::get('/statement', 'statement')->name('statement')->middleware('throttle:20,1');
         Route::get('/ask', 'askForm')->name('ask');
         Route::post('/ask', 'ask')->name('ask.send')->middleware('throttle:apply');
@@ -331,6 +338,11 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
     });
     Route::get('/clients/{client}', [ClientController::class, 'show'])->name('clients.show');
     Route::get('/clients/{client}/edit', [ClientController::class, 'edit'])->name('clients.edit')->middleware('can:clients.manage');
+    Route::controller(FamilyMemberController::class)->name('clients.family.')->middleware('can:clients.manage')->group(function () {
+        Route::post('/clients/{client}/family', 'store')->name('store');
+        Route::put('/clients/family/{member}', 'update')->name('update');
+        Route::delete('/clients/family/{member}', 'destroy')->name('destroy');
+    });
     Route::put('/clients/{client}', [ClientController::class, 'update'])->name('clients.update')->middleware('can:clients.manage');
     Route::delete('/clients/{client}', [ClientController::class, 'destroy'])->name('clients.destroy')->middleware('can:clients.manage');
 
@@ -548,6 +560,8 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
     Route::get('/loans/{loan}', [LoanController::class, 'show'])->name('loans.show');
     Route::get('/loans/{loan}/agreement', [LoanController::class, 'agreement'])->name('loans.agreement');
     Route::get('/loans/{loan}/schedule', [LoanController::class, 'schedule'])->name('loans.schedule');
+    Route::get('/loans/{loan}/decisions/{decision}', [LoanController::class, 'decision'])->name('loans.decision');
+    Route::get('/loans/{loan}/decisions/{decision}/pdf', [LoanController::class, 'decisionPaper'])->name('loans.decision.pdf');
     Route::get('/loans/{loan}/edit', [LoanController::class, 'edit'])->name('loans.edit')->middleware('can:loans.apply');
     Route::put('/loans/{loan}', [LoanController::class, 'update'])->name('loans.update')->middleware('can:loans.apply');
     Route::post('/loans/{loan}/approve', [LoanController::class, 'approve'])->name('loans.approve')->middleware('can:loans.approve,loan');
@@ -739,6 +753,15 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
             Route::put('/{partner}', 'update')->name('.update');
             Route::post('/{partner}/claim/{loan}', 'claim')->name('.claim')->middleware('second');
             Route::post('/{partner}/pay', 'pay')->name('.pay')->middleware('second');
+        });
+        Route::controller(LoanTransferController::class)->prefix('accounting/sold-loans')->name('accounting.sold_loans')->group(function () {
+            Route::get('/', 'index');
+            Route::middleware('can:loans.sell')->group(function () {
+                Route::get('/new', 'create')->name('.create');
+                Route::post('/', 'store')->name('.store')->middleware('second');
+                Route::post('/{transfer}/back', 'back')->name('.back')->middleware('second');
+                Route::post('/{transfer}/call-off', 'callOff')->name('.call_off');
+            });
         });
         Route::get('/accounting/interest', [InterestEarnedController::class, 'index'])->name('accounting.interest');
         Route::post('/accounting/interest', [InterestEarnedController::class, 'save'])->name('accounting.interest.save');
@@ -1078,6 +1101,8 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
     Route::post('/profile/two-factor', [TwoFactorController::class, 'start'])->name('users.two_factor.start');
     Route::post('/profile/two-factor/confirm', [TwoFactorController::class, 'confirm'])->name('users.two_factor.confirm')->middleware('throttle:10,1');
     Route::delete('/profile/two-factor', [TwoFactorController::class, 'destroy'])->name('users.two_factor.destroy')->middleware('throttle:10,1');
+    Route::post('/profile/work-accounts/{provider}', [WorkAccountController::class, 'start'])->whereIn('provider', array_keys(WorkAccounts::PROVIDERS))->name('users.work_accounts.start')->middleware('throttle:10,1');
+    Route::delete('/profile/work-accounts/{provider}', [WorkAccountController::class, 'destroy'])->whereIn('provider', array_keys(WorkAccounts::PROVIDERS))->name('users.work_accounts.destroy')->middleware('throttle:10,1');
 
     // ============ Admin: Branches ============
     Route::get('/admin/branches', [BranchController::class, 'index'])->name('admin.branches')->middleware('can:branches.manage');

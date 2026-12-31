@@ -15,6 +15,10 @@ class NotificationLogController extends Controller
             $query->where('channel', $ch);
         }
 
+        if (in_array($request->input('delivery'), ['Waiting', 'Delivered', 'Lost'], true)) {
+            $query->where('delivery', $request->input('delivery'));
+        }
+
         if ($request->filled('q')) {
             $query->where(function ($q) use ($request) {
                 $q->where('recipient', 'like', '%'.$request->input('q').'%')

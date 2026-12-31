@@ -39,9 +39,9 @@ class FundingPartnerController extends Controller
         $rows = $all->where('date', '>=', $from->toDateString())->values();
 
         if ($request->boolean('csv')) {
-            return Csv::download('partner-statement-'.$to->toDateString().'.csv', collect([['Date', 'What', 'Loan', 'Principal', 'Interest', 'Amount'], [$from->toDateString(), 'Opening balance', '', '', '', $opening]])
-                ->concat($rows->map(fn (array $row) => [$row['date'], $row['what'], $row['loan']?->loan_no, $row['principal'], $row['interest'], $row['amount']]))
-                ->push([$to->toDateString(), 'Closing balance', '', '', '', round($opening + $rows->sum('amount'), 2)]));
+            return Csv::download('partner-statement-'.$to->toDateString().'.csv', collect([['Date', 'What', 'Loan', 'Principal', 'Interest', 'Fees', 'Amount'], [$from->toDateString(), 'Opening balance', '', '', '', '', $opening]])
+                ->concat($rows->map(fn (array $row) => [$row['date'], $row['what'], $row['loan']?->loan_no, $row['principal'], $row['interest'], $row['fees'], $row['amount']]))
+                ->push([$to->toDateString(), 'Closing balance', '', '', '', '', round($opening + $rows->sum('amount'), 2)]));
         }
 
         return view('accounting.partner', [
@@ -114,7 +114,7 @@ class FundingPartnerController extends Controller
         return $request->validate([
             'name' => ['required', 'string', 'max:255'], 'contact_person' => ['nullable', 'string', 'max:255'], 'phone' => ['nullable', 'string', 'max:40'], 'email' => ['nullable', 'email', 'max:255'],
             'cover_pct' => ['sometimes', 'required', 'numeric', 'between:0,100'], 'cover_days' => ['sometimes', 'required', 'integer', 'between:1,3650'],
-            'share_percent' => ['required', 'numeric', 'min:0', 'max:100'], 'interest_percent' => ['required', 'numeric', 'min:0', 'max:100'], 'notes' => ['nullable', 'string', 'max:1000'],
+            'share_percent' => ['required', 'numeric', 'min:0', 'max:100'], 'interest_percent' => ['required', 'numeric', 'min:0', 'max:100'], 'fee_percent' => ['sometimes', 'required', 'numeric', 'between:0,100'], 'notes' => ['nullable', 'string', 'max:1000'],
         ]);
     }
 }

@@ -26,6 +26,7 @@ use App\Models\LoanFundTransaction;
 use App\Models\LoanRecovery;
 use App\Models\LoanRepayment;
 use App\Models\LoanRestructure;
+use App\Models\LoanTransfer;
 use App\Models\OriginatorPayment;
 use App\Models\PartnerClaim;
 use App\Models\PartnerPayment;
@@ -141,6 +142,10 @@ class JournalPoster
 
     public const DISPOSAL_GAIN = '4700';
 
+    public const LOAN_SALE_GAIN = '4710';
+
+    public const LOAN_SALE_LOSS = '6810';
+
     public const DEPRECIATION = '5600';
 
     public const DISPOSAL_LOSS = '6800';
@@ -190,7 +195,7 @@ class JournalPoster
     public const AUTOMATIC_TYPES = [
         'loan_disbursement', 'loan_disbursement_reversal', 'loan_adjustment', 'loan_adjustment_reversal', 'loan_repayment', 'loan_repayment_reversal', 'loan_repayment_adjustment', 'loan_write_off', 'loan_write_off_reversal', 'loan_restructure',
         'loan_recovery', 'loan_recovery_reversal', 'collateral_sale', 'collateral_sale_reversal', 'client_refund', 'client_refund_reversal', 'partner_payment', 'partner_payment_reversal',
-        'partner_claim', 'partner_claim_used', 'partner_claim_used_reversal', 'partner_claim_returned',
+        'loan_sold', 'loan_bought_back', 'partner_claim', 'partner_claim_used', 'partner_claim_used_reversal', 'partner_claim_returned',
         'year_close', 'year_close_reversal',
         'originator_commission', 'originator_commission_reversal', 'originator_payment', 'originator_payment_reversal',
         'savings_deposit', 'savings_withdrawal', 'savings_interest', 'savings_reversal', 'savings_transfer', 'savings_tax', 'savings_overdraft_interest', 'savings_unclaimed', 'savings_unclaimed_return', 'savings_overdrafts', 'interest_tax_payment',
@@ -299,7 +304,8 @@ class JournalPoster
             $this->credit($this->cashAccount($method), $gross - $loan->deductions(), 'Net amount paid to client', $this->ownCash($method, $product?->coa_cash_account)),
             $this->credit(self::ACCOUNTS_PAYABLE, (float) $loan->refinanced_amount, 'Kept to clear '.$loan->refinances?->loan_no),
             $this->credit(self::SECURITY_DEPOSITS, (float) $loan->security_deposit, 'Deposit kept for the borrower'),
-            $this->credit(self::PROCESSING_FEE_INCOME, $processing, 'Processing fee', $product?->coa_fee_income),
+            $this->credit(self::PROCESSING_FEE_INCOME, $processing - $loan->partnerFees($processing), 'Processing fee', $product?->coa_fee_income),
+            $this->credit(self::PARTNERS_PAYABLE, $loan->partnerFees($processing), 'Part of the lending partner in the fee'),
             $this->credit(self::PREMIUMS_PAYABLE, (float) $loan->insurance_premium, 'Premium owed to the insurer'),
             $this->credit(self::INSURANCE_FEE_INCOME, $insurance - (float) $loan->insurance_premium, 'Insurance fee'),
             ...$charges->map(fn (ChargeApplication $application) => $this->chargeIncome($application))->all(),
@@ -313,7 +319,8 @@ class JournalPoster
     public function repayment(Loan $loan, LoanRepayment $repayment, float $excess = 0): array
     {
         $product = $loan->product;
-        $partner = (float) $repayment->partner_principal + (float) $repayment->partner_interest;
+        $partner = (float) $repayment->partner_principal + (float) $repayment->partner_interest + (float) $repayment->partner_fees;
+        $partnerPenalty = min((float) $repayment->partner_fees, $loan->partnerFees((float) $repayment->penalty));
         $interest = (float) $repayment->interest - (float) $repayment->partner_interest;
 
         return $this->loanDraft($loan, 'loan_repayment', $repayment->id, $repayment->payment_date->toDateString(), 'Loan repayment '.$repayment->payment_no.' - '.$loan->loan_no, $repayment->created_by, [
@@ -332,8 +339,8 @@ class JournalPoster
                 ? $this->debit(self::INTEREST_INCOME, -$interest, 'Unearned interest returned', $product?->coa_interest_income)
                 : $this->credit(self::INTEREST_INCOME, $interest, 'Interest received', $product?->coa_interest_income),
             $partner < 0 ? $this->debit(self::PARTNERS_PAYABLE, -$partner, 'Returned by the partner') : $this->credit(self::PARTNERS_PAYABLE, $partner, 'Part of the lending partner'),
-            $this->credit(self::PENALTY_INCOME, (float) $repayment->penalty, 'Penalty received', $product?->coa_penalty_income),
-            $this->credit(self::PROCESSING_FEE_INCOME, (float) $repayment->fees, 'Fees received', $product?->coa_fee_income),
+            $this->credit(self::PENALTY_INCOME, (float) $repayment->penalty - $partnerPenalty, 'Penalty received', $product?->coa_penalty_income),
+            $this->credit(self::PROCESSING_FEE_INCOME, (float) $repayment->fees - ((float) $repayment->partner_fees - $partnerPenalty), 'Fees received', $product?->coa_fee_income),
             $this->credit(self::ACCOUNTS_PAYABLE, $excess, 'Overpayment owed to client'),
         ]);
     }
@@ -444,6 +451,34 @@ class JournalPoster
             $change->kind === LoanAdjustment::CORRECTION
                 ? $this->credit(self::LOAN_CORRECTIONS, $amount, 'Correction of the principal')
                 : $this->credit($this->cashAccount($change->payment_method), $amount, $change->kind === LoanAdjustment::PAYOUT ? 'Paid to the borrower' : 'Taken back by the bank', $own),
+        ]);
+    }
+
+    /**
+     * The principal leaves the books and the investor owes the price; the difference is a gain or a loss.
+     *
+     * @return Draft
+     */
+    public function loanSold(Loan $loan, LoanTransfer $transfer): array
+    {
+        $gain = round($transfer->price - $transfer->principal, 2);
+
+        return $this->loanDraft($loan, 'loan_sold', $transfer->id, $transfer->sells_on->toDateString(), 'Sold '.$loan->loan_no.' to '.$transfer->partner->name, $transfer->created_by, [
+            $this->debit(self::PARTNERS_PAYABLE, $transfer->price, 'Price owed by the investor'),
+            $this->credit(self::LOANS_PORTFOLIO, $transfer->principal, 'Principal sold', $loan->product?->coa_loan_receivable),
+            $gain < 0 ? $this->debit(self::LOAN_SALE_LOSS, -$gain, 'Sold below what was owed') : $this->credit(self::LOAN_SALE_GAIN, $gain, 'Sold above what was owed'),
+        ]);
+    }
+
+    /** @return Draft */
+    public function loanBoughtBack(Loan $loan, LoanTransfer $transfer): array
+    {
+        $gain = round($transfer->return_principal - $transfer->return_price, 2);
+
+        return $this->loanDraft($loan, 'loan_bought_back', $transfer->id, $transfer->returns_on->toDateString(), 'Bought back '.$loan->loan_no.' from '.$transfer->partner->name, $transfer->returned_by, [
+            $this->debit(self::LOANS_PORTFOLIO, $transfer->return_principal, 'Principal is ours again', $loan->product?->coa_loan_receivable),
+            $this->credit(self::PARTNERS_PAYABLE, $transfer->return_price, 'Price owed to the investor'),
+            $gain < 0 ? $this->debit(self::LOAN_SALE_LOSS, -$gain, 'Bought above what is owed') : $this->credit(self::LOAN_SALE_GAIN, $gain, 'Bought below what is owed'),
         ]);
     }
 

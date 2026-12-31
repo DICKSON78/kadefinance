@@ -99,8 +99,9 @@ trait CreatesLendingData
         foreach ([1, 2, 3] as $number) {
             $loan->schedules()->create([
                 'installment_no' => $number,
-                'start_date' => $start->copy()->addMonthsNoOverflow($number - 1)->toDateString(),
-                'due_date' => $start->copy()->addMonthsNoOverflow($number)->toDateString(),
+                // Counted from today, so that the first one is due today also on the 31st.
+                'start_date' => today()->addMonthsNoOverflow($number - 2)->toDateString(),
+                'due_date' => today()->addMonthsNoOverflow($number - 1)->toDateString(),
                 'principal' => 100000,
                 'interest' => 30000,
                 'fees' => 0,

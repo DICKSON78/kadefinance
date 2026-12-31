@@ -56,7 +56,7 @@ class CashAhead
             $band = $this->band($schedule->due_date, $today);
             $in['Principal of loans'][$band] += $principal;
             $in['Interest and fees of loans'][$band] += $interest + $fees;
-            $out['Lending partners'][$band] += $loan->partnerPrincipal($principal) + $loan->partnerInterest($interest);
+            $out['Lending partners'][$band] += $loan->partnerPrincipal($principal) + $loan->partnerInterest($interest) + $loan->partnerFees($fees);
         }
 
         $at = fn ($query) => $query->when($branchId, fn ($query) => $query->where('branch_id', $branchId));

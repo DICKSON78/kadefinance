@@ -323,8 +323,8 @@ class ModuleGapsTest extends TestCase
     public function test_account_is_added_from_the_form_values_and_renamed(): void
     {
         $this->get(route('accounting.coa'))->assertSee('value="Expense"', false)->assertSee('value="Debit"', false);
-        $this->post(route('accounting.coa.store'), ['code' => '6810', 'name' => 'Fuel', 'type' => 'Expense', 'normal_balance' => 'Debit'])->assertSessionHasNoErrors();
-        $account = Coa::where('code', '6810')->sole();
+        $this->post(route('accounting.coa.store'), ['code' => '6890', 'name' => 'Fuel', 'type' => 'Expense', 'normal_balance' => 'Debit'])->assertSessionHasNoErrors();
+        $account = Coa::where('code', '6890')->sole();
         $this->put(route('accounting.coa.update', $account), ['name' => 'Fuel and oil', 'is_active' => 0])->assertSessionHasNoErrors();
 
         $this->assertSame('Fuel and oil', $account->fresh()->name);

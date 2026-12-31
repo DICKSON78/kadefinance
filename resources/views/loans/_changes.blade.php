@@ -10,7 +10,7 @@
 <section class="card"><div class="card-header"><h2 class="font-semibold">Changes to the loan</h2></div>
     <ul class="divide-y divide-[#EDF0F9]">@foreach($loan->adjustments->sortByDesc('id') as $change)
         <li class="px-5 py-3 text-sm flex flex-wrap items-center justify-between gap-3"><span><strong>{{ $change->describe() }}</strong><span class="block text-gray-600">{{ $change->happened_on->format('d M Y') }}. {{ $change->reason }}</span></span>
-            @if($change->cancelled_at)<span class="badge badge-gray">Taken back</span>@elseif(in_array($loan->status, ['Disbursed', 'Active', 'Paid'], true) && auth()->user()->can('loans.reverse'))<button type="button" class="kade-btn kade-btn-outline kade-btn-sm" onclick="document.querySelector('#cancelChangeModal form').action = @js(route('loans.adjustments.cancel', $change)); openModal('cancelChangeModal')">Take back</button>@endif</li>
+            @if($change->cancelled_at)<span class="badge badge-gray">Taken back</span>@elseif(! in_array($change->kind, \App\Models\LoanAdjustment::OWNER_CHANGES, true) && in_array($loan->status, ['Disbursed', 'Active', 'Paid'], true) && auth()->user()->can('loans.reverse'))<button type="button" class="kade-btn kade-btn-outline kade-btn-sm" onclick="document.querySelector('#cancelChangeModal form').action = @js(route('loans.adjustments.cancel', $change)); openModal('cancelChangeModal')">Take back</button>@endif</li>
     @endforeach</ul></section>
 @endif
 @if($loan->cheques->isNotEmpty())

@@ -26,6 +26,7 @@ return [
     'loans.reverse' => ['director', 'accountant'],
     'loans.restructure' => ['director'],
     'loans.writeoff' => ['director'],
+    'loans.sell' => ['director'],
     'loans.products' => ['director'],
     'decisions.manage' => ['director'],
     'originators.manage' => ['director'],

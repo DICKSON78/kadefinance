@@ -67,6 +67,7 @@ class ChartOfAccounts
         ['4600', 'Investment Income', 'Income', 'Credit'],
         ['4650', 'Recovered from Written-off Loans', 'Income', 'Credit'],
         ['4700', 'Gain on Asset Disposal', 'Income', 'Credit'],
+        ['4710', 'Gain on Loans Sold', 'Income', 'Credit'],
         ['5000', 'Interest on Deposits', 'Expense', 'Debit'],
         ['5100', 'Salaries & Wages', 'Expense', 'Debit'],
         ['5200', 'Staff Benefits', 'Expense', 'Debit'],
@@ -88,6 +89,7 @@ class ChartOfAccounts
         ['6600', 'Audit & Accounting Fees', 'Expense', 'Debit'],
         ['6700', 'Miscellaneous Expense', 'Expense', 'Debit'],
         ['6800', 'Loss on Asset Disposal', 'Expense', 'Debit'],
+        ['6810', 'Loss on Loans Sold', 'Expense', 'Debit'],
         ['6860', 'Loan Corrections and Goodwill', 'Expense', 'Debit'],
         ['6850', 'Cash Shortages and Surpluses', 'Expense', 'Debit'],
     ];

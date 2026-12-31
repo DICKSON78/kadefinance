@@ -18,7 +18,7 @@
     <x-stat-card icon="ph-percent" label="Its part of a loan" :value="(float) $partner->share_percent.'%'" :hint2="'Keeps '.(float) $partner->interest_percent.'% of its interest'" />
     <x-stat-card icon="ph-users-three" label="With borrowers" :value="Money::short($outstanding)" hint2="Their part, still lent" />
     <x-stat-card icon="ph-scales" :label="$balance < 0 ? 'It owes us' : 'We owe it'" :value="Money::short(abs($balance))" hint2="As of today" />
-    <x-stat-card icon="ph-chart-line-up" label="Interest earned in this time" :value="Money::short($rows->sum('interest'))" hint2="Their part of the interest" />
+    <x-stat-card icon="ph-chart-line-up" label="Earned in this time" :value="Money::short($rows->sum('interest') + $rows->sum('fees'))" hint2="Their part of interest and fees" />
 </div>
 
 <form method="GET" class="flex flex-wrap items-end gap-3 mb-4 no-print">
@@ -30,17 +30,17 @@
 <x-statement :title="'Statement for '.$partner->name" :period="$from->format('d M Y').' to '.$to->format('d M Y')">
     <x-slot:actions><a href="{{ route('accounting.partners.show', [$partner, 'from' => $from->toDateString(), 'to' => $to->toDateString(), 'csv' => 1]) }}" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-file-csv"></i> Excel (CSV)</a></x-slot:actions>
     <table class="invoice-lines [&_td]:whitespace-nowrap">
-        <thead><tr><th>Date</th><th>What</th><th>Loan</th><th class="num">Principal</th><th class="num">Interest</th><th class="num">Balance</th></tr></thead>
+        <thead><tr><th>Date</th><th>What</th><th>Loan</th><th class="num">Principal</th><th class="num">Interest</th><th class="num">Fees</th><th class="num">Balance</th></tr></thead>
         <tbody>
-            <tr><td>{{ $from->format('d M Y') }}</td><td colspan="4">Opening balance</td><td class="num">{{ $signed($opening) }}</td></tr>
+            <tr><td>{{ $from->format('d M Y') }}</td><td colspan="5">Opening balance</td><td class="num">{{ $signed($opening) }}</td></tr>
             @php $running = $opening; @endphp
             @foreach($rows as $row)
                 @php $running = round($running + $row['amount'], 2); @endphp
                 <tr><td>{{ \Carbon\Carbon::parse($row['date'])->format('d M Y') }}</td><td>{{ $row['what'] }}</td><td>@if($row['loan'])<a href="{{ route('loans.show', $row['loan']->id) }}" class="text-[#4E5186] hover:underline">{{ $row['loan']->loan_no }}</a>@endif</td>
-                    <td class="num">{{ $signed($row['principal']) }}</td><td class="num">{{ $signed($row['interest']) }}</td><td class="num">{{ $signed($running) }}</td></tr>
+                    <td class="num">{{ $signed($row['principal']) }}</td><td class="num">{{ $signed($row['interest']) }}</td><td class="num">{{ $signed($row['fees']) }}</td><td class="num">{{ $signed($running) }}</td></tr>
             @endforeach
         </tbody>
-        <tfoot><tr class="is-grand"><td colspan="5">{{ $running < 0 ? 'Owed by the partner' : 'Owed to the partner' }}</td><td class="num">{{ number_format(abs($running)) }}</td></tr></tfoot>
+        <tfoot><tr class="is-grand"><td colspan="6">{{ $running < 0 ? 'Owed by the partner' : 'Owed to the partner' }}</td><td class="num">{{ number_format(abs($running)) }}</td></tr></tfoot>
     </table>
 </x-statement>
 
@@ -73,7 +73,7 @@
 @endif
 
 <x-modal id="pay" icon="ph-money-wavy" title="Record money"><form method="POST" action="{{ route('accounting.partners.pay', $partner) }}" class="space-y-4">@csrf
-    <x-field label="What happened" name="direction" required><x-form.select id="direction" name="direction" required><option value="out" @disabled($balance <= 0) @selected($balance > 0)>We paid the partner{{ $balance > 0 ? ', up to TZS '.number_format($balance, 2) : '' }}</option><option value="in" @selected($balance <= 0)>The partner sent us money to lend</option></x-form.select></x-field>
+    <x-field label="What happened" name="direction" required><x-form.select id="direction" name="direction" required><option value="out" @disabled($balance <= 0) @selected($balance > 0)>We paid the partner{{ $balance > 0 ? ', up to TZS '.number_format($balance, 2) : '' }}</option><option value="in" @selected($balance <= 0)>The partner sent us money</option></x-form.select></x-field>
     <div class="grid sm:grid-cols-2 gap-4">
         <x-field label="Amount (TZS)" name="amount" required><x-form.input type="number" id="amount" name="amount" min="1" step="0.01" required /></x-field>
         <x-field label="Date" name="paid_on" required><x-form.input type="date" id="paid_on" name="paid_on" max="{{ today()->toDateString() }}" value="{{ today()->toDateString() }}" required /></x-field>

@@ -2,14 +2,17 @@
 
 namespace App\Support;
 
+use App\Models\Branch;
 use App\Models\Client;
 use App\Models\Insurance\Policy;
+use App\Models\Lead;
 use App\Models\Loan;
 use App\Models\LoanProduct;
 use App\Models\LoanRecovery;
 use App\Models\LoanRepayment;
 use App\Models\RepaymentSchedule;
 use App\Models\SavingsAccount;
+use App\Models\SavingsTransaction;
 
 /** How records look to other systems, both when they ask and when we tell them. Changing a name here breaks them. */
 class ApiShape
@@ -68,6 +71,30 @@ class ApiShape
     public static function savings(SavingsAccount $account): array
     {
         return ['account_no' => $account->account_no, 'client_no' => $account->client?->client_no, 'product' => $account->product?->name, 'status' => $account->status, 'balance' => (float) $account->balance];
+    }
+
+    /** @return array<string, mixed> */
+    public static function savingsMovement(SavingsTransaction $movement): array
+    {
+        return [
+            'reference' => $movement->reference, 'on' => $movement->created_at?->toDateString(), 'type' => $movement->type, 'amount' => (float) $movement->amount, 'adds' => $movement->isCredit(),
+            'balance_after' => (float) $movement->balance_after, 'method' => $movement->payment_method, 'description' => $movement->description, 'reversed' => $movement->reversed_at !== null,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function branch(Branch $branch): array
+    {
+        return ['code' => $branch->code, 'name' => $branch->name, 'phone' => $branch->phone, 'address' => $branch->address];
+    }
+
+    /** @return array<string, mixed> */
+    public static function lead(Lead $lead): array
+    {
+        return [
+            'first_name' => $lead->first_name, 'last_name' => $lead->last_name, 'phone' => $lead->phone, 'email' => $lead->email, 'amount' => self::amount($lead->amount), 'tenor' => $lead->tenor,
+            'purpose' => $lead->purpose, 'product' => $lead->product?->code, 'branch' => $lead->branch?->code, 'status' => $lead->status, 'created_at' => $lead->created_at?->toIso8601String(),
+        ];
     }
 
     /** @return array<string, mixed> */

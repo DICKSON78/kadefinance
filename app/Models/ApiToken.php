@@ -14,6 +14,8 @@ class ApiToken extends Model
         'read' => ['label' => 'Read borrowers, loans, savings and policies', 'needs' => null],
         'clients.write' => ['label' => 'Add borrowers', 'needs' => 'clients.manage'],
         'payments.write' => ['label' => 'Record loan payments', 'needs' => 'loans.repay'],
+        'savings.write' => ['label' => 'Record savings deposits', 'needs' => 'savings.transact'],
+        'leads.write' => ['label' => 'Add leads', 'needs' => 'clients.manage'],
     ];
 
     protected $fillable = ['user_id', 'institution_id', 'token', 'hint', 'name', 'permissions', 'last_used_at', 'expires_at', 'is_active'];

@@ -85,6 +85,8 @@ class ForgotPasswordController extends Controller
         }
 
         $user->update(['password' => Hash::make($request->password)]);
+        // Whoever knew the old password may have connected an account of their own.
+        $user->workAccounts()->delete();
 
         DB::table('password_reset_tokens')->where('email', $request->email)->delete();
 

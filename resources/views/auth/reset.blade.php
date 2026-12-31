@@ -8,16 +8,6 @@
     <p class="text-gray-500">Your new password must be strong and unique</p>
 </div>
 
-@if($errors->any())
-<div id="reset-alert" class="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
-    <ul class="list-disc list-inside ml-4 text-sm text-red-600">
-        @foreach($errors->all() as $error)
-            <li>{{ $error }}</li>
-        @endforeach
-    </ul>
-</div>
-@endif
-
 <form method="POST" action="{{ route('password.store') }}" class="space-y-5">
     @csrf
     <input type="hidden" name="token" value="{{ $token }}">

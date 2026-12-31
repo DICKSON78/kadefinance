@@ -87,5 +87,6 @@
     </div>
 
     @include('settings._two_factor')
+    @include('settings._work_accounts')
 </div>
 @endsection

@@ -99,6 +99,21 @@
                     </div>
                 </x-section>
             </div>
+            @php $ways = \App\Services\WorkAccounts::PROVIDERS; $ready = array_filter(array_keys($ways), fn ($way) => filled($settings["{$way}_client_id"] ?? null) && ($storedSecrets["{$way}_client_secret"] ?? false)); @endphp
+            <div data-step="Work accounts" data-icon="ph-identification-badge" data-note="{{ $ready ? implode(', ', array_map(fn ($way) => $ways[$way]['name'], $ready)) : 'Password only' }}" @if($ready) data-done @endif>
+                <x-section icon="ph-identification-badge" title="Work accounts" subtitle="Staff of every institution can sign in with their Google or Microsoft account">
+                    <div class="space-y-6">
+                        @foreach($ways as $way => $about)
+                            <div class="grid sm:grid-cols-2 gap-5 {{ $loop->first ? '' : 'border-t border-[#EDF0F9] pt-5' }}">
+                                <p class="sm:col-span-2 flex items-center gap-2.5 text-sm font-semibold">@include('auth._provider_mark', ['provider' => $way]) {{ $about['name'] }}</p>
+                                <x-field label="Client ID" :name="$way.'_client_id'" :error="$errors->first($way.'_client_id')"><x-form.input :name="$way.'_client_id'" :id="$way.'_client_id'" :value="$now($way.'_client_id')" autocomplete="off" /></x-field>
+                                <x-field label="Client secret" :name="$way.'_client_secret'" :hint="($storedSecrets[$way.'_client_secret'] ?? false) ? 'Stored. Leave it empty to keep it' : null" :error="$errors->first($way.'_client_secret')"><x-form.input type="password" :name="$way.'_client_secret'" :id="$way.'_client_secret'" autocomplete="new-password" /></x-field>
+                                <p class="sm:col-span-2 text-sm text-gray-600">Address to write there as the redirect URI: <code class="font-mono break-all">{{ route('login.with.back', $way) }}</code></p>
+                            </div>
+                        @endforeach
+                    </div>
+                </x-section>
+            </div>
         @endunless
 
         <div data-step="SMS" data-icon="ph-chat-circle-text" data-note="{{ $gateway === 'log' ? 'Not sending yet' : strtok($gateways[$gateway] ?? $gateway, '(') }}" @if($gateway !== 'log') data-done @endif x-data="{ gateway: @js($now('sms_gateway', 'log')) }">
@@ -136,6 +151,9 @@
                                 @if($on($key))<p class="text-sm mt-2 ml-1 break-all"><i class="ph ph-link"></i> <a href="{{ $link }}" target="_blank" rel="noopener" class="font-medium hover:underline">{{ $link }}</a></p>@endif
                             </div>
                         @endforeach
+                        <label class="reg-option"><input type="hidden" name="offer_needed" value="0"><input type="checkbox" name="offer_needed" value="1" @checked($now('offer_needed', '0') === '1') class="rounded border-gray-300"><span><b>A loan is paid out only after the borrower agreed to its terms there</b><span class="block text-sm text-gray-600 mt-0.5">They get an SMS when the loan is approved. It works while clients can see their own loans.</span></span></label>
+                        <fieldset><legend class="form-label">Colour of these pages</legend><div class="flex flex-wrap gap-2">@foreach(\App\Http\Middleware\ClientPages::COLOURS as $value => $name)<label class="kade-chip cursor-pointer"><input type="radio" name="portal_colour" value="{{ $value }}" @checked($now('portal_colour', '#2F5D5B') === $value)><span class="inline-block w-4 h-4 rounded-full" style="background:{{ $value }}"></span> {{ $name }}</label>@endforeach</div>
+                            <p class="text-sm text-gray-600 mt-2">Your logo is taken from the letterhead, under <a href="{{ route('letters.letterhead') }}" class="font-medium hover:underline">Letters</a>.</p></fieldset>
                     </div>
                 </x-section>
             </div>

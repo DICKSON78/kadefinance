@@ -50,6 +50,12 @@ class User extends Authenticatable
         return $this->two_factor_confirmed_at !== null;
     }
 
+    /** Google or Microsoft accounts that sign this person in. */
+    public function workAccounts(): HasMany
+    {
+        return $this->hasMany(WorkAccount::class);
+    }
+
     public function institution()
     {
         return $this->belongsTo(Institution::class);

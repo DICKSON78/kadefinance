@@ -13,7 +13,9 @@ use App\Models\Insurance\Policy;
 use App\Models\Lead;
 use App\Models\Letter;
 use App\Models\Loan;
+use App\Models\LoanOffer;
 use App\Models\LoanSalesCheck;
+use App\Models\LoanTransfer;
 use App\Models\PayrollEmployee;
 use App\Models\SkipRequest;
 use App\Models\User;
@@ -51,6 +53,15 @@ class Alerts
         ));
     }
 
+    /** The borrower answered on the client page. */
+    public function offerAnswered(LoanOffer $offer): void
+    {
+        $loan = $offer->loan;
+        $this->send($offer->is_agreed ? $this->owners($loan)->merge($this->staff($loan->institution_id, 'loans.disburse', $loan)) : $this->owners($loan), new Alert(
+            $offer->is_agreed ? 'The borrower agreed' : 'The borrower does not want the loan', $this->describe($loan, (float) $loan->approved_amount).($offer->is_agreed ? ' can be paid out.' : ' was turned down'.($offer->reason ? ': '.$offer->reason : '').'.'), $this->path('loans.show', $loan), $offer->is_agreed ? 'ph-seal-check' : 'ph-x-circle',
+        ));
+    }
+
     public function loanRejected(Loan $loan): void
     {
         $this->send($this->owners($loan), new Alert(
@@ -83,6 +94,14 @@ class Alerts
     {
         $this->send($this->staff($institutionId, 'loans.approve'), new Alert(
             'Collateral is worth too little', $count === 1 ? '1 more loan is not covered.' : "{$count} more loans are not covered.", $this->path('loans.collaterals'), 'ph-shield-warning',
+        ));
+    }
+
+    /** A sale agreed for today could not be carried out. */
+    public function saleFailed(LoanTransfer $transfer): void
+    {
+        $this->send($this->staff($transfer->institution_id, 'loans.sell'), new Alert(
+            'A loan did not change hands', $transfer->loan->loan_no.', '.$transfer->partner->name.'. '.$transfer->note.'.', $this->path('accounting.sold_loans'), 'ph-swap',
         ));
     }
 

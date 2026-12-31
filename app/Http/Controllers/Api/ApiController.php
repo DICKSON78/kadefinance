@@ -4,14 +4,18 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\Branch;
 use App\Models\Client;
 use App\Models\Insurance\Policy;
+use App\Models\Lead;
 use App\Models\Loan;
 use App\Models\LoanProduct;
 use App\Models\SavingsAccount;
+use App\Models\SavingsTransaction;
 use App\Services\Campaigns;
 use App\Services\Recoveries;
 use App\Services\RepaymentService;
+use App\Services\SavingsService;
 use App\Services\SubscriptionService;
 use App\Services\Webhooks;
 use App\Support\ApiShape;
@@ -19,6 +23,7 @@ use App\Support\Tenant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
@@ -132,6 +137,58 @@ class ApiController extends Controller
         return $this->page($request, SavingsAccount::with('client', 'product')->when($request->query('client_no'), fn (Builder $query, $number) => $query->whereHas('client', fn (Builder $client) => $client->where('client_no', $number))), ApiShape::savings(...));
     }
 
+    public function savingsAccount(string $number): JsonResponse
+    {
+        return response()->json(['data' => ApiShape::savings($this->findSavings($number))]);
+    }
+
+    public function savingsMovements(Request $request, string $number): JsonResponse
+    {
+        return $this->page($request, SavingsTransaction::where('savings_account_id', $this->findSavings($number)->id), ApiShape::savingsMovement(...));
+    }
+
+    /** Savings another system has already collected. Cash is left out, as with loan payments. */
+    public function storeDeposit(Request $request, string $number, SavingsService $savings): JsonResponse
+    {
+        $account = $this->findSavings($number);
+        $data = $request->validate([
+            'amount' => ['required', 'integer', 'min:'.max(500, (float) $account->product?->min_deposit), 'max:1000000000000'],
+            'method' => ['required', 'in:Bank,Mobile_Money'], 'reference' => ['required', 'string', 'max:100'],
+        ]);
+
+        try {
+            $deposit = $savings->deposit($account, (float) $data['amount'], $data['method'], 'Deposit, reference '.$data['reference'], $request->user()->id);
+        } catch (\DomainException $e) {
+            throw ValidationException::withMessages(['amount' => $e->getMessage()]);
+        }
+
+        return response()->json(['data' => ApiShape::savingsMovement($deposit) + ['account' => ApiShape::savings($account->refresh())]], 201);
+    }
+
+    public function branches(Request $request): JsonResponse
+    {
+        return $this->page($request, Branch::where('is_active', true), ApiShape::branch(...));
+    }
+
+    /** Somebody who asked for a loan on a website or in another system. A person here calls them. */
+    public function storeLead(Request $request): JsonResponse
+    {
+        $this->lendersOnly();
+        $data = $request->validate([
+            'first_name' => ['required', 'string', 'max:255'], 'last_name' => ['required', 'string', 'max:255'], 'phone' => ['required', 'string', 'max:20'], 'email' => ['nullable', 'email', 'max:255'],
+            'amount' => ['nullable', 'numeric', 'min:1000', 'max:100000000000'], 'tenor' => ['nullable', 'integer', 'min:1', 'max:600'], 'purpose' => ['nullable', 'string', 'max:255'],
+            'product' => ['nullable', 'string', Tenant::exists('loan_products', 'code')], 'branch' => ['nullable', 'string', Tenant::exists('branches', 'code')],
+        ]);
+        $lead = Lead::create([
+            ...Arr::except($data, ['product', 'branch']), 'source' => 'Web', 'status' => 'New', 'institution_id' => Tenant::idForCreate(), 'created_by' => $request->user()->id,
+            'product_id' => isset($data['product']) ? LoanProduct::where('code', $data['product'])->value('id') : null,
+            'branch_id' => isset($data['branch']) ? Branch::where('code', $data['branch'])->value('id') : null,
+        ]);
+        AuditLog::record('CREATE', $lead, $lead->phone, 'New lead '.$lead->full_name.' through the API');
+
+        return response()->json(['data' => ApiShape::lead($lead->load('product', 'branch'))], 201);
+    }
+
     /** To check whether a vehicle or a person is covered. */
     public function policies(Request $request): JsonResponse
     {
@@ -145,6 +202,13 @@ class ApiController extends Controller
     private function findLoan(string $number): Loan
     {
         return Loan::with('client', 'product')->where('loan_no', $number)->firstOrFail();
+    }
+
+    private function findSavings(string $number): SavingsAccount
+    {
+        abort_unless(request()->user()->can('savings.view'), 403, 'The owner of this key may not see savings.');
+
+        return SavingsAccount::with('client', 'product')->where('account_no', $number)->firstOrFail();
     }
 
     private function lendersOnly(): void

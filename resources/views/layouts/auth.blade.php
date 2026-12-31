@@ -53,5 +53,6 @@
             </div>
         </main>
     </div>
+    @include('partials.result', ['stays' => true])
 </body>
 </html>

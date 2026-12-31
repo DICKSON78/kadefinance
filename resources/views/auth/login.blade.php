@@ -8,26 +8,6 @@
     <p class="text-gray-500">Use the email your institution registered for you.</p>
 </div>
 
-<!-- Display Errors -->
-@if($errors->any())
-<div id="login-alert" class="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
-    <div class="flex items-center">
-        <i class="ph ph-warning-circle mr-2 text-red-600"></i>
-        <span class="text-red-600 text-sm font-medium">{{ $errors->first() }}</span>
-        <button type="button" class="ml-auto text-red-400 hover:text-red-600" onclick="document.getElementById('login-alert').remove();" style="border:none;background:none;cursor:pointer;">
-            <span>&times;</span>
-        </button>
-    </div>
-</div>
-@endif
-
-@if(session('status'))
-<div id="login-status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-2.5 rounded-lg mb-6 flex items-center">
-    <span class="mark mark-success text-xl mr-2" aria-hidden="true"><i class="ph-fill ph-seal-check"></i></span>
-    <span>{{ session('status') }}</span>
-</div>
-@endif
-
 <!-- Login Form -->
 <form method="POST" action="{{ route('login.post') }}" class="space-y-5">
     @csrf
@@ -71,6 +51,11 @@
         Sign in
     </button>
 </form>
+
+@if($providers)
+<div class="flex items-center gap-3 my-5 text-sm text-gray-500"><span class="h-px flex-1 bg-[#E1E5F0]"></span>or<span class="h-px flex-1 bg-[#E1E5F0]"></span></div>
+<div class="grid gap-3 {{ count($providers) > 1 ? 'sm:grid-cols-2' : '' }}">@foreach($providers as $provider => $name)<a href="{{ route('login.with', $provider) }}" class="kade-btn kade-btn-outline w-full justify-center" aria-label="Sign in with {{ $name }}">@include('auth._provider_mark') {{ $name }}</a>@endforeach</div>
+@endif
 
 <button type="button" class="kade-btn kade-btn-outline w-full justify-center mt-3 max-md:hidden!" data-install hidden><i class="ph ph-download-simple"></i> Install the app on this computer</button>
 

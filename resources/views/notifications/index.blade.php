@@ -18,6 +18,10 @@
                     <option value="sms" {{ request('channel') === 'sms' ? 'selected' : '' }}>SMS</option>
                     <option value="email" {{ request('channel') === 'email' ? 'selected' : '' }}>Email</option>
                 </x-form.select>
+                <x-form.select name="delivery" aria-label="What became of it">
+                    <option value="">Arrived or not</option>
+                    @foreach(['Delivered' => 'Reached the phone', 'Waiting' => 'On its way', 'Lost' => 'Did not arrive'] as $value => $text)<option value="{{ $value }}" @selected(request('delivery') === $value)>{{ $text }}</option>@endforeach
+                </x-form.select>
                 <button type="submit" class="kade-btn kade-btn-primary whitespace-nowrap">
                     <i class="ph ph-funnel mr-2"></i>Filter
                 </button>
@@ -52,6 +56,8 @@
                                     <span class="px-2 py-1 rounded text-xs font-semibold {{ $log->status === 'Failed' ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800' }}">
                                         {{ $log->status }}
                                     </span>
+                                    @if($log->delivery)<span class="badge badge-{{ ['Waiting' => 'amber', 'Delivered' => 'green', 'Lost' => 'red'][$log->delivery] }}">{{ ['Waiting' => 'On its way', 'Delivered' => 'Reached the phone', 'Lost' => 'Did not arrive'][$log->delivery] }}</span>@endif
+                                    @if($log->delivery_note || $log->error)<p class="text-xs text-gray-600 max-w-xs">{{ $log->delivery_note ?: $log->error }}</p>@endif
                                 </td>
                                 <td class="text-sm text-gray-600">{{ $log->sent_at?->format('d M Y H:i') ?? '—' }}</td>
                             </tr>

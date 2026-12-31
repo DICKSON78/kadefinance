@@ -3,9 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\ApiToken;
+use App\Models\Branch;
 use App\Models\Client;
 use App\Models\Institution;
+use App\Models\Lead;
 use App\Models\LoanRepayment;
+use App\Models\SavingsAccount;
+use App\Models\SavingsProduct;
 use App\Models\User;
 use App\Models\WebhookDelivery;
 use App\Models\WebhookEndpoint;
@@ -259,5 +263,69 @@ class ConnectionTest extends TestCase
         $this->delete(route('connections.addresses.destroy', $endpoint))->assertNotFound();
         $this->post(route('connections.messages.send', $delivery))->assertNotFound();
         $this->delete(route('connections.keys.destroy', $token->id))->assertNotFound();
+    }
+
+    private function savings(Institution $institution, string $number): SavingsAccount
+    {
+        $product = SavingsProduct::create(['name' => 'Savings', 'code' => 'S-'.$number, 'interest_rate' => 0, 'min_deposit' => 1000, 'is_active' => true, 'institution_id' => $institution->id]);
+
+        return SavingsAccount::create(['account_no' => $number, 'client_id' => $this->createClient($institution)->id, 'product_id' => $product->id, 'balance' => 0, 'status' => 'Active', 'opened_at' => '2026-01-01', 'institution_id' => $institution->id]);
+    }
+
+    public function test_a_deposit_reaches_the_account_once_and_shows_in_its_movements(): void
+    {
+        $account = $this->savings($this->institution, 'SA-1');
+        $key = $this->key(['read', 'savings.write']);
+        $data = ['amount' => 5000, 'method' => 'Mobile_Money', 'reference' => 'MP123'];
+
+        $this->send('POST', '/savings/SA-1/deposits', $key, $data, 'd1')->assertCreated()->assertJsonPath('data.account.balance', 5000);
+        $this->send('POST', '/savings/SA-1/deposits', $key, $data, 'd1')->assertCreated()->assertHeader('Idempotent-Replay', 'true');
+        $this->assertEquals(5000, $account->fresh()->balance);
+
+        $this->send('GET', '/savings/SA-1', $key)->assertOk()->assertJsonPath('data.balance', 5000);
+        $this->send('GET', '/savings/SA-1/transactions', $key)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.adds', true)->assertJsonPath('data.0.description', 'Deposit, reference MP123');
+    }
+
+    public function test_a_deposit_is_refused_when_it_should_be(): void
+    {
+        $account = $this->savings($this->institution, 'SA-1');
+        $this->savings($this->createInstitution('OTH'), 'SA-2');
+        $key = $this->key(['read', 'savings.write']);
+        $data = ['amount' => 5000, 'method' => 'Bank', 'reference' => 'B1'];
+
+        $this->send('POST', '/savings/SA-1/deposits', $this->key(['read']), $data, 'a')->assertForbidden();
+        $this->send('POST', '/savings/SA-1/deposits', $this->key(['savings.write'], $this->createStaff($this->institution, 'Loan Officer')), $data, 'b')->assertForbidden();
+        $this->send('POST', '/savings/SA-2/deposits', $key, $data, 'c')->assertNotFound();
+        $this->send('GET', '/savings/SA-2/transactions', $key)->assertNotFound();
+        $this->send('POST', '/savings/SA-1/deposits', $key, ['method' => 'Cash'] + $data, 'd')->assertJsonValidationErrors('method');
+        $this->send('POST', '/savings/SA-1/deposits', $key, ['amount' => 900] + $data, 'e')->assertJsonValidationErrors('amount');
+        $account->update(['status' => 'Closed']);
+        $this->send('POST', '/savings/SA-1/deposits', $key, $data, 'f')->assertJsonValidationErrors('amount');
+        $this->assertEquals(0, $account->fresh()->balance);
+    }
+
+    public function test_a_website_adds_a_lead_with_our_own_product_and_branch_only(): void
+    {
+        $product = $this->createLoanProduct($this->institution, ['code' => 'BIZ']);
+        $this->createLoanProduct($this->createInstitution('OTH'), ['code' => 'THEIRS']);
+        $key = $this->key(['read', 'leads.write']);
+        $person = ['first_name' => 'Asha', 'last_name' => 'Juma', 'phone' => '0712000000', 'amount' => 500000];
+
+        $this->send('POST', '/leads', $key, $person + ['product' => 'BIZ'], 'l1')->assertCreated()->assertJsonPath('data.product', 'BIZ')->assertJsonPath('data.status', 'New');
+        $lead = Lead::withoutGlobalScopes()->sole();
+        $this->assertSame([$this->institution->id, $product->id, 'Web'], [$lead->institution_id, $lead->product_id, $lead->source]);
+
+        $this->send('POST', '/leads', $key, $person + ['product' => 'THEIRS'], 'l2')->assertJsonValidationErrors('product');
+        $this->send('POST', '/leads', $this->key(['read']), $person, 'l3')->assertForbidden();
+    }
+
+    public function test_branches_of_this_institution_are_listed(): void
+    {
+        Branch::create(['name' => 'Kariakoo', 'code' => 'KRK', 'institution_id' => $this->institution->id, 'is_active' => true]);
+        Branch::create(['name' => 'Other', 'code' => 'OTB', 'institution_id' => $this->createInstitution('OTH')->id, 'is_active' => true]);
+
+        $codes = $this->send('GET', '/branches', $this->key())->assertOk()->json('data.*.code');
+        $this->assertContains('KRK', $codes);
+        $this->assertNotContains('OTB', $codes);
     }
 }

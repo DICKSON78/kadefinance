@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AuditLog;
 use App\Models\Loan;
+use App\Models\LoanDecision;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -42,6 +43,7 @@ class LoanDecisions
 
             $loan->update(['status' => 'Approved', 'approval_date' => now()->toDateString(), 'approved_by' => $user->id, 'approval_note' => $note]);
             AuditLog::record('APPROVE', $loan, $loan->loan_no, 'Loan approved, TZS '.number_format($amount).(filled($note) ? ': '.$note : ''));
+            app(DecisionRecords::class)->keep($loan, LoanDecision::APPROVED, $user, $note);
             app(Webhooks::class)->loan('loan.approved', $loan);
         });
 

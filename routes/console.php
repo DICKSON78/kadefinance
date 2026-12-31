@@ -5,6 +5,7 @@ use App\Models\PayrollEmployee;
 use App\Services\Campaigns;
 use App\Services\Mailbox;
 use App\Services\Mailings;
+use App\Services\SmsDelivery;
 use App\Services\StaffExit;
 use App\Services\Webhooks;
 use Illuminate\Foundation\Inspiring;
@@ -56,6 +57,9 @@ Schedule::command('notifications:repayment-reminders', ['--quiet'])
 
 // Campaigns whose time has come, and messages that wait to leave.
 Schedule::call(fn () => app(Campaigns::class)->send())->name('campaigns:send')->everyMinute()->withoutOverlapping(15);
+
+// What became of the SMS that were sent.
+Schedule::call(fn () => app(SmsDelivery::class)->check())->name('sms:delivery')->everyFiveMinutes()->withoutOverlapping(15);
 
 Schedule::call(fn () => app(Mailings::class)->sendDue())->name('mailings:send')->dailyAt('07:30')->timezone('Africa/Dar_es_Salaam')->withoutOverlapping(120);
 

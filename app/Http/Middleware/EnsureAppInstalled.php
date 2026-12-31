@@ -21,7 +21,7 @@ class EnsureAppInstalled
         if ($app && ! AppRegistry::suits($app, $institution) && ($institution || $app['for'] === 'insurers')) {
             $message = $institution ? "{$app['name']} is not for this kind of institution." : 'Choose an insurance company first.';
 
-            return $request->expectsJson() ? response()->json(['ok' => false, 'message' => $message], 403) : redirect()->route('home')->with('error', $message);
+            return $request->expectsJson() || $request->is('api/*') ? response()->json(['ok' => false, 'message' => $message], 403) : redirect()->route('home')->with('error', $message);
         }
         if ($institution && ! AppRegistry::screenSuits($request->route()?->getName(), $institution)) {
             abort(403, 'This page is not for this kind of institution.');
@@ -31,7 +31,7 @@ class EnsureAppInstalled
         }
 
         if ($institution && ! $institution->appInstalled($appKey)) {
-            if ($request->expectsJson()) {
+            if ($request->expectsJson() || $request->is('api/*')) {
                 return response()->json([
                     'ok' => false,
                     'message' => 'This app is not installed for your institution.',

@@ -5,6 +5,8 @@ namespace App\Http\Middleware;
 use App\Models\Client;
 use App\Models\Institution;
 use App\Models\InstitutionSetting;
+use App\Services\Stamp;
+use App\Support\Pictures;
 use App\Support\Tenant;
 use Closure;
 use Illuminate\Http\Request;
@@ -20,6 +22,9 @@ class ClientPages
     /** Where the signed-in client is kept. */
     public const SESSION = 'client_page';
 
+    /** White letters can be read on each of them. */
+    public const COLOURS = ['#2F5D5B' => 'Teal', '#1F3F8F' => 'Blue', '#6B2A8C' => 'Purple', '#9A2526' => 'Red', '#25663A' => 'Green', '#7A4310' => 'Brown', '#26292E' => 'Black'];
+
     private const IDLE_MINUTES = 30;
 
     /** @param  string  $page  apply or portal, as it is switched on in Settings; `client` asks for a sign-in too. */
@@ -31,7 +36,8 @@ class ClientPages
         Tenant::set($institution->id);
         app()->setLocale(in_array($request->session()->get('client_page_language'), ['en', 'sw'], true) ? $request->session()->get('client_page_language') : 'sw');
         $request->attributes->set('institution', $institution);
-        View::share(['institution' => $institution, 'portalOn' => InstitutionSetting::getValue($institution->id, 'portal_on') === '1', 'client' => null]);
+        View::share(['institution' => $institution, 'portalOn' => InstitutionSetting::getValue($institution->id, 'portal_on') === '1', 'client' => null,
+            'logo' => Pictures::data(Stamp::letterhead($institution->id)['logo']), 'colour' => InstitutionSetting::getValue($institution->id, 'portal_colour') ?: array_key_first(self::COLOURS)]);
 
         if ($who === 'client') {
             $known = $request->session()->get(self::SESSION);
