@@ -44,7 +44,7 @@
         [1500, 'ph-moon-stars', 'The office sleeps', 'Interest is counted, every loan gets its class, and new cases are ready for the morning.', 'night'],
     ];
     $screens = [
-        ['desk', 'ph-squares-four', 'The morning in one look', 'What is lent, what came in, and how much of it is late.', [['ph-chart-bar', 'Money lent'], ['ph-chart-line-up', 'Money collected'], ['ph-warning-circle', 'Portfolio at risk']]],
+        ['screen-dashboard', 'ph-squares-four', 'The morning in one look', 'What is lent, what came in, and how much of it is late.', [['ph-chart-bar', 'Money lent'], ['ph-chart-line-up', 'Money collected'], ['ph-warning-circle', 'Portfolio at risk']]],
         ['screen-loan', 'ph-money', 'A loan, from one page', 'Terms, schedule, payments, papers, guarantors and collateral of one client.', [['ph-calendar-dots', 'Schedule'], ['ph-file-text', 'Agreement'], ['ph-shield-check', 'Collateral']]],
         ['screen-vicoba', 'ph-users-four', 'Every group of the village', 'Shares, member loans and the social fund, up to the day of the share-out.', [['ph-coins', 'Shares'], ['ph-first-aid-kit', 'Social fund'], ['ph-chart-pie-slice', 'Share-out']]],
         ['screen-trial', 'ph-scales', 'Books that balance', 'Each payment posts itself. The trial balance shows it, account by account.', [['ph-list-bullets', 'Chart of accounts'], ['ph-notebook', 'Journal'], ['ph-bank', 'Bank reconciliation']]],
@@ -168,6 +168,18 @@
             </div>
         </section>
 
+        <section id="apps" class="apps" aria-label="All apps on one page">
+            <div class="site-wrap">
+                <div class="apps-top"><h2 class="site-title" data-words>Everything opens from here.</h2>
+                    <p>Each person signs in to this page. What waits for them stands on top, and under it the apps their role allows.</p></div>
+                <div class="apps-view" data-lift>
+                    <div class="apps-frame" aria-hidden="true"><i></i><i></i><i></i></div>
+                    <picture><source media="(max-width:739px), (max-width:1100px) and (orientation:portrait)" srcset="/images/site/screen-home-small.webp" width="960" height="1008">
+                        <img src="/images/site/screen-apps.webp" width="2400" height="1275" loading="lazy" alt="The first page of a sample institution: four shortcuts, the work that waits, and {{ count($apps) }} apps with their icons"></picture>
+                </div>
+            </div>
+        </section>
+
         <section id="day" class="day" data-day>
             <div class="site-wrap day-in">
                 <div class="day-sky">
@@ -215,7 +227,7 @@
                     </div>
                     <div class="show-deck">
                         @foreach($screens as [$file, $icon, $title])
-                            <figure data-screen style="--i:{{ $loop->index }}"><img src="/images/site/{{ $file }}.webp" width="1440" height="900" loading="lazy" alt="Screen of a sample institution: {{ $title }}"></figure>
+                            <figure data-screen style="--i:{{ $loop->index }}"><img src="/images/site/{{ $file }}.webp?v=2" width="1440" height="900" loading="lazy" alt="Screen of a sample institution: {{ $title }}"></figure>
                         @endforeach
                         <img class="show-phone" src="/images/site/phone.webp" width="390" height="800" loading="lazy" alt="The dashboard on a phone">
                     </div>
@@ -230,6 +242,29 @@
                     @foreach($row as $item)<li><i class="ph-fill {{ $item['icon'] }}" aria-hidden="true"></i>{{ $item['label'] }}</li>@endforeach
                 </ul>
             @endforeach
+        </section>
+
+        <section id="certificates" class="cert" aria-label="Certificates of a VICOBA group">
+            <picture class="cert-back"><source media="(max-width:739px)" srcset="/images/site/savers-small.webp" width="1100" height="825">
+                <img src="/images/site/savers.webp" width="2200" height="1650" loading="lazy" alt="A savings and credit group meets under a tree in Kongwa, Dodoma"></picture>
+            <div class="site-wrap cert-in">
+                <div class="cert-words">
+                    <h2 class="site-title" data-words>A certificate the group can hang on the wall.</h2>
+                    <p>Every VICOBA group gets its own, and each member gets one for the shares they hold. Both are made from the group's own records.</p>
+                    <ul>
+                        <li data-rise><i class="ph-fill ph-certificate" aria-hidden="true"></i><span><strong>For the group</strong>Its name, its number and the seal, ready to print and frame.</span></li>
+                        <li data-rise><i class="ph-fill ph-hand-coins" aria-hidden="true"></i><span><strong>For each member</strong>How many shares they hold and what the shares are worth.</span></li>
+                        <li data-rise><i class="ph-fill ph-qr-code" aria-hidden="true"></i><span><strong>For anyone who asks</strong>Scan the code to see whether it is real and still stands. No account is needed.</span></li>
+                    </ul>
+                </div>
+                <div class="cert-place">
+                    <figure class="cert-papers" data-lift>
+                        <img class="cert-shares" src="/images/site/screen-certificate-shares.webp" width="1500" height="1059" loading="lazy" alt="Example of a certificate of shares for one member">
+                        <img class="cert-group" src="/images/site/screen-certificate.webp" width="1500" height="1059" loading="lazy" alt="Example of a certificate of recognition for a VICOBA group">
+                        <figcaption>Example</figcaption>
+                    </figure>
+                </div>
+            </div>
         </section>
 
         @if($plans->isNotEmpty())
@@ -294,7 +329,7 @@
                     @foreach($kinds as $key => $kind)<a href="#who" @click="$dispatch('pick-kind', '{{ $key }}')">{{ $kind['name'] }}</a>@endforeach
                 </nav>
                 <nav aria-label="On this page"><h2>On this page</h2>
-                    <a href="#day">A working day</a><a href="#screens">The screens</a>@if($plans->isNotEmpty())<a href="#pricing">Pricing</a>@endif
+                    <a href="#day">A working day</a><a href="#apps">The apps</a><a href="#screens">The screens</a><a href="#certificates">Certificates</a>@if($plans->isNotEmpty())<a href="#pricing">Pricing</a>@endif
                 </nav>
                 <nav aria-label="Your account"><h2>Your account</h2>
                     <a href="{{ route('login') }}">Sign in</a><a href="{{ route('register') }}">Register an institution</a>

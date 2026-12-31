@@ -197,6 +197,15 @@ all('[data-reel]').forEach(reel => {
 const turn = document.querySelector('[data-turn]');
 turn && watchers.push(() => turn.style.setProperty('--turn', `${(turn.getBoundingClientRect().top * 0.12).toFixed(1)}deg`));
 
+/* ---------- The page with all apps, and the certificates, stand up as they come into sight ---------- */
+all('[data-lift]').forEach((lift) => {
+    const place = lift.parentElement;
+    watchers.push(() => {
+        const top = place.getBoundingClientRect().top;
+        lift.style.setProperty('--lift', 1 - ease(hold(0, (innerHeight - top) / (innerHeight * 0.75), 1)));
+    });
+});
+
 /* ---------- The screens: a deck that is dealt while the reader scrolls ---------- */
 const show = document.querySelector('[data-show]');
 if (show) {
