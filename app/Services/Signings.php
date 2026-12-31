@@ -8,6 +8,7 @@ use App\Models\BotMsp2Return;
 use App\Models\Institution;
 use App\Models\InstitutionSetting;
 use App\Models\Loan;
+use App\Models\LoanGood;
 use App\Models\PayrollSalary;
 use App\Models\Role;
 use App\Models\Signature;
@@ -451,11 +452,13 @@ class Signings
         $money = fn (mixed $amount): string => number_format((float) $amount, 2, '.', '');
         $content = match ($kind) {
             'loan' => [
-                'loan' => $subject->loan_no, 'client' => $subject->client_id, 'product' => $subject->product_id, 'amount' => $money($subject->approved_amount ?? $subject->applied_amount),
+                'loan' => $subject->loan_no, 'client' => $subject->client_id, 'product' => $subject->product_id, 'amount' => $subject->isForeign() ? $subject->say($subject->approved_amount ?? $subject->applied_amount, $subject->rateAtPayout()) : $money($subject->approved_amount ?? $subject->applied_amount),
                 'tenor' => (int) $subject->tenor, 'unit' => $subject->tenor_unit, 'rate' => number_format((float) $subject->interest_rate, 4, '.', ''), 'rate_every' => $subject->rate_frequency, 'method' => $subject->interest_method,
-                'grace' => [(int) $subject->grace_period_principal, (int) $subject->grace_period_interest], 'fees' => [$money($subject->processing_fee), $money($subject->insurance_fee), $money($subject->other_fees)],
+                'grace' => [(int) $subject->grace_period_principal, (int) $subject->grace_period_interest], 'fees' => array_map(fn (mixed $fee): string => $subject->isForeign() ? number_format((float) $fee / max(1, (float) ($subject->approved_amount ?? $subject->applied_amount)) * 100, 2).'%' : $money($fee), [$subject->processing_fee, $subject->insurance_fee, $subject->other_fees]),
                 'guarantors' => array_values(array_filter([$subject->guarantor1_id, $subject->guarantor2_id])), 'co_borrowers' => $subject->coBorrowers()->withoutGlobalScopes()->pluck('clients.id')->sort()->values()->all(),
                 'clears' => $subject->refinances_loan_id,
+                // Only on loans of goods, so that signatures given before stay as they were.
+                ...($subject->givesGoods() ? ['seller' => $subject->vendor_id, 'goods' => $subject->goods()->orderBy('id')->get()->map(fn (LoanGood $good) => [$good->description, $good->quantity, $money($good->unit_price)])->all()] : []),
             ],
             'payroll' => ($signing?->isComplete() ? PayrollSalary::whereIn('id', array_column($signing->said(), 'id')) : $this->drafts($ref))->orderBy('id')->get()
                 ->map(fn (PayrollSalary $salary) => ['id' => $salary->id, 'employee' => $salary->employee_id, 'gross' => $money($salary->gross_pay), 'deductions' => $money($salary->total_deductions), 'net' => $money($salary->net_pay)])->all(),

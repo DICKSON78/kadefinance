@@ -28,7 +28,7 @@ class InstallPlatform extends Command
 
         $this->components->task('Wards and streets', fn () => app(LocationImporter::class)->places());
 
-        foreach (['super_admin' => 'Super Admin', 'director' => 'Director', 'loan_officer' => 'Loan Officer', 'cashier' => 'Cashier', 'accountant' => 'Accountant'] as $code => $name) {
+        foreach (['super_admin' => 'Super Admin', 'director' => 'Director', 'loan_officer' => 'Loan Officer', 'cashier' => 'Cashier', 'accountant' => 'Accountant', 'auditor' => 'Auditor'] as $code => $name) {
             Role::firstOrCreate(['code' => $code], ['name' => $name, 'is_system' => true, 'is_active' => true]);
         }
 

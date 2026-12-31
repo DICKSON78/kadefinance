@@ -133,10 +133,10 @@ class SidebarVisibilityTest extends TestCase
         $this->assignRole($user, 'loan_officer');
         $this->actingAs($user);
 
-        $this->get(route('loans.pending'))
+        $this->get(route('loans.applications'))
             ->assertOk()
             ->assertSee('module-tabs')
-            ->assertSee(route('loans.applications'))
+            ->assertSee(route('loans.active'))
             ->assertSee(route('loans.repayments'));
     }
 

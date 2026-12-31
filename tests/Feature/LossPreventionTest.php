@@ -107,7 +107,7 @@ class LossPreventionTest extends TestCase
     public function test_a_borrower_cannot_owe_more_than_the_limit_on_all_loans_together(): void
     {
         $this->running();
-        $this->post(route('loans.limits.update'), ['client_limit' => 500000, 'cure_days' => 7, 'types' => []])->assertSessionHasNoErrors();
+        $this->post(route('loans.limits.update'), ['client_limit' => 500000, 'cure_days' => 7, 'notice_days' => 14, 'recovery_costs' => 'The borrower pays them.', 'types' => []])->assertSessionHasNoErrors();
         $loan = $this->pending();
 
         $this->approve($loan)->assertSessionHasErrors('general');
@@ -138,7 +138,7 @@ class LossPreventionTest extends TestCase
         $this->approve($loan)->assertSessionHasNoErrors();
         $this->client->update(['loan_limit' => 100000]);
 
-        $this->post(route('loans.disburse', $loan), ['disbursement_date' => '2026-07-10', 'payment_method' => 'Bank'])->assertSessionHasErrors('general');
+        $this->post(route('loans.disburse', $loan), ['disbursement_date' => '2026-07-10', ...$this->toBank()])->assertSessionHasErrors('general');
         $this->assertSame('Approved', $loan->fresh()->status);
     }
 

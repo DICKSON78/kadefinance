@@ -141,7 +141,7 @@
                         <td class="font-medium text-[#4E5186]">
                             <a href="{{ route('loans.show', $loan) }}" class="hover:underline">{{ $loan->loan_no }}</a>
                         </td>
-                        <td>{{ $loan->client->full_name ?? '-' }}</td>
+                        <td><x-person :of="$loan->client" /></td>
                         <td>{{ $loan->product->name ?? '-' }}</td>
                         <td class="text-right">{{ number_format($loan->disbursed_amount, 0) }}</td>
                         <td class="text-right {{ (float) $loan->outstandingBalance > 0 ? 'text-red-600 font-medium' : 'text-gray-400' }}">{{ number_format($loan->outstandingBalance, 0) }}</td>

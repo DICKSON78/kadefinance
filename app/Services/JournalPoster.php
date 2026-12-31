@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\AssetDepreciation;
+use App\Models\BankAccount;
+use App\Models\BankStatementLine;
 use App\Models\BranchTransfer;
 use App\Models\ChargeApplication;
 use App\Models\Client;
@@ -15,6 +17,7 @@ use App\Models\DividendLine;
 use App\Models\Expense;
 use App\Models\FixedAsset;
 use App\Models\FixedDeposit;
+use App\Models\GatewayPayout;
 use App\Models\Group;
 use App\Models\InsurerPayment;
 use App\Models\InterestTaxPayment;
@@ -27,6 +30,7 @@ use App\Models\LoanRecovery;
 use App\Models\LoanRepayment;
 use App\Models\LoanRestructure;
 use App\Models\LoanTransfer;
+use App\Models\MoneyMove;
 use App\Models\OriginatorPayment;
 use App\Models\PartnerClaim;
 use App\Models\PartnerPayment;
@@ -146,7 +150,13 @@ class JournalPoster
 
     public const LOAN_SALE_LOSS = '6810';
 
+    public const EXCHANGE_GAIN = '4500';
+
+    public const EXCHANGE_LOSS = '6820';
+
     public const DEPRECIATION = '5600';
+
+    public const BANK_CHARGES = '6300';
 
     public const DISPOSAL_LOSS = '6800';
 
@@ -193,7 +203,7 @@ class JournalPoster
 
     /** Journals that mirror a movement. They are corrected through that movement, never by hand. */
     public const AUTOMATIC_TYPES = [
-        'loan_disbursement', 'loan_disbursement_reversal', 'loan_adjustment', 'loan_adjustment_reversal', 'loan_repayment', 'loan_repayment_reversal', 'loan_repayment_adjustment', 'loan_write_off', 'loan_write_off_reversal', 'loan_restructure',
+        'loan_disbursement', 'loan_disbursement_reversal', 'loan_adjustment', 'loan_adjustment_reversal', 'loan_restated', 'loan_restated_reversal', 'account_revalued', 'loan_repayment', 'loan_repayment_reversal', 'loan_repayment_adjustment', 'loan_write_off', 'loan_write_off_reversal', 'loan_restructure',
         'loan_recovery', 'loan_recovery_reversal', 'collateral_sale', 'collateral_sale_reversal', 'client_refund', 'client_refund_reversal', 'partner_payment', 'partner_payment_reversal',
         'loan_sold', 'loan_bought_back', 'partner_claim', 'partner_claim_used', 'partner_claim_used_reversal', 'partner_claim_returned',
         'year_close', 'year_close_reversal',
@@ -203,12 +213,14 @@ class JournalPoster
         'recurring_deposit_payment', 'recurring_deposit_close',
         'payroll_salary', 'payroll_payment', 'loan_fund',
         'share_movement', 'share_movement_reversal', 'dividend', 'dividend_payment',
-        'expense', 'expense_reversal', 'charge', 'insurer_payment',
+        'bank_line', 'gateway_fee', 'money_move', 'money_move_reversal', 'expense', 'expense_reversal', 'charge', 'insurer_payment',
         'interest_accrual', 'staff_advance', 'staff_advance_payment', 'asset_purchase', 'asset_depreciation', 'asset_disposal', 'till_difference', 'statutory_payment', 'client_move', 'branch_transfer_out', 'branch_transfer_in', 'branch_transfer_back',
         'supplier_bill', 'supplier_bill_reversal', 'supplier_payment', 'opening_loan', 'opening_savings',
         'vicoba_meeting', 'vicoba_meeting_reversal', 'vicoba_social_payout', 'vicoba_adjustment', 'vicoba_shareout', 'vicoba_opening', 'vicoba_loan_payment', 'vicoba_fine_payment', 'vicoba_share_withdrawal', 'vicoba_shares_used', 'vicoba_loan_write_off', 'vicoba_transfer',
         'ins_premium', 'ins_treaty', 'ins_receipt', 'ins_receipt_reversal', 'ins_claim', 'ins_settlement', 'ins_closing',
     ];
+
+    public function __construct(private readonly MoneyAccounts $money) {}
 
     /**
      * Post a draft. Posting the same movement twice returns the first journal.
@@ -250,13 +262,22 @@ class JournalPoster
                 'branch_id' => $draft['branch_id'],
             ]);
 
+            $change = [];
+            foreach ($lines as &$line) {
+                $line['coa_id'] = $this->accountId($draft['institution_id'], $line['account'], $line['override'] ?? null, $draft['branch_id']);
+                $change[$line['coa_id']] = ($change[$line['coa_id']] ?? 0) + $line['debit'] - $line['credit'];
+            }
+            unset($line);
+            $this->money->ensureCovers($draft['institution_id'], $draft['type'], $change, $draft['date']);
+
             foreach ($lines as $line) {
                 JournalEntryLine::create([
                     'journal_id' => $entry->id,
-                    'coa_id' => $this->accountId($draft['institution_id'], $line['account'], $line['override'] ?? null),
+                    'coa_id' => $line['coa_id'],
                     'debit' => $line['debit'],
                     'credit' => $line['credit'],
                     'memo' => $line['memo'],
+                    'fx_amount' => $line['fx'] ?? null,
                     'loan_id' => $draft['loan_id'],
                     'client_id' => $draft['client_id'],
                 ]);
@@ -301,7 +322,7 @@ class JournalPoster
         return $this->loanDraft($loan, 'loan_disbursement', $loan->id, $loan->disbursement_date->toDateString(), 'Loan disbursement '.$loan->loan_no, $loan->disbursed_by, [
             $this->debit(self::LOANS_PORTFOLIO, $gross - $loan->partnerPrincipal($gross), 'Loan principal disbursed', $product?->coa_loan_receivable),
             $this->debit(self::PARTNERS_PAYABLE, $loan->partnerPrincipal($gross), 'Part lent by the partner'),
-            $this->credit($this->cashAccount($method), $gross - $loan->deductions(), 'Net amount paid to client', $this->ownCash($method, $product?->coa_cash_account)),
+            $this->credit($this->cashAccount($method), $gross - $loan->deductions(), $loan->givesGoods() ? 'Paid to '.$loan->vendor?->name.' for goods' : 'Net amount paid to client', $this->ownCash($method, $product?->coa_cash_account)),
             $this->credit(self::ACCOUNTS_PAYABLE, (float) $loan->refinanced_amount, 'Kept to clear '.$loan->refinances?->loan_no),
             $this->credit(self::SECURITY_DEPOSITS, (float) $loan->security_deposit, 'Deposit kept for the borrower'),
             $this->credit(self::PROCESSING_FEE_INCOME, $processing - $loan->partnerFees($processing), 'Processing fee', $product?->coa_fee_income),
@@ -358,8 +379,10 @@ class JournalPoster
             return null;
         }
         $change = $posted->map(fn (float $amount) => -$amount)->all();
+        // The money came into one account and stays there, whichever is the main one today.
+        $cameInto = $posted->filter(fn (float $amount) => $amount > 0)->keys()->first(fn (int $account) => in_array($account, $this->money->coaIds($loan->institution_id), true));
         foreach ($this->nonZeroLines($this->repayment($loan, $repayment, $excess)) as $line) {
-            $account = $this->accountId($loan->institution_id, $line['account'], $line['override'] ?? null);
+            $account = $cameInto && in_array($line['account'], MoneyAccounts::CODES, true) ? $cameInto : $this->accountId($loan->institution_id, $line['account'], $line['override'] ?? null, $loan->branch_id);
             $change[$account] = ($change[$account] ?? 0) + $line['debit'] - $line['credit'];
         }
 
@@ -374,9 +397,11 @@ class JournalPoster
     public function repaymentReversed(Loan $loan, LoanRepayment $repayment, string $reason, ?int $userId): ?array
     {
         $posted = $this->posted(['loan_repayment', 'loan_repayment_adjustment'], $repayment->id);
+        // The same dollars go back, whatever they are worth today.
+        $foreign = JournalEntryLine::whereNotNull('fx_amount')->whereHas('journal', fn ($query) => $query->withoutGlobalScopes()->whereIn('reference_type', ['loan_repayment', 'loan_repayment_adjustment'])->where('reference_id', $repayment->id))->get()->groupBy('coa_id')->map->sum('fx_amount')->map(fn ($amount) => (float) $amount);
 
         return $posted->isEmpty() ? null : $this->loanDraft($loan, 'loan_repayment_reversal', $repayment->id, today()->toDateString(), 'Reversal of '.$repayment->payment_no.' - '.$reason, $userId,
-            $this->linesOf($posted->map(fn (float $amount) => -$amount)->all(), 'Reversal: '.$repayment->payment_no));
+            array_map(fn (array $line): array => isset($foreign[$line['override']]) ? [...$line, 'fx' => -$foreign[$line['override']]] : $line, $this->linesOf($posted->map(fn (float $amount) => -$amount)->all(), 'Reversal: '.$repayment->payment_no)));
     }
 
     /**
@@ -452,6 +477,37 @@ class JournalPoster
                 ? $this->credit(self::LOAN_CORRECTIONS, $amount, 'Correction of the principal')
                 : $this->credit($this->cashAccount($change->payment_method), $amount, $change->kind === LoanAdjustment::PAYOUT ? 'Paid to the borrower' : 'Taken back by the bank', $own),
         ]);
+    }
+
+    /**
+     * What a new exchange rate does to our part of the principal. Counted again, only the difference to what was posted moves.
+     *
+     * @return Draft
+     */
+    public function loanRestated(Loan $loan, LoanAdjustment $change, ?int $userId): array
+    {
+        $portfolio = $this->accountId($loan->institution_id, self::LOANS_PORTFOLIO, $loan->product?->coa_loan_receivable, $loan->branch_id);
+        $posted = $this->posted(['loan_restated', 'loan_restated_reversal'], $change->id);
+        $ours = (float) $change->principal_change - $loan->partnerPrincipal((float) $change->principal_change);
+
+        return $this->loanDraft($loan, 'loan_restated', $change->id, $posted->isEmpty() ? $change->happened_on->toDateString() : today()->toDateString(), 'New exchange rate - '.$loan->loan_no, $userId, $this->exchange($portfolio, $ours - ($posted[$portfolio] ?? 0.0)));
+    }
+
+    /** @return Draft */
+    public function accountRevalued(BankAccount $account, float $change, float $rate, string $date, ?int $userId): array
+    {
+        $lines = $this->exchange($account->coa_id, $change);
+        $lines[0]['fx'] = 0.0;
+
+        return $this->draft('account_revalued', $account->id, $account->institution_id, $account->branch_id, $date, $account->name.' at TZS '.number_format($rate, 2).' for 1 '.$account->currency, $userId, $lines);
+    }
+
+    /** @return list<Line> */
+    private function exchange(int $account, float $change): array
+    {
+        return $change >= 0
+            ? [$this->debit('', $change, 'Worth more in shillings', $account), $this->credit(self::EXCHANGE_GAIN, $change, 'Exchange rate went up')]
+            : [$this->credit('', -$change, 'Worth less in shillings', $account), $this->debit(self::EXCHANGE_LOSS, -$change, 'Exchange rate went down')];
     }
 
     /**
@@ -616,7 +672,7 @@ class JournalPoster
             'client_id' => $lines->first()?->client_id,
             'lines' => $lines->map(fn (JournalEntryLine $line) => [
                 'account' => '', 'override' => $line->coa_id,
-                'debit' => (float) $line->credit, 'credit' => (float) $line->debit, 'memo' => 'Reversal: '.$line->memo,
+                'debit' => (float) $line->credit, 'credit' => (float) $line->debit, 'memo' => 'Reversal: '.$line->memo, 'fx' => $line->fx_amount === null ? null : -(float) $line->fx_amount,
             ])->all(),
         ];
     }
@@ -1002,6 +1058,36 @@ class JournalPoster
             $transaction->transaction_date->toDateString(), "Loan fund {$account->account_no}: {$transaction->type}", $transaction->created_by, $lines);
     }
 
+    /** @return Draft What only the bank knew, written from its statement. */
+    public function bankLine(BankStatementLine $line, int $otherAccount, string $note, int $userId): array
+    {
+        // The statement is in the currency of the account.
+        $currency = app(Currencies::class)->ofAccount($line->coa_id);
+        $worth = $currency ? round($line->amount * Currencies::rate($line->institution_id, $currency, $line->happened_on), 2) : $line->amount;
+        $side = fn (int $account, float $amount): array => $amount > 0 ? $this->debit('', $amount, $note, $account) : $this->credit('', -$amount, $note, $account);
+
+        return $this->draft('bank_line', $line->id, $line->institution_id, null, $line->happened_on->toDateString(), 'From the bank statement: '.$note.($line->reference ? ' '.$line->reference : ''), $userId, [[...$side($line->coa_id, $worth), 'fx' => $currency ? $line->amount : null], $side($otherAccount, -$worth)]);
+    }
+
+    /** @return Draft Money put in, taken out, or moved from one own account to another with what the bank took for it. */
+    public function moneyMove(MoneyMove $move): array
+    {
+        $other = MoneyMove::SOURCES[$move->source][1] ?? '';
+        $draft = $this->draft('money_move', $move->id, $move->institution_id, $move->branch_id, $move->moved_on->toDateString(), $move->move_no.' '.$move->describe().($move->reference ? ' '.$move->reference : ''), $move->created_by, match ($move->kind) {
+            MoneyMove::IN => [$this->debit('', $move->amount, 'Money put in', $move->to_coa_id), $this->credit($other, $move->amount, MoneyMove::SOURCES[$move->source][0])],
+            MoneyMove::OUT => [$this->debit($other, $move->amount, MoneyMove::SOURCES[$move->source][0]), $this->credit('', $move->amount, 'Money taken out', $move->from_coa_id)],
+            default => [$this->debit('', $move->amount, 'Moved in', $move->to_coa_id), $this->debit(self::BANK_CHARGES, $move->fee, 'Cost of moving the money'), $this->credit('', $move->amount + $move->fee, 'Moved out', $move->from_coa_id)],
+        });
+        foreach ($move->fx_amount ? $draft['lines'] : [] as $index => $line) {
+            if ($line['override'] && app(Currencies::class)->ofAccount($line['override'])) {
+                // What the bank took comes on top of what was moved.
+                $draft['lines'][$index]['fx'] = $line['debit'] > 0 ? $move->fx_amount : -round($move->fx_amount * ($move->amount + $move->fee) / $move->amount, 2);
+            }
+        }
+
+        return $draft;
+    }
+
     /**
      * The groups' money is held for their members, so it is a debt of the
      * institution and never its own capital, loans or income.
@@ -1105,6 +1191,15 @@ class JournalPoster
         return $this->draft('supplier_payment', $payment->id, $payment->institution_id, $bill->branch_id, $payment->paid_on->toDateString(), "Bill {$bill->bill_no} paid, {$bill->supplier}", $payment->created_by, [
             $this->debit(self::SUPPLIERS_PAYABLE, (float) $payment->amount, 'Paid to '.$bill->supplier),
             $this->credit($this->cashAccount($payment->payment_method), (float) $payment->amount, 'Paid to '.$bill->supplier),
+        ]);
+    }
+
+    /** @return Draft */
+    public function gatewayFee(GatewayPayout $payout): array
+    {
+        return $this->draft('gateway_fee', $payout->id, $payout->institution_id, $payout->loan?->branch_id, today()->toDateString(), 'Cost of sending the money of '.$payout->loan?->loan_no, $payout->created_by, [
+            $this->debit(self::BANK_CHARGES, $payout->fee, 'ClickPesa'),
+            $this->credit($this->cashAccount('Clickpesa'), $payout->fee, 'ClickPesa', $payout->sending?->coa_id),
         ]);
     }
 
@@ -1255,17 +1350,25 @@ class JournalPoster
         return match ($method) {
             'Bank' => self::BANK,
             'Mobile_Money', 'Clickpesa' => self::MOBILE_MONEY,
+            GoodsLoans::LATER => self::SUPPLIERS_PAYABLE,
             default => self::CASH,
         };
     }
 
     /** Use the product's own account when it belongs to the institution, else the standard one. */
-    private function accountId(int $institutionId, string $code, ?int $override): int
+    private function accountId(int $institutionId, string $code, ?int $override, ?int $branchId = null): int
     {
         $accounts = fn () => Coa::withoutGlobalScopes()->where('institution_id', $institutionId);
+        $isMoney = in_array($code, MoneyAccounts::CODES, true);
+        if ($isMoney && $override && $this->money->isChosen($institutionId, $code)) {
+            $override = null;
+        }
 
         if ($override && $accounts()->whereKey($override)->exists()) {
             return $override;
+        }
+        if ($isMoney && $account = $this->money->accountFor($institutionId, $code, $branchId)) {
+            return $account;
         }
 
         $id = $accounts()->where('code', $code)->value('id');

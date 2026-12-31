@@ -23,7 +23,7 @@
                     @php $left = (int) today()->diffInDays($policy->ends_on); @endphp
                     <tr>
                         <td><a href="{{ route('ins.policies.show', $policy) }}" class="font-medium hover:underline">{{ $policy->policy_no }}</a><span class="block text-xs text-gray-600">{{ $policy->intermediary?->name ?? 'Direct' }}</span></td>
-                        <td>{{ $policy->customer->name }}<span class="block text-xs text-gray-600">{{ $policy->customer->phone }}</span></td>
+                        <td><x-person :of="$policy->customer" :sub="$policy->customer->phone" /></td>
                         <td>{{ $policy->product->name }}</td>
                         <td><span class="badge {{ $left < 0 ? 'badge-red' : ($left <= 30 ? 'badge-amber' : 'badge-blue') }}">{{ $policy->ends_on->format('d M Y') }}</span></td>
                         <td class="text-right tabular-nums">{{ number_format($policy->premium) }}</td>

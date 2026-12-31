@@ -4,13 +4,13 @@ namespace App\Http\Controllers\Accounting;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
-use App\Models\BankReconciliation;
 use App\Models\Branch;
 use App\Models\Coa;
 use App\Models\JournalEntry;
 use App\Models\JournalEntryLine;
 use App\Services\JournalPoster;
 use App\Services\ListCards;
+use App\Services\MoneyAccounts;
 use App\Services\YearEnd;
 use App\Support\Csv;
 use App\Support\ReportPeriod;
@@ -94,7 +94,7 @@ class JournalController extends Controller
     private function write(Request $request, JournalEntry $journal): void
     {
         $data = $request->validate([
-            'entry_date' => ['required', 'date'],
+            'entry_date' => ['required', 'date', 'before_or_equal:today'],
             'description' => ['required', 'string', 'max:255'],
             'branch_id' => ['nullable', Tenant::exists('branches')],
             'lines' => ['required', 'array', 'min:2'],
@@ -138,15 +138,16 @@ class JournalController extends Controller
         return view('accounting.journals.show', compact('journal'));
     }
 
-    public function post(JournalEntry $journal)
+    public function post(JournalEntry $journal, MoneyAccounts $money)
     {
         abort_unless($journal->status === 'Draft', 403, 'The journal entry must be in Draft status.');
 
-        $journal->update([
-            'status' => 'Posted',
-            'approved_by' => Auth::id(),
-            'approved_at' => now(),
-        ]);
+        DB::transaction(function () use ($journal, $money): void {
+            $journal = JournalEntry::whereKey($journal->id)->lockForUpdate()->firstOrFail();
+            abort_unless($journal->status === 'Draft', 403, 'The journal entry must be in Draft status.');
+            $money->ensureCovers((int) $journal->institution_id, $journal->reference_type, $journal->lines->groupBy('coa_id')->map(fn (Collection $lines) => (float) $lines->sum('debit') - (float) $lines->sum('credit'))->all(), $journal->entry_date->toDateString());
+            $journal->update(['status' => 'Posted', 'approved_by' => Auth::id(), 'approved_at' => now()]);
+        });
 
         return back()->with('success', 'The journal entry has been posted successfully.');
     }
@@ -358,114 +359,10 @@ class JournalController extends Controller
         ]);
     }
 
-    public function reconciliationIndex(): View
-    {
-        $recons = BankReconciliation::with('coa')->orderByDesc('ended_at')->orderByDesc('id')->get();
-
-        return view('accounting.reconciliation.index', [
-            'recons' => $recons,
-            'accounts' => $this->cashAccounts()->map(fn (Coa $account) => [
-                'account' => $account,
-                'balance' => $this->accountOpeningBalance($account->id, today()->addDay()->toDateString()),
-                'last' => $recons->where('coa_id', $account->id)->firstWhere('reconciled', true),
-            ])->filter(fn (array $row) => $row['balance'] != 0 || $row['last'])->values(),
-        ]);
-    }
-
-    public function reconciliation(Request $request): View
-    {
-        $request->validate(['started_at' => ['nullable', 'date'], 'ended_at' => ['nullable', 'date', 'after_or_equal:started_at']]);
-
-        return $this->reconciliationForm(
-            null,
-            $request->integer('coa_id') ?: $this->cashAccounts()->first()?->id,
-            $request->started_at ?? now()->startOfMonth()->toDateString(),
-            $request->ended_at ?? today()->toDateString(),
-        );
-    }
-
-    private function reconciliationForm(?BankReconciliation $recon, ?int $coaId, string $startedAt, string $endedAt): View
-    {
-        $items = $this->reconItems($coaId, $startedAt, $endedAt);
-
-        return view('accounting.reconciliation.form', [
-            'recon' => $recon,
-            'accounts' => $this->cashAccounts(),
-            'coaId' => $coaId,
-            'startedAt' => $startedAt,
-            'endedAt' => $endedAt,
-            'opening' => $this->accountOpeningBalance($coaId, $startedAt),
-            'items' => $items,
-            'clearedIds' => $recon ? $items->pluck('id')->intersect($recon->transactions ?? [])->values() : collect(),
-        ]);
-    }
-
-    public function reconciliationStore(Request $request): RedirectResponse
-    {
-        $data = $this->reconcileData($request);
-        BankReconciliation::create([...$data, 'institution_id' => Auth::user()->institution_id, 'prepared_by' => Auth::id()]);
-
-        return redirect()->route('accounting.reconciliation.index')
-            ->with('success', $data['reconciled'] ? 'Reconciled. The books agree with the statement.' : 'Saved. A difference of '.number_format($data['difference'], 2).' is still open.');
-    }
-
-    public function reconciliationEdit(BankReconciliation $recon): View
-    {
-        return $this->reconciliationForm($recon, $recon->coa_id, $recon->started_at->toDateString(), $recon->ended_at->toDateString());
-    }
-
-    public function reconciliationUpdate(BankReconciliation $recon, Request $request): RedirectResponse
-    {
-        $recon->update($this->reconcileData($request));
-
-        return redirect()->route('accounting.reconciliation.index')->with('success', 'Reconciliation updated.');
-    }
-
-    public function reconciliationDestroy(BankReconciliation $recon)
-    {
-        $recon->delete();
-
-        return redirect()->route('accounting.reconciliation.index')->with('success', 'Reconciliation deleted.');
-    }
-
-    /** @return array<string, mixed> */
-    private function reconcileData(Request $request): array
-    {
-        $data = $request->validate([
-            'coa_id' => ['required', 'integer', Tenant::exists('coas')],
-            'started_at' => ['required', 'date'],
-            'ended_at' => ['required', 'date', 'after_or_equal:started_at'],
-            'closing_balance' => ['required', 'numeric'],
-            'cleared' => ['nullable', 'array'],
-            'cleared.*' => ['integer'],
-        ]);
-
-        $opening = $this->accountOpeningBalance((int) $data['coa_id'], $data['started_at']);
-        $cleared = $this->reconItems((int) $data['coa_id'], $data['started_at'], $data['ended_at'])->whereIn('id', $data['cleared'] ?? []);
-        $clearedAmount = (float) $cleared->sum(fn ($line) => $line->debit - $line->credit);
-        $difference = round($data['closing_balance'] - $opening - $clearedAmount, 2);
-
-        return [
-            'coa_id' => $data['coa_id'],
-            'started_at' => $data['started_at'],
-            'ended_at' => $data['ended_at'],
-            'opening_balance' => round($opening, 2),
-            'cleared_amount' => round($clearedAmount, 2),
-            'closing_balance' => $data['closing_balance'],
-            'difference' => $difference,
-            'transactions' => $cleared->pluck('id')->all(),
-            // Only equal figures count as reconciled, whoever prepares them.
-            'reconciled' => abs($difference) < 0.01,
-        ];
-    }
-
     /** Where money is kept: cash, bank and mobile money. */
     private function cashAccounts(): Collection
     {
-        return Coa::where('is_active', true)->where('type', 'Asset')
-            ->where(fn ($query) => $query->whereIn('code', ['1000', '1100', '1200', '1300', '1400'])
-                ->orWhere('name', 'like', '%Cash%')->orWhere('name', 'like', '%Bank%'))
-            ->orderBy('code')->get();
+        return Coa::where('is_active', true)->whereIn('id', app(MoneyAccounts::class)->coaIds(Tenant::currentId()))->orderBy('code')->get();
     }
 
     /** @return array{?string, ?string} The optional dates of a report. */
@@ -521,31 +418,6 @@ class JournalController extends Controller
         $lines = fn ($query) => $query->whereHas('journal', fn ($journal) => $this->posted($journal, $from, $to)->when($without, fn ($journal) => $journal->where(fn ($kind) => $kind->whereNull('reference_type')->orWhereNotIn('reference_type', $without)))->when($branchId, fn ($journal) => $journal->where('branch_id', $branchId)));
 
         return Coa::withSum(['journalLines as debits' => $lines], 'debit')->withSum(['journalLines as credits' => $lines], 'credit');
-    }
-
-    private function accountOpeningBalance(?int $coaId, string $startedAt): float
-    {
-        if (! $coaId) {
-            return 0;
-        }
-
-        return (float) JournalEntryLine::where('coa_id', $coaId)
-            ->whereHas('journal', fn ($j) => $j->where('status', 'Posted')->whereDate('entry_date', '<', $startedAt))
-            ->get()
-            ->sum(fn ($l) => $l->debit - $l->credit);
-    }
-
-    private function reconItems(?int $coaId, string $startedAt, string $endedAt)
-    {
-        if (! $coaId) {
-            return collect();
-        }
-
-        return JournalEntryLine::with(['journal', 'coa'])
-            ->where('coa_id', $coaId)
-            ->whereHas('journal', fn ($j) => $j->where('status', 'Posted')->whereBetween('entry_date', [$startedAt, $endedAt]))
-            ->orderByRaw('(SELECT entry_date FROM journal_entries je WHERE je.id = journal_entry_lines.journal_id), journal_id, id')
-            ->get();
     }
 
     /**

@@ -33,6 +33,7 @@
     </div>
 </div>
 
+<x-hero :title="$center->name" icon="ph-map-pin" over="Center" :status="$center->is_active ? 'Active' : 'Inactive'" :tone="$center->is_active ? 'green' : 'gray'" :facts="[['ph-hash', $center->code], ['ph-users', $center->members_count.' members'], ['ph-buildings', $center->branch?->name], ['ph-map-pin', $center->address]]" />
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
     <x-stat-card icon="ph-calendar-dots" label="Meeting" value="{{ ucfirst($center->meeting_frequency ?: 'Weekly') }}" hint2="{{ $days[$center->meeting_day] ?? 'Any day' }}{{ $center->meeting_time ? ' at ' . \Carbon\Carbon::parse($center->meeting_time)->format('H:i') : '' }}" />
     <x-stat-card icon="ph-users-three" label="Members" value="{{ $center->members_count }}" :hint2="$center->groups->count().' '.Str::plural('group', $center->groups->count())" />
@@ -61,9 +62,7 @@
                     <tr>
                         <td class="text-gray-500">{{ $member->client_no }}</td>
                         <td>
-                            <a href="{{ route('clients.show', $member) }}" class="font-semibold hover:underline" style="color:#4E5186;">
-                                {{ $member->full_name }}
-                            </a>
+                            <x-person :of="$member" :href="route('clients.show', $member)" />
                         </td>
                         <td class="text-gray-500">{{ $member->phone }}</td>
                         <td class="text-gray-500">—</td>

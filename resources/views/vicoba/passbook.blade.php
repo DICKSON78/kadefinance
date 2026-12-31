@@ -31,6 +31,7 @@
     </div>
 </div>
 
+<x-hero :of="$member" :title="$member->client->full_name" over="Member" :status="$member->is_active ? 'Active' : 'Left'" :tone="$member->is_active ? 'green' : 'gray'" :facts="[['ph-hash', $member->member_no], ['ph-users-three', $group->name], ['ph-phone', $member->client->phone]]" />
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
     <x-stat-card icon="ph-coins" label="Total Shares" value="{{ $sharesCount }} shares" hint2="Bought by this member" />
     <x-stat-card icon="ph-piggy-bank" label="Share Capital" value="TZS {{ number_format($member->share_capital, 2) }}" hint2="Money for those shares" />

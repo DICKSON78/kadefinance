@@ -32,7 +32,7 @@
                     @forelse($advances as $advance)
                         @php $data = ['name' => $advance->employee?->full_name, 'amount' => (float) $advance->amount, 'left' => $advance->status === 'Active' ? $advance->notYetTaken() : 0]; @endphp
                         <tr>
-                            <td><a href="{{ route('hr.staff.show', $advance->employee_id) }}#advances" class="font-medium hover:underline" style="color:#4E5186;">{{ $advance->employee?->full_name }}</a><span class="block text-xs text-gray-600">{{ $advance->reason }}</span></td>
+                            <td><x-person :of="$advance->employee" :href="route('hr.staff.show', $advance->employee_id).'#advances'" :sub="$advance->reason" /></td>
                             <td class="text-right tabular-nums">{{ number_format($advance->amount) }}</td>
                             <td class="text-right tabular-nums">{{ number_format($advance->installment()) }}</td>
                             <td>{{ $advance->first_month }}</td>

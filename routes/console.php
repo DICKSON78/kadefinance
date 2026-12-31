@@ -2,9 +2,12 @@
 
 use App\Models\MailFile;
 use App\Models\PayrollEmployee;
+use App\Services\AuditSeals;
 use App\Services\Campaigns;
+use App\Services\GatewayPayouts;
 use App\Services\Mailbox;
 use App\Services\Mailings;
+use App\Services\RateSource;
 use App\Services\SmsDelivery;
 use App\Services\StaffExit;
 use App\Services\Webhooks;
@@ -58,6 +61,12 @@ Schedule::command('notifications:repayment-reminders', ['--quiet'])
 // Campaigns whose time has come, and messages that wait to leave.
 Schedule::call(fn () => app(Campaigns::class)->send())->name('campaigns:send')->everyMinute()->withoutOverlapping(15);
 
+// What became of loan money that the gateway sends.
+Schedule::call(fn () => app(GatewayPayouts::class)->askAll())->name('gateway:payouts')->everyTwoMinutes()->withoutOverlapping(15);
+
+// The exchange rates of the day. No source says at what hour it publishes, so each is asked every hour.
+Schedule::call(fn () => app(RateSource::class)->updateAll())->name('rates:read')->hourlyAt(10)->withoutOverlapping(30);
+
 // What became of the SMS that were sent.
 Schedule::call(fn () => app(SmsDelivery::class)->check())->name('sms:delivery')->everyFiveMinutes()->withoutOverlapping(15);
 
@@ -85,3 +94,7 @@ Schedule::call(function (): void {
     PayrollEmployee::where('status', 'Active')->whereNotNull('exit_kind')->whereDate('exit_date', '<', today())->with('user')->get()
         ->each(fn (PayrollEmployee $employee) => app(StaffExit::class)->finish($employee));
 })->name('staff:left')->dailyAt('00:10');
+
+// The journals and the audit trail of the day are sealed, and the whole chain is looked through again.
+Schedule::call(fn () => app(AuditSeals::class)->nightly())->name('audit:seals')->dailyAt('03:00')->timezone('Africa/Dar_es_Salaam')->withoutOverlapping(120);
+Schedule::call(fn () => app(AuditSeals::class)->sealAll())->name('audit:seal')->hourlyAt(20)->withoutOverlapping(60);

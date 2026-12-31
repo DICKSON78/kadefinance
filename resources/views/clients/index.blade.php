@@ -72,7 +72,7 @@
                 <td class="font-semibold" style="color:#4E5186;">{{ $client->client_no }}</td>
                 <td>
                     <div class="cell-client">
-                        <x-avatar :name="$client->full_name" :photo="$client->photoUrl()" />
+                        <x-avatar :of="$client" />
                         <div>
                             <strong>{{ $client->full_name }}</strong>
                             <small>{{ $client->occupation ?? '—' }}</small>
@@ -81,7 +81,7 @@
                 </td>
                 <td>{{ $client->phone }}</td>
                 <td>
-                    <span class="badge {{ $client->gender === 'Male' ? 'badge-blue' : 'badge-purple' }}">
+                    <span class="badge {{ $client->gender === 'Male' ? 'badge-male' : 'badge-female' }}">
                         <i class="ph ph-{{ $client->gender === 'Male' ? 'gender-male' : 'gender-female' }}"></i>
                         {{ $client->gender }}
                     </span>

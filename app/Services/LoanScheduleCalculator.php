@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\LoanPeriods;
 use Carbon\Carbon;
 
 /**
@@ -9,7 +10,7 @@ use Carbon\Carbon;
  * The calculator page, the application preview, applications, disbursement and
  * restructuring all use it, so a client is never quoted one figure and charged another.
  *
- * One installment falls due per tenor unit (a month or a week). Amounts are whole
+ * One installment falls due per tenor unit (a month, two weeks, a week or a day). Amounts are whole
  * shillings; the last installment absorbs the rounding.
  *
  * @phpstan-type Terms array{interest_rate: float|string, rate_frequency?: string|null, interest_method?: string|null, amortization_type?: string|null, tenor: int|string, tenor_unit?: string|null, grace_period_principal?: int|string|null, grace_period_interest?: int|string|null, round_to?: int|string|null, day_count?: string|null, broken_interest?: bool|null, installment_fee?: float|string|null, installment_fee_pct?: float|string|null, down_payment_pct?: float|string|null, start?: Carbon|null, first_due_on?: Carbon|null}
@@ -17,8 +18,6 @@ use Carbon\Carbon;
  */
 class LoanScheduleCalculator
 {
-    private const PERIODS_PER_YEAR = ['months' => 12, 'weeks' => 52];
-
     /**
      * During principal grace only interest is due. During interest grace interest still
      * accrues and falls due with the first installment after the grace period. A period
@@ -196,7 +195,7 @@ class LoanScheduleCalculator
         if (! $start || ! $first || ! ($terms['broken_interest'] ?? true) || $this->countsDays($terms)) {
             return 0.0;
         }
-        $whole = ($terms['tenor_unit'] ?? 'months') === 'weeks' ? $first->copy()->subWeek() : $first->copy()->subMonthNoOverflow();
+        $whole = LoanPeriods::add($first, -1, $terms['tenor_unit'] ?? 'months');
 
         return $this->nominalAnnualRate($terms) / 100 * $start->copy()->startOfDay()->diffInDays($whole->startOfDay()) / 365;
     }
@@ -208,9 +207,7 @@ class LoanScheduleCalculator
             [$start, $period] = [$firstDue, $period - 1];
         }
 
-        return $unit === 'weeks'
-            ? $start->copy()->addWeeks($period)
-            : $start->copy()->addMonthsNoOverflow($period);
+        return LoanPeriods::add($start, $period, $unit);
     }
 
     /**
@@ -292,6 +289,6 @@ class LoanScheduleCalculator
     /** @param  Terms  $terms */
     private function periodsPerYear(array $terms): int
     {
-        return self::PERIODS_PER_YEAR[$terms['tenor_unit'] ?? 'months'] ?? 12;
+        return LoanPeriods::perYear($terms['tenor_unit'] ?? 'months');
     }
 }

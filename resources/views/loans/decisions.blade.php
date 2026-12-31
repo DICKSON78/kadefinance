@@ -21,6 +21,24 @@
         <button type="submit" class="kade-btn kade-btn-primary mt-5">Save</button>
     </x-section>
 </form>
+<div class="mb-4"><x-section icon="ph-identification-card" title="Looking up identity numbers" subtitle="Whose NIDA number it is, asked from the page of the client. Without a connection somebody looks at the card.">
+    <form method="POST" action="{{ route('loans.decisions.register') }}" class="space-y-5" x-data="{ way: @js(old('way', $register['way'])) }">@csrf
+        <div class="grid sm:grid-cols-3 gap-3">@foreach(\App\Services\IdentityRegister::WAYS as $value => $label)<label class="reg-option"><input type="radio" name="way" value="{{ $value }}" x-model="way"> <span>{{ $label }}</span></label>@endforeach</div>
+        <div x-show="way !== 'off'" class="space-y-5">
+            <p class="text-sm text-gray-600" x-show="way === 'prembly'">Open an account with Prembly and copy its key here. They look the number up and charge for each question.</p>
+            <p class="text-sm text-gray-600" x-show="way === 'own'">NIDA gives the address, the key and the names of the fields after you sign with them.</p>
+            <div class="grid sm:grid-cols-2 gap-4">
+                <div x-show="way === 'own'"><x-field label="Address" name="reg_url" hint="Starts with https"><x-form.input type="url" id="reg_url" name="url" maxlength="500" :value="old('url', $register['url'])" ::required="way === 'own'" ::disabled="way !== 'own'" /></x-field></div>
+                <div x-show="way === 'own'"><x-field label="Header that carries the key" name="reg_header"><x-form.input id="reg_header" name="header" maxlength="60" :value="old('header', $register['header'])" ::disabled="way !== 'own'" /></x-field></div>
+                <x-field label="Key" name="reg_token" :hint="$register['has_token'] ? 'Kept. Write a new one to change it.' : null"><x-form.input type="password" id="reg_token" name="token" maxlength="2000" autocomplete="new-password" /></x-field>
+            </div>
+            <fieldset x-show="way === 'own'" :disabled="way !== 'own'"><legend class="form-label">Names NIDA uses for what we send. Empty is not sent.</legend><div class="grid sm:grid-cols-4 gap-4">@foreach(\App\Services\IdentityRegister::ASKED as $key => $label)<x-field :label="$label" :name="'reg_ask_'.$key"><x-form.input :id="'reg_ask_'.$key" name="ask[{{ $key }}]" maxlength="100" :value="old('ask.'.$key, $register['ask'][$key] ?? '')" /></x-field>@endforeach</div></fieldset>
+            <fieldset><legend class="form-label">Where the answer holds each part, for example data.first_name. Empty tries the usual names.</legend><div class="grid sm:grid-cols-3 gap-4">@foreach(\App\Services\IdentityRegister::ANSWER as $key => [$label])<x-field :label="$label" :name="'reg_answer_'.$key"><x-form.input :id="'reg_answer_'.$key" name="answer[{{ $key }}]" maxlength="100" :value="old('answer.'.$key, $register['answer'][$key] ?? '')" /></x-field>@endforeach</div></fieldset>
+            <label class="flex items-start gap-3 text-sm"><input type="checkbox" name="needed" value="1" class="mt-0.5" @checked(old('needed', $register['needed']))><span>A client passes the identity check only after the register agrees</span></label>
+        </div>
+        <button type="submit" class="kade-btn kade-btn-primary">Save</button>
+    </form>
+</x-section></div>
 <x-section icon="ph-plugs-connected" title="Credit bureau" subtitle="The bureau gives its members an address, a key and the names of its fields. Without a connection, reports are written by hand on the client page.">
     <form method="POST" action="{{ route('loans.decisions.bureau') }}" class="space-y-5">@csrf
         <div class="grid sm:grid-cols-2 gap-4">

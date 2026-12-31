@@ -20,6 +20,8 @@
         <a href="{{ route('vicoba.council.show', [$group, 'view' => 'pdf']) }}" target="_blank" class="kade-btn kade-btn-primary"><i class="ph ph-file-pdf"></i> Report for the council</a>
     </x-slot:actions>
 
+    <x-slot:banner><x-hero class="!mb-0" :title="$group->name" over="VICOBA group" :status="$group->cycle_status === 'Active' ? 'Active' : 'Shared out'" :tone="$group->cycle_status === 'Active' ? 'green' : 'gray'" :facts="[['ph-hash', $group->code], ['ph-users', $group->vicobaMembers->where('is_active', true)->count().' members'], ['ph-calendar-blank', 'Cycle '.$group->cycle_number], ['ph-calendar-dots', 'Meets on '.($group->config['meeting_day'] ?? '')]]" /></x-slot:banner>
+
     <x-slot:figures>
         <x-stat-card icon="ph-check-circle" label="Requirements" :value="$assessment['met'].' of '.count($assessment['requirements'])" :hint2="$statuses[$assessment['status']]" />
         <x-stat-card icon="ph-piggy-bank" label="Saves a month" :value="Money::short($savings['monthly'])" hint2="Average, last 6 months" />
@@ -122,7 +124,7 @@
                         @forelse($members as $member)
                             @php $client = $member->client; @endphp
                             <tr>
-                                <td><a href="{{ route('clients.edit', $client) }}" class="font-medium text-[#4E5186] hover:underline">{{ $client->full_name }}</a></td>
+                                <td><x-person :of="$client" :href="route('clients.edit', $client)" /></td>
                                 <td>{{ $member->role }}</td>
                                 <td>{{ $client->gender ?? 'Missing' }}</td>
                                 <td>{{ $client->date_of_birth?->age ?? 'Missing' }}</td>

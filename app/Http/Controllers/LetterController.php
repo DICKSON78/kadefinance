@@ -266,7 +266,7 @@ class LetterController extends Controller
         ] + array_intersect_key($data, array_flip(['motto', 'address', 'contacts', 'footer', 'ink']))));
         AuditLog::record('UPDATE', Tenant::institution(), 'LETTER', 'Changed the letterhead and stamp');
 
-        return back()->with('success', 'Saved. New letters carry it from now on.');
+        return back()->with('success', 'Saved. Letters, agreements, receipts and statements carry it from now on.');
     }
 
     /** One's own signature; nobody can put in that of another. */

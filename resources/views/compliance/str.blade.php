@@ -103,7 +103,7 @@
                     <tr>
                         <td class="font-semibold" style="color:#4E5186;">{{ $s->reference_no }}</td>
                         <td>{{ $s->transaction_date->format('d/m/Y') }}</td>
-                        <td class="font-medium">{{ $s->client?->full_name ?? $s->complainant_name ?? '—' }}</td>
+                        <td><x-person :of="$s->client" :empty="$s->complainant_name ?? '—'" /></td>
                         <td>{{ $s->channel ?? '—' }}</td>
                         <td class="text-right font-semibold">TZS {{ number_format($s->amount, 2) }}</td>
                         <td class="text-xs text-gray-600 max-w-xs">{{ $s->reason }}</td>

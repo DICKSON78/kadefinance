@@ -16,7 +16,6 @@
 @endphp
 <x-page-head :title="$policy->number()" :subtitle="e($policy->product->name).' for '.e($policy->customer->name)" :backUrl="$quote ? route('ins.quotes') : route('ins.policies.index')">
     <x-slot:actions>
-        <span class="badge badge-{{ $policy->tone() }}">{{ $policy->stage() }}</span>
         <a href="{{ route('ins.policies.document', $policy) }}" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> {{ $quote ? 'Quotation' : 'Policy document' }}</a>
         @if($quote)
             <x-record-actions kind="ins-quotation" :record="$policy" labels />
@@ -49,6 +48,7 @@
         @endif
     </x-slot:actions>
 </x-page-head>
+<x-hero :of="$policy->customer" :title="$policy->customer->name" :over="$policy->product->name" :status="$policy->stage()" :tone="$policy->tone()" :facts="[['ph-hash', $policy->number()], ['ph-phone', $policy->customer->phone], ['ph-calendar-blank', $policy->starts_on?->format('d M Y').' to '.$policy->ends_on?->format('d M Y')]]" />
 
 @if($policy->status === 'Referred')
     <div class="notice notice-info mb-4"><span><strong>Waiting for a director.</strong> {{ implode('. ', $policy->referral ?? []) }}.</span></div>

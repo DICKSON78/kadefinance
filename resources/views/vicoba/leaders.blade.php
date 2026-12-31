@@ -23,7 +23,7 @@
     <tbody>
         @forelse($now as $term)
             @php $ends = $term->started_on->copy()->addMonths((int) $term->group->config['leader_months']); @endphp
-            <tr><td class="font-medium">{{ $term->member->name }}</td>@unless($chosen)<td>{{ $term->group->name }}</td>@endunless<td>{{ $term->role }}</td><td>{{ $term->started_on->format('d M Y') }}</td>
+            <tr><td><x-person :of="$term->member" /></td>@unless($chosen)<td>{{ $term->group->name }}</td>@endunless<td>{{ $term->role }}</td><td>{{ $term->started_on->format('d M Y') }}</td>
                 <td>{{ $ends->format('d M Y') }} @if($ends->isPast())<span class="badge badge-amber">Election due</span>@endif</td>
                 <td class="text-right"><form method="POST" action="{{ route('vicoba.leaders.appoint') }}" data-confirm="Take the post of {{ $term->role }} from {{ $term->member->name }}?">@csrf<input type="hidden" name="member_id" value="{{ $term->member_id }}"><input type="hidden" name="role" value="Member"><input type="hidden" name="day" value="{{ today()->toDateString() }}"><button type="submit" class="kade-btn kade-btn-outline kade-btn-xs"><i class="ph ph-flag-checkered"></i> End the term</button></form></td></tr>
         @empty
@@ -33,7 +33,7 @@
 </table></div></section>
 @if($before->isNotEmpty())
 <section class="card"><div class="card-header"><h2 class="font-semibold">Before</h2></div><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table"><thead><tr><th>Member</th>@unless($chosen)<th>Group</th>@endunless<th>Post</th><th>From</th><th>To</th></tr></thead>
-    <tbody>@foreach($before as $term)<tr><td>{{ $term->member?->name }}</td>@unless($chosen)<td>{{ $term->group->name }}</td>@endunless<td>{{ $term->role }}</td><td>{{ $term->started_on->format('d M Y') }}</td><td>{{ $term->ended_on->format('d M Y') }}</td></tr>@endforeach</tbody></table></div></section>
+    <tbody>@foreach($before as $term)<tr><td><x-person :of="$term->member" /></td>@unless($chosen)<td>{{ $term->group->name }}</td>@endunless<td>{{ $term->role }}</td><td>{{ $term->started_on->format('d M Y') }}</td><td>{{ $term->ended_on->format('d M Y') }}</td></tr>@endforeach</tbody></table></div></section>
 @endif
 
 <x-modal id="appoint" icon="ph-crown-simple" title="Give a post" subtitle="The one who held it before steps down"><form method="POST" action="{{ route('vicoba.leaders.appoint') }}" class="space-y-4">@csrf

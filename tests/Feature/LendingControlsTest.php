@@ -88,7 +88,7 @@ class LendingControlsTest extends TestCase
         $old->schedules()->get()->each(fn ($row) => $row->update(['start_date' => today()->addMonthsNoOverflow($row->installment_no - 1), 'due_date' => today()->addMonthsNoOverflow($row->installment_no)]));
         $owed = app(RepaymentService::class)->payoffAmount($old, today());
 
-        $form = ['product_id' => $old->product_id, 'client_id' => $old->client_id, 'tenor' => 3, 'refinances_loan_id' => $old->id];
+        $form = ['payout_method' => 'Cash', 'product_id' => $old->product_id, 'client_id' => $old->client_id, 'tenor' => 3, 'refinances_loan_id' => $old->id];
         $old->product->update(['min_duration' => 1, 'max_duration' => 12]);
         $this->actingAs($director)->post(route('loans.store'), ['applied_amount' => $owed, ...$form])->assertSessionHasErrors('refinances_loan_id');
         $this->post(route('loans.store'), ['applied_amount' => 500000, ...$form])->assertSessionHasNoErrors();
@@ -113,7 +113,7 @@ class LendingControlsTest extends TestCase
         $old->product->update(['min_duration' => 1, 'max_duration' => 12]);
 
         $this->actingAs($this->createStaff($this->institution, 'Director'))->post(route('loans.store'), [
-            'product_id' => $old->product_id, 'client_id' => $old->client_id, 'tenor' => 3, 'applied_amount' => 900000, 'refinances_loan_id' => $old->id,
+            'product_id' => $old->product_id, 'client_id' => $old->client_id, 'tenor' => 3, 'applied_amount' => 900000, 'payout_method' => 'Cash', 'refinances_loan_id' => $old->id,
         ])->assertSessionHasErrors('refinances_loan_id');
         $this->assertSame(1, Loan::count());
     }
@@ -141,7 +141,7 @@ class LendingControlsTest extends TestCase
         // A record they make is filed under their branch whatever the form says.
         $client = $here->client;
         $here->product->update(['min_duration' => 1, 'max_duration' => 12]);
-        $this->post(route('loans.store'), ['product_id' => $here->product_id, 'client_id' => $client->id, 'tenor' => 3, 'applied_amount' => 50000, 'branch_id' => $other->id]);
+        $this->post(route('loans.store'), ['product_id' => $here->product_id, 'client_id' => $client->id, 'tenor' => 3, 'applied_amount' => 50000, 'payout_method' => 'Cash', 'branch_id' => $other->id]);
         $this->assertSame($mine->id, Loan::latest('id')->first()->branch_id);
     }
 
@@ -195,7 +195,7 @@ class LendingControlsTest extends TestCase
         $payment = ['amount' => 1000, 'payment_date' => today()->toDateString()];
 
         $this->actingAs($this->createStaff($this->institution, 'Cashier'))->post(route('loans.repay', $loan), ['payment_method' => 'Cash', ...$payment])->assertSessionHasErrors('general');
-        $this->post(route('loans.repay', $loan), ['payment_method' => 'Bank', ...$payment])->assertSessionHasNoErrors();
+        $this->post(route('loans.repay', $loan), ['payment_method' => 'Bank', 'reference' => 'SLIP-'.uniqid(), ...$payment])->assertSessionHasNoErrors();
         $this->post(route('accounting.till.open'), ['opening_amount' => 0]);
         $this->post(route('loans.repay', $loan), ['payment_method' => 'Cash', ...$payment])->assertSessionHasNoErrors();
         $this->assertSame(2, LoanRepayment::count());

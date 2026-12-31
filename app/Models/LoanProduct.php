@@ -26,11 +26,11 @@ class LoanProduct extends Model
         'processing_fee_pct', 'insurance_pct', 'insurer_id',
         'penalty_rate', 'penalty_type',
         'grace_period_principal', 'grace_period_interest',
-        'requires_collateral', 'requires_guarantors', 'max_installment_share',
+        'requires_collateral', 'requires_guarantors', 'max_installment_share', 'gives', 'currency',
         'base_rate_id', 'rate_margin', 'installment_fee', 'installment_fee_pct',
         'pay_order', 'pay_order_late', 'pays_oldest_first', 'penalty_grace_days', 'round_to', 'day_count', 'broken_interest', 'prepay_pct', 'down_payment_pct', 'deposit_pct',
         'min_cover', 'own_savings_pct', 'guaranteed_pct', 'cooling_days', 'is_only_loan', 'cycle_limits',
-        'loan_category_id', 'min_score', 'bureau_days', 'is_from_sales', 'sales_share', 'sales_near_pct', 'sales_breach_pct',
+        'loan_category_id', 'min_score', 'bureau_days', 'papers', 'is_from_sales', 'sales_share', 'sales_near_pct', 'sales_breach_pct',
         'coa_loan_receivable', 'coa_interest_income', 'coa_fee_income',
         'coa_penalty_income', 'coa_cash_account',
         'is_active', 'institution_id', 'branch_id', 'created_by',
@@ -43,6 +43,7 @@ class LoanProduct extends Model
         'is_only_loan' => 'boolean',
         'is_from_sales' => 'boolean',
         'cycle_limits' => 'array',
+        'papers' => 'array',
         'is_active' => 'boolean',
     ];
 

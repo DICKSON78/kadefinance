@@ -31,7 +31,7 @@
         <tbody>
             @forelse($members as $member)
                 <tr>
-                    <td><a href="{{ route('vicoba.passbook', $member->id) }}" class="font-semibold text-[#4E5186] hover:underline">{{ $member->name }}</a><span class="block text-xs text-gray-500">{{ $member->member_no }}@unless($member->is_active), {{ $member->left_at ? 'left '.$member->left_at->format('d M Y') : 'inactive' }}@endunless</span></td>
+                    <td><x-person :of="$member" :href="route('vicoba.passbook', $member->id)" :sub="$member->member_no.($member->is_active ? '' : ', '.($member->left_at ? 'left '.$member->left_at->format('d M Y') : 'inactive'))" /></td>
                     @unless($chosen)<td><a href="{{ route('vicoba.show', $member->group) }}" class="hover:underline">{{ $member->group->name }}</a></td>@endunless
                     <td>{{ $member->client?->phone }}</td><td>{{ $member->role === 'Member' ? '' : $member->role }}</td>
                     <td class="text-right tabular-nums">{{ number_format($member->share_capital) }}</td><td class="text-right tabular-nums">{{ number_format($member->social_fund) }}</td>

@@ -34,8 +34,7 @@
                 @forelse($loans as $row)
                     @php $loan = $row['loan']; @endphp
                     <tr>
-                        <td><span class="font-medium">{{ $loan->client?->full_name }}</span>
-                            <span class="block text-xs text-gray-600"><a href="{{ route('loans.show', $loan) }}" class="text-[#4E5186] hover:underline">{{ $loan->loan_no }}</a>@if($loan->client?->phone), <a href="tel:{{ $loan->client->phone }}" class="hover:underline">{{ $loan->client->phone }}</a>@endif</span></td>
+                        <td><x-person :of="$loan->client" :href="route('loans.show', $loan)" :sub="$loan->loan_no">@if($loan->client?->phone)<a href="tel:{{ $loan->client->phone }}" class="block text-xs text-gray-600 hover:underline">{{ $loan->client->phone }}</a>@endif</x-person></td>
                         <td class="text-right"><span class="badge badge-{{ $row['days'] > 30 ? 'red' : 'amber' }}">{{ $row['days'] }}</span></td>
                         <td class="text-right tabular-nums font-semibold">{{ number_format($row['amount']) }}</td>
                         <td class="!whitespace-normal min-w-56">@if($row['last'])<span class="text-xs text-gray-600">{{ $row['last']->strategy }}, {{ $row['last']->last_action_date?->format('d M') }}</span><span class="block">{{ Str::limit($row['last']->last_action_note, 90) }}</span>@else<span class="text-gray-600">Never</span>@endif</td>

@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Collateral;
 use App\Models\CollateralSale;
 use App\Models\CollateralShortfall;
+use App\Models\Document;
 use App\Models\Loan;
 use App\Models\Security;
 use App\Services\CollateralCover;
@@ -13,6 +14,7 @@ use App\Services\Securities;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -77,7 +79,7 @@ class CollateralController extends Controller
 
     public function index(Request $request): View
     {
-        $collaterals = Collateral::with(['loan.client', 'type', 'security'])
+        $collaterals = Collateral::with(['loan.client', 'type', 'security', 'documents'])
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
             ->searched($request->query('search'))
             ->orderByDesc('id')->listing(search: false);
@@ -105,7 +107,12 @@ class CollateralController extends Controller
             'value' => ['required', 'numeric', 'min:1'],
             'valuation_date' => ['nullable', 'date', 'before_or_equal:today'],
             'document_ref' => ['nullable', 'string', 'max:255'],
+            'photos' => ['nullable', 'array', 'max:5'],
+            'photos.*' => Document::fileRules(),
+            'paper' => ['nullable', ...Document::fileRules()],
         ]);
+        $photos = Arr::pull($data, 'photos') ?? [];
+        $paper = Arr::pull($data, 'paper');
 
         $collateral = $loan->collaterals()->create($data + [
             'status' => 'Active',
@@ -113,6 +120,12 @@ class CollateralController extends Controller
             'branch_id' => $loan->branch_id,
             'created_by' => Auth::id(),
         ]);
+        foreach ($photos as $photo) {
+            Document::attach($collateral, $photo, 'Photo of the item');
+        }
+        if ($paper) {
+            Document::attach($collateral, $paper, 'Collateral document');
+        }
         $this->audit($loan, 'COLLATERAL_ADD', 'Collateral registered: '.$collateral->description);
         $this->cover->look($loan);
 

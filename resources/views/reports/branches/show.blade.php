@@ -25,16 +25,8 @@
 @include('reports.branches._filters')
 
 <div class="space-y-4">
-    <div class="hero-card flex flex-wrap items-center gap-5">
-        <div class="hero-avatar"><i class="ph ph-buildings"></i></div>
-        <div class="flex-1 min-w-0">
-            <h2 class="hero-title">{{ $row['name'] }}</h2>
-            <div class="hero-meta">
-                <span><i class="ph ph-map-pin"></i> {{ $row['region'] ?? 'Region not recorded' }}</span>
-                <span><i class="ph ph-identification-badge"></i> {{ number_format($f['staff']) }} staff</span>
-                @if($f['waiting'] > 0)<span><i class="ph ph-tray"></i> {{ number_format($f['waiting']) }} applications waiting</span>@endif
-            </div>
-        </div>
+    <x-hero :title="$row['name']" icon="ph-buildings" over="Branch"
+        :facts="[['ph-map-pin', $row['region'] ?? 'Region not recorded'], ['ph-identification-badge', number_format($f['staff']).' staff'], ['ph-tray', $f['waiting'] > 0 ? number_format($f['waiting']).' applications waiting' : null]]">
         <div class="text-right">
             @if($row['rank'])
                 <p class="text-2xl font-semibold">#{{ $row['rank'] }} <span class="text-sm font-normal">of {{ $ranked->count() }}</span></p>
@@ -43,7 +35,7 @@
                 <p class="text-sm">Not ranked: {{ $row['active'] ? 'no activity' : 'inactive' }}</p>
             @endif
         </div>
-    </div>
+    </x-hero>
 
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <x-stat-card icon="ph-trend-up" label="Income" :value="Money::short($f['income'])" :hint2="$versus('income')" />

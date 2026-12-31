@@ -4,13 +4,14 @@
 
 @section('content')
 @php
+    $fx = fn ($amount, ?float $rate = null): string => $loan->isForeign() ? $loan->say($amount, $rate).'. ' : '';
     $badges = ['Pending' => 'amber', 'Approved' => 'blue', 'Disbursed' => 'brand', 'Active' => 'green', 'Paid' => 'green', 'Rejected' => 'red', 'Written_Off' => 'gray'];
     $tabs = [
         'details' => ['Loan details', 'ph-info', null],
+        'documents' => ['Papers', 'ph-folder-open', $papers ? collect($papers)->whereIn('state', ['accepted', 'waiting'])->count().'/'.count($papers) : $loan->documents->count()],
         'schedule' => ['Repayment schedule', 'ph-invoice', $loan->schedules->count()],
         'payments' => ['Payments', 'ph-money-wavy', $loan->repayments->count()],
         'follow' => ['Follow-up', 'ph-phone-call', $loan->followUps->count()],
-        'documents' => ['Documents', 'ph-folder-open', $loan->documents->count()],
         'security' => ['Guarantors and collateral', 'ph-shield-check', collect([$loan->guarantor1, $loan->guarantor2])->filter()->count() + $loan->coBorrowers->count() + $held->count() + $loan->guarantees->count()],
     ];
     $isOpen = in_array($loan->status, ['Disbursed', 'Active'], true);
@@ -37,10 +38,9 @@
             </button>
         @endif
         @include('loans._more')
+        @if($loan->status !== 'Rejected')<button type="button" class="kade-btn kade-btn-outline" data-look="pdf" data-look-url="{{ route('loans.agreement', $loan) }}" data-look-name="Agreement {{ $loan->loan_no }}"><i class="ph ph-eye"></i> Agreement</button>@endif
         @if(in_array($loan->status, ['Disbursed','Active']))
-            <a href="{{ route('loans.agreement', $loan) }}" class="kade-btn kade-btn-outline" target="_blank">
-                <i class="ph ph-file-pdf"></i> Loan Agreement
-            </a>
+            
             @can('loans.restructure')
             <button type="button" onclick="openModal('pauseModal')" class="kade-btn kade-btn-outline"><i class="ph ph-pause-circle"></i> Pause payments</button>
             <a href="{{ route('loans.restructures', $loan) }}" class="kade-btn kade-btn-outline">
@@ -65,21 +65,12 @@
             </div>
         </div>
 
-        <div class="hero-card mb-4">
-            <div class="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-                <div class="hero-avatar"><i class="ph ph-invoice"></i></div>
-                <div class="flex-1 min-w-0">
-                    <h1 class="hero-title">{{ $loan->client?->full_name ?? $loan->loan_no }}</h1>
-                    <div class="hero-meta">
-                        <span><i class="ph ph-hash"></i> {{ $loan->loan_no }}</span>
-                        <span><i class="ph ph-package"></i> {{ $loan->product?->name ?? '—' }}</span>
-                        <span><i class="ph ph-calendar-blank"></i> Applied {{ $loan->application_date?->format('d M Y') }}</span>
-                    </div>
-                </div>
-                <span class="badge badge-{{ $badges[$loan->status] ?? 'gray' }}">{{ str_replace('_', ' ', $loan->status) }}</span>
-            </div>
-        </div>
+        <x-hero :of="$loan->client" level="1" :title="$loan->client?->full_name ?? $loan->loan_no" :over="$loan->product?->name" :status="str_replace('_', ' ', $loan->status)" :tone="$badges[$loan->status] ?? 'gray'"
+            :facts="[['ph-hash', $loan->loan_no], ['ph-identification-card', $loan->client?->client_no], ['ph-phone', $loan->client?->phone], ['ph-calendar-blank', 'Applied '.$loan->application_date?->format('d M Y')]]" />
 
+        @if($needsStamp)
+            <div class="notice notice-warning mb-4 flex-wrap justify-between"><span><strong>The company stamp is not uploaded.</strong> This loan cannot be approved or paid out until it is.</span>@can('settings.manage')<a href="{{ route('letters.letterhead') }}" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-seal-check"></i> Upload the stamp</a>@endcan</div>
+        @endif
         @if($loan->status === 'Written_Off')
             <div class="notice notice-warning mb-4"><span><strong>Written off on {{ $loan->written_off_at?->format('d M Y') }}.</strong> {{ rtrim((string) $loan->write_off_reason, '. ') }}. The borrower still owes TZS {{ number_format($payoff) }}; TZS {{ number_format($loan->recoveries->whereNull('reversed_at')->sum('amount')) }} has come in since.</span></div>
         @endif
@@ -115,10 +106,10 @@
         @endif
 
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-            <x-stat-card icon="ph-tray" label="Applied" value="TZS {{ number_format($loan->applied_amount) }}" :hint2="$loan->application_date?->format('d M Y')" />
-            <x-stat-card icon="ph-hand-deposit" label="Disbursed" value="TZS {{ number_format($notPaidOut ? 0 : $loan->disbursed_amount) }}" :hint2="$notPaidOut ? 'Not paid out yet' : $loan->disbursement_date?->format('d M Y')" />
+            <x-stat-card icon="ph-tray" label="Applied" value="TZS {{ number_format($loan->applied_amount) }}" :hint2="$fx($loan->applied_amount, $loan->rateAtPayout()).$loan->application_date?->format('d M Y')" />
+            <x-stat-card icon="ph-hand-deposit" label="Disbursed" value="TZS {{ number_format($notPaidOut ? 0 : $loan->disbursed_amount) }}" :hint2="$notPaidOut ? 'Not paid out yet' : $fx($loan->disbursed_amount, $loan->rateAtPayout()).$loan->disbursement_date?->format('d M Y')" />
             <x-stat-card icon="ph-check-circle" label="Paid" value="TZS {{ number_format($loan->totalPaid) }}" :hint2="\App\Support\Money::share($loan->totalPaid, $loan->totalPaid + $loan->outstandingBalance, 'of the whole loan')" />
-            <x-stat-card icon="ph-scales" label="{{ $notPaidOut ? 'To be repaid' : ($loan->status === 'Written_Off' ? 'Still owed' : 'Outstanding') }}" value="TZS {{ number_format($loan->status === 'Written_Off' ? $payoff : $loan->outstandingBalance) }}" :hint2="$loan->maturity_date ? 'Ends '.$loan->maturity_date->format('d M Y') : 'Principal and interest'" />
+            <x-stat-card icon="ph-scales" label="{{ $notPaidOut ? 'To be repaid' : ($loan->status === 'Written_Off' ? 'Still owed' : 'Outstanding') }}" value="TZS {{ number_format($loan->status === 'Written_Off' ? $payoff : $loan->outstandingBalance) }}" :hint2="$fx($loan->status === 'Written_Off' ? $payoff : $loan->outstandingBalance).($loan->maturity_date ? 'Ends '.$loan->maturity_date->format('d M Y') : 'Principal and interest')" />
         </div>
     </div>
 
@@ -136,6 +127,7 @@
             $capacity = $loan->monthlyCapacity();
             $perMonth = $loan->monthlyInstallment();
         @endphp
+        @includeWhen($loan->givesGoods(), 'loans._goods')
         <div class="card-columns">
             <div>
                 <x-section icon="ph-percent" title="Terms">
@@ -162,6 +154,7 @@
                     <x-show-row icon="ph-calendar-check" tone="green" label="Application date" value="{{ $loan->application_date?->format('d M Y') }}" />
                     <x-show-row icon="ph-calendar-dot" tone="blue" label="Disbursement date" value="{{ $loan->disbursement_date?->format('d M Y') ?? '—' }}" />
                     <x-show-row icon="ph-flag-checkered" tone="amber" label="Maturity date" value="{{ $loan->maturity_date?->format('d M Y') ?? '—' }}" />
+                    @if($loan->isForeign())<x-show-row icon="ph-currency-circle-dollar" tone="blue" label="Currency" :flag="$loan->currency" value="{{ $loan->currency }}, at TZS {{ number_format((float) $loan->fx_rate, 2) }}" />@endif
                     <x-show-row icon="ph-receipt" tone="red" label="Processing fee" value="TZS {{ number_format($loan->processing_fee) }}" />
                     <x-show-row icon="ph-shield-check" tone="gold" label="Insurance fee" value="TZS {{ number_format($loan->insurance_fee) }}" />
                     @foreach($loan->charges as $charge)
@@ -170,7 +163,7 @@
                     @if($loan->insurance_fee > 0)
                         <x-show-row icon="ph-umbrella" tone="blue" label="Covered by" value="{{ $loan->insurer?->name ?? 'Own cover' }}" />
                     @endif
-                    <x-show-row icon="ph-hand-deposit" tone="green" label="{{ $loan->disbursement_date ? 'Handed to the borrower' : 'To be handed over' }}" value="TZS {{ number_format(($loan->disbursed_amount ?? $loan->approved_amount ?? $loan->applied_amount) - $loan->deductions()) }}" />
+                    <x-show-row icon="ph-hand-deposit" tone="green" label="{{ $loan->givesGoods() ? ($loan->disbursement_date ? 'Paid to the seller' : 'To be paid to the seller') : ($loan->disbursement_date ? 'Handed to the borrower' : 'To be handed over') }}" value="TZS {{ number_format(($loan->disbursed_amount ?? $loan->approved_amount ?? $loan->applied_amount) - $loan->deductions()) }}" />
                     <x-show-row icon="ph-user-circle" tone="gray" label="Loan officer" value="{{ $loan->loanOfficer?->name ?? $loan->loanOfficer?->email ?? '—' }}" />
                     @if($loan->originator)
                         <x-show-row icon="ph-megaphone-simple" tone="gold" label="Brought by" :value="e($loan->originator->name).((float) $loan->originator_commission > 0 ? ', commission TZS '.number_format($loan->originator_commission) : '')" />
@@ -192,7 +185,7 @@
                 <x-section icon="ph-user-list" title="Borrower and payout">
                     <x-show-row icon="ph-users-three" tone="brand" label="Borrowing as" :value="$loan->client_type === 'group' ? 'Member of '.e($loan->group?->name ?? 'a group') : 'Individual'" />
                     <x-show-row icon="ph-tag" tone="gold" label="Sector" :value="e($loan->sector?->name) ?: '—'" />
-                    <x-show-row icon="ph-hand-deposit" tone="green" label="Pay the loan by" :value="e(implode(', ', array_filter([str_replace('_', ' ', (string) $loan->payout_method), $loan->payout_account]))) ?: '—'" />
+                    <x-show-row icon="ph-hand-deposit" tone="green" :label="$loan->givesGoods() ? 'The seller is paid by' : 'Pay the loan by'" :value="e(implode(', ', array_filter([$loan->payout_provider ? \App\Support\MoneyPlaces::name($loan->payout_method, $loan->payout_provider) : str_replace('_', ' ', (string) $loan->payout_method), $loan->payout_account, $loan->payout_name]))) ?: '—'" />
                     <x-show-row icon="ph-buildings" tone="gray" label="Branch" :value="e($loan->branch?->name) ?: '—'" />
                 </x-section>
             </div>
@@ -238,7 +231,7 @@
                             <tr>
                                 <td>{{ $repay->payment_date?->format('d M Y') }}</td>
                                 <td class="text-gray-500">{{ $repay->payment_no }}</td>
-                                <td>{{ str_replace('_', ' ', $repay->payment_method) }}</td>
+                                <td>{{ str_replace('_', ' ', $repay->payment_method) }}@if($repay->reference)<small class="block text-gray-600">{{ $repay->reference }}</small>@endif</td>
                                 <td class="text-right tabular-nums">{{ number_format($repay->principal) }}</td>
                                 <td class="text-right tabular-nums">{{ number_format($repay->interest) }}</td>
                                 <td class="text-right tabular-nums">{{ number_format($repay->penalty) }}</td>
@@ -248,6 +241,7 @@
                                         <span class="badge badge-red" title="{{ $repay->reversal_reason }}">Reversed</span>
                                     @else
                                         <span class="badge badge-green">Paid</span>
+                                        <button type="button" class="kade-btn kade-btn-outline kade-btn-xs ml-1" data-look="pdf" data-look-url="{{ route('loans.repayments.receipt', $repay) }}" data-look-name="Receipt {{ $repay->payment_no }}"><i class="ph ph-printer"></i> Receipt</button>
                                         @if($repay->state_before && $repay->payment_method !== 'Top_Up' && in_array($loan->status, ['Disbursed', 'Active', 'Paid']) && auth()->user()->can('loans.reverse'))
                                             <button type="button" onclick="reversePayment(@js(route('loans.repayments.reverse', $repay)), @js('Reverse '.$repay->payment_no), @js('TZS '.number_format($repay->amount).' of '.$repay->payment_date?->format('d M Y').'.'.($repay->sequence < $lastSequence ? ' The payments after it are counted again by themselves.' : '')))" class="kade-btn kade-btn-outline kade-btn-xs ml-1">Reverse</button>
                                             @if(in_array($repay->payment_method, ['Bank', 'Mobile_Money', 'Clickpesa'], true))<button type="button" class="kade-btn kade-btn-outline kade-btn-xs" title="The bank or phone company took it back" onclick="document.querySelector('#takenBackModal form').action = @js(route('loans.chargeback', $repay)); document.getElementById('b_amount').value = {{ (float) $repay->amount }}; openModal('takenBackModal')">Taken back</button>@endif
@@ -264,7 +258,7 @@
         </section>
     </div>
 
-    @if($loan->recoveries->isNotEmpty() || $loan->pauses->isNotEmpty() || $loan->payouts->isNotEmpty() || $loan->adjustments->isNotEmpty() || $loan->cheques->isNotEmpty() || $loan->standingOrders->isNotEmpty())
+    @if($loan->sendings->isNotEmpty() || $loan->recoveries->isNotEmpty() || $loan->pauses->isNotEmpty() || $loan->payouts->isNotEmpty() || $loan->adjustments->isNotEmpty() || $loan->cheques->isNotEmpty() || $loan->standingOrders->isNotEmpty())
     <div x-show="tab === 'payments'" x-cloak class="mt-4 space-y-4">
         @include('loans._changes')
         @if($loan->recoveries->isNotEmpty())
@@ -273,7 +267,7 @@
             <div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
                 <thead><tr><th>Date</th><th>Receipt</th><th>Paid by</th><th>Notes</th><th class="text-right">Amount</th><th>Status</th></tr></thead>
                 <tbody>@foreach($loan->recoveries as $recovery)
-                    <tr><td>{{ $recovery->paid_on->format('d M Y') }}</td><td class="text-gray-600">{{ $recovery->receipt_no }}</td><td>{{ str_replace('_', ' ', $recovery->payment_method) }}</td><td>{{ $recovery->notes ?? '—' }}</td><td class="text-right tabular-nums font-semibold">{{ number_format($recovery->amount) }}</td>
+                    <tr><td>{{ $recovery->paid_on->format('d M Y') }}</td><td class="text-gray-600">{{ $recovery->receipt_no }}</td><td>{{ str_replace('_', ' ', $recovery->payment_method) }}</td><td>{{ implode('. ', array_filter([$recovery->reference, $recovery->notes])) ?: '—' }}</td><td class="text-right tabular-nums font-semibold">{{ number_format($recovery->amount) }}</td>
                         <td>@if($recovery->reversed_at)<span class="badge badge-red" title="{{ $recovery->reversal_reason }}">Reversed</span>@else<span class="badge badge-green">Paid</span>@can('loans.reverse') <button type="button" class="kade-btn kade-btn-outline kade-btn-xs ml-1" onclick="reversePayment(@js(route('loans.recoveries.reverse', $recovery)), @js('Reverse '.$recovery->receipt_no), @js('TZS '.number_format($recovery->amount).' leaves the income again.'))">Reverse</button>@endcan @endif</td></tr>
                 @endforeach</tbody>
             </table></div>
@@ -322,9 +316,7 @@
     </div>
 
     <div role="tabpanel" id="panel-documents" aria-labelledby="tab-documents" x-show="tab === 'documents'" x-cloak>
-        @include('letters._list', ['letters' => $loan->letters, 'templates' => $letterTemplates, 'client' => $loan->client])
-        <x-extra-forms kind="loan" :record="$loan" />
-        @include('partials.documents', ['kind' => 'loan', 'owner' => $loan, 'types' => \App\Models\Document::LOAN_TYPES, 'canAdd' => auth()->user()->can('loans.apply'), 'canDelete' => $loan->status === 'Pending' && auth()->user()->can('loans.apply')])
+        @include('loans._papers')
     </div>
 
     <div role="tabpanel" id="panel-security" aria-labelledby="tab-security" x-show="tab === 'security'" x-cloak>
@@ -350,7 +342,7 @@
 
 @can('loans.disburse')
 <!-- Disburse modal -->
-<x-modal id="disburseModal" icon="ph-money-wavy" title="Disburse Loan" subtitle="Confirm the disbursement details">
+<x-modal id="disburseModal" size="lg" icon="ph-money-wavy" title="Disburse Loan" subtitle="{{ $loan->givesGoods() ? 'The money goes to '.$loan->vendor?->name.', not to the borrower' : 'Confirm the disbursement details' }}">
     <form action="{{ route('loans.disburse', $loan) }}" method="POST" class="space-y-4">
         @csrf
         <p class="text-sm text-gray-500">
@@ -361,15 +353,12 @@
             <label class="form-label">Disbursement Date</label>
             <x-form.input type="date" name="disbursement_date" value="{{ now()->toDateString() }}" required/>
         </div>
-        <div>
-            <label class="form-label">Paid Out Through</label>
-            <x-form.select name="payment_method" required>
-                <option value="Cash">Cash</option>
-                <option value="Bank">Bank</option>
-                <option value="Mobile_Money">Mobile Money</option>
-            </x-form.select>
-        </div>
-        <x-field label="First installment on" name="first_due_on" hint="Empty for one {{ $loan->tenor_unit === 'weeks' ? 'week' : 'month' }} after the payout"><x-form.input type="date" id="first_due_on" name="first_due_on" min="{{ today()->addDay()->toDateString() }}" /></x-field>
+        @include('loans._place_fields', ['id' => 'pay'])
+        @if($papersToPay)
+            <div class="notice notice-warning"><span><strong>Papers still missing:</strong> {{ implode('; ', $papersToPay) }}.{{ auth()->user()->isAdministrator() ? '' : ' Add them first, or ask a director.' }}</span></div>
+            @if(auth()->user()->isAdministrator())<x-field label="Why it is paid out without them" name="papers_note"><x-form.input id="papers_note" name="papers_note" maxlength="255" value="{{ old('papers_note') }}" /></x-field>@endif
+        @endif
+        <x-field label="First installment on" name="first_due_on" hint="Empty for one {{ \App\Support\LoanPeriods::one($loan->tenor_unit) }} after the payout"><x-form.input type="date" id="first_due_on" name="first_due_on" min="{{ today()->addDay()->toDateString() }}" /></x-field>
         @if($partners->isNotEmpty())
         <div class="grid sm:grid-cols-[1fr_8rem] gap-4" x-data="{ share: '' }">
             <x-field label="Lend together with" name="funding_partner_id"><x-form.select id="funding_partner_id" name="funding_partner_id" @change="share = $event.target.selectedOptions[0].dataset.share ?? ''"><option value="">Our own money only</option>@foreach($partners as $partner)<option value="{{ $partner->id }}" data-share="{{ (float) $partner->share_percent }}">{{ $partner->name }}</option>@endforeach</x-form.select></x-field>
@@ -388,12 +377,12 @@
 @can('loans.repay')
 <!-- Repay modal -->
 @php $isLost = $loan->status === 'Written_Off'; @endphp
-<x-modal id="repayModal" icon="ph-money-wavy" title="{{ $isLost ? 'Money recovered' : 'Receive Payment' }}" subtitle="{{ $isLost ? 'Still owed: TZS '.number_format($payoff).'. The loan stays written off, and this counts as income.' : 'Amount to clear the loan today (interest to date and penalties included): TZS '.number_format($payoff) }}">
-    <form action="{{ route('loans.repay', $loan) }}" method="POST" class="space-y-4">
+<x-modal id="repayModal" size="lg" icon="ph-money-wavy" title="{{ $isLost ? 'Money recovered' : 'Receive Payment' }}" subtitle="{{ $isLost ? 'Still owed: TZS '.number_format($payoff).'. The loan stays written off, and this counts as income.' : 'Amount to clear the loan today (interest to date and penalties included): TZS '.number_format($payoff) }}">
+    <form action="{{ route('loans.repay', $loan) }}" method="POST" class="space-y-4" x-data="{ method: @js(old('payment_method', 'Cash')) }">
         @csrf
         <div>
             <label class="form-label">Amount (TZS)</label>
-            <x-form.input type="number" name="amount" min="1" required placeholder="0"/>
+            <x-fx-amount :loan="$loan" id="repay_amount" />
         </div>
         <div>
             <label class="form-label">Payment Date</label>
@@ -401,12 +390,15 @@
         </div>
         <div>
             <label class="form-label">Payment Method</label>
-            <x-form.select name="payment_method" required>
+            <x-form.select name="payment_method" x-model="method" required>
                 <option value="Cash">Cash</option>
                 <option value="Bank">Bank (Transfer/Deposit)</option>
                 <option value="Mobile_Money">Mobile (M-Pesa/Tigo Pesa/Airtel)</option>
                 @unless($isLost)<option value="Clickpesa">Mobile Money Push (Clickpesa)</option>@endunless
             </x-form.select>
+        </div>
+        <div x-show="['Bank', 'Mobile_Money'].includes(method)" x-cloak>
+            <x-field label="Reference number" name="reference" required hint="On the bank slip or in the phone message. The same number is not taken twice."><x-form.input id="reference" name="reference" maxlength="100" value="{{ old('reference') }}" ::required="['Bank', 'Mobile_Money'].includes(method)" ::disabled="! ['Bank', 'Mobile_Money'].includes(method)" /></x-field>
         </div>
         @unless($isLost)
         <div>
@@ -419,7 +411,7 @@
         @endunless
         <div>
             <label class="form-label">Notes</label>
-            <x-form.input type="text" name="notes" placeholder="Reference..."/>
+            <x-form.input type="text" name="notes"/>
         </div>
         <div class="flex items-center justify-end gap-3">
             <button type="button" onclick="closeModal('repayModal')" class="kade-btn kade-btn-outline">Cancel</button>
@@ -476,7 +468,7 @@
             @endforeach
         </ul>
         <x-field label="Amount to approve (TZS)" name="approved_amount" required hint="{{ $mayApprove === null ? 'You may approve less than was asked for.' : 'Your limit is TZS '.number_format($mayApprove).'.' }}">
-            <x-form.input type="number" id="approved_amount" name="approved_amount" min="1000" max="{{ (float) $loan->applied_amount }}" step="any" value="{{ old('approved_amount', (float) $loan->applied_amount) }}" required/>
+            <x-fx-amount :loan="$loan" id="approved_amount" name="approved_amount" min="1000" :max="(float) $loan->applied_amount" :value="old('approved_amount', (float) $loan->applied_amount)" />
         </x-field>
         <x-field label="{{ $overLimit ? 'Reason for approving above the limit' : 'Note' }}" name="approval_note" :required="$overLimit">
             <x-form.textarea id="approval_note" name="approval_note" rows="2" maxlength="255" :required="$overLimit">{{ old('approval_note') }}</x-form.textarea>
@@ -541,8 +533,8 @@
 @endif
 
 @can('loans.apply')
-<x-modal id="collateralModal" icon="ph-warehouse" title="Add Collateral" subtitle="Recorded in the collateral register">
-    <form action="{{ route('loans.collaterals.store', $loan) }}" method="POST" class="space-y-4">
+<x-modal id="collateralModal" size="lg" icon="ph-warehouse" title="Add Collateral" subtitle="Recorded in the collateral register">
+    <form action="{{ route('loans.collaterals.store', $loan) }}" method="POST" enctype="multipart/form-data" class="space-y-4">
         @csrf
         <div>
             <label class="form-label">Type</label>
@@ -567,6 +559,11 @@
         <div>
             <label class="form-label">Document Reference</label>
             <x-form.input type="text" name="document_ref" placeholder="Title deed or registration number"/>
+        </div>
+        <x-paper-drop name="photos[]" label="Photos of the item" />
+        <div>
+            <label class="form-label">Title deed or registration card</label>
+            <x-paper-drop name="paper" label="The paper itself" :multiple="false" />
         </div>
         <div class="flex items-center justify-end gap-3">
             <button type="button" onclick="closeModal('collateralModal')" class="kade-btn kade-btn-outline">Cancel</button>

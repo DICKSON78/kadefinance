@@ -23,7 +23,7 @@
         <thead><tr><th>Loan</th><th>Borrower</th><th>Written off</th><th>Officer</th><th class="num">Owed then</th><th class="num">Recovered</th><th class="num">Still owed</th></tr></thead>
         <tbody>
             @forelse($loans as $row)
-                <tr><td><a href="{{ route('loans.show', $row['loan']) }}" class="font-medium text-[#4E5186] hover:underline">{{ $row['loan']->loan_no }}</a></td><td>{{ $row['loan']->client?->full_name }}</td><td>{{ $row['loan']->written_off_at?->format('d M Y') }}</td><td>{{ $row['loan']->loanOfficer?->name ?? '—' }}</td>
+                <tr><td><a href="{{ route('loans.show', $row['loan']) }}" class="font-medium text-[#4E5186] hover:underline">{{ $row['loan']->loan_no }}</a></td><td><x-person :of="$row['loan']->client" /></td><td>{{ $row['loan']->written_off_at?->format('d M Y') }}</td><td>{{ $row['loan']->loanOfficer?->name ?? '—' }}</td>
                     <td class="num">{{ number_format($row['owed']) }}</td><td class="num">{{ number_format($row['recovered']) }}</td><td class="num font-semibold">{{ number_format(max(0, $row['owed'] - $row['recovered'])) }}</td></tr>
             @empty
                 <tr><td colspan="7"><x-empty icon="ph-eraser" title="No loan is written off" subtitle="When one is, money that still comes in is followed here." /></td></tr>

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\Charge;
 use App\Models\Client;
+use App\Models\Document;
 use App\Models\Lead;
 use App\Models\LetterTemplate;
 use App\Models\Loan;
@@ -12,12 +13,14 @@ use App\Models\Survey;
 use App\Services\Campaigns;
 use App\Services\ClientStatement;
 use App\Services\CreditBureau;
+use App\Services\IdentityRegister;
 use App\Services\Mailings;
 use App\Services\RecordKeeper;
 use App\Services\SubscriptionService;
 use App\Services\Webhooks;
 use App\Support\ApiShape;
 use App\Support\ClientFields;
+use App\Support\Identity;
 use App\Support\Locations;
 use App\Support\Pictures;
 use App\Support\ReportPeriod;
@@ -65,8 +68,10 @@ class ClientController extends Controller
     public function store(Request $request)
     {
         app(SubscriptionService::class)->ensureCapacity(Tenant::institution(), 'clients_limit');
+        $papers = $request->validate(Document::registrationRules())['papers'] ?? [];
         $data = $this->validated($request);
         $data = $this->applyConsent($data);
+        $samePhone = Identity::clientWithPhone($data['phone']);
 
         // Generate client number
         $institution = Tenant::institution();
@@ -75,6 +80,7 @@ class ClientController extends Controller
         $data['registered_by'] = Auth::id();
 
         $client = Client::create($data);
+        Document::attachAll($client, $papers);
 
         AuditLog::create([
             'user_id' => Auth::id(),
@@ -96,7 +102,7 @@ class ClientController extends Controller
         }
 
         return redirect()->route('clients.show', $client)
-            ->with('success', 'Client '.$client->full_name.' registered successfully.');
+            ->with('success', 'Client '.$client->full_name.' registered successfully.'.($samePhone ? " Note: {$samePhone->full_name} ({$samePhone->client_no}) has the same phone number." : ''));
     }
 
     public function photo(Client $client): StreamedResponse
@@ -109,7 +115,7 @@ class ClientController extends Controller
     public function show(Client $client)
     {
         $client->load([
-            'sharedLoans.client', 'family.asClient', 'checks.author', 'bureauReports', 'letters.author', 'fees.charge',
+            'sharedLoans.client', 'family.asClient', 'checks.author', 'identityLookups.author', 'bureauReports', 'letters.author', 'fees.charge',
             'loans' => fn ($q) => $q->with('nextInstallment')->orderByDesc('id'),
             'savingsAccounts',
             'groups',
@@ -128,7 +134,7 @@ class ClientController extends Controller
         $daysLate = (int) $client->loans->max(fn (Loan $loan) => $loan->daysOverdue());
         $surveys = Survey::where('is_active', true)->orderBy('name')->get()->filter(fn (Survey $survey) => $survey->isOpen());
 
-        return view('clients.show', compact('client', 'totalLoans', 'outstanding', 'daysLate', 'surveys') + ['letterTemplates' => LetterTemplate::where('is_active', true)->where('about', 'client')->orderBy('name')->get(['id', 'name']), 'clientCharges' => Charge::where('is_active', true)->where('module', 'client')->orderBy('name')->get(), 'bureauConnected' => CreditBureau::isConnected((int) $client->institution_id)]);
+        return view('clients.show', compact('client', 'totalLoans', 'outstanding', 'daysLate', 'surveys') + ['letterTemplates' => LetterTemplate::where('is_active', true)->where('about', 'client')->orderBy('name')->get(['id', 'name']), 'clientCharges' => Charge::where('is_active', true)->where('module', 'client')->orderBy('name')->get(), 'registerConnected' => IdentityRegister::isConnected((int) $client->institution_id), 'bureauConnected' => CreditBureau::isConnected((int) $client->institution_id)]);
     }
 
     /** Every movement between two dates, on the screen or as a PDF. */
@@ -156,28 +162,21 @@ class ClientController extends Controller
 
     public function edit(Client $client)
     {
-        return view('clients.edit', compact('client'));
+        return view('clients.edit', ['client' => $client->load('documents')]);
     }
 
     public function update(Request $request, Client $client)
     {
-        $data = $this->validated($request);
+        $papers = $request->validate(Document::registrationRules())['papers'] ?? [];
+        $data = $this->validated($request, $client);
         $data = $this->applyConsent($data);
         if ($request->user()->can('settings.manage')) {
             $data += $request->validate(['loan_limit' => ['nullable', 'numeric', 'min:0']]) + ['is_tax_exempt' => $request->boolean('is_tax_exempt')];
         }
         $client->update($data);
+        Document::attachAll($client, $papers);
 
-        AuditLog::create([
-            'user_id' => Auth::id(),
-            'username' => auth()->user()->username,
-            'action' => 'UPDATE',
-            'entity_type' => 'Client',
-            'entity_id' => $client->id,
-            'entity_code' => $client->client_no,
-            'summary' => 'Updated client '.$client->full_name,
-            'institution_id' => $client->institution_id,
-        ]);
+        AuditLog::record('UPDATE', $client, $client->client_no, 'Updated client '.$client->full_name.AuditLog::changes($client));
 
         return redirect()->route('clients.show', $client)
             ->with('success', 'Client information updated successfully.');
@@ -190,20 +189,20 @@ class ClientController extends Controller
         return redirect()->route('clients.index')->with('success', 'Client deleted.');
     }
 
-    private function validated(Request $request)
+    private function validated(Request $request, ?Client $client = null)
     {
         $data = $request->validate(ClientFields::apply([
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
             'gender' => ['required', 'in:Male,Female'],
-            'phone' => ['required', 'string', 'max:20'],
+            'phone' => ['required', ...Identity::phoneRules()],
             'middle_name' => ['nullable', 'string', 'max:255'],
-            'phone2' => ['nullable', 'string', 'max:20'],
+            'phone2' => ['nullable', ...Identity::phoneRules()],
             'photo' => ['nullable', ...Pictures::rules()],
             'email' => ['nullable', 'email', 'max:255'],
-            'date_of_birth' => ['nullable', 'date'],
+            'date_of_birth' => ['nullable', 'date', 'before:today', 'after:1900-01-01'],
             'id_type' => ['nullable', 'string', 'max:255'],
-            'id_number' => ['nullable', 'string', 'max:255'],
+            'id_number' => ['nullable', 'string', 'max:255', Identity::oneClient($client?->id)],
             'address' => ['nullable', 'string', 'max:255'],
             ...Locations::rules($request),
             'occupation' => ['nullable', 'string', 'max:255'],
@@ -229,7 +228,7 @@ class ClientController extends Controller
             'is_pep' => ['nullable', 'boolean'],
             'consent_shared' => ['nullable', 'boolean'],
             'consent_date' => ['nullable', 'date'],
-        ]));
+        ]), ['phone.regex' => 'Write a phone number, such as 0712 345 678.', 'phone2.regex' => 'Write a phone number, such as 0712 345 678.']);
         if ($request->hasFile('photo')) {
             $data['profile_photo'] = Pictures::face($request->file('photo'), 'photos/'.(Tenant::currentId() ?? 'platform'), 'photo');
         }

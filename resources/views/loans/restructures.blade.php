@@ -1,144 +1,55 @@
 @extends('layouts.app')
-@section('title', 'Loan Restructuring - ' . $loan->loan_no)
+@section('title', 'New terms - '.$loan->loan_no)
 @section('content')
-<div class="page-header">
-    <div class="page-header-left">
-        <div class="page-header-icon"><i class="ph ph-arrows-clockwise"></i></div>
-        <div>
-            <h1>Loan Restructuring</h1>
-            <p class="subtitle">{{ $loan->loan_no }} — {{ $loan->client?->full_name }}</p>
-        </div>
-    </div>
-    <a href="{{ route('loans.show', $loan) }}" class="kade-btn kade-btn-outline">
-        <i class="ph ph-arrow-left"></i> Back to Loan
-    </a>
-</div>
+<x-page-head icon="ph-arrows-clockwise" title="New terms" :subtitle="$loan->loan_no.', '.$loan->client?->full_name" :backUrl="route('loans.show', $loan)" />
+
+@if($problem)
+    <x-section icon="ph-info" title="Not possible now"><p class="text-sm">{{ $problem }}</p></x-section>
+@else
 @php
-    $pendingCount = $loan->schedules()->whereIn('status', ['Pending','Partially_Paid'])->count();
-    $outstanding = $loan->outstandingPrincipal;
-    $bestCase = $pendingCount > 0 ? round($loan->outstandingBalance / $pendingCount, 0) : 0;
+    $interest = max(0, $owed['interest']); $charges = round($owed['fees'] + $owed['penalty'], 2); $unit = $loan->tenor_unit ?? 'months';
+    $start = ['principal' => (float) $loan->outstandingPrincipal, 'interest' => $interest, 'charges' => $charges];
 @endphp
-<div class="max-w-3xl mx-auto">
-    @if(! in_array($loan->status, ['Disbursed','Active']))
-        <div class="card mb-6" style="border-left:4px solid #8387B7;">
-            <div class="card-body p-5">
-                <p class="text-sm text-gray-700">
-                    <i class="ph ph-info mr-2" style="color:#8387B7;"></i>
-                    Restructuring is only available for loans in <strong>Disbursed</strong> or <strong>Active</strong> status.
-                </p>
+<form action="{{ route('loans.restructure.store', $loan) }}" method="POST" class="grid lg:grid-cols-3 gap-4 items-start" data-confirm="Give this loan its new terms? The installments are written again."
+    x-data="{ owed: @js($start), type: @js(old('type', 'tenure_extension')), off: { principal: @js(old('arrears_forgiven', '')), interest: @js(old('interest_forgiven', '')), charges: @js(old('charges_forgiven', '')) }, fee: @js(old('fee', '')), get forgiven() { return ['principal', 'interest', 'charges'].reduce((sum, part) => sum + (Number(this.off[part]) || 0), 0) }, get left() { return this.owed.principal + this.owed.interest + this.owed.charges - this.forgiven + (Number(this.fee) || 0) }, money: (value) => Math.round(value).toLocaleString() }">
+    @csrf
+    <div class="lg:col-span-2 space-y-4 min-w-0">
+        <x-section icon="ph-calendar-dots" title="Terms" subtitle="They count from today">
+            <div class="grid sm:grid-cols-2 gap-4">
+                <x-field label="What changes" name="type" required><x-form.select id="type" name="type" x-model="type" required><option value="tenure_extension">More time</option><option value="rate_revision">Another interest rate</option><option value="principal_reduction">Less principal</option><option value="repayment_holiday">Nothing to pay for a while</option></x-form.select></x-field>
+                <x-field label="Reason" name="reason" required :error="$errors->first('reason')"><x-form.input id="reason" name="reason" maxlength="500" value="{{ old('reason') }}" placeholder="The harvest was lost" required /></x-field>
+                <x-field label="Installments from today" name="new_tenor" required :hint="\App\Support\LoanPeriods::name($unit).', at most '.$longest" :error="$errors->first('new_tenor')"><x-form.input type="number" id="new_tenor" name="new_tenor" min="1" max="{{ $longest }}" value="{{ old('new_tenor', $loan->tenor) }}" required /></x-field>
+                <x-field label="Interest rate (% {{ \App\Models\LoanProduct::RATE_PERIODS[$loan->rate_frequency] ?? 'per month' }})" name="new_interest_rate" required :hint="'At most '.$highestRate.'%, as agreed before or on the product'" :error="$errors->first('new_interest_rate')"><x-form.input type="number" id="new_interest_rate" name="new_interest_rate" min="0" max="{{ $highestRate }}" step="any" value="{{ old('new_interest_rate', (float) $loan->interest_rate) }}" required /></x-field>
+                <div x-show="type === 'repayment_holiday'" x-cloak><x-field label="Installments with nothing to pay" name="holiday_installments" required hint="Their interest is collected after them" :error="$errors->first('holiday_installments')"><x-form.input type="number" id="holiday_installments" name="holiday_installments" min="1" value="{{ old('holiday_installments') }}" ::required="type === 'repayment_holiday'" ::disabled="type !== 'repayment_holiday'" /></x-field></div>
+                <x-field label="Fee for the change (TZS)" name="fee" hint="Paid with the first new installment" :error="$errors->first('fee')"><x-form.input type="number" id="fee" name="fee" min="0" step="any" x-model="fee" /></x-field>
             </div>
-        </div>
-    @else
-        <div class="card">
-            <div class="card-header flex items-center justify-between">
-                <h3 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                    <i class="ph ph-arrows-clockwise text-sm" style="color:#4E5186;"></i> Restructure Loan
-                </h3>
-                <span class="badge badge-{{ $loan->is_restructured ? 'gold' : 'gray' }}">
-                    {{ $loan->is_restructured ? 'Previously restructured (' . $loan->restructure_count . 'x)' : 'Not restructured' }}
-                </span>
+        </x-section>
+        <x-section icon="ph-hand-heart" title="Forgive a part" subtitle="Leave empty to carry everything into the new installments">
+            <div class="grid sm:grid-cols-3 gap-4">
+                <x-field label="Principal (TZS)" name="arrears_forgiven" :error="$errors->first('arrears_forgiven')"><x-form.input type="number" id="arrears_forgiven" name="arrears_forgiven" min="0" step="any" x-model="off.principal" /></x-field>
+                <x-field label="Interest (TZS)" name="interest_forgiven" :hint="'At most '.number_format($interest)" :error="$errors->first('interest_forgiven')"><x-form.input type="number" id="interest_forgiven" name="interest_forgiven" min="0" max="{{ $interest }}" step="any" x-model="off.interest" /></x-field>
+                <x-field label="Fees and late charges (TZS)" name="charges_forgiven" :hint="'At most '.number_format($charges)" :error="$errors->first('charges_forgiven')"><x-form.input type="number" id="charges_forgiven" name="charges_forgiven" min="0" max="{{ $charges }}" step="any" x-model="off.charges" /></x-field>
             </div>
-            <div class="card-body">
-                <div class="divide-y divide-slate-100">
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 py-4">
-                        <div>
-                            <label class="kade-label">Outstanding principal</label>
-                            <p class="text-xl font-bold" style="color:#4E5186;">TZS {{ number_format($outstanding) }}</p>
-                        </div>
-                        <div>
-                            <label class="kade-label">Current installment</label>
-                            <p class="text-sm text-gray-700 mt-2">≈ TZS {{ number_format($bestCase) }}</p>
-                        </div>
-                        <div>
-                            <label class="kade-label">Remaining installments</label>
-                            <p class="text-sm text-gray-700 mt-2">{{ $pendingCount }}</p>
-                        </div>
-                    </div>
+        </x-section>
+    </div>
+    <x-section icon="ph-scales" title="What the new terms start with">
+        <dl class="text-sm divide-y divide-[#EDF0F9]">
+            @foreach(['Principal' => $start['principal'], 'Interest not paid' => $interest, 'Fees not paid' => $owed['fees'], 'Late charges' => $owed['penalty']] as $label => $amount)<div class="flex justify-between gap-3 py-2"><dt>{{ $label }}</dt><dd class="tabular-nums font-medium">{{ number_format($amount) }}</dd></div>@endforeach
+            @if($owed['interest'] < 0)<div class="flex justify-between gap-3 py-2"><dt>Interest paid ahead, taken off</dt><dd class="tabular-nums font-medium">{{ number_format(-$owed['interest']) }}</dd></div>@endif
+            <div class="flex justify-between gap-3 py-2"><dt>Forgiven</dt><dd class="tabular-nums font-medium" x-text="'- ' + money(forgiven)"></dd></div>
+            <div class="flex justify-between gap-3 py-2"><dt>Fee for the change</dt><dd class="tabular-nums font-medium" x-text="money(Number(fee) || 0)"></dd></div>
+            <div class="flex justify-between gap-3 py-3 text-base font-semibold"><dt>TZS</dt><dd class="tabular-nums" x-text="money(left)"></dd></div>
+        </dl>
+        <p class="text-sm text-gray-600 mb-4">New interest is added to this. The loan stays in the class {{ app(\App\Services\LoanClasses::class)->afterNewTerms($loan) }} or below it until four new installments in a row are paid.</p>
+        <button type="submit" class="kade-btn kade-btn-primary w-full justify-center"><i class="ph ph-check"></i> Give new terms</button>
+    </x-section>
+</form>
+@endif
 
-                    <form action="{{ route('loans.restructure.store', $loan) }}" method="POST" class="py-4">
-                        @csrf
-                        <div class="mt-4 p-4 rounded-lg" style="background:#F3F8F7; border:1px solid #B5D0CD;">
-                            <p class="text-sm font-semibold" style="color:#4E5186;">
-                                <i class="ph ph-shield-check mr-1"></i> BOT rule: a restructured loan stays classified <strong>Substandard</strong> until 4 consecutive installments are paid.
-                            </p>
-                        </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
-                            <div>
-                                <label class="kade-label" for="res_type">Restructure type <span class="text-red-600">*</span></label>
-                                <x-form.select name="type" id="res_type" required>
-                                    <option value="tenure_extension">Tenure extension</option>
-                                    <option value="rate_revision">Interest rate revision</option>
-                                    <option value="principal_reduction">Principal reduction</option>
-                                    <option value="repayment_holiday">Repayment holiday</option>
-                                </x-form.select>
-                            </div>
-                            <div>
-                                <label class="kade-label" for="res_reason">Reason <span class="text-red-600">*</span></label>
-                                <x-form.input type="text" name="reason" id="res_reason" placeholder="e.g. Client cashflow disruption" required/>
-                            </div>
-                            <div>
-                                <label class="kade-label" for="res_tenor">New tenor from today ({{ $loan->tenor_unit ?? 'months' }}) <span class="text-red-600">*</span></label>
-                                <x-form.input type="number" name="new_tenor" id="res_tenor" value="{{ $loan->tenor }}" min="1" required/>
-                            </div>
-                            <div>
-                                <label class="kade-label" for="res_rate">New interest rate (% {{ \App\Models\LoanProduct::RATE_PERIODS[$loan->rate_frequency] ?? 'per month' }}) <span class="text-red-600">*</span></label>
-                                <x-form.input type="number" step="0.01" name="new_interest_rate" id="res_rate" value="{{ $loan->interest_rate }}" min="0" max="100" required/>
-                            </div>
-                            <div class="sm:col-span-2">
-                                <label class="kade-label" for="res_holiday">Holiday installments (repayment holiday only)</label>
-                                <x-form.input type="number" name="holiday_installments" id="res_holiday" min="1" placeholder="Installments with nothing to pay; their interest is collected after the holiday"/>
-                            </div>
-                            <div class="sm:col-span-2">
-                                <label class="kade-label" for="res_arrears">Principal forgiven (TZS)</label>
-                                <x-form.input type="number" step="0.01" name="arrears_forgiven" id="res_arrears" value="0" min="0" placeholder="Optional principal forgiveness"/>
-                            </div>
-                            <div class="sm:col-span-2">
-                                <label class="kade-label" for="res_fee">Fee for the new terms (TZS)</label>
-                                <x-form.input type="number" step="0.01" name="fee" id="res_fee" min="0" placeholder="Paid with the first new installment"/>
-                            </div>
-                        </div>
-                        <div class="flex items-center justify-end gap-3 mt-5">
-                            <a href="{{ route('loans.show', $loan) }}" class="kade-btn kade-btn-outline">Cancel</a>
-                            <button type="submit" class="kade-btn kade-btn-primary" data-confirm="Approve this restructure and regenerate the repayment schedule?">
-                                <i class="ph ph-check"></i> Approve Restructure
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </div>
-    @endif
-
-    @if($loan->restructures()->count() > 0)
-        <div class="card mt-6">
-            <div class="card-header">
-                <h3 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                    <i class="ph ph-clock-counter-clockwise text-sm" style="color:#4E5186;"></i> Restructuring History
-                </h3>
-            </div>
-            <div class="card-body">
-                <div class="overflow-x-auto">
-                    <table class="kade-table">
-                        <thead>
-                            <tr>
-                                <th>Date</th><th>Type</th><th>Tenor</th><th>Rate</th><th>Reason</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach($loan->restructures()->latest()->get() as $rs)
-                                <tr>
-                                    <td class="text-sm">{{ $rs->approved_at?->format('d M Y') }}</td>
-                                    <td class="text-sm">{{ str_replace('_',' ',$rs->type) }}</td>
-                                    <td class="text-sm">{{ $rs->old_tenor }} → {{ $rs->new_tenor }}</td>
-                                    <td class="text-sm">{{ $rs->old_interest_rate }}% → {{ $rs->new_interest_rate }}%</td>
-                                    <td class="text-sm">{{ $rs->reason }}</td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    @endif
-</div>
+@if($loan->restructures->isNotEmpty())
+<div class="mt-4"><x-data-card title="Earlier changes" :count="$loan->restructures->count()"><table class="kade-table">
+    <thead><tr><th>Date</th><th>Installments</th><th>Rate</th><th class="text-right">Carried over</th><th class="text-right">Forgiven</th><th>Reason</th></tr></thead>
+    <tbody>@foreach($loan->restructures as $change)<tr><td>{{ $change->approved_at?->format('d M Y') }}</td><td>{{ $change->old_tenor }} to {{ $change->new_tenor }}</td><td>{{ (float) $change->old_interest_rate }}% to {{ (float) $change->new_interest_rate }}%</td><td class="text-right tabular-nums">{{ number_format($change->interest_carried + $change->charges_carried) }}</td><td class="text-right tabular-nums">{{ number_format($change->arrears_forgiven + $change->interest_forgiven + $change->charges_forgiven) }}</td><td>{{ $change->reason }}</td></tr>@endforeach</tbody>
+</table></x-data-card></div>
+@endif
 @endsection

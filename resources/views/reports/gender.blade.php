@@ -70,8 +70,8 @@
 
     <div role="tabpanel" id="panel-summary" aria-labelledby="tab-summary" x-show="tab === 'summary'" class="space-y-4">
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <x-stat-card icon="ph-gender-female" label="Women who took part" :value="$number($women['engaged'])" :hint2="$percent($women['engagement_rate']).' of '.$number($women['registered']).' registered'" />
             <x-stat-card icon="ph-gender-male" label="Men who took part" :value="$number($men['engaged'])" :hint2="$percent($men['engagement_rate']).' of '.$number($men['registered']).' registered'" />
+            <x-stat-card icon="ph-gender-female" label="Women who took part" :value="$number($women['engaged'])" :hint2="$percent($women['engagement_rate']).' of '.$number($women['registered']).' registered'" />
             <x-stat-card icon="ph-hand-deposit" label="Money lent to women" :value="$share('disbursed')" :hint2="Money::short($women['disbursed']).' of '.Money::short($women['disbursed'] + $men['disbursed'])" />
             <x-stat-card icon="ph-piggy-bank" label="Savings held by women" :value="$share('savings')" :hint2="Money::short($women['savings']).' of '.Money::short($women['savings'] + $men['savings'])" />
         </div>
@@ -85,7 +85,7 @@
                         <span>{{ $label }} against the period before: <x-change :value="BranchPerformance::change($row['engaged'], $row['engaged_before'])" /></span>
                     @endforeach
                 </div>
-                <x-chart class="h-64 mt-4" title="Women and men who took part, per month" :money="false" :labels="$trend['labels']" :sets="[['label' => 'Women', 'values' => $trend['Female'], 'color' => '#8FC1E3'], ['label' => 'Men', 'values' => $trend['Male'], 'color' => '#F69872']]" />
+                <x-chart class="h-64 mt-4" title="Women and men who took part, per month" :money="false" :labels="$trend['labels']" :sets="[['label' => 'Women', 'values' => $trend['Female'], 'color' => '#F69872'], ['label' => 'Men', 'values' => $trend['Male'], 'color' => '#8FC1E3']]" />
             </section>
             <section class="card p-5">
                 <h2 class="font-semibold">What they did</h2>

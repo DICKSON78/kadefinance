@@ -3,187 +3,56 @@
 @section('title', 'Guarantors - FedhaDesk')
 
 @section('content')
-<x-page-head icon="ph-handshake" title="Guarantors" subtitle="Loan guarantors and their information">
-    <x-slot:actions>
-        <button onclick="openModal('addGuarantorModal')" class="kade-btn kade-btn-primary">
-            <i class="ph ph-user-plus"></i>
-            <span>Add Guarantor</span>
-        </button>
-    </x-slot:actions>
+<x-page-head icon="ph-handshake" title="Guarantors" subtitle="People who stand for the loans of others">
+    <x-slot:actions> @can('clients.manage')<button type="button" onclick="openModal('guarantorNew')" class="kade-btn kade-btn-primary"><i class="ph ph-user-plus"></i> Add guarantor</button>@endcan </x-slot:actions>
 </x-page-head>
 
 <x-stat-cards :cards="$cards" />
 
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <!-- Add guarantor -->
-    <div class="lg:col-span-1 h-fit">
-        <x-section icon="ph-user-plus" title="Add Guarantor" subtitle="Register a loan guarantor">
-            @can('clients.manage')
-            <form action="{{ route('clients.guarantors.store') }}" method="POST" class="space-y-4">
-                @csrf
-                <div class="grid grid-cols-2 gap-3">
-                    <x-field label="First Name" name="first_name" required>
-                        <x-form.input type="text" name="first_name" required value="{{ old('first_name') }}" />
-                    </x-field>
-                    <x-field label="Last Name" name="last_name" required>
-                        <x-form.input type="text" name="last_name" required value="{{ old('last_name') }}" />
-                    </x-field>
-                </div>
-                <x-field label="Middle Name" name="middle_name">
-                    <x-form.input type="text" name="middle_name" value="{{ old('middle_name') }}" />
-                </x-field>
-                <x-field label="Phone" name="phone" required>
-                    <x-form.input type="text" name="phone" required value="{{ old('phone') }}" />
-                </x-field>
-                <x-field label="Email" name="email">
-                    <x-form.input type="email" name="email" value="{{ old('email') }}" />
-                </x-field>
-                <x-field label="Address" name="address">
-                    <x-form.input type="text" name="address" value="{{ old('address') }}" />
-                </x-field>
-                <div class="grid grid-cols-2 gap-3">
-                    <x-field label="Identification Type" name="id_type">
-                        <x-form.select name="id_type">
-                            <option value="">—</option>
-                            @foreach(['NIDA' => 'NIDA', 'TIN' => 'TIN', 'Passport' => 'Passport', 'Driving License' => 'Driving License'] as $val => $lbl)
-                                <option value="{{ $val }}" {{ old('id_type') === $val ? 'selected' : '' }}>{{ $lbl }}</option>
-                            @endforeach
-                        </x-form.select>
-                    </x-field>
-                    <x-field label="Number" name="id_number">
-                        <x-form.input type="text" name="id_number" value="{{ old('id_number') }}" />
-                    </x-field>
-                </div>
-                @include('clients._guarantor_details', ['guarantor' => null, 'skip' => ['email', 'address']])
-                <button type="submit" class="kade-btn kade-btn-primary w-full justify-center">
-                    <i class="ph ph-floppy-disk"></i>
-                    <span>Save Guarantor</span>
-                </button>
-            </form>
-            @endcan
-        </x-section>
-    </div>
+<x-data-card :rows="$guarantors" title="Guarantors" :count="$guarantors->total()">
+    <table class="kade-table">
+        <thead><tr><th>Guarantor</th><th data-mark="ph-phone">Phone</th><th data-mark="ph-identification-card">ID</th><th data-mark="ph-briefcase">Work</th><th data-mark="ph-hand-coins">Stands for</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+        <tbody>
+            @forelse($guarantors as $guarantor)
+                <tr>
+                    <td><x-person :of="$guarantor" :sub="$guarantor->address ?: ($guarantor->relationship ?: 'No address yet')" /></td>
+                    <td class="whitespace-nowrap">{{ $guarantor->phone }}@if($guarantor->email)<span class="block text-xs text-gray-600">{{ $guarantor->email }}</span> @endif</td>
+                    <td class="whitespace-nowrap">@if($guarantor->id_number)<span>{{ $guarantor->id_number }}</span><span class="block text-xs text-gray-600">{{ $guarantor->id_type ?: 'Kind not written' }}</span>@else — @endif</td>
+                    <td>@if($guarantor->occupation || $guarantor->employer || $guarantor->monthly_income)<span>{{ $guarantor->occupation ?: ($guarantor->employer ?: 'Not written') }}</span><span class="block text-xs text-gray-600">{{ $guarantor->monthly_income ? 'TZS '.number_format($guarantor->monthly_income).' a month' : $guarantor->employer }}</span>@else — @endif</td>
+                    <td class="whitespace-nowrap">{{ ($standing[$guarantor->id] ?? 0) ? $standing[$guarantor->id].' '.Str::plural('loan', $standing[$guarantor->id]) : '—' }}</td>
+                    <td><span class="badge {{ $guarantor->is_active ? 'badge-green' : 'badge-gray' }}">{{ $guarantor->is_active ? 'Active' : 'Inactive' }}</span></td>
+                    <td>
+                        <div class="flex items-center justify-end gap-1.5">
+                            <button type="button" onclick="openModal('guarantorPapers{{ $guarantor->id }}')" class="kade-icon-btn kade-icon-btn-brand" title="Papers ({{ $guarantor->documents->count() }})" aria-label="Papers of {{ $guarantor->full_name }}"><i class="ph {{ $guarantor->documents->isEmpty() ? 'ph-folder' : 'ph-folder-open' }}"></i></button>
+                            @can('clients.manage')
+                                <button type="button" onclick="openModal('guarantorEdit{{ $guarantor->id }}')" class="kade-icon-btn kade-icon-btn-blue" title="Edit" aria-label="Edit {{ $guarantor->full_name }}"><i class="ph ph-pencil-simple"></i></button>
+                                <form action="{{ route('clients.guarantors.destroy', $guarantor) }}" method="POST" data-confirm="Delete {{ $guarantor->full_name }}?" class="inline">@csrf @method('DELETE')<button type="submit" class="kade-icon-btn kade-icon-btn-red" title="Delete" aria-label="Delete {{ $guarantor->full_name }}"><i class="ph ph-trash"></i></button></form>
+                            @endcan
+                        </div>
+                    </td>
+                </tr>
+            @empty
+                <tr><td colspan="7"><x-empty icon="ph-handshake" title="No guarantors here" subtitle="Add one, and they can stand for a loan." /></td></tr>
+            @endforelse
+        </tbody>
+    </table>
+</x-data-card>
+@if($guarantors->hasPages())<div class="mt-4">{{ $guarantors->links() }}</div>@endif
 
-    <!-- List -->
-    <div class="lg:col-span-2 space-y-6">
-        <!-- Filters -->
-        <div class="filter-bar">
-            <form method="GET" class="flex flex-wrap items-end gap-4">
-                <div class="flex-1 min-w-[200px]">
-                    <label class="form-label">Search</label>
-                    <x-form.input icon="ph-magnifying-glass" type="text" name="search" value="{{ request('search') }}" placeholder="Name, phone, ID..." />
-                </div>
-                <button type="submit" class="kade-btn kade-btn-gold">
-                    <i class="ph ph-magnifying-glass"></i> Filter
-                </button>
-                @if(request()->has('search'))
-                    <a href="{{ route('clients.guarantors') }}" class="kade-btn kade-btn-outline">
-                        <i class="ph ph-x"></i> Reset
-                    </a>
-                @endif
-            </form>
-        </div>
-
-        <x-data-card :rows="$guarantors" title="Guarantors" :count="$guarantors->total()">
-            <table class="kade-table">
-                <thead>
-                    <tr>
-                        <th>Guarantor</th>
-                        <th>Phone</th>
-                        <th>ID</th>
-                        <th>Status</th>
-                        <th class="text-right">Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($guarantors as $guarantor)
-                    <tr>
-                        <td>
-                            <div class="cell-client">
-                                <x-avatar :name="$guarantor->full_name" />
-                                <div>
-                                    <strong>{{ $guarantor->full_name }}</strong>
-                                    <small>{{ $guarantor->address ?? '—' }}</small>
-                                </div>
-                            </div>
-                        </td>
-                        <td>{{ $guarantor->phone }}</td>
-                        <td class="text-gray-500">{{ $guarantor->id_type ?? '—' }}<br><span class="text-xs">{{ $guarantor->id_number ?? '' }}</span></td>
-                        <td>
-                            <span class="badge {{ $guarantor->is_active ? 'badge-green' : 'badge-gray' }}">
-                                {{ $guarantor->is_active ? 'Active' : 'Inactive' }}
-                            </span>
-                        </td>
-                        <td class="text-right">
-                            <div class="flex items-center justify-end gap-1.5">
-                                <button onclick="openModal('guarantorEdit{{ $guarantor->id }}')"
-                                   class="kade-icon-btn kade-icon-btn-blue" title="Edit">
-                                    <i class="ph ph-pencil-simple"></i>
-                                </button>
-                                @can('clients.manage')
-                                <form action="{{ route('clients.guarantors.destroy', $guarantor) }}" method="POST"
-                                      data-confirm="Are you sure?" class="inline">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="kade-icon-btn kade-icon-btn-red" title="Delete">
-                                        <i class="ph ph-trash"></i>
-                                    </button>
-                                </form>
-                                @endcan
-                            </div>
-                        </td>
-                    </tr>
-                    @empty
-                    <tr>
-                        <td colspan="5">
-                            <x-empty icon="ph-handshake" title="No guarantors yet" subtitle="Guarantors will appear here once added." />
-                        </td>
-                    </tr>
-                    @endforelse
-                </tbody>
-            </table>
-
-            <x-slot:footer>
-                <div class="px-6 py-4">{{ $guarantors->links() }}</div>
-            </x-slot:footer>
-        </x-data-card>
-    </div>
-</div>
-
-<!-- Edit guarantor modals -->
+@can('clients.manage')
+    <x-modal id="guarantorNew" icon="ph-user-plus" title="Add guarantor" subtitle="Only the names and the phone are needed now" size="xl">
+        @include('clients.guarantors._form', ['guarantor' => null, 'modal' => 'guarantorNew'])
+    </x-modal>
+@endcan
 @foreach($guarantors as $guarantor)
-<x-modal id="guarantorEdit{{ $guarantor->id }}" icon="ph-user-gear" title="Edit Guarantor" subtitle="{{ $guarantor->full_name }}">
-    <form action="{{ route('clients.guarantors.update', $guarantor) }}" method="POST" class="space-y-4">
-        @csrf
-        @method('PUT')
-        <div class="grid grid-cols-2 gap-4">
-            <x-field label="First Name" name="first_name" required>
-                <x-form.input type="text" name="first_name" value="{{ $guarantor->first_name }}" required />
-            </x-field>
-            <x-field label="Last Name" name="last_name" required>
-                <x-form.input type="text" name="last_name" value="{{ $guarantor->last_name }}" required />
-            </x-field>
-        </div>
-        <x-field label="Phone" name="phone" required>
-            <x-form.input type="text" name="phone" value="{{ $guarantor->phone }}" required />
-        </x-field>
-        <x-field label="ID Number" name="id_number">
-            <x-form.input type="text" name="id_number" value="{{ $guarantor->id_number }}" />
-        </x-field>
-        @include('clients._guarantor_details')
-        <x-field label="Status" name="is_active">
-            <label class="inline-flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
-                <input type="checkbox" name="is_active" value="1" class="rounded" style="accent-color:#4E5186" {{ $guarantor->is_active ? 'checked' : '' }}>
-                Active guarantor
-            </label>
-        </x-field>
-        <div class="flex items-center justify-end gap-3 pt-2">
-            <button type="button" onclick="closeModal('guarantorEdit{{ $guarantor->id }}')" class="kade-btn kade-btn-outline">Cancel</button>
-            <button type="submit" class="kade-btn kade-btn-primary">
-                <i class="ph ph-floppy-disk"></i> Save
-            </button>
-        </div>
-    </form>
-</x-modal>
+    <x-modal id="guarantorPapers{{ $guarantor->id }}" icon="ph-folder-open" title="Papers" subtitle="{{ $guarantor->full_name }}" size="lg">
+        @include('partials._papers', ['kind' => 'guarantor', 'owner' => $guarantor, 'types' => \App\Models\Document::GUARANTOR_TYPES, 'canAdd' => auth()->user()->can('clients.manage'), 'canDelete' => auth()->user()->can('clients.manage')])
+    </x-modal>
+    @can('clients.manage')
+        <x-modal id="guarantorEdit{{ $guarantor->id }}" icon="ph-user-gear" title="Edit guarantor" subtitle="{{ $guarantor->full_name }}" size="xl">
+            @include('clients.guarantors._form', ['modal' => 'guarantorEdit'.$guarantor->id])
+        </x-modal>
+    @endcan
 @endforeach
+@if($errors->any() && str_starts_with((string) old('_modal'), 'guarantor'))<script>document.getElementById({{ Js::from(old('_modal')) }})?.classList.remove('hidden');</script>@endif
 @endsection

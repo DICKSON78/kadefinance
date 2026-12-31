@@ -292,6 +292,25 @@ function plainTables() {
     page()?.querySelectorAll('table.kade-table, table.invoice-lines').forEach(table => canHelp(table) && helpTable(table));
 }
 
+/** Rows were put in from outside: the tools are made again around them, and what was typed or chosen stays. */
+export function relist(table) {
+    if (! table.dataset.listed) { return; }
+    const frame = table.closest('.overflow-x-auto') ?? table;
+    const kept = [...frame.previousElementSibling.querySelectorAll('input, select')].map(one => one.value);
+    const isTyping = frame.previousElementSibling.contains(document.activeElement);
+    [frame.previousElementSibling, frame.nextElementSibling.nextElementSibling, frame.nextElementSibling].forEach(one => one.remove());
+    delete table.dataset.listed;
+    if (! canHelp(table)) { return; }
+    helpTable(table);
+    const fields = [...frame.previousElementSibling.querySelectorAll('input, select')];
+    fields.forEach((one, i) => {
+        if (one.value === kept[i] || (one.options && ! [...one.options].some(option => option.value === kept[i]))) { return; }
+        one.value = kept[i];
+        one.dispatchEvent(new Event(one.options ? 'change' : 'input'));
+    });
+    if (isTyping) { fields[0].focus(); }
+}
+
 export default function lists() {
     document.addEventListener('input', event => {
         const form = event.target.closest?.(`main ${FORM}`);

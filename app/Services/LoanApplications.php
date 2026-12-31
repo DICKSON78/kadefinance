@@ -14,12 +14,21 @@ use Illuminate\Validation\ValidationException;
 /** Opens an application, whoever asks: an officer, a draw on a credit line, or a borrower on their phone. */
 class LoanApplications
 {
+    /** The age at which somebody can sign a contract. */
+    public const ADULT = 18;
+
     public function __construct(private readonly LoanScheduleCalculator $calculator, private readonly LoanSchedules $schedules) {}
 
     /** @param  array<string, mixed>  $columns  What else is known about the application. */
     public function open(LoanProduct $product, Client $client, float $amount, int $tenor, array $columns, ?int $userId): Loan
     {
+        $this->ensureMayBorrow($client);
+        if ($product->gives === GoodsLoans::GOODS && ($columns['gives'] ?? null) !== GoodsLoans::GOODS) {
+            throw ValidationException::withMessages(['product_id' => $product->name.' gives goods. Its applications are written at the office, with the seller and the goods.']);
+        }
+        $currency = $product->currency ?? Currencies::HOME;
         $loan = Loan::create([
+            'currency' => $currency, 'fx_rate' => Currencies::rate($client->institution_id, $currency),
             ...$product->loanTerms(), ...$this->fees($product, $amount), 'application_date' => today()->toDateString(), 'branch_id' => $client->branch_id, ...$columns,
             'product_id' => $product->id, 'client_id' => $client->id, 'applied_amount' => $amount, 'approved_amount' => $amount, 'tenor' => $tenor, 'status' => 'Pending', 'institution_id' => $client->institution_id, 'created_by' => $userId,
             'loan_no' => 'LN-'.Institution::find($client->institution_id)?->code.'-'.str_pad((Loan::withoutGlobalScopes()->max('id') ?? 0) + 1, 6, '0', STR_PAD_LEFT),
@@ -87,6 +96,19 @@ class LoanApplications
                 'reference_type' => 'loan', 'charge_id' => $charge->id, 'amount' => $charge->amountOn((float) $loan->approved_amount),
                 'status' => 'Pending', 'institution_id' => $loan->institution_id, 'created_by' => $userId,
             ]);
+        }
+    }
+
+    /** A minor may be a client and save, but only an adult can owe money. */
+    public function ensureMayBorrow(Client $client): void
+    {
+        $problem = match (true) {
+            ! $client->is_active => "{$client->full_name} is not an active client. Make them active first.",
+            $client->date_of_birth && $client->date_of_birth->age < self::ADULT => "{$client->full_name} is {$client->date_of_birth->age} years old. Loans start at ".self::ADULT.'.',
+            default => null,
+        };
+        if ($problem) {
+            throw ValidationException::withMessages(['client_id' => $problem]);
         }
     }
 

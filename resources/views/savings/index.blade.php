@@ -75,7 +75,7 @@
                 <td class="font-semibold" style="color:#4E5186;">{{ $account->account_no }}</td>
                 <td>
                     <div class="cell-client">
-                        <x-avatar :name="$account->client?->full_name ?? ''" />
+                        <x-avatar :of="$account->client" />
                         <div>
                             <strong>{{ $account->client?->full_name ?? '—' }}</strong>
                             <small>{{ $account->client?->phone ?? '' }}</small>

@@ -58,7 +58,7 @@
             <tbody>
                 @foreach($employees as $employee)
                     @php $left = \App\Support\LeaveRules::balances($employee); @endphp
-                    <tr><td class="font-medium">{{ $employee->full_name }}</td>@foreach(['Annual', 'Sick', 'Compassionate'] as $type)<td class="text-right tabular-nums">{{ $left[$type]['left'] }} of {{ $left[$type]['days'] }}</td>@endforeach<td>{{ $left['Annual']['ends']->format('d M Y') }}</td></tr>
+                    <tr><td><x-person :of="$employee" /></td>@foreach(['Annual', 'Sick', 'Compassionate'] as $type)<td class="text-right tabular-nums">{{ $left[$type]['left'] }} of {{ $left[$type]['days'] }}</td>@endforeach<td>{{ $left['Annual']['ends']->format('d M Y') }}</td></tr>
                 @endforeach
             </tbody>
         </table>

@@ -35,6 +35,30 @@ class Stamp
         return $head['stamp'] ?? Pictures::store($this->draw($institution->name, (string) ($institution->phone ?: 'OFFICIAL STAMP'), $day->format('d M Y'), $head['ink']), 'letters/'.$institution->id, 'png');
     }
 
+    /** Whether the institution gave a picture of its own stamp. */
+    public static function isUploaded(int $institutionId): bool
+    {
+        return filled(self::letterhead($institutionId)['stamp']);
+    }
+
+    /**
+     * No loan is approved or paid out by an institution whose agreements would go out without its stamp.
+     *
+     * @throws \DomainException
+     */
+    public static function ensureUploaded(int $institutionId): void
+    {
+        if (! self::isUploaded($institutionId)) {
+            throw new \DomainException('The company stamp is not uploaded yet. A director uploads it under Settings, Logo and stamp, and then the loan can go on.');
+        }
+    }
+
+    /** The uploaded stamp inside an agreement, a receipt or another paper that is printed. One made by the system is for letters only. */
+    public static function onPaper(?Institution $institution): ?string
+    {
+        return $institution ? Pictures::data(self::letterhead($institution->id)['stamp']) : null;
+    }
+
     /** @return string A PNG that is see-through where there is no ink. */
     public function draw(string $name, string $under, string $middle, string $ink): string
     {

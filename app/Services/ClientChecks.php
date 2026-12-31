@@ -23,11 +23,30 @@ class ClientChecks
         if ($data['passed'] && blank($client->id_number)) {
             throw new \DomainException('Write the ID number of the client first.');
         }
+        if ($data['passed']) {
+            $this->ensureRegisterAgrees($client, $data['note'] ?? null);
+        }
         $days = DecisionRules::settings((int) $client->institution_id)['check_days'][$data['risk']];
         $check = ClientCheck::create($data + ['institution_id' => $client->institution_id, 'client_id' => $client->id, 'checked_on' => today()->toDateString(), 'next_on' => today()->addDays($days)->toDateString(), 'created_by' => $userId]);
         AuditLog::record('CHECK', $client, $client->client_no, 'Identity '.($check->passed ? 'checked' : 'not proved').', risk '.strtolower($check->risk));
 
         return $check;
+    }
+
+    private function ensureRegisterAgrees(Client $client, ?string $note): void
+    {
+        $last = IdentityRegister::last($client);
+        $isNeeded = IdentityRegister::settings((int) $client->institution_id)['needed'] && IdentityRegister::isConnected((int) $client->institution_id);
+        $problem = match (true) {
+            $isNeeded && ! $last => 'Look the ID number up in the register first.',
+            $isNeeded && ! $last->isGood() => 'The register does not agree that this is the client, so they cannot pass.',
+            blank($note) && $last && ! $last->isGood() => 'The register does not agree that this is the client. Write why they pass all the same.',
+            blank($note) && ($wrong = IdentityRegister::problemWithNumber($client)) => $wrong.' Correct it, or write why they pass all the same.',
+            default => null,
+        };
+        if ($problem) {
+            throw new \DomainException($problem);
+        }
     }
 
     /** Why the client does not count as checked, or null when they do. */

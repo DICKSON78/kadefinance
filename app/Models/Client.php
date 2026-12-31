@@ -130,6 +130,12 @@ class Client extends Model
         return $this->hasMany(ClientCheck::class)->latest('checked_on')->latest('id');
     }
 
+    /** @return HasMany<IdentityLookup, $this> What the register of identities said, the latest first. */
+    public function identityLookups(): HasMany
+    {
+        return $this->hasMany(IdentityLookup::class)->latest('id');
+    }
+
     /** What credit bureaus said, the latest first. */
     public function bureauReports(): HasMany
     {

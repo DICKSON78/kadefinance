@@ -24,7 +24,7 @@
                 <li>Open an authenticator app on your phone, such as Google Authenticator or Microsoft Authenticator.</li>
                 <li>Add an account, choose to type a key, and enter this one:
                     <span class="block font-mono text-base text-gray-900 mt-1 break-all">{{ trim(chunk_split($user->two_factor_secret, 4, ' ')) }}</span>
-                    <a href="{{ \App\Support\Totp::uri($user->two_factor_secret, $user->email) }}" class="font-medium underline text-[#2F5D5B]">On this phone? Open the app directly</a>
+                    <a href="{{ \App\Support\Totp::uri($user->two_factor_secret, $user->email) }}" class="font-medium underline text-brand-700">On this phone? Open the app directly</a>
                 </li>
                 <li>Type the 6-digit code that the app shows.</li>
             </ol>

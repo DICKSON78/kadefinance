@@ -6,7 +6,6 @@
 
 <!-- Section 1: Personal Information -->
 <x-section icon="ph-identification-card" title="Personal details" subtitle="Basic personal and demographic details">
-    <x-photo-field name="photo" :url="$client->photoUrl()" class="mb-6" />
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <x-field label="First Name" name="first_name" required>
             <x-form.input icon="ph-user" type="text" name="first_name" value="{{ old('first_name', $client->first_name) }}" placeholder="e.g. John" required />
@@ -62,13 +61,13 @@
         <x-field label="Identification Type" name="id_type">
             <x-form.select icon="ph-identification-card" name="id_type">
                 <option value="">—</option>
-                @foreach(['NIDA' => 'NIDA', 'TIN' => 'TIN', 'Passport' => 'Passport', 'Driving License' => 'Driving License', 'Voters ID' => 'Voters ID', 'Pension Card' => 'Pension Card'] as $val => $lbl)
+                @foreach(['NIDA' => 'NIDA', 'TIN' => 'TIN', 'Passport' => 'Passport', 'Driving License' => 'Driving License', 'Voters ID' => 'Voters ID', 'Zanzibar ID' => 'Zanzibar ID', 'Pension Card' => 'Pension Card'] as $val => $lbl)
                     <option value="{{ $val }}" {{ old('id_type', $client->id_type) === $val ? 'selected' : '' }}>{{ $lbl }}</option>
                 @endforeach
             </x-form.select>
         </x-field>
         <x-field label="ID Number" name="id_number">
-            <x-form.input icon="ph-identification-card" type="text" name="id_number" value="{{ old('id_number', $client->id_number) }}" placeholder="e.g. 19870101-12345-12345" />
+            <x-form.input icon="ph-identification-card" type="text" name="id_number" value="{{ old('id_number', $client->id_number) }}" placeholder="e.g. 19870101-12345-12345-12" />
         </x-field>
         <x-field label="Branch" name="branch_id">
             <x-form.select icon="ph-buildings" name="branch_id">
@@ -89,6 +88,17 @@
             </x-field>
         </div>
     </div>
+</x-section>
+
+<x-section icon="ph-camera" title="Photos and identity papers" subtitle="Take them with the camera, choose them, or drop them on the box">
+    @php $onFile = $client->exists ? $client->documents->sortByDesc('id')->unique('type')->keyBy('type') : collect(); @endphp
+    <x-photo-field name="photo" label="Passport photo" :url="$client->photoUrl()" class="mb-6" />
+    <div class="grid sm:grid-cols-2 gap-6">
+        @foreach(\App\Models\Document::AT_REGISTRATION as $field => $type)
+            <x-paper-field name="papers[{{ $field }}]" :label="$type" :document="$onFile->get($type)" />
+        @endforeach
+    </div>
+    @if($errors->any())<p class="form-help">Choose the photos again: the browser does not keep them after an error.</p>@endif
 </x-section>
 
 <!-- Section 3: Financial Assessment (BOT Reg 38) -->
@@ -154,11 +164,12 @@
 <x-section :icon="$icon" :title="$title" :subtitle="$subtitle">
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         @foreach($fields as [$field, $label, $type])
-            <x-field :label="$label" :name="$field" :error="$errors->first($field)"><x-form.input :type="$type" :id="$field" :name="$field" :value="old($field, $client->$field)" /></x-field>
+            <x-field :label="$label" :name="$field" :error="$errors->first($field)"><x-form.input :type="$type" :id="$field" :name="$field" :value="old($field, $client->$field)" :list="$field === 'bank_name' ? 'all-banks' : null" /></x-field>
         @endforeach
     </div>
 </x-section>
 @endforeach
+<datalist id="all-banks">@foreach(\App\Support\MoneyPlaces::of('Bank') as $bank)<option value="{{ $bank }}"></option>@endforeach</datalist>
 
 <!-- Section 4: Consent Declaration -->
 <x-section icon="ph-signature" title="Consent" subtitle="Client consent to share data with CRB / regulators (BOT Reg 38(3))">

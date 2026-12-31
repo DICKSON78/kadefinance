@@ -67,7 +67,7 @@
                             @php $loan = $previewLoans->get($row['loan_id']); $rule = $rules->firstWhere('id', $row['provisioning_rule_id']); @endphp
                             <tr>
                                 <td>@if($loan)<a href="{{ route('loans.show', $loan) }}" class="font-medium text-[#4E5186] hover:underline">{{ $loan->loan_no }}</a>@endif</td>
-                                <td>{{ $loan?->client?->full_name }}</td>
+                                <td><x-person :of="$loan?->client" /></td>
                                 <td>{{ $found ? 'Stage '.$row['stage'].($row['at_minimum'] ? ', lowest by days late' : '') : $rule?->name }}</td>
                                 <td class="text-right tabular-nums">{{ number_format($row['outstanding_principal']) }}</td>
                                 <td class="text-right tabular-nums">{{ $found ? round($row['provision_amount'] / max(1, $row['outstanding_principal']) * 100, 2) : (float) $rule?->provision_percentage }}%</td>
@@ -162,7 +162,7 @@
                         <tr>
                             <td>{{ $row->provision_date?->format('d M Y') }}</td>
                             <td>@if($row->loan)<a href="{{ route('loans.show', $row->loan) }}" class="font-medium text-[#4E5186] hover:underline">{{ $row->loan->loan_no }}</a>@endif</td>
-                            <td>{{ $row->loan?->client?->full_name }}</td>
+                            <td><x-person :of="$row->loan?->client" /></td>
                             <td>{{ $row->rule?->name ?? ($row->stage ? 'Stage '.$row->stage : '—') }}</td>
                             <td class="text-right tabular-nums">{{ number_format($row->outstanding_principal) }}</td>
                             <td class="text-right tabular-nums font-semibold">{{ number_format($row->provision_amount) }}</td>

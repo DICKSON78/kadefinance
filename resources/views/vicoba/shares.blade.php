@@ -27,7 +27,7 @@
         <thead><tr><th>Member</th>@unless($chosen)<th>Group</th>@endunless<th class="text-right">Shares</th><th class="text-right">Worth (TZS)</th><th class="text-right">Part of the group</th><th></th></tr></thead>
         <tbody>@forelse($members as $member)
             @php $price = (float) $member->group->config['share_value']; $all = (float) $members->where('group_id', $member->group_id)->sum('share_capital'); @endphp
-            <tr><td><a href="{{ route('vicoba.passbook', $member->id) }}" class="font-medium text-[#4E5186] hover:underline">{{ $member->name }}</a></td>@unless($chosen)<td>{{ $member->group->name }}</td>@endunless
+            <tr><td><x-person :of="$member" :href="route('vicoba.passbook', $member->id)" /></td>@unless($chosen)<td>{{ $member->group->name }}</td>@endunless
                 <td class="text-right tabular-nums">{{ $price > 0 ? rtrim(rtrim(number_format($member->share_capital / $price, 1), '0'), '.') : '' }}</td><td class="text-right tabular-nums">{{ number_format($member->share_capital) }}</td><td class="text-right tabular-nums">{{ $all > 0 ? number_format($member->share_capital / $all * 100, 1) : 0 }}%</td>
                 <td class="text-right"><a href="{{ route('vicoba.certificate', $member->id) }}" target="_blank" class="kade-icon-btn kade-icon-btn-brand" title="Share certificate" aria-label="Share certificate of {{ $member->name }}"><i class="ph ph-medal"></i></a></td></tr>
         @empty<tr><td colspan="6"><x-empty icon="ph-coins" title="No shares yet" /></td></tr>@endforelse</tbody>

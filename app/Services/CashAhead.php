@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\Coa;
 use App\Models\FixedDeposit;
 use App\Models\InstitutionSetting;
 use App\Models\JournalEntryLine;
@@ -82,7 +81,7 @@ class CashAhead
 
         $totalIn = $this->totals($in);
         $totalOut = $this->totals($out);
-        $start = round($branchId ? ($this->cash->holdings()[$branchId] ?? 0.0) : $this->atHand(), 2);
+        $start = round($branchId ? ($this->cash->holdings()[$branchId] ?? 0.0) : $this->atHand($institutionId), 2);
         $running = $start;
         $gap = $left = [];
         foreach (array_keys(self::BANDS) as $band) {
@@ -180,10 +179,10 @@ class CashAhead
         return 'later';
     }
 
-    private function atHand(): float
+    private function atHand(?int $institutionId): float
     {
         return (float) JournalEntryLine::query()->toBase()->join('journal_entries', 'journal_entries.id', '=', 'journal_entry_lines.journal_id')->join('coas', 'coas.id', '=', 'journal_entry_lines.coa_id')
-            ->whereIn('coas.id', Coa::whereIn('code', ['1000', '1100', '1200', '1300', '1400'])->pluck('id'))->where('journal_entries.status', 'Posted')->sum(DB::raw('journal_entry_lines.debit - journal_entry_lines.credit'));
+            ->whereIn('coas.id', app(MoneyAccounts::class)->coaIds($institutionId))->where('journal_entries.status', 'Posted')->sum(DB::raw('journal_entry_lines.debit - journal_entry_lines.credit'));
     }
 
     /** @return array<string, float> */

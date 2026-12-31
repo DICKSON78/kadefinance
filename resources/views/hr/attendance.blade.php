@@ -36,7 +36,7 @@
                 @forelse($employees as $employee)
                     @php $entry = $entries->get($employee->id); $sum = $month->get($employee->id); $leave = $away->get($employee->id); @endphp
                     <tr>
-                        <td><span class="font-medium">{{ $employee->full_name }}</span><span class="block text-xs text-gray-600">{{ $employee->designation }}</span></td>
+                        <td><x-person :of="$employee" :sub="$employee->designation" /></td>
                         <td class="min-w-40"><x-form.select name="staff[{{ $employee->id }}][status]" data-status :data-away="$leave ? 1 : null" aria-label="Status of {{ $employee->full_name }}"><option value="">{{ $leave ? $leave->leave_type.' leave' : 'Not recorded' }}</option>@foreach(\App\Models\StaffAttendance::STATUSES as $status)<option @selected($entry?->status === $status)>{{ $status }}</option>@endforeach</x-form.select></td>
                         <td class="min-w-32"><x-form.input type="time" name="staff[{{ $employee->id }}][time_in]" value="{{ substr((string) $entry?->time_in, 0, 5) }}" aria-label="Arrival of {{ $employee->full_name }}" /></td>
                         <td class="min-w-32"><x-form.input type="time" name="staff[{{ $employee->id }}][time_out]" value="{{ substr((string) $entry?->time_out, 0, 5) }}" aria-label="Departure of {{ $employee->full_name }}" /></td>

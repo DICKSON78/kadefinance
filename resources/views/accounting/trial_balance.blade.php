@@ -5,6 +5,7 @@
 @section('content')
 @php
     $gap = round($totalDebit - $totalCredit, 2);
+    $figure = fn (float $amount) => new \Illuminate\Support\HtmlString(round($amount, 2) == 0 ? '<span class="nil">–</span>' : number_format($amount, 2));
     $day = fn (string $date) => \Carbon\Carbon::parse($date)->format('d M Y');
     $label = $from ? $day($from).' to '.$day($to ?? today()->toDateString()) : 'As at '.$day($to ?? today()->toDateString());
 @endphp
@@ -25,7 +26,7 @@
 
 <x-statement :title="'Trial Balance'.($branch ? ', '.$branch->name : '')" :period="$label">
     <table class="invoice-lines">
-        <thead><tr><th>Code</th><th>Account</th><th>Type</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead>
+        <thead><tr><th class="w-28">Code</th><th>Account</th><th>Type</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead>
         <tbody>
             @forelse($accounts as $account)
                 @php $net = $account->debits - $account->credits; @endphp
@@ -33,8 +34,8 @@
                     <td>{{ $account->code }}</td>
                     <td class="wrap"><a href="{{ route('accounting.ledger', array_filter(['coa_id' => $account->id, 'from' => $from, 'to' => $to])) }}">{{ $account->name }}</a></td>
                     <td class="text-gray-600">{{ $account->type }}</td>
-                    <td class="num">{{ $account->debits > 0 ? number_format($account->debits, 2) : '' }}</td>
-                    <td class="num">{{ $account->credits > 0 ? number_format($account->credits, 2) : '' }}</td>
+                    <td class="num">{{ $figure((float) $account->debits) }}</td>
+                    <td class="num">{{ $figure((float) $account->credits) }}</td>
                     <td class="num font-medium">{{ number_format(abs($net), 2) }} {{ $net < 0 ? 'Cr' : 'Dr' }}</td>
                 </tr>
             @empty

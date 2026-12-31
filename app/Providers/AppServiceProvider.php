@@ -7,9 +7,14 @@ use App\Http\Middleware\ClientPages;
 use App\Models\AccountingPeriod;
 use App\Models\ApprovalRequest;
 use App\Models\AssetDepreciation;
+use App\Models\AuditFinding;
 use App\Models\AuditLog;
+use App\Models\AuditSeal;
 use App\Models\BankAccount;
+use App\Models\BankMatch;
 use App\Models\BankReconciliation;
+use App\Models\BankStatement;
+use App\Models\BankStatementLine;
 use App\Models\BaseRate;
 use App\Models\BillingInvoice;
 use App\Models\Branch;
@@ -44,6 +49,7 @@ use App\Models\DecisionRule;
 use App\Models\Dividend;
 use App\Models\Document;
 use App\Models\DunningRule;
+use App\Models\ExchangeRate;
 use App\Models\Expense;
 use App\Models\ExtraForm;
 use App\Models\ExtraRow;
@@ -52,11 +58,13 @@ use App\Models\FixedAsset;
 use App\Models\FixedDeposit;
 use App\Models\FormDraft;
 use App\Models\FundingPartner;
+use App\Models\GatewayPayout;
 use App\Models\GeneralLedgerBalance;
 use App\Models\Group;
 use App\Models\GroupMember;
 use App\Models\Guarantor;
 use App\Models\Holiday;
+use App\Models\IdentityLookup;
 use App\Models\Institution;
 use App\Models\InstitutionApps;
 use App\Models\Insurance;
@@ -80,6 +88,7 @@ use App\Models\LoanClassChange;
 use App\Models\LoanDecision;
 use App\Models\LoanFundAccount;
 use App\Models\LoanFundTransaction;
+use App\Models\LoanGood;
 use App\Models\LoanGuarantee;
 use App\Models\LoanOffer;
 use App\Models\LoanOfficerChange;
@@ -96,6 +105,8 @@ use App\Models\LoanTransfer;
 use App\Models\MailFile;
 use App\Models\Mailing;
 use App\Models\MailLabel;
+use App\Models\MoneyMove;
+use App\Models\MoneySending;
 use App\Models\OfficerTarget;
 use App\Models\Originator;
 use App\Models\OriginatorPayment;
@@ -112,6 +123,7 @@ use App\Models\PayrollPayhead;
 use App\Models\PayrollRun;
 use App\Models\PayrollSalary;
 use App\Models\PayrollSalaryBreakdown;
+use App\Models\Plan;
 use App\Models\ProvisioningRule;
 use App\Models\RecurringDeposit;
 use App\Models\RepaymentSchedule;
@@ -144,6 +156,7 @@ use App\Models\SystemLog;
 use App\Models\TillMovement;
 use App\Models\TillSession;
 use App\Models\User;
+use App\Models\Vendor;
 use App\Models\VicobaAttendance;
 use App\Models\VicobaCertificate;
 use App\Models\VicobaFine;
@@ -163,7 +176,9 @@ use App\Models\WebhookEndpoint;
 use App\Models\YearClosing;
 use App\Rules\NotCommonPassword;
 use App\Services\Approvals;
+use App\Services\Currencies;
 use App\Services\Messenger;
+use App\Services\MoneyAccounts;
 use App\Services\SmsService;
 use App\Support\Abilities;
 use App\Support\AppRegistry;
@@ -216,6 +231,7 @@ class AppServiceProvider extends ServiceProvider
         LoanTransfer::class => 'loan',
         LoanOffer::class => 'loan',
         LoanDecision::class => 'loan',
+        MoneySending::class => 'loan',
         FamilyMember::class => 'client',
         BureauReport::class => 'client',
         ClientCheck::class => 'client',
@@ -280,6 +296,10 @@ class AppServiceProvider extends ServiceProvider
         ClientCheck::class,
         Lead::class,
         Originator::class,
+        Vendor::class,
+        LoanGood::class,
+        GatewayPayout::class,
+        IdentityLookup::class, ExchangeRate::class,
         OriginatorPayment::class,
         LoanSale::class,
         LoanSalesCheck::class,
@@ -342,6 +362,13 @@ class AppServiceProvider extends ServiceProvider
         CreditScore::class,
         InstitutionApps::class,
         BankReconciliation::class,
+        BankStatement::class,
+        BankStatementLine::class,
+        BankMatch::class,
+        MoneyMove::class,
+        MoneySending::class,
+        AuditFinding::class,
+        AuditSeal::class,
         Coa::class,
         AccountingPeriod::class,
         JournalEntry::class,
@@ -416,6 +443,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // One for the whole request: it knows when it is running work somebody agreed to.
         $this->app->scoped(Approvals::class);
+        $this->app->scoped(Currencies::class);
         $this->app->singleton(SmsService::class);
         // One, for it remembers whose mail account is in use.
         $this->app->singleton(Messenger::class);
@@ -424,6 +452,10 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Builder::macro('listing', fn (bool $search = true, string $pageName = 'page'): ListPage => Lists::page($this, $search, $pageName));
+        foreach ([Institution::class, Subscription::class, InstitutionApps::class, Plan::class] as $about) {
+            $about::saved(fn () => Tenant::forget());
+            $about::deleted(fn () => Tenant::forget());
+        }
         Builder::macro('searched', fn (?string $text): Builder => Lists::search($this, $text));
 
         RateLimiter::for('login', function (Request $request) {
@@ -505,6 +537,7 @@ class AppServiceProvider extends ServiceProvider
                 'currentApp' => $apps[$current] ?? null,
                 'currentAppKey' => isset($apps[$current]) ? $current : null,
                 'tenant' => Tenant::institution(),
+                'moneyAccounts' => $user && Tenant::currentId() ? app(MoneyAccounts::class)->choices(Tenant::currentId(), $user) : collect(),
                 'tenants' => $user?->isSuperAdmin() ? Institution::withoutGlobalScopes()->orderBy('name')->get(['id', 'name']) : collect(),
             ]);
         });

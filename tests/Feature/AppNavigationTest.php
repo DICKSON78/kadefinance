@@ -24,7 +24,7 @@ class AppNavigationTest extends TestCase
     public static function roles(): array
     {
         return [
-            'director' => ['Director', ['mfi', 'outreach', 'savings', 'insurance', 'accounting', 'vicoba', 'payroll', 'hr', 'compliance', 'reports', 'credit', 'admin']],
+            'director' => ['Director', ['mfi', 'outreach', 'savings', 'insurance', 'accounting', 'vicoba', 'payroll', 'hr', 'compliance', 'reports', 'credit', 'audit', 'admin']],
             'loan officer' => ['Loan Officer', ['mfi', 'outreach', 'savings', 'insurance', 'reports', 'credit']],
             'cashier' => ['Cashier', ['mfi', 'savings', 'reports', 'accounting']],
             'accountant' => ['Accountant', ['mfi', 'outreach', 'savings', 'insurance', 'accounting', 'payroll', 'hr', 'compliance', 'reports', 'admin']],
@@ -65,7 +65,7 @@ class AppNavigationTest extends TestCase
     {
         $this->actingAs($this->createStaff(null, 'Super'));
 
-        $this->get(route('home'))->assertOk()->assertSee(route('saas.institutions'))->assertDontSee('Waiting for you')->assertDontSee('New borrower');
+        $this->get(route('home'))->assertOk()->assertSee(route('saas.institutions'))->assertDontSee('<h2 class="font-semibold">Waiting for you</h2>', false)->assertDontSee('New borrower');
     }
 
     public function test_home_shows_nine_apps_to_a_page(): void

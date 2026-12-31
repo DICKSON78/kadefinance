@@ -9,7 +9,7 @@
     <span class="text-sm text-gray-500">None</span>
 @else
     <div {{ $attributes->merge(['class' => 'min-w-44']) }}>
-        <div class="flex h-2 rounded-full overflow-hidden bg-[#F69872]" aria-hidden="true"><span class="bg-[#8FC1E3]" style="width:{{ $share }}%"></span></div>
+        <div class="flex h-2 rounded-full overflow-hidden bg-[#8FC1E3]" aria-hidden="true"><span class="bg-[#F69872]" style="width:{{ $share }}%"></span></div>
         <div class="flex justify-between gap-4 text-xs text-gray-600 mt-1.5 tabular-nums"><span>Women {{ $format($women) }} ({{ $share }}%)</span><span>Men {{ $format($men) }}</span></div>
     </div>
 @endif

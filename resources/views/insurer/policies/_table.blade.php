@@ -6,7 +6,7 @@
             @forelse($policies as $policy)
                 <tr>
                     <td><a href="{{ route('ins.policies.show', $policy) }}" class="font-medium hover:underline">{{ $policy->number() }}</a><span class="block text-xs text-gray-600">{{ $policy->intermediary?->name ?? 'Direct' }}</span></td>
-                    <td>{{ $policy->customer->name }}<span class="block text-xs text-gray-600">{{ $policy->product->name }}</span></td>
+                    <td><x-person :of="$policy->customer" :sub="$policy->product->name" /></td>
                     <td>{{ $policy->starts_on->format('d M Y') }}<span class="block text-xs text-gray-600">to {{ $policy->ends_on->format('d M Y') }}</span></td>
                     <td class="text-right tabular-nums">{{ number_format($policy->sum_insured) }}</td>
                     <td class="text-right tabular-nums">{{ number_format($policy->premium) }}</td>

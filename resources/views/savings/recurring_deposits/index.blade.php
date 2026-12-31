@@ -70,7 +70,7 @@
                 <td class="font-semibold" style="color:#4E5186;">{{ $deposit->deposit_no }}</td>
                 <td>
                     <div class="cell-client">
-                        <x-avatar :name="$deposit->client?->full_name ?? '—'" />
+                        <x-avatar :of="$deposit->client" />
                         <div>
                             <strong>{{ $deposit->client?->full_name ?? '—' }}</strong>
                             <small>{{ $deposit->client?->phone ?? '' }}</small>

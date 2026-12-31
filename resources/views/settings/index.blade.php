@@ -20,6 +20,7 @@
     <x-steps stay changedOnly filled>
         <div data-step="Institution" data-icon="ph-buildings" data-note="{{ filled($settings['company_name'] ?? null) ? 'Done' : 'No name yet' }}" @if(filled($settings['company_name'] ?? null)) data-done @endif>
             <x-section icon="ph-buildings" title="Institution" subtitle="Printed on receipts, statements and letters">
+                <x-slot:actions>@if ($institution)<a href="{{ route('letters.letterhead') }}" class="kade-btn kade-btn-outline"><i class="ph ph-seal-check"></i> Logo and stamp</a> @endif</x-slot:actions>
                 <div class="grid sm:grid-cols-2 gap-5">
                     <div class="sm:col-span-2"><x-field label="Company name" name="company_name" :error="$errors->first('company_name')"><x-form.input name="company_name" id="company_name" :value="$now('company_name')" /></x-field></div>
                     <x-field label="Phone" name="company_phone" :error="$errors->first('company_phone')"><x-form.input name="company_phone" id="company_phone" :value="$now('company_phone')" /></x-field>
@@ -76,7 +77,7 @@
             @else
                 <x-section icon="ph-envelope-simple" title="Email" subtitle="Your own address, for sending and for answers of clients">
                     @if($mailOn)
-                        <div class="flex items-start gap-4"><span class="section-icon !bg-[#D3E3E1] !text-[#2F5D5B]"><i class="ph ph-check"></i></span><div><p class="font-semibold">{{ ($settings['smtp_from_address'] ?? null) ?: ($settings['smtp_username'] ?? '') }}</p><p class="text-sm text-gray-600 mt-0.5">{{ $inOn ? 'Emails leave from this address, and what comes in is on the Mail page.' : 'Emails leave from this address. Answers are not brought in yet.' }}</p>
+                        <div class="flex items-start gap-4"><span class="section-icon !bg-brand-100 !text-brand-700"><i class="ph ph-check"></i></span><div><p class="font-semibold">{{ ($settings['smtp_from_address'] ?? null) ?: ($settings['smtp_username'] ?? '') }}</p><p class="text-sm text-gray-600 mt-0.5">{{ $inOn ? 'Emails leave from this address, and what comes in is on the Mail page.' : 'Emails leave from this address. Answers are not brought in yet.' }}</p>
                             @if($mailAccount?->problem)<p class="text-sm text-red-700 mt-2">{{ $mailAccount->problem }} Call our support.</p>@endif</div></div>
                     @elseif($asked)
                         <div class="flex items-start gap-4"><span class="section-icon"><i class="ph ph-hourglass-medium"></i></span><div><p class="font-semibold">You asked for {{ $asked['address'] }}</p><p class="text-sm text-gray-600 mt-0.5">On {{ \Illuminate\Support\Carbon::parse($asked['at'])->format('d M Y') }}. Our support calls {{ $asked['phone'] }} to finish it.</p></div></div>
@@ -131,12 +132,17 @@
 
         @if($lender)
             <div data-step="Mobile money" data-icon="ph-device-mobile" data-note="{{ $on('clickpesa_enabled') ? 'On' : 'Off' }}" @if($on('clickpesa_enabled')) data-done @endif>
-                <x-section icon="ph-device-mobile" title="Mobile money" subtitle="Repayments made by phone go straight to your own Clickpesa account">
+                <x-section icon="ph-device-mobile" title="Mobile money" subtitle="Money comes into and leaves your own ClickPesa account">
                     <div class="space-y-5">
                         <label class="reg-option"><input type="hidden" name="clickpesa_enabled" value="0"><input type="checkbox" name="clickpesa_enabled" value="1" @checked($now('clickpesa_enabled', '0') === '1') class="rounded border-gray-300"><span><b>Accept repayments by phone</b></span></label>
                         <div class="grid sm:grid-cols-2 gap-5">
                             <x-field label="Client ID" name="clickpesa_client_id" :error="$errors->first('clickpesa_client_id')"><x-form.input name="clickpesa_client_id" id="clickpesa_client_id" autocomplete="off" :value="$now('clickpesa_client_id')" /></x-field>
                             <x-field label="API key" name="clickpesa_api_key" :error="$errors->first('clickpesa_api_key')"><x-form.input type="password" name="clickpesa_api_key" id="clickpesa_api_key" autocomplete="new-password" :placeholder="($storedSecrets['clickpesa_api_key'] ?? false) ? 'Saved, leave blank to keep' : ''" /></x-field>
+                        </div>
+                        <label class="reg-option"><input type="hidden" name="clickpesa_payouts" value="0"><input type="checkbox" name="clickpesa_payouts" value="1" @checked($now('clickpesa_payouts', '0') === '1') class="rounded border-gray-300"><span><b>Send loans to banks and phones</b><small class="block text-gray-600">Whoever pays a loan out can send it from the ClickPesa account. This is real money from the first one.</small></span></label>
+                        <div class="grid sm:grid-cols-2 gap-5">
+                            <x-field label="Largest single payout (TZS)" name="clickpesa_largest_payout" hint="Empty for no limit" :error="$errors->first('clickpesa_largest_payout')"><x-form.input type="number" min="0" name="clickpesa_largest_payout" id="clickpesa_largest_payout" :value="$now('clickpesa_largest_payout')" /></x-field>
+                            <x-field label="Checksum key" name="clickpesa_checksum_key" hint="Only if checksum is switched on in ClickPesa" :error="$errors->first('clickpesa_checksum_key')"><x-form.input type="password" name="clickpesa_checksum_key" id="clickpesa_checksum_key" autocomplete="new-password" :placeholder="($storedSecrets['clickpesa_checksum_key'] ?? false) ? 'Saved, leave blank to keep' : ''" /></x-field>
                         </div>
                     </div>
                 </x-section>

@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\ClickpesaTransaction;
+use App\Models\GatewayPayout;
 use App\Services\ClickpesaService;
 use App\Services\GatewayPayments;
+use App\Services\GatewayPayouts;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
@@ -34,6 +36,13 @@ class ClickpesaWebhookController extends Controller
         $transaction = ClickpesaTransaction::withoutGlobalScopes()
             ->where('order_reference', $orderReference)
             ->first();
+
+        // Money we sent. What the message says is not believed: the gateway is asked.
+        if (! $transaction && $payout = GatewayPayout::withoutGlobalScopes()->where('order_reference', $orderReference)->first()) {
+            app(GatewayPayouts::class)->ask($payout);
+
+            return response()->json(['status' => 'ok']);
+        }
 
         if (! $transaction) {
             Log::warning('Clickpesa webhook unknown order reference', ['orderReference' => $orderReference]);

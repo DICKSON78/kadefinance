@@ -279,6 +279,7 @@ class GatewayPayments
             null,
             ['username' => 'clickpesa'],
             allowExcess: true,
+            links: ['reference' => $transaction->order_reference],
         );
         DB::afterCommit(fn () => app(Alerts::class)->mobilePaymentReceived($loan, $amount));
 

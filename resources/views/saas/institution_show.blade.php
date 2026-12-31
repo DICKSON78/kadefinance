@@ -5,6 +5,7 @@
 @section('content')
 <div class="space-y-6">
     <x-page-head icon="ph-bank" icon-tone="gold" :title="$institution->name" :subtitle="$institution->code . ' · ' . ($institution->email ?? 'no email')" :back="true" back-url="{{ route('saas.institutions') }}"/>
+    <x-hero :title="$institution->name" icon="ph-bank" over="Institution" :status="$institution->is_active ? 'Active' : 'Inactive'" :tone="$institution->is_active ? 'green' : 'gray'" :facts="[['ph-hash', $institution->code], ['ph-phone', $institution->phone], ['ph-envelope-simple', $institution->email]]" />
 
     <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
         <x-stat-card icon="ph-users-three" tone="blue" label="Clients" :value="number_format($institution->client_count)" hint2="Registered by them" />

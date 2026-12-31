@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasLocation;
 use App\Support\AppRegistry;
+use App\Support\Tenant;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -37,7 +38,7 @@ class Institution extends Model
     {
         $subscription = $this->currentSubscription;
 
-        return $subscription?->isActive() ? $subscription->plan : Plan::trialPlan();
+        return $subscription?->isActive() ? $subscription->plan : Tenant::firstPlan();
     }
 
     public function isFeatureEnabled(string $key): bool

@@ -14,7 +14,7 @@
     </div>
 </x-section>
 @can('payroll.manage')
-<x-modal id="addLoan" icon="ph-graduation-cap" title="Loan taken from the salary">
+<x-modal id="addLoan" size="lg" icon="ph-graduation-cap" title="Loan taken from the salary">
     <form method="POST" action="{{ route('payroll.loans.store', $employee) }}" class="space-y-4" x-data="{ how: 'percent' }">
         @csrf
         <div class="grid sm:grid-cols-2 gap-4">

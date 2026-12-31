@@ -35,10 +35,16 @@ class LoanAdjustment extends Model
 
     public const BOUGHT_BACK = 'bought_back';
 
+    /** A new exchange rate on a loan in another currency. It follows the rates, so nobody takes it back by hand. */
+    public const RESTATE = 'restate';
+
     /** Others are part of what happened too, and cannot be taken back alone. */
     public const OWNER_CHANGES = [self::SOLD, self::BOUGHT_BACK];
 
+    public const BY_ITSELF = [...self::OWNER_CHANGES, self::RESTATE];
+
     public const NAMES = [
+        self::RESTATE => 'New exchange rate',
         self::SOLD => 'Sold', self::BOUGHT_BACK => 'Bought back',
         self::RATE => 'New interest rate',
         self::WAIVER => 'Waived', self::SPREAD => 'Late amounts shared out', self::EXTEND => 'Late amounts moved to the end',
@@ -69,6 +75,7 @@ class LoanAdjustment extends Model
     {
         return self::NAMES[$this->kind].($this->part ? ' '.['interest' => 'interest', 'fees' => 'fees', 'penalty' => 'late charges'][$this->part] : '')
             .($this->rate !== null ? ', '.(float) $this->rate.'%' : '')
+            .($this->fx_rate !== null ? ', 1 '.$this->loan?->currency.' = TZS '.number_format((float) $this->fx_rate, 2) : '')
             .((float) $this->amount > 0 ? ', TZS '.number_format((float) $this->amount) : '');
     }
 }

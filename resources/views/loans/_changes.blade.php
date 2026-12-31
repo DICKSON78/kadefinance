@@ -6,11 +6,18 @@
             @if($part->paid_on)<span class="badge badge-green">Paid out</span>@elseif($nextPart?->is($part) && auth()->user()->can('loans.disburse'))<button type="button" class="kade-btn kade-btn-primary kade-btn-sm" onclick="document.querySelector('#payPartModal form').action = @js(route('loans.parts.pay', $part)); openModal('payPartModal')">Pay out</button>@else<span class="badge badge-gray">Waiting</span>@endif</li>
     @endforeach</ul></section>
 @endif
+@if($loan->sendings->isNotEmpty())
+<section class="card"><div class="card-header"><h2 class="font-semibold">Where the money went</h2></div>
+    <ul class="divide-y divide-[#EDF0F9]">@foreach($loan->sendings as $sending)
+        <li class="px-5 py-3 text-sm flex flex-wrap items-start justify-between gap-3"><span class="min-w-0"><strong class="tabular-nums">TZS {{ number_format($sending->amount) }}</strong> <span>{{ $sending->place() }}</span><span class="block text-gray-600">{{ implode(', ', array_filter([$sending->sent_on->format('d M Y'), $sending->account_no, $sending->account_name])) }}</span><span class="block text-gray-600">{{ implode(', ', array_filter([$sending->coa ? 'From '.$sending->coa->name : null, $sending->reference ? 'reference '.$sending->reference : null])) }}</span>@if($sending->note)<span class="block text-[#C8432B]">{{ $sending->note }}</span>@endif</span>
+            <span class="text-right">@include('loans._sending_status')</span></li>
+    @endforeach</ul></section>
+@endif
 @if($loan->adjustments->isNotEmpty())
 <section class="card"><div class="card-header"><h2 class="font-semibold">Changes to the loan</h2></div>
     <ul class="divide-y divide-[#EDF0F9]">@foreach($loan->adjustments->sortByDesc('id') as $change)
         <li class="px-5 py-3 text-sm flex flex-wrap items-center justify-between gap-3"><span><strong>{{ $change->describe() }}</strong><span class="block text-gray-600">{{ $change->happened_on->format('d M Y') }}. {{ $change->reason }}</span></span>
-            @if($change->cancelled_at)<span class="badge badge-gray">Taken back</span>@elseif(! in_array($change->kind, \App\Models\LoanAdjustment::OWNER_CHANGES, true) && in_array($loan->status, ['Disbursed', 'Active', 'Paid'], true) && auth()->user()->can('loans.reverse'))<button type="button" class="kade-btn kade-btn-outline kade-btn-sm" onclick="document.querySelector('#cancelChangeModal form').action = @js(route('loans.adjustments.cancel', $change)); openModal('cancelChangeModal')">Take back</button>@endif</li>
+            @if($change->cancelled_at)<span class="badge badge-gray">Taken back</span>@elseif(! in_array($change->kind, \App\Models\LoanAdjustment::BY_ITSELF, true) && in_array($loan->status, ['Disbursed', 'Active', 'Paid'], true) && auth()->user()->can('loans.reverse'))<button type="button" class="kade-btn kade-btn-outline kade-btn-sm" onclick="document.querySelector('#cancelChangeModal form').action = @js(route('loans.adjustments.cancel', $change)); openModal('cancelChangeModal')">Take back</button>@endif</li>
     @endforeach</ul></section>
 @endif
 @if($loan->cheques->isNotEmpty())

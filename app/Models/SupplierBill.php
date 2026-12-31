@@ -11,7 +11,7 @@ class SupplierBill extends Model
 {
     protected $fillable = [
         'institution_id', 'branch_id', 'coa_id', 'supplier', 'bill_no', 'description', 'amount', 'paid',
-        'bill_date', 'due_date', 'reversed_at', 'reversal_reason', 'created_by',
+        'bill_date', 'due_date', 'reversed_at', 'reversal_reason', 'created_by', 'vendor_id', 'loan_id', 'loan_adjustment_id',
     ];
 
     protected $casts = ['bill_date' => 'date', 'due_date' => 'date', 'reversed_at' => 'datetime', 'amount' => 'float', 'paid' => 'float'];
@@ -26,6 +26,12 @@ class SupplierBill extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
+    }
+
+    /** @return BelongsTo<Loan, $this> The loan whose goods it is for. */
+    public function loan(): BelongsTo
+    {
+        return $this->belongsTo(Loan::class);
     }
 
     /** @return HasMany<SupplierPayment, $this> */

@@ -6,8 +6,10 @@ use App\Models\BureauReport;
 use App\Models\Client;
 use App\Models\ClientCheck;
 use App\Models\Document;
+use App\Models\IdentityLookup;
 use App\Services\ClientChecks;
 use App\Services\CreditBureau;
+use App\Services\IdentityRegister;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +42,19 @@ class ClientCheckController extends Controller
         }
 
         return $this->attempt(fn () => $checks->record($client, ['passed' => (bool) $data['passed']] + $data, $request->user()->id), 'The check is saved.');
+    }
+
+    /** Whose ID number it is, according to the register. */
+    public function look(Request $request, Client $client, IdentityRegister $register): RedirectResponse
+    {
+        try {
+            $lookup = $register->look($client, $request->boolean('agreed'), $request->user()->id);
+        } catch (\DomainException $problem) {
+            return back()->withErrors(['general' => $problem->getMessage()]);
+        }
+
+        return $lookup->isGood() ? back()->with('success', $lookup->outcome === IdentityLookup::SAME ? 'The register agrees: this is '.$client->full_name.'.' : 'The names agree, but not everything does. Look at the details.')
+            : back()->withErrors(['general' => $lookup->outcome === IdentityLookup::NOT_FOUND ? 'The register does not know this number.' : 'The register says this number belongs to another person.']);
     }
 
     /** A report somebody got from the bureau by hand. */

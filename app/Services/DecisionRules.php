@@ -7,6 +7,7 @@ use App\Models\DecisionRule;
 use App\Models\Institution;
 use App\Models\InstitutionSetting;
 use App\Models\Loan;
+use App\Support\LoanPeriods;
 use Illuminate\Support\Collection;
 
 /** The institution's own rules for lending: what is looked at, and what follows. */
@@ -123,7 +124,7 @@ class DecisionRules
             'amount' => $loan ? $amount : null,
             'tenor' => $number($loan?->tenor),
             'age' => $born ? (float) $born->age : null,
-            'age_at_end' => $born && $loan ? (float) (int) $born->diffInYears(($loan->disbursement_date ?? today())->copy()->add($loan->tenor_unit === 'weeks' ? 'weeks' : 'months', (int) $loan->tenor)) : null,
+            'age_at_end' => $born && $loan ? (float) (int) $born->diffInYears(LoanPeriods::add(($loan->disbursement_date ?? today())->copy(), (int) $loan->tenor, $loan->tenor_unit)) : null,
             'income' => $number($loan?->monthly_income ?? $client->monthly_income),
             'share' => $loan?->installmentShare(),
             'guarantors' => $loan ? (float) count(array_filter([$loan->guarantor1_id, $loan->guarantor2_id])) : null,

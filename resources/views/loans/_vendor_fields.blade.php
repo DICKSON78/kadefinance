@@ -1,0 +1,15 @@
+@php $was = fn (string $field, mixed $start = null) => old($field, $vendor?->$field ?? $start); @endphp
+<div class="grid sm:grid-cols-2 gap-4" x-data="{ way: @js($was('payout_method', 'Bank')), provider: @js((string) $was('payout_provider')) }">
+    <x-field label="Name of the shop or company" name="name" required :error="$errors->first('name')"><x-form.input id="name" name="name" maxlength="255" :value="$was('name')" required /></x-field>
+    <x-field label="What they sell" name="sells"><x-form.input id="sells" name="sells" maxlength="255" :value="$was('sells')" placeholder="Motorcycles, solar panels" /></x-field>
+    <x-field label="Phone" name="phone"><x-form.input id="phone" name="phone" maxlength="20" :value="$was('phone')" /></x-field>
+    <x-field label="Contact person" name="contact_person"><x-form.input id="contact_person" name="contact_person" maxlength="255" :value="$was('contact_person')" /></x-field>
+    <x-field label="TIN" name="tin"><x-form.input id="tin" name="tin" maxlength="20" :value="$was('tin')" /></x-field>
+    <x-field label="Email" name="email" :error="$errors->first('email')"><x-form.input type="email" id="email" name="email" maxlength="255" :value="$was('email')" /></x-field>
+    <div class="sm:col-span-2"><x-field label="Address" name="address"><x-form.input id="address" name="address" maxlength="255" :value="$was('address')" /></x-field></div>
+    <x-field label="Paid through" name="payout_method" required><x-form.select id="payout_method" name="payout_method" x-model="way" @change="provider = ''">@foreach(\App\Support\MoneyPlaces::METHODS as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-form.select></x-field>
+    <div x-show="way === 'Bank'"><label class="form-label" for="v_bank">Bank <span class="req">*</span></label><select id="v_bank" name="payout_provider" class="kade-input" x-model="provider" :disabled="way !== 'Bank'" :required="way === 'Bank'">@include('partials._banks')</select></div>
+    <div x-show="way === 'Mobile_Money'" x-cloak><label class="form-label" for="v_net">Network <span class="req">*</span></label><select id="v_net" name="payout_provider" class="kade-input" x-model="provider" :disabled="way !== 'Mobile_Money'" :required="way === 'Mobile_Money'">@include('partials._networks')</select></div>
+    <div x-show="way !== 'Cash'"><label class="form-label" for="v_acc"><span x-text="way === 'Bank' ? 'Account number' : 'Phone number'"></span> <span class="req">*</span></label><x-form.input id="v_acc" name="payout_account" maxlength="40" :value="$was('payout_account')" ::required="way !== 'Cash'" ::disabled="way === 'Cash'" />@error('payout_account')<p class="form-error">{{ $message }}</p>@enderror</div>
+    <div x-show="way !== 'Cash'"><label class="form-label" for="v_name">Name on the account <span class="req">*</span></label><x-form.input id="v_name" name="payout_name" maxlength="120" :value="$was('payout_name')" ::required="way !== 'Cash'" ::disabled="way === 'Cash'" /></div>
+</div>

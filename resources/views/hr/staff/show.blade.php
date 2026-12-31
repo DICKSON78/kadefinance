@@ -15,7 +15,6 @@
 <div x-data="{ tab: @js(array_keys($tabs)).includes(location.hash.slice(1)) ? location.hash.slice(1) : 'details', show(name) { this.tab = name; history.replaceState(null, '', '#' + name); } }">
     <x-page-head :title="e($employee->full_name)" :subtitle="e(implode(', ', array_filter([$employee->emp_no, $employee->designation, $employee->department])))" :backUrl="route('hr.staff.index')">
         <x-slot:actions>
-            <span class="badge {{ $employee->status === 'Active' ? 'badge-green' : 'badge-gray' }}">{{ $employee->status === 'Active' ? 'Working' : 'Left' }}</span>
             <a href="{{ route('hr.staff.particulars', $employee) }}" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Particulars</a>
             @if($employee->exit_date)<a href="{{ route('hr.staff.certificate', $employee) }}" class="kade-btn kade-btn-outline"><i class="ph ph-certificate"></i> Certificate</a>@endif
             @if($employee->status !== 'Active' || $employee->exit_date)
@@ -26,6 +25,7 @@
             <a href="{{ route('hr.staff.edit', $employee) }}" class="kade-btn kade-btn-primary"><i class="ph ph-pencil-simple"></i> Edit</a>
         </x-slot:actions>
     </x-page-head>
+    <x-hero :of="$employee" :title="$employee->full_name" :over="$employee->designation" :status="$employee->status === 'Active' ? 'Working' : 'Left'" :tone="$employee->status === 'Active' ? 'green' : 'gray'" :facts="[['ph-hash', $employee->emp_no], ['ph-phone', $employee->phone], ['ph-envelope-simple', $employee->email], ['ph-users-three', $employee->department]]" />
 
     <div class="flex gap-2 mb-4 overflow-x-auto pb-1" role="tablist" aria-label="Employee sections">
         @foreach($tabs as $key => [$label, $icon])

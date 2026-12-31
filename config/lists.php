@@ -28,6 +28,7 @@ return [
     M\Lead::class => ['search' => ['first_name', 'last_name', 'phone', 'email'], 'sorts' => ['Name' => 'first_name', 'Amount' => '#amount', 'Follow up' => '@follow_up_on', 'Added' => '@created_at']],
 
     // Loans
+    M\Vendor::class => ['search' => ['name', 'phone', 'tin', 'sells'], 'sorts' => ['Name' => 'name']],
     M\Loan::class => ['search' => ['loan_no', ...$person('client.')], 'sorts' => ['Client' => 'client.first_name', 'Amount' => '#applied_amount', 'Applied' => '@application_date', 'Paid out' => '@disbursement_date', 'Days late' => '#days_overdue', 'Loan number' => 'loan_no']],
     M\LoanRepayment::class => ['search' => ['payment_no', 'reference', 'loan.loan_no', ...$person('loan.client.')], 'sorts' => ['Date' => '@payment_date', 'Amount' => '#amount', 'Client' => 'loan.client.first_name', 'Loan number' => 'loan.loan_no']],
     M\LoanProduct::class => ['search' => ['name', 'code'], 'sorts' => ['Name' => 'name', 'Interest' => '#interest_rate', 'Biggest loan' => '#max_amount']],
@@ -89,6 +90,7 @@ return [
     M\User::class => ['search' => ['name', 'username', 'email', 'phone'], 'sorts' => ['Name' => 'name', 'Last seen' => '@last_login_at', 'Added' => '@created_at']],
     M\Holiday::class => ['search' => ['name', 'branch.name'], 'sorts' => ['Day' => '@starts_on', 'Name' => 'name']],
     M\ApprovalRequest::class => ['search' => ['subject', 'note', 'maker.name', 'decider.name'], 'sorts' => ['Decided' => '@decided_at', 'Amount' => '#amount', 'Asked by' => 'maker.name', 'Status' => 'status']],
+    M\AuditFinding::class => ['search' => ['finding_no', 'title', 'detail', 'answer'], 'sorts' => ['Written' => '@created_at', 'Amount' => '#amount']],
     M\AuditLog::class => ['sorts' => ['Time' => '@created_at', 'User' => 'username', 'Action' => 'action']],
     M\SystemLog::class => ['search' => ['username', 'activity', 'path', 'ip_address'], 'sorts' => ['Time' => '@created_at', 'User' => 'username', 'Status' => '#status']],
     M\NotificationLog::class => ['sorts' => ['Time' => '@created_at', 'Sent to' => 'recipient', 'Status' => 'status']],

@@ -69,7 +69,7 @@ class ModuleGapsTest extends TestCase
         ]);
         $this->post(route('loans.store'), [
             'client_id' => $this->createClient($this->institution)->id, 'product_id' => $product->id, 'applied_amount' => 300000, 'tenor' => 3,
-            'application_date' => '2026-06-20', 'purpose' => 'Stock',
+            'application_date' => '2026-06-20', 'payout_method' => 'Cash', 'purpose' => 'Stock',
         ])->assertSessionHasNoErrors();
         $loan = Loan::latest('id')->first();
         $this->post(route('loans.approve', $loan))->assertSessionHasNoErrors();
@@ -308,16 +308,17 @@ class ModuleGapsTest extends TestCase
         app(RepaymentService::class)->record($loan->fresh(), 130000, '2026-06-20', 'Bank');
         $bank = Coa::where('code', '1100')->sole();
         $line = $bank->journalLines()->latest('id')->first();
+        $this->travelTo('2026-07-02');
         $save = fn (float $closing) => $this->post(route('accounting.reconciliation.store'), [
             'coa_id' => $bank->id, 'started_at' => '2026-06-01', 'ended_at' => '2026-06-30', 'closing_balance' => $closing, 'cleared' => [$line->id], 'reconciled' => 1,
         ])->assertSessionHasNoErrors();
 
-        $save(260000);
         $save(250000);
+        $save(260000);
 
         $this->assertDatabaseHas('bank_reconciliations', ['closing_balance' => 260000, 'difference' => 0, 'reconciled' => true]);
         $this->assertDatabaseHas('bank_reconciliations', ['closing_balance' => 250000, 'difference' => -10000, 'reconciled' => false]);
-        $this->get(route('accounting.reconciliation.index'))->assertSee('Checked up to');
+        $this->get(route('accounting.reconciliation.index'))->assertSee('30 Jun 2026');
     }
 
     public function test_account_is_added_from_the_form_values_and_renamed(): void

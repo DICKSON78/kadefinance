@@ -14,6 +14,6 @@
     @foreach($letters as $letter)<tr><td><a href="{{ route('letters.open', $letter) }}" class="font-medium hover:underline">{{ $letter->subject }}</a><p class="text-xs text-gray-600">{{ $letter->letter_no }}{{ $letter->template ? ', '.$letter->template->name : '' }}</p></td>
         <td>{{ $letter->receiver() }}</td><td>{{ $letter->signer_name ?: $letter->signer?->name ?? '–' }}</td><td class="whitespace-nowrap">{{ $letter->written_on->format('d M Y') }}</td>
         <td><span class="badge badge-{{ Letter::TONES[$letter->status] }}">{{ $letter->status === Letter::WAITING ? 'To be signed' : $letter->status }}</span>@if($letter->emailed_at) <i class="ph ph-paper-plane-tilt text-gray-600" title="Sent {{ $letter->emailed_at->format('d M Y H:i') }}"></i>@endif</td>
-        <td class="text-right whitespace-nowrap">@if($letter->isSigned())<a href="{{ route('letters.show', $letter) }}" target="_blank" rel="noopener" class="kade-icon-btn" title="PDF" aria-label="PDF of {{ $letter->letter_no }}"><i class="ph ph-file-pdf"></i></a>@endif</td></tr>@endforeach
+        <td class="text-right whitespace-nowrap">@if($letter->isSigned())<a href="{{ route('letters.show', $letter) }}" data-look="pdf" data-look-url="{{ route('letters.show', $letter) }}" data-look-name="{{ $letter->letter_no }}, {{ $letter->subject }}" class="kade-icon-btn" title="PDF" aria-label="PDF of {{ $letter->letter_no }}"><i class="ph ph-file-pdf"></i></a>@endif</td></tr>@endforeach
     </tbody></table></div><div class="p-4">{{ $letters->links() }}</div>@endif</section></div>
 @endsection

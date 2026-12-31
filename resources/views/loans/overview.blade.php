@@ -53,7 +53,7 @@
                 @forelse($recentLoans as $loan)
                 <tr>
                     <td class="font-semibold" style="color:#4E5186;">{{ $loan->loan_no }}</td>
-                    <td>{{ $loan->client?->full_name ?? $loan->client_id }}</td>
+                    <td><x-person :of="$loan->client" /></td>
                     <td class="text-right tabular-nums">TZS {{ number_format($loan->applied_amount) }}</td>
                     <td>{{ $loan->product?->name }}</td>
                     <td>
@@ -79,7 +79,7 @@
             ['ph-lock-simple', '#4E5186', Money::short($termDeposits), 'Term deposits'],
         ]" />
         <x-rail-counts title="Loan status" :rows="[
-            ['Pending', number_format($count('Pending', 'Approved_Level1')), route('loans.pending')],
+            ['Pending', number_format($count('Pending', 'Approved_Level1')), route('loans.applications')],
             ['To disburse', number_format($count('Approved')), route('loans.index', ['status' => 'Approved'])],
             ['Active', number_format($totalActiveLoans), route('loans.active')],
             ['Completed', number_format($count('Paid')), route('loans.completed')],

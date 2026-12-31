@@ -5,6 +5,8 @@
 @section('content')
 @php
     $dates = array_filter(['from' => $from, 'to' => $to]);
+    // An empty side shows a dash, so the eye follows the column down.
+    $figure = fn (float $amount) => new \Illuminate\Support\HtmlString(round($amount, 2) == 0 ? '<span class="nil">–</span>' : number_format($amount, 2));
     $day = fn (string $date) => \Carbon\Carbon::parse($date)->format('d M Y');
     $label = $from ? $day($from).' to '.$day($to) : 'Up to '.$day($to);
 @endphp
@@ -38,8 +40,8 @@
                         <td>{{ $line->journal->entry_date->format('d M Y') }}</td>
                         <td><a href="{{ route('accounting.journals.show', $line->journal) }}">{{ $line->journal->journal_no }}</a></td>
                         <td class="wrap">{{ $line->memo ?: $line->journal->description }}</td>
-                        <td class="num">{{ $line->debit > 0 ? number_format($line->debit, 2) : '' }}</td>
-                        <td class="num">{{ $line->credit > 0 ? number_format($line->credit, 2) : '' }}</td>
+                        <td class="num">{{ $figure((float) $line->debit) }}</td>
+                        <td class="num">{{ $figure((float) $line->credit) }}</td>
                         <td class="num">{{ number_format($line->running, 2) }}</td>
                     </tr>
                 @endforeach
@@ -48,7 +50,7 @@
         </table>
     @else
         <table class="invoice-lines">
-            <thead><tr><th>Code</th><th>Account</th><th class="num">Opening</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Closing</th></tr></thead>
+            <thead><tr><th class="w-28">Code</th><th>Account</th><th class="num">Opening</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Closing</th></tr></thead>
             <tbody>
                 @forelse($accounts->groupBy('type') as $type => $rows)
                     <tr class="is-section"><td colspan="6">{{ ['Asset' => 'Assets', 'Liability' => 'Liabilities', 'Expense' => 'Expenses'][$type] ?? $type }}</td></tr>
@@ -56,10 +58,10 @@
                         <tr>
                             <td>{{ $row->code }}</td>
                             <td class="wrap"><a href="{{ route('accounting.ledger', ['coa_id' => $row->id] + $dates) }}">{{ $row->name }}</a></td>
-                            <td class="num">{{ number_format($row->opening, 2) }}</td>
-                            <td class="num">{{ $row->debits > 0 ? number_format($row->debits, 2) : '' }}</td>
-                            <td class="num">{{ $row->credits > 0 ? number_format($row->credits, 2) : '' }}</td>
-                            <td class="num font-medium">{{ number_format($row->closing, 2) }}</td>
+                            <td class="num">{{ $figure((float) $row->opening) }}</td>
+                            <td class="num">{{ $figure((float) $row->debits) }}</td>
+                            <td class="num">{{ $figure((float) $row->credits) }}</td>
+                            <td class="num font-medium">{{ $figure((float) $row->closing) }}</td>
                         </tr>
                     @endforeach
                 @empty

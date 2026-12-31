@@ -16,6 +16,7 @@
         @endcan
     </x-slot:actions>
 </x-page-head>
+<x-hero :title="$product->name" icon="ph-package" over="Loan product" :status="$product->is_active ? 'Active' : 'Inactive'" :tone="$product->is_active ? 'green' : 'gray'" :facts="[['ph-hash', $product->code], ['ph-percent', $terms->rate_description]]" />
 
 @unless($product->is_active)
     <div class="notice notice-warning">This product is inactive.</div>
@@ -32,7 +33,7 @@
     <x-terms title="Interest and repayment" :items="[
         'Rate' => $terms->rate_description,
         'Installments' => $terms->amortization_type === 'equal_principal' ? 'Equal principal' : 'Equal payments',
-        'Paid' => $product->duration_unit === 'weeks' ? 'Weekly' : 'Monthly',
+        'Paid' => \App\Support\LoanPeriods::name($product->duration_unit),
         'Principal grace' => $grace($terms->grace_period_principal),
         'Interest grace' => $grace($terms->grace_period_interest),
         'Days of interest' => \App\Models\LoanProduct::DAY_COUNTS[$product->day_count ?? 'periods'],
@@ -41,6 +42,7 @@
         'Settled first' => \App\Models\LoanProduct::payOrders()[$product->pay_order] ?? 'Interest, fees, late charges, principal',
     ]" />
     <x-terms title="Amount and term" :items="[
+        'Gives' => \App\Services\GoodsLoans::PRODUCT_GIVES[$product->gives ?? 'Any'],
         'Smallest loan' => 'TZS '.number_format($product->min_amount),
         'Largest loan' => 'TZS '.number_format($product->max_amount),
         'Term' => $product->min_duration.' to '.$product->max_duration.' '.$product->duration_unit,
@@ -50,6 +52,7 @@
         'Savings held' => (float) $product->guaranteed_pct > 0 || (float) $product->own_savings_pct > 0 ? max((float) $product->guaranteed_pct, (float) $product->own_savings_pct).'% of the loan, '.(float) $product->own_savings_pct.'% of it the borrower\'s' : 'None',
         'Between two loans' => $product->cooling_days ? $product->cooling_days.' days' : 'No wait',
         'Loan steps' => $product->cycle_limits ? collect($product->cycle_limits)->map(fn ($step) => number_format($step))->implode(', then ') : 'None',
+        'Papers' => $product->papers === null ? 'As under Lending limits' : (collect($product->papers)->keys()->map(fn ($key) => \App\Services\LoanPapers::PAPERS[$key][0] ?? $key)->implode(', ') ?: 'None'),
         'Largest installment' => $product->max_installment_share ? (float) $product->max_installment_share.'% of what the client keeps' : 'No limit',
     ]" />
     <x-terms title="Fees and penalty" :items="[

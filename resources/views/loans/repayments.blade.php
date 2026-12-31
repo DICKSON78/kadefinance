@@ -1,15 +1,12 @@
 @extends('layouts.app')
 @section('title', 'Loan Repayments - FedhaDesk')
 @section('content')
-@can('loans.repay')<div class="flex justify-end mb-2 no-print"><a href="{{ route('loans.payment_files') }}" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-file-csv"></i> Payments from a file</a></div>@endcan
 
 @include('partials.module-tabs', ['module' => 'loans'])
 
 <x-page-head icon="ph-receipt" icon-tone="green" title="Loan Repayments" subtitle="Payment history for all loans">
     <x-slot:actions>
-        <a href="{{ route('loans.repayments') }}" class="kade-btn kade-btn-gold">
-            <i class="ph ph-export"></i> Export
-        </a>
+        @can('loans.repay')<a href="{{ route('loans.payment_files') }}" class="kade-btn kade-btn-outline"><i class="ph ph-file-csv"></i> Payments from a file</a>@endcan
     </x-slot:actions>
 </x-page-head>
 
@@ -51,6 +48,7 @@
                     <th class="text-right">Interest</th>
                     <th>Method</th>
                     <th>Date</th>
+                    <th></th>
                 </tr>
             </thead>
             <tbody>
@@ -62,18 +60,19 @@
                     </td>
                     <td>
                         <div class="cell-client">
-                            <x-avatar :name="$r->loan?->client?->full_name ?? ''" />
+                            <x-avatar :of="$r->loan?->client" />
                             <div><strong>{{ $r->loan?->client?->full_name ?? '—' }}</strong></div>
                         </div>
                     </td>
                     <td class="text-right tabular-nums font-semibold text-gray-900">TZS {{ number_format($r->amount) }}</td>
                     <td class="text-right tabular-nums">TZS {{ number_format($r->principal) }}</td>
                     <td class="text-right tabular-nums">TZS {{ number_format($r->interest) }}</td>
-                    <td><span class="badge badge-blue">{{ str_replace('_', ' ', $r->payment_method) }}</span></td>
-                    <td class="text-gray-500 text-sm">{{ $r->payment_date?->format('d/m/Y') }}</td>
+                    <td><span class="badge badge-blue">{{ str_replace('_', ' ', $r->payment_method) }}</span>@if($r->reference)<small class="block text-gray-600">{{ $r->reference }}</small>@endif</td>
+                    <td class="text-gray-500 text-sm">{{ $r->payment_date?->format('d M Y') }}</td>
+                    <td class="text-right"><button type="button" class="kade-icon-btn" title="Receipt" aria-label="Receipt {{ $r->payment_no }}" data-look="pdf" data-look-url="{{ route('loans.repayments.receipt', $r) }}" data-look-name="Receipt {{ $r->payment_no }}"><i class="ph ph-printer"></i></button></td>
                 </tr>
                 @empty
-                <tr><td colspan="8">
+                <tr><td colspan="9">
                     <x-empty icon="ph-receipt" title="No payments" subtitle="No payments were made in this period." />
                 </td></tr>
                 @endforelse

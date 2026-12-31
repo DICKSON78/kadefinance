@@ -7,7 +7,7 @@
     <div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
         <thead><tr><th>Employee</th><th>What</th><th class="text-right">Hours</th><th class="text-right">Amount</th><th>Note</th><th></th></tr></thead>
         <tbody>@forelse($extras as $extra)
-            <tr><td class="font-medium">{{ $extra->employee?->full_name }}</td><td>{{ $extra->kind }}</td><td class="text-right tabular-nums">{{ $extra->hours }}</td>
+            <tr><td><x-person :of="$extra->employee" /></td><td>{{ $extra->kind }}</td><td class="text-right tabular-nums">{{ $extra->hours }}</td>
                 <td class="text-right tabular-nums font-semibold">{{ $extra->rule()['type'] === 'Deduction' ? '-' : '' }}{{ number_format($extra->amount) }}</td><td class="!whitespace-normal">{{ $extra->note }}</td>
                 <td><div class="flex justify-end gap-1.5"><x-record-actions kind="payroll-extra" :record="$extra" /></div></td></tr>
         @empty<tr><td colspan="6"><x-empty icon="ph-clock-countdown" title="Nothing extra this month" subtitle="Add overtime hours, a bonus or a deduction before you approve the salaries." /></td></tr>@endforelse</tbody>

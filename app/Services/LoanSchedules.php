@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Loan;
 use App\Models\RepaymentSchedule;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 
 /** Writes the installments of a loan. The figures come from LoanScheduleCalculator, the days from WorkingDays. */
 class LoanSchedules
@@ -38,7 +39,7 @@ class LoanSchedules
                 'loan_id' => $loan->id,
                 'installment_no' => $offset + $row['no'],
                 // Interest of this installment accrues from here to the due date.
-                'start_date' => $start ? $this->calculator->date($start, $row['from_period'], $loan->tenor_unit, $terms['first_due_on'])->toDateString() : null,
+                'start_date' => $start ? ($loan->tenor_unit === 'days' ? $this->due($loan, $start, $row['from_period'], $terms) : $this->calculator->date($start, $row['from_period'], $loan->tenor_unit, $terms['first_due_on']))->toDateString() : null,
                 'due_date' => $last?->toDateString(),
                 'principal' => $row['principal'],
                 'interest' => $row['interest'],
@@ -56,11 +57,26 @@ class LoanSchedules
         }
     }
 
-    /** Keeps what was already paid on the current schedule and drops the rest, so a new one can take over the principal. */
+    /**
+     * The installments as they would be if the loan were paid out on a day; nothing is saved.
+     *
+     * @return Collection<int, RepaymentSchedule>
+     */
+    public function draft(Loan $loan, float $amount, Carbon $start): Collection
+    {
+        $terms = [...$loan->terms(), 'start' => $start];
+
+        return collect($this->calculator->rows($amount, $terms))->map(fn (array $row) => new RepaymentSchedule([
+            'loan_id' => $loan->id, 'installment_no' => $row['no'], 'due_date' => $this->due($loan, $start, $row['period'], $terms)->toDateString(),
+            'principal' => $row['principal'], 'interest' => $row['interest'], 'fees' => $row['fees'], 'total' => $row['total'], 'balance' => $row['total'],
+        ]));
+    }
+
+    /** Keeps what was already paid on the current schedule and drops the rest, so a new one can take over what is owed. */
     public function close(Loan $loan): void
     {
         foreach ($loan->schedules()->get() as $schedule) {
-            // Unpaid interest and penalties of the old schedule are dropped.
+            // What is unpaid is carried over, or forgiven, by NewTerms.
             if ($schedule->isFullyPaid()) {
                 $schedule->update(['penalty' => $schedule->paid_penalty]);
 
@@ -89,6 +105,12 @@ class LoanSchedules
     private function due(Loan $loan, Carbon $start, int $period, array $terms): Carbon
     {
         $date = $this->calculator->date($start, $period, $loan->tenor_unit, $terms['first_due_on'] ?? null);
+
+        if ($loan->tenor_unit === 'days' && $period > 0 && WorkingDays::settings((int) $loan->institution_id)['move'] !== 'keep') {
+            [$from, $count] = ($terms['first_due_on'] ?? null) ? [$terms['first_due_on'], $period - 1] : [$start, $period];
+
+            return $this->days->later($from, $count, (int) $loan->institution_id, $loan->branch_id);
+        }
 
         // A down payment is due the day the loan is paid out.
         return $period === 0 ? $date : $this->days->shift($date, (int) $loan->institution_id, $loan->branch_id, $loan->tenor_unit);

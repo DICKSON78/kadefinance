@@ -11,6 +11,7 @@
         @endif
     </x-slot:actions>
 </x-page-head>
+<x-hero :of="$session->user" :title="$session->user?->name ?? 'Cashier'" over="Cashier" :status="$session->closed_at ? 'Closed' : 'Open'" :tone="$session->closed_at ? 'gray' : 'green'" :facts="[['ph-clock', 'Opened '.$session->opened_at->format('d M Y H:i')], ['ph-phone', $session->user?->phone]]" />
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-lock-key-open" label="Started with" :value="'TZS '.number_format($session->opening_amount)" hint2="Money at opening" />

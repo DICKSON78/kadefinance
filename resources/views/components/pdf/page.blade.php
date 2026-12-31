@@ -1,4 +1,4 @@
-@props(['title', 'number' => null, 'badge' => null, 'meta' => [], 'institution' => null, 'lines' => [], 'size' => 'A4', 'foot' => null, 'lang' => 'en'])
+@props(['title', 'number' => null, 'badge' => null, 'meta' => [], 'institution' => null, 'lines' => [], 'size' => 'A4', 'foot' => null, 'stamp' => null, 'lang' => 'en'])
 {{-- Every PDF of the system: black and white, the logo alone in colour. Laid out with tables, as dompdf knows no flex.
      In it: .kpi figures, .itm tables, .led lines with a .tot, .two and .cols for two sides, .note, .signs. --}}
 <!DOCTYPE html>
@@ -45,8 +45,12 @@ h3{font-size:8.4pt;font-weight:700;text-transform:uppercase;letter-spacing:.6pt;
 .note{margin-top:5mm;border:.3mm solid #000;padding:2.5mm 3mm;font-size:7.8pt}
 .txt{font-size:8.2pt;line-height:1.5}.txt ul,ul.txt{padding-left:5mm}.txt li{margin-bottom:1mm}
 .quiet{color:#444;font-size:7.4pt;margin-top:2mm}
-.signs{width:100%;margin-top:11mm;page-break-inside:avoid}.signs td{width:33.3%;padding:0 6mm 5mm 0;vertical-align:top;font-size:7.8pt}
+.signs{width:100%;margin-top:11mm;page-break-inside:avoid}.signs td{width:33.3%;padding:0 6mm 5mm 0;vertical-align:top;font-size:7.8pt}.signs tr+tr td{padding-top:9mm}
 .signs .line{border-top:.3mm solid #000;padding-top:1.5mm;font-weight:600}.signs p{color:#444;font-size:7.2pt}
+.stamp{max-width:46mm;max-height:31mm}
+.stamped{text-align:right;margin-top:5mm;page-break-inside:avoid}
+.face{width:35mm;height:45mm;border:.3mm solid #000;text-align:center;color:#777;font-size:7pt}.face img{width:35mm;height:45mm;display:block}.face p{padding-top:20mm}
+.faced{width:100%}.faced>tbody>tr>td,.faced>tr>td{padding:0;vertical-align:top}.faced td.f{width:39mm;padding-left:4mm}
 .foot{position:fixed;left:0;right:0;bottom:-11mm;border-top:.25mm solid #bbb;padding-top:2mm;text-align:center;color:#555;font-size:6.6pt}
 .pn:after{content:counter(page)}
 {{ $style ?? '' }}
@@ -59,4 +63,5 @@ h3{font-size:8.4pt;font-weight:700;text-transform:uppercase;letter-spacing:.6pt;
 </tr></table>
 <hr>
 {{ $slot }}
+@if($stamp)<div class="stamped"><img class="stamp" src="{{ $stamp }}" alt=""></div>@endif
 </body></html>

@@ -34,9 +34,38 @@ class LoanAdjustments
             LoanAdjustment::RATE => $this->newRate($loan, $schedules, $date, (float) $change->rate),
             LoanAdjustment::PAYOUT => $this->payOut($loan, $schedules, $date, (float) $change->amount),
             LoanAdjustment::CHARGEBACK, LoanAdjustment::CORRECTION => $this->addPrincipal($loan, $schedules, $date, (float) $change->amount),
+            LoanAdjustment::RESTATE => $this->restate($loan, $change, $schedules),
             LoanAdjustment::SOLD, LoanAdjustment::BOUGHT_BACK => $schedules,
             default => throw new \LogicException("Unknown change {$change->kind}."),
         };
+    }
+
+    /**
+     * What is unpaid is owed in the currency of the loan, so in shillings it moves with the rate. What was paid stays as it was paid.
+     *
+     * @param  Collection<int, RepaymentSchedule>  $schedules
+     */
+    private function restate(Loan $loan, LoanAdjustment $change, Collection $schedules): Collection
+    {
+        $factor = (float) $change->fx_rate / (float) $loan->fx_rate;
+        $moved = 0.0;
+        // Whole shillings on each installment, without losing any over all of them.
+        $exact = $given = array_fill_keys(self::PARTS, 0.0);
+        foreach ($schedules as $row) {
+            $interest = (float) $row->interest;
+            foreach (self::PARTS as $part) {
+                $before = (float) $row->{$part};
+                $exact[$part] += ($before - $row->{'paid_'.$part}) * $factor;
+                $piece = $before > $row->{'paid_'.$part} ? round($exact[$part] - $given[$part]) : 0.0;
+                $given[$part] += $piece;
+                $row->{$part} = round($row->{'paid_'.$part} + $piece, 2);
+                $moved += $part === 'principal' ? $row->principal - $before : 0;
+            }
+            $row->interest_brought = $interest > 0 ? round($row->interest_brought * $row->interest / $interest, 2) : $row->interest_brought;
+        }
+        $change->principal_change = round($moved, 2);
+
+        return $schedules;
     }
 
     /** @param  Collection<int, RepaymentSchedule>  $schedules */
@@ -198,6 +227,9 @@ class LoanAdjustments
             foreach ($over as $index => $row) {
                 $piece = $index === $over->count() - 1 ? $left : round($left / ($over->count() - $index));
                 $row->{$part} = round($row->{$part} + $piece, 2);
+                if ($part === 'interest') {
+                    $row->interest_brought = round($row->interest_brought + $piece, 2);
+                }
                 $left = round($left - $piece, 2);
             }
         }
@@ -209,7 +241,7 @@ class LoanAdjustments
         return new RepaymentSchedule([
             'loan_id' => $loan->id, 'installment_no' => (int) $schedules->max('installment_no') + $number, 'start_date' => $start->toDateString(),
             'due_date' => $this->days->shift($due, (int) $loan->institution_id, $loan->branch_id, $loan->tenor_unit)->toDateString(),
-            'principal' => 0, 'interest' => 0, 'fees' => 0, 'penalty' => 0, 'paid_principal' => 0, 'paid_interest' => 0, 'paid_fees' => 0, 'paid_penalty' => 0,
+            'principal' => 0, 'interest' => 0, 'interest_brought' => 0, 'fees' => 0, 'penalty' => 0, 'paid_principal' => 0, 'paid_interest' => 0, 'paid_fees' => 0, 'paid_penalty' => 0,
         ]);
     }
 }

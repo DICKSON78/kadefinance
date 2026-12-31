@@ -66,7 +66,7 @@
                 @forelse ($accounts as $a)
                 <tr>
                     <td class="font-semibold">{{ $a->account_no }}</td>
-                    <td class="font-medium">{{ $a->client?->full_name ?? '—' }}</td>
+                    <td><x-person :of="$a->client" /></td>
                     <td>{{ $a->product?->name ?? '—' }}</td>
                     <td><span class="text-xs px-2 py-1 rounded-full" style="background:#f3f4f6;color:#6b7280;">{{ $a->status }}</span></td>
                     <td class="text-right font-semibold">TZS {{ number_format($a->balance, 2) }}</td>

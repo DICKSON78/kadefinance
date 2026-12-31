@@ -1,9 +1,13 @@
 import Alpine from 'alpinejs';
 import mailbox from './mailbox';
 import { letterEditor, letterStart, signaturePad } from './letters';
+import accounts from './accounts';
 import install from './install';
 import lists from './lists';
+import live from './live';
+import look from './look';
 import photo from './photo';
+import { paperDrop } from './shrink';
 import steps from './steps';
 
 window.Alpine = Alpine;
@@ -104,11 +108,15 @@ document.addEventListener('formdata', (event) => {
 
 Alpine.data('mailbox', mailbox);
 Alpine.data('photoField', photo);
+Alpine.data('paperDrop', paperDrop);
 Alpine.data('letterEditor', letterEditor);
 Alpine.data('letterStart', letterStart);
 Alpine.data('signaturePad', signaturePad);
 
 Alpine.start();
 steps();
+accounts();
 install();
 lists();
+live();
+look();

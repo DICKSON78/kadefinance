@@ -10,6 +10,7 @@ use App\Models\LoanProduct;
 use App\Services\CreditBureau;
 use App\Services\CreditScoringService;
 use App\Services\DecisionRules;
+use App\Services\IdentityRegister;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,6 +26,7 @@ class DecisionController extends Controller
 
         return view('loans.decisions', [
             'rules' => DecisionRule::with('product')->orderByDesc('is_active')->orderBy('id')->get(), 'products' => LoanProduct::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'register' => ['token' => null, 'has_token' => filled(IdentityRegister::settings(Tenant::currentId())['token'])] + IdentityRegister::settings(Tenant::currentId()),
             'settings' => DecisionRules::settings(Tenant::currentId()), 'bureau' => ['token' => null, 'has_token' => filled(CreditBureau::settings(Tenant::currentId())['token'])] + CreditBureau::settings(Tenant::currentId()),
         ]);
     }
@@ -81,6 +83,24 @@ class DecisionController extends Controller
             $bureau->connect(Tenant::institution(), ['ask' => array_filter($data['ask'] ?? []), 'answer' => array_filter($data['answer'] ?? [])] + $data);
         } catch (\DomainException $problem) {
             return back()->withInput($request->except('token'))->withErrors(['url' => $problem->getMessage()]);
+        }
+
+        return back()->with('success', 'Saved.');
+    }
+
+    /** Where identity numbers are looked up. */
+    public function register(Request $request, IdentityRegister $register): RedirectResponse
+    {
+        Tenant::require();
+        $field = ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9_.\-]+$/'];
+        $data = $request->validate([
+            'way' => ['required', Rule::in(array_keys(IdentityRegister::WAYS))], 'url' => ['nullable', 'required_if:way,own', 'url', 'max:500'], 'header' => ['nullable', 'string', 'max:60', 'regex:/^[A-Za-z0-9-]+$/'], 'token' => ['nullable', 'string', 'max:2000'], 'needed' => ['nullable', 'boolean'],
+            'ask' => ['nullable', 'array:'.implode(',', array_keys(IdentityRegister::ASKED))], 'ask.*' => $field, 'answer' => ['nullable', 'array:'.implode(',', array_keys(IdentityRegister::ANSWER))], 'answer.*' => $field,
+        ]);
+        try {
+            $register->connect(Tenant::institution(), ['needed' => $request->boolean('needed'), 'ask' => array_filter($data['ask'] ?? []), 'answer' => array_filter($data['answer'] ?? [])] + $data);
+        } catch (\DomainException $problem) {
+            return back()->withInput($request->except('token'))->withErrors(['general' => $problem->getMessage()]);
         }
 
         return back()->with('success', 'Saved.');

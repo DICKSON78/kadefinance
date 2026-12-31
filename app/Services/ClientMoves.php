@@ -6,7 +6,6 @@ use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\Client;
 use App\Models\ClientMove;
-use App\Models\Coa;
 use App\Models\FixedDeposit;
 use App\Models\JournalEntryLine;
 use App\Models\Loan;
@@ -116,7 +115,7 @@ class ClientMoves
     /** Loans, savings and what else is owed, as each old branch has them. Income, costs and cash stay where they happened. */
     private function moveBooks(ClientMove $move): void
     {
-        $cash = [...$this->till->cashAccounts($move->institution_id), ...Coa::withoutGlobalScopes()->where('institution_id', $move->institution_id)->whereIn('code', ['1100', '1200', '1300', '1400'])->pluck('id')];
+        $cash = app(MoneyAccounts::class)->coaIds($move->institution_id);
         $lines = JournalEntryLine::query()->toBase()
             ->join('journal_entries', 'journal_entries.id', '=', 'journal_entry_lines.journal_id')->join('coas', 'coas.id', '=', 'journal_entry_lines.coa_id')
             ->where('journal_entries.institution_id', $move->institution_id)->where('journal_entries.status', 'Posted')->where('journal_entry_lines.client_id', $move->client_id)

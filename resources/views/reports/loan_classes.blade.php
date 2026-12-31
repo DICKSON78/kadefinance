@@ -76,7 +76,7 @@
                         <tr>
                             <td>{{ $change->changed_on->format('d M Y') }}</td>
                             <td>@if($change->loan)<a href="{{ route('loans.show', $change->loan) }}" class="font-medium text-[#4E5186] hover:underline">{{ $change->loan->loan_no }}</a>@endif</td>
-                            <td>{{ $change->loan?->client?->full_name }}</td>
+                            <td><x-person :of="$change->loan?->client" /></td>
                             <td>@include('loans._class_change')</td>
                             <td class="text-right tabular-nums">{{ number_format($change->days_late) }}</td>
                             <td class="text-right tabular-nums">{{ number_format($change->principal) }}</td>

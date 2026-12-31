@@ -32,23 +32,8 @@
 </x-page-head>
 
 <!-- Status hero -->
-<div class="hero-card mb-6">
-    <div class="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-        <div class="hero-avatar"><i class="ph ph-clock"></i></div>
-        <div class="flex-1">
-            <p class="hero-subtitle mb-1">{{ strtoupper($deposit->status) }} FIXED DEPOSIT</p>
-            <h2 class="hero-title">{{ $deposit->deposit_no }}</h2>
-            <div class="hero-meta">
-                <span><i class="ph ph-user"></i> {{ $deposit->client?->full_name ?? '—' }}</span>
-                <span><i class="ph ph-package"></i> {{ $deposit->product?->name ?? '—' }}</span>
-                <span><i class="ph ph-calendar-blank"></i> {{ $deposit->start_date?->format('d M Y') }} → {{ $deposit->maturity_date?->format('d M Y') }}</span>
-            </div>
-        </div>
-        <div class="hero-actions flex items-center gap-2">
-            <span class="badge badge-{{ $statusMap[$deposit->status] ?? 'gray' }}">{{ $deposit->status }}</span>
-        </div>
-    </div>
-</div>
+<x-hero :of="$deposit->client" :title="$deposit->client?->full_name ?? $deposit->deposit_no" over="Fixed deposit" :status="$deposit->status" :tone="$statusMap[$deposit->status] ?? 'gray'"
+    :facts="[['ph-hash', $deposit->deposit_no], ['ph-package', $deposit->product?->name], ['ph-calendar-blank', $deposit->start_date?->format('d M Y').' to '.$deposit->maturity_date?->format('d M Y')]]" />
 
 <!-- Stats -->
 <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">

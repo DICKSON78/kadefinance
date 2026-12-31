@@ -40,7 +40,7 @@ class LoanApplicationTest extends TestCase
     private function application(array $changes = []): array
     {
         return [
-            'client_id' => $this->client->id, 'product_id' => $this->product->id, 'applied_amount' => 300000, 'tenor' => 3,
+            'client_id' => $this->client->id, 'product_id' => $this->product->id, 'applied_amount' => 300000, 'tenor' => 3, 'payout_method' => 'Cash',
             'guarantor1' => ['first_name' => 'Juma', 'last_name' => 'Ally', 'phone' => '0755000001', 'relationship' => 'Brother', 'id_number' => 'ID-1'],
             'guarantor2' => ['first_name' => 'Rose', 'last_name' => 'Mushi', 'phone' => '0755000002'],
             ...$changes,
@@ -56,7 +56,7 @@ class LoanApplicationTest extends TestCase
 
         $this->post(route('loans.store'), $this->application([
             'application_date' => today()->subDays(2)->toDateString(), 'sector_id' => $sector->id, 'repayment_source' => 'Shop sales',
-            'monthly_income' => 900000, 'monthly_expenses' => 400000, 'other_installments' => 100000, 'payout_method' => 'Mobile_Money', 'payout_account' => '0712345678',
+            'monthly_income' => 900000, 'monthly_expenses' => 400000, 'other_installments' => 100000, 'payout_method' => 'Mobile_Money', 'payout_provider' => 'mixx', 'payout_name' => 'Bob Client', 'payout_account' => '0712345678',
             'collaterals' => [['collateral_type_id' => $type->id, 'description' => 'Motorcycle MC 123', 'value' => 2000000]],
             'documents' => [['type' => 'Salary slip', 'file' => UploadedFile::fake()->create('slip.pdf', 50, 'application/pdf')]],
         ]))->assertSessionHasNoErrors();
@@ -86,7 +86,7 @@ class LoanApplicationTest extends TestCase
     {
         $this->post(route('loans.store'), $this->application(['guarantor2' => null]))->assertSessionHasErrors('guarantor1_id');
         $this->post(route('loans.store'), $this->application(['guarantor2' => ['first_name' => 'Bob', 'last_name' => 'Client', 'phone' => '+255 712 345 678']]))->assertSessionHasErrors('guarantor2.phone');
-        $this->post(route('loans.store'), $this->application(['guarantor2' => ['first_name' => 'Juma', 'last_name' => 'Ally', 'phone' => '0755000009', 'id_number' => 'ID-1']]))->assertSessionHasErrors('guarantor1_id');
+        $this->post(route('loans.store'), $this->application(['guarantor2' => ['first_name' => 'Juma', 'last_name' => 'Ally', 'phone' => '0755000009', 'id_number' => 'ID-1']]))->assertSessionHasErrors('guarantor2_id');
         $this->assertDatabaseCount('loans', 0);
     }
 
@@ -95,7 +95,7 @@ class LoanApplicationTest extends TestCase
         $this->post(route('loans.store'), $this->application())->assertSessionHasNoErrors();
         $loan = Loan::sole();
 
-        $this->put(route('loans.update', $loan), ['applied_amount' => 400000, 'tenor' => 4, 'repayment_source' => 'Harvest', 'guarantor1_id' => $loan->guarantor1_id, 'guarantor2_id' => $loan->guarantor2_id])->assertSessionHasNoErrors();
+        $this->put(route('loans.update', $loan), ['applied_amount' => 400000, 'tenor' => 4, 'payout_method' => 'Cash', 'repayment_source' => 'Harvest', 'guarantor1_id' => $loan->guarantor1_id, 'guarantor2_id' => $loan->guarantor2_id])->assertSessionHasNoErrors();
         $this->assertEquals([400000, 'Harvest', 4], [$loan->refresh()->approved_amount, $loan->repayment_source, $loan->schedules()->count()]);
 
         $loan->update(['status' => 'Approved']);

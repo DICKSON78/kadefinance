@@ -91,7 +91,7 @@ class SigningTest extends TestCase
 
     private function payOut(string $who, Loan $loan): TestResponse
     {
-        return $this->as($who)->post(route('loans.disburse', $loan), ['disbursement_date' => '2026-10-01', 'payment_method' => 'Bank']);
+        return $this->as($who)->post(route('loans.disburse', $loan), ['disbursement_date' => '2026-10-01', ...$this->toBank()]);
     }
 
     public function test_a_loan_is_approved_by_the_third_signature_only(): void

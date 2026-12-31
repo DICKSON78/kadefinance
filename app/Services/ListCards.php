@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\ClientMove;
 use App\Models\Dividend;
 use App\Models\DividendLine;
+use App\Models\Document;
 use App\Models\Group;
 use App\Models\Guarantor;
 use App\Models\Institution;
@@ -14,6 +15,7 @@ use App\Models\Insurance\Intermediary;
 use App\Models\JournalEntry;
 use App\Models\Loan;
 use App\Models\LoanPause;
+use App\Models\LoanProduct;
 use App\Models\PayrollEmployee;
 use App\Models\RepaymentSchedule;
 use App\Models\Scopes\BranchScope;
@@ -52,17 +54,50 @@ class ListCards
     }
 
     /** @return list<Card> */
+    public function agreements(): array
+    {
+        $loans = Loan::whereIn('status', ['Approved', ...self::RUNNING])->get(['id', 'status', 'disbursed_amount', 'approved_amount']);
+        $papers = Document::where('documentable_type', Loan::class)->whereIn('documentable_id', Loan::whereIn('status', ['Approved', ...self::RUNNING])->select('id'))
+            ->where('type', Document::AGREEMENT)->where('verdict', '!=', Document::REFUSED)->get(['id', 'documentable_id', 'verdict']);
+        $out = $loans->whereNotIn('id', $papers->pluck('documentable_id'));
+        $running = $out->whereIn('status', self::RUNNING);
+
+        return [
+            ['ph-files', 'Agreements', number_format($loans->count()), 'Of approved and running loans'],
+            ['ph-seal-check', 'Returned', number_format($loans->count() - $out->count()), Money::share($loans->count() - $out->count(), $loans->count(), 'came back signed')],
+            ['ph-hourglass-medium', 'Not returned', number_format($out->count()), number_format($running->count()).' already paid out'],
+            ['ph-warning', 'Money without a paper', Money::short($running->sum('disbursed_amount')), 'Lent on agreements not returned'],
+        ];
+    }
+
+    /** @return list<Card> */
     public function activeLoans(): array
     {
-        $loans = Loan::whereIn('status', self::RUNNING)->with('schedules')->get();
+        $loans = Loan::whereIn('status', self::RUNNING)->withOwed()->get();
         $lent = (float) $loans->sum('disbursed_amount');
-        $late = $loans->filter(fn (Loan $loan) => $loan->schedules->contains(fn ($row) => in_array($row->status, ['Pending', 'Partially_Paid'], true) && $row->due_date < today()))->count();
+        $late = Loan::whereIn('status', self::RUNNING)->whereHas('schedules', fn (Builder $rows) => $rows->whereIn('status', ['Pending', 'Partially_Paid'])->whereDate('due_date', '<', today()))->count();
 
         return [
             ['ph-check-circle', 'Running', number_format($loans->count()), 'For '.$this->count($loans->unique('client_id')->count(), 'client')],
             ['ph-hand-deposit', 'Paid out', Money::short($lent), 'On these loans'],
             ['ph-coins', 'Still owed', Money::short($loans->sum('outstanding_balance')), 'Principal and interest'],
             ['ph-warning', 'Late', number_format($late), Money::share($late, $loans->count(), 'of running loans')],
+        ];
+    }
+
+    /** @return list<Card> */
+    public function products(): array
+    {
+        $products = LoanProduct::withCount('loans')->get();
+        $running = Loan::whereIn('status', self::RUNNING)->selectRaw('product_id, count(*) as loans, sum(disbursed_amount) as lent')->groupBy('product_id')->toBase()->get()->sortByDesc('lent');
+        $most = $running->first();
+        $monthly = $products->where('is_active', true)->where('rate_frequency', 'monthly')->pluck('interest_rate')->map(fn ($rate) => (float) $rate);
+
+        return [
+            ['ph-package', 'Products', number_format($products->count()), $products->where('is_active', true)->count().' can be chosen'],
+            ['ph-files', 'Loans given', number_format($products->sum('loans_count')), number_format((int) $running->sum('loans')).' running now'],
+            ['ph-trophy', 'Lent most', $most ? Money::short((float) $most->lent) : 'None', $most ? (string) $products->find($most->product_id)?->name : 'No loan is running'],
+            ['ph-percent', 'Interest', $monthly->isEmpty() ? 'None' : ($monthly->min() === $monthly->max() ? $monthly->min().'%' : $monthly->min().' to '.$monthly->max().'%'), 'A month, on products in use'],
         ];
     }
 
@@ -140,6 +175,18 @@ class ListCards
         ];
     }
 
+    /**
+     * How many running loans each guarantor stands for.
+     *
+     * @param  list<int>  $ids
+     * @return array<int, int>
+     */
+    public static function standing(array $ids): array
+    {
+        return Loan::whereIn('status', self::RUNNING)->where(fn (Builder $query) => $query->whereIn('guarantor1_id', $ids)->orWhereIn('guarantor2_id', $ids))
+            ->get(['guarantor1_id', 'guarantor2_id'])->flatMap(fn (Loan $loan) => array_unique(array_filter([$loan->guarantor1_id, $loan->guarantor2_id])))->countBy()->all();
+    }
+
     /** @return list<Card> */
     public function guarantors(): array
     {
@@ -150,7 +197,7 @@ class ListCards
         return [
             ['ph-handshake', 'Guarantors', number_format($all->count()), $this->count($all->where('is_active', true)->count(), 'person', 'people').' can stand'],
             ['ph-shield-check', 'Standing now', number_format($standing), 'For loans that are running'],
-            ['ph-coins', 'Average income', Money::short($earning->avg('monthly_income')), 'Each month, where it is known'],
+            ['ph-coins', 'Average income', $earning->isEmpty() ? '—' : Money::short($earning->avg('monthly_income')), $earning->isEmpty() ? 'No income written yet' : 'Each month, where it is known'],
             ['ph-user-plus', 'New this month', number_format($all->where('created_at', '>=', today()->startOfMonth())->count()), today()->format('F Y')],
         ];
     }

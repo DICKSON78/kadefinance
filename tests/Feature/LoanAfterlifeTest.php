@@ -74,7 +74,8 @@ class LoanAfterlifeTest extends TestCase
     {
         $loan = $this->writtenOff();
 
-        $this->post(route('loans.repay', $loan), ['amount' => 50000, 'payment_date' => '2026-07-01', 'payment_method' => 'Bank'])->assertSessionHasNoErrors();
+        $this->post(route('loans.repay', $loan), ['amount' => 50000, 'payment_date' => '2026-07-01', 'payment_method' => 'Bank', 'reference' => 'SLIP-'.__LINE__])->assertSessionHasNoErrors();
+        $this->post(route('loans.repay', $loan), ['amount' => 100, 'payment_date' => '2026-07-01', 'payment_method' => 'Bank', 'reference' => $loan->recoveries()->sole()->reference])->assertSessionHasErrors('general');
 
         $recovery = LoanRecovery::sole();
         $this->assertJournal(['1100' => 50000, '4650' => -50000], 'loan_recovery', $recovery->id);
@@ -88,15 +89,15 @@ class LoanAfterlifeTest extends TestCase
         $loan = $this->writtenOff();
 
         // 300,000 of principal and one month of interest; the interest of the months to come was never earned.
-        $this->post(route('loans.repay', $loan), ['amount' => 330001, 'payment_date' => '2026-07-01', 'payment_method' => 'Bank'])->assertSessionHasErrors('general');
-        $this->post(route('loans.repay', $loan), ['amount' => 330000, 'payment_date' => '2026-07-01', 'payment_method' => 'Bank'])->assertSessionHasNoErrors();
-        $this->post(route('loans.repay', $loan), ['amount' => 1, 'payment_date' => '2026-07-01', 'payment_method' => 'Bank'])->assertSessionHasErrors('general');
+        $this->post(route('loans.repay', $loan), ['amount' => 330001, 'payment_date' => '2026-07-01', 'payment_method' => 'Bank', 'reference' => 'SLIP-'.__LINE__])->assertSessionHasErrors('general');
+        $this->post(route('loans.repay', $loan), ['amount' => 330000, 'payment_date' => '2026-07-01', 'payment_method' => 'Bank', 'reference' => 'SLIP-'.__LINE__])->assertSessionHasNoErrors();
+        $this->post(route('loans.repay', $loan), ['amount' => 1, 'payment_date' => '2026-07-01', 'payment_method' => 'Bank', 'reference' => 'SLIP-'.__LINE__])->assertSessionHasErrors('general');
     }
 
     public function test_a_recovery_recorded_by_mistake_is_reversed_once(): void
     {
         $loan = $this->writtenOff();
-        $this->post(route('loans.repay', $loan), ['amount' => 50000, 'payment_date' => '2026-07-01', 'payment_method' => 'Bank']);
+        $this->post(route('loans.repay', $loan), ['amount' => 50000, 'payment_date' => '2026-07-01', 'payment_method' => 'Bank', 'reference' => 'SLIP-'.__LINE__]);
         $recovery = LoanRecovery::sole();
 
         $this->post(route('loans.recoveries.reverse', $recovery), ['reason' => 'Wrong loan'])->assertSessionHasNoErrors();
@@ -195,7 +196,7 @@ class LoanAfterlifeTest extends TestCase
         $product = $this->createLoanProduct($this->institution);
         $loan = $this->createLoan($this->institution, ['status' => 'Approved', 'product_id' => $product->id]);
         $this->get(route('loans.show', $loan))->assertOk()->assertSee('Umoja Bank');
-        $this->post(route('loans.disburse', $loan), ['disbursement_date' => '2026-07-01', 'payment_method' => 'Bank', 'funding_partner_id' => $partner->id])->assertSessionHasNoErrors();
+        $this->post(route('loans.disburse', $loan), ['disbursement_date' => '2026-07-01', ...$this->toBank(), 'funding_partner_id' => $partner->id])->assertSessionHasNoErrors();
         $loan->refresh();
         $this->assertSame([40.0, 50.0], [(float) $loan->partner_share, (float) $loan->partner_interest_share]);
         $this->assertJournal(['1500' => 180000, '2650' => 120000, '1100' => -300000], 'loan_disbursement', $loan->id);
@@ -219,7 +220,7 @@ class LoanAfterlifeTest extends TestCase
         $this->post(route('loans.writeoff', $loan), ['reason' => 'Moved away'])->assertSessionHasNoErrors();
         // Of the 200,000 left, 120,000 was our own money.
         $this->assertSame(0.0, $this->accountBalance($this->institution, '1500'));
-        $this->post(route('loans.repay', $loan), ['amount' => 10000, 'payment_date' => '2026-08-01', 'payment_method' => 'Bank'])->assertSessionHasNoErrors();
+        $this->post(route('loans.repay', $loan), ['amount' => 10000, 'payment_date' => '2026-08-01', 'payment_method' => 'Bank', 'reference' => 'SLIP-'.__LINE__])->assertSessionHasNoErrors();
         $this->assertJournal(['1100' => 10000, '4650' => -6000, '2650' => -4000], 'loan_recovery');
         $this->assertPartnerAgreesWithBooks($partner, 50000);
 

@@ -17,6 +17,7 @@
         @endcan
     </x-slot:actions>
 </x-page-head>
+<x-hero :title="$product->name" icon="ph-piggy-bank" :over="$types[$product->type] ?? 'Savings'" :status="$product->is_active ? 'Active' : 'Inactive'" :tone="$product->is_active ? 'green' : 'gray'" :facts="[['ph-hash', $product->code], ['ph-percent', (float) $product->interest_rate.'% a year']]" />
 
 @unless($product->is_active)
     <div class="notice notice-warning">This product is inactive.</div>
@@ -70,7 +71,7 @@
 @if($deposits)
     <x-data-card :rows="$deposits" title="Deposits" :count="$deposits->total()">
         <table class="kade-table"><thead><tr><th>No.</th><th>Client</th><th class="text-right">Amount</th><th class="text-right">Interest a year</th><th>Last day</th><th>Status</th></tr></thead><tbody>
-            @forelse($deposits as $deposit)<tr><td><a class="font-semibold text-[#4E5186] hover:underline" href="{{ route('savings.'.$product->type.'s.show', $deposit) }}">{{ $deposit->deposit_no }}</a></td><td>{{ $deposit->client?->full_name ?? '—' }}</td><td class="text-right tabular-nums font-semibold whitespace-nowrap">TZS {{ number_format($deposit->principal_amount ?? $deposit->balance) }}</td><td class="text-right tabular-nums">{{ (float) $deposit->interest_rate }}%</td><td>{{ $deposit->maturity_date?->format('d M Y') }}</td><td><span class="badge badge-{{ $statusTone[$deposit->status] ?? 'gray' }}">{{ $deposit->status }}</span></td></tr>
+            @forelse($deposits as $deposit)<tr><td><a class="font-semibold text-[#4E5186] hover:underline" href="{{ route('savings.'.$product->type.'s.show', $deposit) }}">{{ $deposit->deposit_no }}</a></td><td><x-person :of="$deposit->client" /></td><td class="text-right tabular-nums font-semibold whitespace-nowrap">TZS {{ number_format($deposit->principal_amount ?? $deposit->balance) }}</td><td class="text-right tabular-nums">{{ (float) $deposit->interest_rate }}%</td><td>{{ $deposit->maturity_date?->format('d M Y') }}</td><td><span class="badge badge-{{ $statusTone[$deposit->status] ?? 'gray' }}">{{ $deposit->status }}</span></td></tr>
             @empty<tr><td colspan="6"><x-empty icon="ph-lock-simple" title="No deposits on this product yet" /></td></tr>@endforelse
         </tbody></table>
         <x-slot:footer><div class="px-6 py-4">{{ $deposits->links() }}</div></x-slot:footer>
@@ -92,7 +93,7 @@
             @forelse($accounts as $account)
                 <tr>
                     <td class="font-semibold" style="color:#4E5186;">{{ $account->account_no }}</td>
-                    <td>{{ $account->client?->full_name ?? '—' }}</td>
+                    <td><x-person :of="$account->client" /></td>
                     <td class="text-right tabular-nums font-semibold whitespace-nowrap">TZS {{ number_format($account->balance) }}</td>
                     <td><span class="badge badge-{{ $statusTone[$account->status] ?? 'gray' }}">{{ $account->status }}</span></td>
                     <td class="text-gray-500">{{ $account->opened_at?->format('d M Y') }}</td>

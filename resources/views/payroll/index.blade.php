@@ -107,10 +107,7 @@
             <tbody>
                 @forelse($salaries as $salary)
                 <tr>
-                    <td class="font-semibold text-gray-900">
-                        {{ $salary->employee?->full_name }}
-                        <span class="block text-xs text-gray-400">{{ $salary->employee?->designation }}</span>
-                    </td>
+                    <td><x-person :of="$salary->employee" :sub="$salary->employee?->designation" /></td>
                     <td class="text-gray-500 text-sm">{{ $salary->present_days }}/{{ $salary->working_days }}
                         @if($salary->lop_days > 0)<span class="text-red-500"> (LOP {{ $salary->lop_days }})</span>@endif
                     </td>

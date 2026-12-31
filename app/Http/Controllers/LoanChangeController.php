@@ -2,13 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\GatewayPayout;
 use App\Models\Loan;
 use App\Models\LoanAdjustment;
 use App\Models\LoanPayout;
 use App\Models\LoanRepayment;
+use App\Services\GatewayPayouts;
+use App\Services\GoodsLoans;
 use App\Services\JournalPoster;
 use App\Services\LoanCare;
 use App\Services\LoanPayouts;
+use App\Services\MoneySendings;
 use App\Services\RepaymentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -111,9 +115,19 @@ class LoanChangeController extends Controller
 
     public function payPart(Request $request, LoanPayout $payout): RedirectResponse
     {
-        $method = $request->validate(['payment_method' => ['required', 'in:Cash,Bank,Mobile_Money']])['payment_method'];
+        $method = $request->validate(['payment_method' => ['required', 'in:Cash,Bank,Mobile_Money'.($payout->loan->givesGoods() ? ','.GoodsLoans::LATER : '')]])['payment_method'];
+        $place = app(MoneySendings::class)->placeFrom($request, $payout->loan, $method);
 
-        return $this->attempt(fn () => $this->payouts->payPart($payout, today(), $method, $request->user()->id), 'TZS '.number_format((float) $payout->amount).' was paid out.');
+        if ($request->boolean('through_gateway')) {
+            return $this->attempt(function () use ($payout, $method, $place, $request): void {
+                $sent = app(GatewayPayouts::class)->send($payout->loan, (float) $payout->amount, $method, $place, $request->user()->id, fn (array $place) => $this->payouts->payPart($payout, today(), 'Clickpesa', $request->user()->id, $place));
+                if ($sent->status === GatewayPayout::FAILED) {
+                    throw new \DomainException('The money was not sent. '.$sent->message);
+                }
+            }, 'TZS '.number_format((float) $payout->amount).' is on its way.');
+        }
+
+        return $this->attempt(fn () => $this->payouts->payPart($payout, today(), $method, $request->user()->id, $place), 'TZS '.number_format((float) $payout->amount).' was paid out.');
     }
 
     /** @param  array<string, mixed>  $data */

@@ -43,7 +43,7 @@
                                     <input form="attendanceForm" type="hidden" name="attendance[{{ $row['client']->id }}][present]" value="0">
                                     <input form="attendanceForm" type="checkbox" class="w-4 h-4" name="attendance[{{ $row['client']->id }}][present]" value="1" aria-label="{{ $row['client']->full_name }} came" @checked($row['record']?->present ?? true) @disabled(! $mayMark)>
                                 @endif</td>
-                                <td>@if($loop->first)<span class="font-semibold">{{ $row['client']->full_name }}</span><span class="block text-xs text-gray-500">{{ $row['client']->client_no }}</span>@endif</td>
+                                <td>@if($loop->first)<x-person :of="$row['client']" />@endif</td>
                                 @if($line)
                                     <td><a href="{{ route('loans.show', $line['loan']) }}" class="hover:underline">{{ $line['loan']->loan_no }}</a>@if($line['late'] > 0)<span class="block text-xs text-red-700">{{ number_format($line['late']) }} is late</span>@endif</td>
                                     <td class="text-right tabular-nums">{{ number_format($line['due']) }}</td>

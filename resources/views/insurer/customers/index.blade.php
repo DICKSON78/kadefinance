@@ -27,7 +27,7 @@
             <tbody>
                 @forelse($customers as $customer)
                     <tr>
-                        <td><a href="{{ route('ins.customers.show', $customer) }}" class="font-medium hover:underline">{{ $customer->name }}</a><span class="block text-xs text-gray-600">{{ $customer->customer_no }}</span></td>
+                        <td><x-person :of="$customer" :href="route('ins.customers.show', $customer)" :sub="$customer->customer_no" /></td>
                         <td>{{ $customer->kind === 'Company' ? 'Company' : 'Person' }}</td>
                         <td>{{ $customer->phone }}</td>
                         <td>{{ $customer->district?->name ?? '—' }}<span class="block text-xs text-gray-600">{{ $customer->region?->name }}</span></td>

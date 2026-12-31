@@ -35,6 +35,7 @@ use App\Models\StaffRecord;
 use App\Models\StrLog;
 use App\Models\SupplierBill;
 use App\Models\User;
+use App\Models\Vendor;
 use App\Services\Payroll;
 use App\Services\StaffRequests;
 use Carbon\CarbonImmutable;
@@ -249,9 +250,15 @@ class Records
                 'instead' => 'Edit the account and switch it off.',
                 'kept' => fn (Coa $coa) => in_array((string) $coa->code, ChartOfAccounts::codes(), true) ? "{$coa->name} is one of the accounts the system posts to, so it is kept." : null, 'back' => fn () => route('accounting.coa'),
             ],
+            'vendor' => [
+                'model' => Vendor::class, 'name' => 'seller', 'ability' => 'vendors.manage', 'title' => fn (Vendor $vendor) => $vendor->name, 'used' => ['loans.vendor_id' => 'loans', 'supplier_bills.vendor_id' => 'bills'],
+                'instead' => 'Switch it off instead.', 'back' => fn () => route('loans.vendors'),
+            ],
             'supplier-bill' => [
                 'model' => SupplierBill::class, 'name' => 'bill', 'ability' => 'accounting.manage', 'app' => 'accounting', 'title' => fn (SupplierBill $bill) => "{$bill->supplier}, {$bill->bill_no}",
-                'locked' => fn (SupplierBill $bill) => $bill->reversed_at === null ? null : 'This bill was reversed.',
+                'locked' => fn (SupplierBill $bill) => match (true) {
+                    $bill->reversed_at !== null => 'This bill was reversed.', $bill->loan_id !== null => 'This bill follows the loan it is for.', default => null,
+                },
                 'fields' => fn (SupplierBill $bill) => [
                     'supplier' => ['label' => 'Supplier', 'rules' => ['required', 'string', 'max:255']],
                     'bill_no' => ['label' => 'Bill number', 'rules' => ['required', 'string', 'max:100', Rule::unique('supplier_bills')->where('institution_id', $bill->institution_id)->where('supplier', request('supplier'))->whereNull('reversed_at')->ignore($bill->id)]],

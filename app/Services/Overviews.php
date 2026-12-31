@@ -123,7 +123,7 @@ class Overviews
     private function accounting(): array
     {
         $result = $this->resultMonths();
-        $cash = (float) $this->lines('Asset')->whereIn('coas.code', ['1000', '1100', '1200', '1300', '1400'])->sum(DB::raw('journal_entry_lines.debit - journal_entry_lines.credit'));
+        $cash = (float) $this->lines('Asset')->whereIn('coas.id', app(MoneyAccounts::class)->coaIds(Tenant::currentId()))->sum(DB::raw('journal_entry_lines.debit - journal_entry_lines.credit'));
         $bills = SupplierBill::whereNull('reversed_at')->whereColumn('paid', '<', 'amount');
 
         return [

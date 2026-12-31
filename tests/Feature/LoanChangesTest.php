@@ -69,7 +69,7 @@ class LoanChangesTest extends TestCase
 
     private function payOut(Loan $loan, array $data = []): Loan
     {
-        $this->post(route('loans.disburse', $loan), ['disbursement_date' => today()->toDateString(), 'payment_method' => 'Bank', ...$data])->assertSessionHasNoErrors();
+        $this->post(route('loans.disburse', $loan), ['disbursement_date' => today()->toDateString(), ...$this->toBank(), ...$data])->assertSessionHasNoErrors();
 
         return $loan->refresh();
     }
@@ -110,12 +110,12 @@ class LoanChangesTest extends TestCase
 
         $second = $loan->payouts[1];
         $this->travelTo('2026-08-02');
-        $this->post(route('loans.parts.pay', $second), ['payment_method' => 'Bank'])->assertSessionHasErrors(['general' => 'The loan is late. The next part is paid when nothing is late.']);
+        $this->post(route('loans.parts.pay', $second), [...$this->toBank()])->assertSessionHasErrors(['general' => 'The loan is late. The next part is paid when nothing is late.']);
         $this->pay($loan, 52000);
         $this->travelTo('2026-08-01');
-        $this->post(route('loans.parts.pay', $second), ['payment_method' => 'Bank'])->assertSessionHasErrors('general');
+        $this->post(route('loans.parts.pay', $second), [...$this->toBank()])->assertSessionHasErrors('general');
         $this->travelTo('2026-08-02');
-        $this->post(route('loans.parts.pay', $second), ['payment_method' => 'Bank'])->assertSessionHasNoErrors();
+        $this->post(route('loans.parts.pay', $second), [...$this->toBank()])->assertSessionHasNoErrors();
 
         $loan->refresh();
         $this->assertSame([300000.0, 260000.0], [(float) $loan->disbursed_amount, $loan->outstanding_principal]);
@@ -386,7 +386,7 @@ class LoanChangesTest extends TestCase
 
         $this->post(route('loans.writeoff', $loan->refresh()), ['reason' => 'Gone again'])->assertSessionHasNoErrors();
         $this->assertSame(290000.0, $this->accountBalance($this->institution, '1510'));
-        $this->post(route('loans.repay', $loan->refresh()), ['amount' => 5000, 'payment_date' => '2026-07-01', 'payment_method' => 'Bank']);
+        $this->post(route('loans.repay', $loan->refresh()), ['amount' => 5000, 'payment_date' => '2026-07-01', 'payment_method' => 'Bank', 'reference' => 'CRDB-1'])->assertSessionHasNoErrors();
         $this->post(route('loans.undo_write_off', $loan), ['reason' => 'Came back'])->assertSessionHasErrors('general');
     }
 

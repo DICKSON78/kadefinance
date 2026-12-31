@@ -12,7 +12,7 @@ class RepaymentSchedule extends Model
 
     protected $fillable = [
         'loan_id', 'installment_no', 'due_date', 'start_date',
-        'principal', 'interest', 'fees', 'penalty', 'total',
+        'principal', 'interest', 'interest_brought', 'fees', 'penalty', 'total',
         'paid_principal', 'paid_interest', 'paid_fees', 'paid_penalty',
         'paid_total', 'balance', 'status', 'paid_at', 'penalty_accrued_to',
     ];
@@ -49,18 +49,19 @@ class RepaymentSchedule extends Model
 
     /**
      * Interest earned up to a date, spread evenly by day from start_date to due_date.
-     * Nothing is earned before the installment's period starts, all of it once due.
+     * Before the installment's period starts only what was brought over from older ones is earned, all of it once due.
      */
     public function interestEarnedBy(Carbon $date): float
     {
         if (! $this->due_date || ! $this->start_date || $date->gte($this->due_date)) {
             return (float) $this->interest;
         }
+        $brought = min((float) $this->interest, (float) $this->interest_brought);
         if ($date->lte($this->start_date)) {
-            return 0;
+            return $brought;
         }
 
-        return round($this->interest * $this->start_date->diffInDays($date) / $this->start_date->diffInDays($this->due_date));
+        return $brought + round(($this->interest - $brought) * $this->start_date->diffInDays($date) / $this->start_date->diffInDays($this->due_date));
     }
 
     public function isFullyPaid(): bool

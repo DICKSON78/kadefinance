@@ -15,6 +15,17 @@
         </div>
     </section>
     <section class="card">
+        <div class="card-header"><div><h2 class="font-semibold">Papers a loan needs</h2><p class="text-sm text-gray-600">A loan stops when one is missing. A director may go on, with a written reason. A product can ask for others.</p></div></div>
+        <div class="p-5">@include('loans._paper_choices', ['chosen' => old('papers', $papers)])</div>
+    </section>
+    <section class="card">
+        <div class="card-header"><div><h2 class="font-semibold">What the agreement says when a loan is not repaid</h2><p class="text-sm text-gray-600">Printed in every loan agreement. Read it before you use it.</p></div></div>
+        <div class="grid gap-4 p-5 max-w-3xl">
+            <x-field label="Costs of recovering the loan" name="recovery_costs" required :error="$errors->first('recovery_costs')"><x-form.textarea id="recovery_costs" name="recovery_costs" rows="3" maxlength="1000" required>{{ old('recovery_costs', $settings['recovery_costs']) }}</x-form.textarea></x-field>
+            <x-field label="Days of notice before collateral is sold" name="notice_days" required hint="Mortgaged land and houses always get 60 days." :error="$errors->first('notice_days')"><x-form.input type="number" id="notice_days" name="notice_days" min="1" max="365" value="{{ old('notice_days', $settings['notice_days']) }}" required /></x-field>
+        </div>
+    </section>
+    <section class="card">
         <div class="card-header"><div><h2 class="font-semibold">How far collateral counts</h2><p class="text-sm text-gray-600">Gold is easy to sell and a house is not, so each kind counts for a different part of its value.</p></div></div>
         <div class="overflow-x-auto"><table class="kade-table">
             <thead><tr><th>Kind</th><th>Counts for (% of its value)</th><th>Valid for (days, 0 for always)</th></tr></thead>

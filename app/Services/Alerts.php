@@ -7,6 +7,7 @@ use App\Models\BranchTransfer;
 use App\Models\ClientMove;
 use App\Models\CollectionCase;
 use App\Models\CrmTask;
+use App\Models\GatewayPayout;
 use App\Models\Institution;
 use App\Models\Insurance\Claim;
 use App\Models\Insurance\Policy;
@@ -20,6 +21,7 @@ use App\Models\PayrollEmployee;
 use App\Models\SkipRequest;
 use App\Models\User;
 use App\Notifications\Alert;
+use App\Support\AppRegistry;
 use App\Support\Tenant;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -74,6 +76,18 @@ class Alerts
         $this->send($this->owners($loan), new Alert(
             'Loan paid out', $this->describe($loan, (float) $loan->disbursed_amount).' has reached the borrower.', $this->path('loans.show', $loan), 'ph-hand-deposit',
         ));
+    }
+
+    public function moneyNotSent(GatewayPayout $payout): void
+    {
+        if ($loan = $payout->loan) {
+            $this->send($this->owners($loan)->merge($this->staff($loan->institution_id, 'loans.disburse'))->unique('id'), new Alert('The money was not sent', $this->describe($loan, $payout->amount).'. '.$payout->message, $this->path('loans.show', $loan), 'ph-warning'));
+        }
+    }
+
+    public function ratesNotRead(int $institutionId, string $why): void
+    {
+        $this->send($this->staff($institutionId, 'accounting.manage'), new Alert('Look at the exchange rates', $why, $this->path('accounting.currencies'), 'ph-currency-circle-dollar'));
     }
 
     public function mobilePaymentReceived(Loan $loan, float $amount): void
@@ -296,6 +310,7 @@ class Alerts
         $payouts = $user->can('loans.disburse') ? Loan::where('status', 'Approved')->get(['id']) : collect();
 
         return array_values(array_filter([
+            $this->stampMissing($user),
             $this->waiting($decisions, 'application', 'Waiting for a decision', 'ph-tray', $this->path('loans.applications')),
             $this->waiting($skips, 'request', 'Borrowers who ask to skip an installment', 'ph-skip-forward', $this->path('loans.index')),
             $this->waiting($tasks, 'task', 'Calls and visits for today', 'ph-check-square', $this->path('crm.tasks'), 'crm.tasks'),
@@ -304,6 +319,19 @@ class Alerts
             ...$this->toSign($user),
             ...$this->secondPerson($user),
         ]));
+    }
+
+    /** @return array{title: string, body: string, icon: string, url: string, loans: list<string>}|null */
+    private function stampMissing(User $user): ?array
+    {
+        if (! $user->can('settings.manage') || ! isset(AppRegistry::visibleTo($user)['mfi']) || Stamp::isUploaded(Tenant::require())) {
+            return null;
+        }
+
+        return [
+            'title' => 'Upload the company stamp', 'body' => 'No loan is approved or paid out without it', 'icon' => 'ph-seal-warning',
+            'url' => $this->path('letters.letterhead'), 'loans' => [$this->path('letters.letterhead')],
+        ];
     }
 
     /** @return list<array{title: string, body: string, icon: string, url: string, loans: list<string>}> */
@@ -378,7 +406,8 @@ class Alerts
     private function staff(?int $institutionId, string $ability, mixed $subject = null): Collection
     {
         return User::where('institution_id', $institutionId)->where('is_active', true)->with('roles')->get()
-            ->filter(fn (User $user) => $institutionId && Gate::forUser($user)->allows($ability, $subject ?? []))->toBase();
+            // An auditor looks on; the work belongs to others.
+            ->filter(fn (User $user) => $institutionId && ! $user->isAuditor() && Gate::forUser($user)->allows($ability, $subject ?? []))->toBase();
     }
 
     /** @return Collection<int, User> Whoever prepared the loan and whoever looks after it. */

@@ -49,7 +49,7 @@ class JournalPostingTest extends TestCase
         $loan = $this->createLoan($this->institution, ['status' => 'Approved', 'processing_fee' => 6000, 'insurance_fee' => 3000]);
 
         $this->actingAs($this->createStaff($this->institution, 'Cashier'))
-            ->post(route('loans.disburse', $loan), ['disbursement_date' => today()->toDateString(), 'payment_method' => 'Bank'])
+            ->post(route('loans.disburse', $loan), ['disbursement_date' => today()->toDateString(), ...$this->toBank()])
             ->assertSessionHasNoErrors();
 
         $this->assertSame('Disbursed', $loan->fresh()->status);
@@ -61,7 +61,7 @@ class JournalPostingTest extends TestCase
         $loan = $this->createDisbursedLoan($this->institution);
 
         $this->actingAs($this->createStaff($this->institution, 'Cashier'))
-            ->post(route('loans.repay', $loan), ['amount' => 80000, 'payment_method' => 'Mobile_Money', 'payment_date' => today()->toDateString()])
+            ->post(route('loans.repay', $loan), ['amount' => 80000, 'payment_method' => 'Mobile_Money', 'reference' => 'QX1', 'payment_date' => today()->toDateString()])
             ->assertSessionHasNoErrors();
 
         $this->assertJournal(['1400' => 80000, '4000' => -30000, '1500' => -50000], 'loan_repayment');

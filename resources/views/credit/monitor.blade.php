@@ -62,7 +62,7 @@
                     @endphp
                     <tr>
                         <td><a href="{{ route('loans.show', $w->loan->id) }}" class="font-semibold" style="color:#4E5186;">{{ $w->loan->loan_no }}</a></td>
-                        <td>{{ $w->loan->client->full_name ?? '—' }}<br><span class="text-xs text-gray-400">{{ $w->loan->client->client_no ?? '' }}</span></td>
+                        <td><x-person :of="$w->loan->client" /></td>
                         <td>{{ $w->loan->product->name ?? '—' }}</td>
                         <td class="text-right">{{ number_format($w->loan->disbursed_amount ?: $w->loan->applied_amount, 0) }}</td>
                         <td class="text-right">{{ number_format($w->loan->schedules->sum(fn ($schedule) => $schedule->unpaid()), 0) }}</td>

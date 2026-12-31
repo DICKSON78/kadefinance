@@ -6,17 +6,11 @@
 @php
     use App\Models\Document;
     $isNew = ! $loan->exists;
-    $form = collect(['client_id', 'product_id', 'client_type', 'group_id', 'monthly_income', 'monthly_expenses', 'other_installments', 'sector_id', 'payout_method', 'payout_account', 'tenor', 'refinances_loan_id', 'expected_sales'])
+    $form = collect(['client_id', 'product_id', 'client_type', 'group_id', 'monthly_income', 'monthly_expenses', 'other_installments', 'sector_id', 'payout_method', 'payout_provider', 'payout_account', 'payout_name', 'tenor', 'refinances_loan_id', 'expected_sales', 'gives', 'vendor_id'])
         ->mapWithKeys(fn ($field) => [$field => (string) old($field, $loan->$field)])->put('amount', (string) old('applied_amount', $loan->applied_amount ? (float) $loan->applied_amount : ''));
-    $clientFacts = $clients->mapWithKeys(fn ($client) => [$client->id => [
-        'income' => (float) $client->monthly_income ? (float) $client->monthly_income : '', 'expenses' => (float) $client->monthly_expenses ? (float) $client->monthly_expenses : '', 'sector' => (string) $client->sector_id,
-        'phone' => $client->phone, 'photo' => $client->photoUrl(), 'bank' => trim($client->bank_name.' '.$client->bank_account_no), 'work' => implode(', ', array_filter([$client->occupation, $client->employer])),
-        'loans' => $running->get($client->id, collect())->map(fn ($open) => ['id' => (string) $open->id, 'label' => $open->loan_no.', TZS '.number_format((float) $open->owed).' left'])->values(),
-        'groups' => $groups->filter(fn ($group) => $group->members->contains('id', $client->id))->pluck('id')->map(fn ($id) => (string) $id)->values(),
-    ]]);
     $productFacts = $products->mapWithKeys(fn ($product) => [$product->id => [
         'min' => (float) $product->min_amount, 'max' => (float) $product->max_amount, 'shortest' => max(1, (int) $product->min_duration), 'longest' => (int) $product->max_duration,
-        'unit' => $product->duration_unit ?? 'months', 'guarantors' => (int) $product->requires_guarantors, 'collateral' => (bool) $product->requires_collateral, 'sales' => $product->is_from_sales ? (float) $product->sales_share : 0,
+        'unit' => $product->duration_unit ?? 'months', 'guarantors' => (int) $product->requires_guarantors, 'collateral' => (bool) $product->requires_collateral, 'gives' => $product->gives ?? 'Any', 'currency' => $product->currency ?? 'TZS', 'fx' => (float) ($rates[$product->currency] ?? 1), 'sales' => $product->is_from_sales ? (float) $product->sales_share : 0,
     ]]);
 @endphp
 <x-page-head :title="$isNew ? 'Apply for loan' : 'Edit application'" :subtitle="$isNew ? null : e($loan->loan_no.', '.$loan->client?->full_name)" :backUrl="$isNew ? route('loans.index') : route('loans.show', $loan)" />
@@ -29,14 +23,19 @@
     <div class="lg:col-span-2 space-y-4 min-w-0">
         <x-steps top :save="$isNew ? 'Submit application' : 'Save changes'" :saveIcon="$isNew ? 'ph-paper-plane-tilt' : 'ph-floppy-disk'" :drafts="$isNew" :filled="! $isNew">
         <x-section icon="ph-user" title="Borrower">
-            <x-photo-field name="photo" label="Photo of the borrower" hint="Kept with the borrower, and shown wherever their name is." class="mb-5" x-show="form.client_id" x-bind:data-url="client.photo ?? ''" />
-            <div class="grid sm:grid-cols-2 gap-4">
+                        <div class="grid sm:grid-cols-2 gap-4">
                 <div class="sm:col-span-2">
                     <x-field label="Client" name="client_id" required :error="$errors->first('client_id')">
-                        <x-form.select id="client_id" :name="$isNew ? 'client_id' : null" x-model="form.client_id" @change="clientChosen()" required :disabled="! $isNew">
-                            <option value="">Choose a client</option>
-                            @foreach($clients as $client)<option value="{{ $client->id }}">{{ $client->full_name }}, {{ $client->client_no }}</option>@endforeach
-                        </x-form.select>
+                        @if($isNew)
+                        <div class="relative" @click.outside="finding = false" @keydown.escape="finding = false">
+                            <x-form.input icon="ph-magnifying-glass" id="client_id" type="search" autocomplete="off" role="combobox" aria-controls="borrowerList" ::aria-expanded="finding" placeholder="Name, phone, client number or ID number" x-model="search" @focus="find()" @input.debounce.250ms="find()" @keydown.enter.prevent="found[0] && choose(found[0])" />
+                            <input type="text" name="client_id" x-model="form.client_id" class="sr-only" tabindex="-1" aria-hidden="true" required>
+                            <ul id="borrowerList" role="listbox" class="borrower-list" x-show="finding" x-cloak>
+                                <template x-for="one in found" :key="one.id"><li role="option" tabindex="0" @click="choose(one)" @keydown.enter.prevent="choose(one)"><span class="table-avatar avatar-1"><template x-if="one.photo"><img :src="one.photo" alt=""></template><template x-if="! one.photo"><span x-text="one.name[0]"></span></template></span><span class="min-w-0"><strong x-text="one.name"></strong><small x-text="[one.no, one.phone, one.work].filter(Boolean).join(', ')"></small></span></li></template>
+                                <li class="is-empty" x-show="! found.length" x-text="looking ? 'Looking…' : 'No active client was found.'"></li>
+                            </ul>
+                        </div>
+                        @else<x-form.input id="client_id" :value="$loan->client?->full_name.', '.$loan->client?->client_no" disabled />@endif
                     </x-field>
                     <p class="form-help" x-show="client.phone" x-text="[client.phone, client.work, client.bank].filter(Boolean).join(' | ')"></p>
                 </div>
@@ -53,18 +52,58 @@
             </div>
         </x-section>
 
+        <x-section icon="ph-camera" title="Photos and identity" subtitle="Kept with the borrower, for this loan and the next ones">
+            <p class="text-sm text-gray-600" x-show="! form.client_id">Choose the client first.</p>
+            <div x-show="form.client_id">
+                <x-photo-field name="photo" label="Passport photo of the borrower" class="mb-5" x-bind:data-url="client.photo ?? ''" />
+                @if($isNew)<div class="grid sm:grid-cols-2 gap-6">
+                    @foreach(Document::AT_REGISTRATION as $field => $type)
+                        @continue($field === 'employer_letter')
+                        <div><template x-if="form.client_id && ! (client.papers ?? []).includes(@js($type))"><x-paper-field name="client_papers[{{ $field }}]" label="{{ $type }}" /></template>
+                            <p class="flex items-center gap-2 text-sm" x-show="(client.papers ?? []).includes(@js($type))"><i class="ph ph-check-circle text-green-700 text-xl"></i> {{ $type }} is on file</p></div>
+                    @endforeach
+                </div>@endif
+            </div>
+        </x-section>
+
         <x-section icon="ph-money-wavy" title="Loan">
             <div class="grid sm:grid-cols-2 gap-4">
                 <div class="sm:col-span-2">
                     <x-field label="Product" name="product_id" required :error="$errors->first('product_id')">
-                        <x-form.select id="product_id" :name="$isNew ? 'product_id' : null" x-model="form.product_id" @change="preview()" required :disabled="! $isNew">
+                        <x-form.select id="product_id" :name="$isNew ? 'product_id' : null" x-model="form.product_id" @change="productChosen()" required :disabled="! $isNew">
                             <option value="">Choose a product</option>
                             @foreach($products as $product)<option value="{{ $product->id }}">{{ $product->name }}, {{ (float) $product->interest_rate }}% {{ $product->interest_method === 'flat' ? 'flat' : 'declining balance' }}</option>@endforeach
                         </x-form.select>
                     </x-field>
                     <p class="form-help" x-show="product.unit" x-text="limits()"></p>
                 </div>
-                <x-field label="Amount (TZS)" name="applied_amount" required :error="$errors->first('applied_amount')"><x-form.input type="number" id="applied_amount" name="applied_amount" min="1000" step="any" x-model="form.amount" @input.debounce.400ms="preview()" required /></x-field>
+                <div class="sm:col-span-2" x-show="form.product_id">
+                    <span class="form-label">What the borrower receives</span>
+                    <div class="grid sm:grid-cols-2 gap-3">
+                        <label class="reg-option"><input type="radio" name="gives" value="Money" x-model="form.gives" :disabled="product.gives === 'Goods'"> <i class="ph ph-money-wavy"></i> <span>Money</span></label>
+                        <label class="reg-option"><input type="radio" name="gives" value="Goods" x-model="form.gives" :disabled="product.gives === 'Money'"> <i class="ph ph-package"></i> <span>Goods, and we pay the seller</span></label>
+                    </div>@error('gives')<p class="form-error">{{ $message }}</p>@enderror
+                </div>
+                <template x-if="form.gives === 'Goods'"><div class="sm:col-span-2 space-y-3 rounded-lg border border-gray-200 p-4">
+                    <div><label class="form-label" for="vendor_id">Seller <span class="req">*</span></label><select id="vendor_id" name="vendor_id" class="kade-input" x-model="form.vendor_id" required><option value="">Choose a seller</option>@foreach($vendors as $vendor)<option value="{{ $vendor->id }}">{{ $vendor->name }}{{ $vendor->sells ? ', '.$vendor->sells : '' }}</option>@endforeach</select>
+                        @error('vendor_id')<p class="form-error">{{ $message }}</p>@enderror
+                        @if($vendors->isEmpty())<p class="form-help">No seller is registered yet. <a class="underline" href="{{ route('loans.vendors') }}">Add one</a> first.</p>@endif</div>
+                    <template x-for="(item, index) in goods" :key="item.key"><div class="grid grid-cols-2 sm:grid-cols-[2fr_5rem_1.2fr_1.2fr_auto] gap-3 items-end">
+                        <div class="col-span-2 sm:col-span-1"><label class="form-label" :for="'g_text' + index">Item</label><input class="kade-input" :id="'g_text' + index" :name="`goods[${index}][description]`" x-model="item.description" maxlength="255" required></div>
+                        <div><label class="form-label" :for="'g_no' + index">Number</label><input type="number" class="kade-input" :id="'g_no' + index" :name="`goods[${index}][quantity]`" x-model="item.quantity" min="0.01" step="any" required></div>
+                        <div><label class="form-label" :for="'g_price' + index">Price each</label><input type="number" class="kade-input" :id="'g_price' + index" :name="`goods[${index}][unit_price]`" x-model="item.unit_price" min="1" step="any" required></div>
+                        <div><label class="form-label" :for="'g_serial' + index">Serial number</label><input class="kade-input" :id="'g_serial' + index" :name="`goods[${index}][serial_no]`" x-model="item.serial_no" maxlength="100"></div>
+                        <button type="button" class="kade-icon-btn kade-icon-btn-red mb-1" aria-label="Remove item" x-show="goods.length > 1" @click="goods.splice(index, 1)"><i class="ph ph-trash"></i></button>
+                    </div></template>
+                    @error('goods')<p class="form-error">{{ $message }}</p>@enderror
+                    <div class="flex flex-wrap items-center justify-between gap-3 text-sm"><button type="button" class="kade-btn kade-btn-outline kade-btn-sm" x-show="goods.length < 20" @click="addGood()"><i class="ph ph-plus"></i> Add item</button>
+                        <span>All goods: <strong class="tabular-nums" x-text="'TZS ' + money(worth())"></strong></span>
+                        <button type="button" class="kade-btn kade-btn-outline kade-btn-sm" x-show="worth() > 0 && Number(form.amount) !== worth()" @click="form.amount = String(worth()); preview()">Lend all of it</button></div>
+                    <p class="text-red-700 text-sm" x-show="Number(form.amount) > worth() && worth() > 0">The loan cannot be more than the price of the goods.</p>
+                    <p class="form-help" x-show="schedule && worth() > 0 && Number(form.amount) <= worth()" x-text="'We pay the seller TZS ' + money(schedule?.net_disbursement) + '. The borrower pays them TZS ' + money(worth() - (schedule?.net_disbursement ?? 0)) + '.'"></p>
+                </div></template>
+                <div x-show="foreign" x-cloak><label class="form-label" for="fx_amount">Amount (<span x-text="product.currency"></span>)</label><x-form.input type="number" id="fx_amount" min="0" step="any" x-model="fxAmount" @input.debounce.400ms="fromForeign()" /><p class="form-help" x-text="'1 ' + product.currency + ' = TZS ' + product.fx.toLocaleString() + '. This amount stays; the shillings follow the rate.'"></p></div>
+                <x-field label="Amount (TZS)" name="applied_amount" required :error="$errors->first('applied_amount')"><x-form.input type="number" id="applied_amount" name="applied_amount" min="1000" step="any" x-model="form.amount" @input.debounce.400ms="toForeign(); preview()" required /></x-field>
                 <div x-show="product.sales" x-cloak><x-field label="Sales in a month (TZS)" name="expected_sales" required :error="$errors->first('expected_sales')"><x-form.input type="number" id="expected_sales" name="expected_sales" min="1" step="any" x-model="form.expected_sales" @input.debounce.400ms="preview()" ::required="!! product.sales" ::disabled="! product.sales" /></x-field><p class="form-help" x-text="product.sales + '% of the sales repays the loan' + (schedule ? ', in ' + schedule.rows.length + ' installments.' : '.')"></p></div>
                 <div x-show="! product.sales"><label class="form-label" for="tenor">Tenure (<span x-text="product.unit ?? 'months'"></span>) <span class="req">*</span></label><x-form.input type="number" id="tenor" name="tenor" min="1" x-model="form.tenor" @input.debounce.400ms="preview()" ::required="! product.sales" ::disabled="!! product.sales" />@error('tenor')<p class="form-error">{{ $message }}</p>@enderror</div>
                 <x-field label="Application date" name="application_date" :error="$errors->first('application_date')"><x-form.input type="date" id="application_date" name="application_date" max="{{ today()->toDateString() }}" :value="old('application_date', $loan->application_date?->toDateString())" /></x-field>
@@ -73,7 +112,7 @@
             </div>
         </x-section>
 
-        <div x-show="(client.loans ?? []).length || form.refinances_loan_id" x-cloak>
+        <div x-show="form.gives !== 'Goods' && ((client.loans ?? []).length || form.refinances_loan_id)" x-cloak>
             <x-section icon="ph-arrows-merge" title="Top-up" subtitle="Clear a running loan with this one">
                 <x-field label="Loan to clear" name="refinances_loan_id" :error="$errors->first('refinances_loan_id')" hint="What is still owed on it is kept back when this loan is paid out, and the client receives the rest.">
                     <x-form.select id="refinances_loan_id" name="refinances_loan_id" x-model="form.refinances_loan_id">
@@ -104,11 +143,14 @@
             <x-section icon="ph-warehouse" title="Collateral">
                 <div class="space-y-3">
                     <template x-for="(item, index) in collaterals" :key="item.key">
+                        <div class="rounded-lg border border-gray-200 p-4 space-y-3">
                         <div class="grid sm:grid-cols-[1fr_1.6fr_1fr_auto] gap-3 items-end">
                             <div><label class="form-label" :for="'c_type' + index">Type</label><x-form.select ::id="'c_type' + index" ::name="`collaterals[${index}][collateral_type_id]`" x-model="item.collateral_type_id" required><option value="">Choose</option>@foreach($collateralTypes as $type)<option value="{{ $type->id }}">{{ $type->name }}</option>@endforeach</x-form.select></div>
                             <div><label class="form-label" :for="'c_text' + index">Description</label><x-form.input ::id="'c_text' + index" ::name="`collaterals[${index}][description]`" x-model="item.description" maxlength="500" required /></div>
                             <div><label class="form-label" :for="'c_value' + index">Value (TZS)</label><x-form.input type="number" min="1" step="any" ::id="'c_value' + index" ::name="`collaterals[${index}][value]`" x-model="item.value" required /></div>
                             <button type="button" class="kade-icon-btn kade-icon-btn-red mb-1" aria-label="Remove collateral" @click="collaterals.splice(index, 1)"><i class="ph ph-trash"></i></button>
+                        </div>
+                            <x-paper-drop bind="`collaterals[${index}][files][]`" label="Photos of the item" />
                         </div>
                     </template>
                     @error('collaterals.*')<p class="form-error">{{ $message }}</p>@enderror
@@ -116,16 +158,15 @@
                 </div>
             </x-section>
 
-            <x-section icon="ph-folder-open" title="Documents" subtitle="PDF, Word or photo, at most {{ round(Document::maxKilobytes() / 1024, 1) }} MB each">
-                <div class="space-y-3" x-ref="files">
+            <x-section icon="ph-folder-open" title="Documents" subtitle="Letters, salary slips, statements. A photo, PDF or Word file">
+                <div class="space-y-4">
                     <template x-for="(item, index) in documents" :key="item">
-                        <div class="grid sm:grid-cols-[1fr_1.6fr_auto] gap-3 items-end">
-                            <div><label class="form-label" :for="'d_type' + index">Type</label><x-form.select ::id="'d_type' + index" ::name="`documents[${index}][type]`" required>@foreach(Document::LOAN_TYPES as $type)<option>{{ $type }}</option>@endforeach</x-form.select></div>
-                            <div><label class="form-label" :for="'d_file' + index">File</label><x-form.input type="file" ::id="'d_file' + index" ::name="`documents[${index}][file]`" accept=".{{ str_replace(',', ',.', Document::FILES) }}" required /></div>
-                            <button type="button" class="kade-icon-btn kade-icon-btn-red mb-1" aria-label="Remove document" @click="documents.splice(index, 1)"><i class="ph ph-trash"></i></button>
+                        <div class="rounded-lg border border-gray-200 p-4 space-y-3">
+                            <div class="flex items-end gap-3"><div class="flex-1 min-w-0"><label class="form-label" :for="'d_type' + index">What it is</label><x-form.select ::id="'d_type' + index" ::name="`documents[${index}][type]`" required>@foreach(array_diff(Document::LOAN_TYPES, [Document::AGREEMENT, 'Guarantor statement']) as $type)<option>{{ $type }}</option>@endforeach</x-form.select></div>
+                                <button type="button" class="kade-icon-btn kade-icon-btn-red mb-1" aria-label="Remove document" @click="documents.splice(index, 1)"><i class="ph ph-trash"></i></button></div>
+                            <x-paper-drop bind="`documents[${index}][file]`" label="The paper" :multiple="false" required />
                         </div>
                     </template>
-                    <p class="form-error" x-show="fileProblem" x-text="fileProblem"></p>
                     @error('documents.*')<p class="form-error">{{ $message }}</p>@enderror
                     @if($errors->any())<p class="form-help">Choose the files again: the browser does not keep them after an error.</p>@endif
                     <button type="button" class="kade-btn kade-btn-outline kade-btn-sm" x-show="documents.length < 10" @click="documents.push(Date.now())"><i class="ph ph-plus"></i> Add document</button>
@@ -135,8 +176,12 @@
 
         <x-section icon="ph-hand-deposit" title="Payout and follow-up">
             <div class="grid sm:grid-cols-2 gap-4">
-                <x-field label="Pay the loan by" name="payout_method"><x-form.select id="payout_method" name="payout_method" x-model="form.payout_method" @change="suggestAccount()"><option value="">Not decided</option><option value="Cash">Cash</option><option value="Bank">Bank</option><option value="Mobile_Money">Mobile Money</option></x-form.select></x-field>
-                <div x-show="['Bank', 'Mobile_Money'].includes(form.payout_method)"><label class="form-label" for="payout_account" x-text="form.payout_method === 'Bank' ? 'Bank and account number' : 'Mobile Money number'"></label><x-form.input id="payout_account" name="payout_account" maxlength="255" x-model="form.payout_account" /></div>
+                <p class="sm:col-span-2 notice notice-info" x-show="isGoods" x-cloak>The money goes to the seller, at the account registered for them.</p>
+                <div x-show="! isGoods"><x-field label="The borrower receives it by" name="payout_method" required><x-form.select id="payout_method" name="payout_method" x-model="form.payout_method" @change="suggestAccount(true)" ::required="! isGoods" ::disabled="isGoods"><option value="">Choose</option><option value="Cash">Cash</option><option value="Bank">Bank</option><option value="Mobile_Money">Mobile Money</option></x-form.select></x-field></div>
+                <div x-show="! isGoods && form.payout_method === 'Bank'" x-cloak><label class="form-label" for="payout_bank">Bank <span class="req">*</span></label><select id="payout_bank" name="payout_provider" class="kade-input" x-model="form.payout_provider" :disabled="isGoods || form.payout_method !== 'Bank'" :required="! isGoods && form.payout_method === 'Bank'">@include('partials._banks')</select></div>
+                <div x-show="! isGoods && form.payout_method === 'Mobile_Money'" x-cloak><label class="form-label" for="payout_network">Network <span class="req">*</span></label><select id="payout_network" name="payout_provider" class="kade-input" x-model="form.payout_provider" :disabled="isGoods || form.payout_method !== 'Mobile_Money'" :required="! isGoods && form.payout_method === 'Mobile_Money'">@include('partials._networks')</select></div>
+                <div x-show="far" x-cloak><label class="form-label" for="payout_account"><span x-text="form.payout_method === 'Bank' ? 'Account number' : 'Phone number'"></span> <span class="req">*</span></label><x-form.input id="payout_account" name="payout_account" maxlength="40" x-model="form.payout_account" ::required="far" ::disabled="! far" /></div>
+                <div x-show="far" x-cloak><label class="form-label" for="payout_name">Name on the account <span class="req">*</span></label><x-form.input id="payout_name" name="payout_name" maxlength="120" x-model="form.payout_name" ::required="far" ::disabled="! far" /></div>
                 <x-field label="Loan officer" name="loan_officer_id"><x-form.select id="loan_officer_id" name="loan_officer_id"><option value="">Choose</option>@foreach($officers as $officer)<option value="{{ $officer->id }}" @selected(old('loan_officer_id', $loan->loan_officer_id) == $officer->id)>{{ $officer->name ?? $officer->email }}</option>@endforeach</x-form.select></x-field>
                 <x-field label="Branch" name="branch_id"><x-form.select id="branch_id" name="branch_id"><option value="">Choose</option>@foreach($branches as $branch)<option value="{{ $branch->id }}" @selected(old('branch_id', $loan->branch_id) == $branch->id)>{{ $branch->name }}</option>@endforeach</x-form.select></x-field>
                 @if($originators->isNotEmpty())<x-field label="Brought by" name="originator_id"><x-form.select id="originator_id" name="originator_id"><option value="">Nobody</option>@foreach($originators as $one)<option value="{{ $one->id }}" @selected(old('originator_id', $loan->originator_id) == $one->id)>{{ $one->name }}</option>@endforeach</x-form.select></x-field>@endif
@@ -192,7 +237,7 @@
                 <p class="text-gray-600" x-show="! scoring && ! score">No score for this client.</p>
                 <template x-if="! scoring && score">
                     <div class="space-y-3">
-                        <div class="flex items-baseline justify-between"><span class="text-2xl font-semibold tabular-nums" x-text="score.score + ' / 100'"></span><span class="badge badge-blue" x-text="score.rating.replace(/_/g, ' ')"></span></div>
+                        <div class="flex items-baseline justify-between"><span class="text-2xl font-semibold tabular-nums" x-text="score.score + ' / 100'"></span><span class="badge" :class="/high/i.test(score.rating) ? 'badge-red' : (/medium/i.test(score.rating) ? 'badge-amber' : 'badge-green')" x-text="score.rating.replace(/_/g, ' ')"></span></div>
                         <p x-text="score.recommendation"></p>
                         <template x-for="flag in score.flags ?? []" :key="flag"><p class="rounded-lg px-3 py-2 bg-red-50 text-red-800" x-text="flag"></p></template>
                         <template x-for="factor in score.factors" :key="factor.key">
@@ -209,25 +254,61 @@
 @push('scripts')
 <script>
     function loanApplication() {
-        const clients = @js($clientFacts), products = @js($productFacts);
+        const products = @js($productFacts);
         const limit = { file: {{ Document::maxKilobytes() }} * 1024, all: {{ Document::maxRequestKilobytes() }} * 1024 };
 
         return {
             form: @js($form), schedule: null, problem: null, score: null, scoring: false, fileProblem: null,
             collaterals: @js(collect(old('collaterals', []))->values()->map(fn ($item, $index) => ['key' => $index] + (array) $item)),
-            documents: [],
+            documents: [], goods: @js(collect(old('goods', $loan->exists ? $loan->goods->map->only(['description', 'quantity', 'unit_price', 'serial_no'])->all() : []))->values()->map(fn ($item, $index) => ['key' => $index] + (array) $item)),
 
-            get client() { return clients[this.form.client_id] ?? {}; },
+            clients: @js((object) $borrowers->all()), search: '', found: [], finding: false, looking: false,
+            get client() { return this.clients[this.form.client_id] ?? {}; },
+
+            async find() {
+                const text = this.search === this.label(this.client) ? '' : this.search.trim();
+                this.finding = this.looking = true;
+                try {
+                    const answer = await (await fetch('{{ route('loans.borrowers') }}?' + new URLSearchParams({ q: text }), { headers: { Accept: 'application/json' } })).json();
+                    if (text === (this.search === this.label(this.client) ? '' : this.search.trim())) { this.found = answer; }
+                } catch (error) { console.error(error); } finally { this.looking = false; }
+            },
+            label(one) { return one.id ? one.name + ', ' + one.no : ''; },
+            choose(one) {
+                this.clients[one.id] = one;
+                this.form.client_id = one.id;
+                this.search = this.label(one);
+                this.finding = false;
+                this.clientChosen();
+            },
+
             get product() { return products[this.form.product_id] ?? {}; },
+            fxAmount: '',
+            get foreign() { return this.product.currency && this.product.currency !== 'TZS'; },
+            toForeign() { this.fxAmount = this.foreign && Number(this.form.amount) ? String(+(Number(this.form.amount) / this.product.fx).toFixed(this.product.fx >= 100 ? 2 : 0)) : ''; },
+            fromForeign() { this.form.amount = Number(this.fxAmount) ? String(Math.round(Number(this.fxAmount) * this.product.fx)) : ''; this.preview(); },
+            get isGoods() { return this.form.gives === 'Goods'; },
+            get far() { return ! this.isGoods && ['Bank', 'Mobile_Money'].includes(this.form.payout_method); },
+            addGood() { this.goods.push({ key: Date.now(), description: '', quantity: 1, unit_price: '', serial_no: '' }); },
+            worth() { return this.goods.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unit_price) || 0), 0); },
+            productChosen() {
+                if (this.product.gives && this.product.gives !== 'Any') { this.form.gives = this.product.gives; }
+                this.toForeign();
+                this.preview();
+            },
 
             init() {
-                if (this.form.client_id) { this.clientChosen(false); }
+                this.form.gives = this.form.gives || 'Money';
+                if (! this.goods.length) { this.addGood(); }
+                if (this.product.gives && this.product.gives !== 'Any') { this.form.gives = this.product.gives; }
+                if (this.form.client_id) { this.search = this.label(this.client); this.clientChosen(false); }
+                this.toForeign();
                 this.preview();
             },
 
             money(value) { return Math.round(Number(value) || 0).toLocaleString(); },
             highest() { return Math.max(0, ...this.schedule.rows.map(row => Number(row.total))); },
-            monthly() { return this.highest() * ({ weeks: 52 / 12, days: 365 / 12 }[this.product.unit] ?? 1); },
+            monthly() { return this.highest() * ({ fortnights: 26 / 12, weeks: 52 / 12, days: 365 / 12 }[this.product.unit] ?? 1); },
             capacity() { return (Number(this.form.monthly_income) || 0) - (Number(this.form.monthly_expenses) || 0) - (Number(this.form.other_installments) || 0); },
 
             limits() {
@@ -248,9 +329,13 @@
                 this.loadScore();
             },
 
-            suggestAccount() {
-                const known = { Bank: this.client.bank, Mobile_Money: this.client.phone }[this.form.payout_method] ?? '';
-                if (! this.form.payout_account || Object.values(this.client).includes(this.form.payout_account)) { this.form.payout_account = known; }
+            // What the client's file knows about where they receive money; what was typed for this client stays.
+            suggestAccount(changed = false) {
+                if (! changed && this.form.payout_account) { return; }
+                const phone = this.form.payout_method === 'Mobile_Money', far = phone || this.form.payout_method === 'Bank';
+                this.form.payout_provider = (far && (phone ? this.client.network : this.client.bankCode)) || '';
+                this.form.payout_account = (far && (phone ? this.client.phone : this.client.bankAccount)) || '';
+                this.form.payout_name = (far && this.client.name) || '';
             },
 
             async loadScore() {
@@ -273,11 +358,11 @@
             },
 
             checkFiles(event) {
-                const files = [...(this.$refs.files?.querySelectorAll('input[type=file]') ?? [])].flatMap(input => [...input.files]);
+                const files = [...event.target.querySelectorAll('input[type=file]')].flatMap(input => [...input.files]);
                 const big = files.find(file => file.size > limit.file);
                 const total = files.reduce((sum, file) => sum + file.size, 0);
-                this.fileProblem = big ? big.name + ' is too large.' : (total > limit.all * 0.95 ? 'The files are too large together. Add some of them later on the loan page.' : null);
-                if (this.fileProblem) { event.preventDefault(); this.$refs.files.scrollIntoView({ block: 'center' }); }
+                const problem = big ? big.name + ' is too large.' : (total > limit.all * 0.95 ? 'The files are too large together. Add some of them later on the loan page.' : null);
+                if (problem) { event.preventDefault(); window.showToast(problem, 'error'); }
             },
         };
     }

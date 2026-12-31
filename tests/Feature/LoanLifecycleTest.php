@@ -30,7 +30,7 @@ class LoanLifecycleTest extends TestCase
 
     private function application(LoanProduct $product, array $data = []): array
     {
-        return ['product_id' => $product->id, 'client_id' => $this->createClient($this->institution)->id, 'applied_amount' => 300000, 'tenor' => 3, ...$data];
+        return ['product_id' => $product->id, 'client_id' => $this->createClient($this->institution)->id, 'applied_amount' => 300000, 'tenor' => 3, 'payout_method' => 'Cash', ...$data];
     }
 
     /** @return array<string, array{array<string, mixed>, array<string, mixed>, string}> */
@@ -63,7 +63,7 @@ class LoanLifecycleTest extends TestCase
 
         $this->actingAs($this->createStaff($this->institution, 'Loan Officer'))
             ->post(route('loans.store'), $this->application($product, ['guarantor1_id' => $guarantor->id, 'guarantor2_id' => $guarantor->id]))
-            ->assertSessionHasErrors('guarantor1_id');
+            ->assertSessionHasErrors('guarantor2_id');
     }
 
     public function test_loan_keeps_its_terms_when_the_product_changes(): void

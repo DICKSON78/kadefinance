@@ -173,13 +173,13 @@ class PortalController extends Controller
 
     public function askForm(): View
     {
-        return view('portal.ask', ['products' => LoanProduct::where('is_active', true)->orderBy('name')->get()]);
+        return view('portal.ask', ['products' => LoanProduct::where('is_active', true)->where('gives', '!=', 'Goods')->where('currency', 'TZS')->orderBy('name')->get()]);
     }
 
     public function ask(Request $request): RedirectResponse
     {
         $client = $this->client($request);
-        $data = $request->validate(['product_id' => ['required', Tenant::exists('loan_products')->where('is_active', true)], 'amount' => ['required', 'numeric', 'min:1000', 'max:100000000000'], 'tenor' => ['required', 'integer', 'min:1', 'max:600'], 'purpose' => ['required', 'string', 'max:255']]);
+        $data = $request->validate(['product_id' => ['required', Tenant::exists('loan_products')->where('is_active', true)->whereNot('gives', 'Goods')->where('currency', 'TZS')], 'amount' => ['required', 'numeric', 'min:1000', 'max:100000000000'], 'tenor' => ['required', 'integer', 'min:1', 'max:600'], 'purpose' => ['required', 'string', 'max:255']]);
         if (Lead::open()->where('client_id', $client->id)->where('source', 'Portal')->exists()) {
             throw ValidationException::withMessages(['amount' => __('You have already asked for a loan. We will call you.')]);
         }

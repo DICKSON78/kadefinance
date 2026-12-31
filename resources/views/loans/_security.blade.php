@@ -19,7 +19,9 @@
                         <p class="text-xs text-gray-600 mt-1">Valued {{ ($item->valuation_date ?? $item->created_at)?->format('d M Y') }}{{ $cover->share($item) < 100 ? ', counts for '.$cover->share($item).'%' : '' }}{{ $item->securedLoans()->count() > 1 ? ', secures '.$item->securedLoans()->pluck('loan_no')->implode(' and ') : '' }}</p></div>
                     <span class="flex items-center gap-1.5 shrink-0">@if($cover->isOutdated($item))<span class="badge badge-red">Value too old</span>@else<span class="badge badge-green">Held</span>@endif <x-record-actions kind="collateral" :record="$item" /></span>
                 </div>
+                @if($item->documents->isNotEmpty())<div class="flex flex-wrap gap-2 mt-2">@foreach($item->documents->take(6) as $document)<button type="button" class="paper-thumb" data-look="{{ $document->look() }}" data-look-url="{{ route('documents.show', $document) }}" data-look-name="{{ $document->type }}, {{ $item->description }}" aria-label="Look at {{ $document->type }}">@if($document->look() === 'image')<img src="{{ route('documents.thumb', $document) }}" alt="" loading="lazy">@else<i class="ph ph-file-pdf"></i>@endif</button>@endforeach</div>@endif
                 <div class="flex flex-wrap gap-2 mt-2">
+                    <button type="button" class="kade-btn kade-btn-outline kade-btn-xs" onclick="openModal('itemPapers{{ $item->id }}')"><i class="ph ph-camera"></i> Photos and papers</button>
                     @if(auth()->user()->can('loans.approve') && ! $item->security_id)<button type="button" class="kade-btn kade-btn-outline kade-btn-xs" onclick="document.querySelector('#revalue form').action = @js(route('loans.collaterals.revalue', $item)); openModal('revalue')">New value</button>@endif
                     @if(auth()->user()->can('loans.approve') && $item->quantity && (float) $loan->min_cover > 0)<button type="button" class="kade-btn kade-btn-outline kade-btn-xs" onclick="document.querySelector('#release form').action = @js(route('loans.collaterals.release', $item)); document.getElementById('r_quantity').value = document.getElementById('r_quantity').max = @js($item->quantity); openModal('release')">Release</button>
                     @elseif(auth()->user()->can('loans.approve') && ! $cover->whyNotRelease($item))<form method="POST" action="{{ route('loans.collaterals.release', $item) }}" data-confirm="Give this item back to the borrower?">@csrf<button type="submit" class="kade-btn kade-btn-outline kade-btn-xs">Release</button></form>@endif
@@ -74,9 +76,11 @@
         <x-section icon="ph-handshake" title="Guarantors">
             @forelse(array_filter([$loan->guarantor1, $loan->guarantor2]) as $guarantor)
                 <div class="py-3 border-b border-gray-100 last:border-0 text-sm">
+                    <div class="flex items-start justify-between gap-3"><div class="flex items-start gap-3 min-w-0"><x-avatar :of="$guarantor" /><div class="min-w-0">
                     <p class="font-semibold">{{ $guarantor->full_name }}@if($guarantor->relationship) <span class="font-normal text-gray-600">{{ $guarantor->relationship }}</span>@endif</p>
                     <p class="text-gray-700">{{ implode(', ', array_filter([$guarantor->phone, $guarantor->address])) }}</p>
                     <p class="text-gray-700">{{ implode(', ', array_filter([$guarantor->occupation, $guarantor->employer, $guarantor->monthly_income ? 'TZS '.number_format($guarantor->monthly_income).' a month' : null, trim($guarantor->id_type.' '.$guarantor->id_number)])) }}</p>
+                    </div></div><button type="button" class="kade-btn kade-btn-outline kade-btn-xs shrink-0" onclick="openModal('guarantorPapers{{ $guarantor->id }}')"><i class="ph ph-folder-open"></i> Papers ({{ $guarantor->documents->count() }})</button></div>
                 </div>
             @empty
                 <p class="text-sm text-gray-600">No guarantors.</p>

@@ -31,7 +31,7 @@ class LoanOffers
     public function terms(Loan $loan): array
     {
         $rows = $loan->schedules()->withoutGlobalScopes()->orderBy('installment_no')->get();
-        $money = fn (float $amount): string => 'TZS '.number_format($amount);
+        $money = fn (float $amount): string => $loan->say($amount);
 
         return [
             'Loan amount' => $money((float) $loan->approved_amount),
@@ -61,7 +61,25 @@ class LoanOffers
     {
         $last = LoanOffer::withoutGlobalScopes()->where('loan_id', $loan->id)->latest('id')->first();
 
-        return $last && $last->isUntouched() && $last->terms == $this->terms($loan) ? $last : null;
+        return $last && $last->isUntouched() && $this->isSame($last->terms, $this->terms($loan), $loan->isForeign()) ? $last : null;
+    }
+
+    /**
+     * On a loan in another currency the shillings behind an amount move every day, which can turn its last cent.
+     *
+     * @param  array<string, string>  $agreed
+     * @param  array<string, string>  $now
+     */
+    private function isSame(array $agreed, array $now, bool $isForeign): bool
+    {
+        if ($agreed == $now || ! $isForeign) {
+            return $agreed == $now;
+        }
+        $words = fn (string $text): string => preg_replace('/[\d.,]+/', '#', $text);
+        $figures = fn (string $text): array => array_map(fn (string $figure): float => (float) str_replace(',', '', $figure), preg_match_all('/\d[\d.,]*/', $text, $found) ? $found[0] : []);
+
+        return array_keys($agreed) === array_keys($now) && collect($agreed)->every(fn (string $text, string $term): bool => $words($text) === $words($now[$term])
+            && collect($figures($text))->zip($figures($now[$term]))->every(fn ($pair): bool => abs($pair[0] - $pair[1]) < 0.025));
     }
 
     /** @param  string  $seen  Fingerprint of the terms on the page; other terms are not agreed to. */

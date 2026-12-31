@@ -59,7 +59,7 @@
         <section class="card p-5">
             <h2 class="font-semibold">Clients</h2>
             <p class="text-sm text-gray-500">{{ $places->count() > 8 ? 'The eight places with most clients' : $plural }}</p>
-            <x-chart type="bar" class="h-64 mt-4" title="Clients per place" :money="false" :labels="$top->pluck('name')->all()" :sets="[['label' => 'Women', 'values' => $top->pluck('women')->all(), 'color' => '#8FC1E3'], ['label' => 'Men', 'values' => $top->pluck('men')->all(), 'color' => '#F69872']]" />
+            <x-chart type="bar" class="h-64 mt-4" title="Clients per place" :money="false" :labels="$top->pluck('name')->all()" :sets="[['label' => 'Women', 'values' => $top->pluck('women')->all(), 'color' => '#F69872'], ['label' => 'Men', 'values' => $top->pluck('men')->all(), 'color' => '#8FC1E3']]" />
         </section>
         <section class="card p-5">
             <h2 class="font-semibold">Lending</h2>

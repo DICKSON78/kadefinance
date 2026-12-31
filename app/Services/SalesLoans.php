@@ -9,6 +9,7 @@ use App\Models\LoanRepayment;
 use App\Models\LoanSale;
 use App\Models\LoanSalesCheck;
 use App\Models\RepaymentSchedule;
+use App\Support\LoanPeriods;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
@@ -19,7 +20,7 @@ class SalesLoans
     public function tenor(LoanProduct $product, float $amount, float $monthlySales): int
     {
         $terms = $product->loanTerms();
-        $perPeriod = $monthlySales * (float) $product->sales_share / 100 * ($terms['tenor_unit'] === 'weeks' ? 12 / 52 : 1);
+        $perPeriod = $monthlySales * (float) $product->sales_share / 100 / LoanPeriods::perMonth($terms['tenor_unit']);
         if ($perPeriod <= 0) {
             throw ValidationException::withMessages(['expected_sales' => 'Write what the business sells in a month.']);
         }

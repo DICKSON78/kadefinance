@@ -17,11 +17,11 @@ class LendingLimits
 {
     public const SETTING = 'lending_limits';
 
-    private const START = ['client_limit' => null, 'cure_days' => 7, 'types' => []];
+    private const START = ['client_limit' => null, 'cure_days' => 7, 'types' => [], 'notice_days' => 14, 'recovery_costs' => 'The Lender adds no recovery fee of its own. Costs of a court, an auctioneer or a valuer are claimed from the Borrower only as the law allows.'];
 
     public function __construct(private readonly CollateralCover $cover, private readonly Guarantees $guarantees) {}
 
-    /** @return array{client_limit: float|null, cure_days: int, types: array<int, array{share?: float, days?: int}>} */
+    /** @return array{client_limit: float|null, cure_days: int, types: array<int, array{share?: float, days?: int}>, notice_days: int, recovery_costs: string} */
     public static function settings(int $institutionId): array
     {
         return [...self::START, ...(json_decode((string) InstitutionSetting::getValue($institutionId, self::SETTING), true) ?: [])];
@@ -74,6 +74,9 @@ class LendingLimits
                 $problems[] = app(ClientChecks::class)->missing($person);
             }
             $problems = array_values(array_filter($problems));
+        }
+        if ($papers = app(LoanPapers::class)->missing($loan, LoanPapers::APPROVE)) {
+            $problems[] = 'Papers still missing: '.implode('; ', $papers).'.';
         }
         $owed = $this->owedBy($client, $loan);
         $limit = $this->limitOf($client);

@@ -53,7 +53,7 @@ class SkipRequests
             $pause = null;
             if ($agreed) {
                 $loan = $request->loan;
-                $pause = $this->repayments->pause(new LoanPause(['loan_id' => $loan->id, 'starts_on' => $request->due_on->toDateString(), 'length' => 1, 'unit' => $loan->tenor_unit === 'weeks' ? 'weeks' : 'months', 'interest' => $interest, 'reason' => 'Skipped: '.$request->reason]), $userId);
+                $pause = $this->repayments->pause(new LoanPause(['loan_id' => $loan->id, 'starts_on' => $request->due_on->toDateString(), 'length' => $loan->tenor_unit === 'fortnights' ? 2 : 1, 'unit' => ['fortnights' => 'weeks', 'weeks' => 'weeks', 'days' => 'days'][$loan->tenor_unit] ?? 'months', 'interest' => $interest, 'reason' => 'Skipped: '.$request->reason]), $userId);
             }
             $request->update(['status' => $agreed ? SkipRequest::AGREED : SkipRequest::REFUSED, 'loan_pause_id' => $pause?->id, 'decided_by' => $userId, 'decided_at' => now(), 'answer' => $answer]);
             AuditLog::record('ANSWER', $request->loan, $request->loan->loan_no, ($agreed ? 'Agreed' : 'Refused').' to skip the installment of '.$request->due_on->format('d M Y').($answer ? ': '.$answer : ''));

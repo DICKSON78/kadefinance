@@ -113,7 +113,7 @@
                             <td class="font-medium text-[#4E5186]">
                                 @if($repayment->loan)<a href="{{ route('loans.show', $repayment->loan) }}" class="hover:underline">{{ $repayment->loan->loan_no }}</a>@else—@endif
                             </td>
-                            <td>{{ $repayment->loan->client->full_name ?? '—' }}</td>
+                            <td><x-person :of="$repayment->loan->client" /></td>
                             <td class="text-right font-semibold">{{ number_format($repayment->amount, 0) }}</td>
                             <td class="text-right">{{ number_format($repayment->principal, 0) }}</td>
                             <td class="text-right">{{ number_format($repayment->interest, 0) }}</td>

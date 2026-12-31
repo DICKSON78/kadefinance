@@ -115,7 +115,7 @@
                 @forelse ($group->openVicobaLoans as $loan)
                 <tr>
                     <td class="font-semibold" style="color:#4E5186;">{{ $loan->loan_no }}</td>
-                    <td class="font-medium">{{ $loan->client?->full_name ?? ($loan->member->client->full_name ?? '—') }}</td>
+                    <td><x-person :of="$loan->client ?? $loan->member" /></td>
                     <td>{{ $loan->disbursed_at?->format('d/m/Y') }}</td>
                     <td class="text-right text-red-600 font-semibold">{{ $fmt($loan->balance) }}</td>
                     <td class="text-right">{{ $fmt($loan->weekly_installment) }}</td>

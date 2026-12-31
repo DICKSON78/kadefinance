@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Scopes\InstitutionScope;
 use App\Support\Tenant;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class BankReconciliation extends Model
 {
@@ -19,6 +20,8 @@ class BankReconciliation extends Model
         'difference' => 'float',
         'transactions' => 'array',
         'reconciled' => 'boolean',
+        'checked_at' => 'datetime',
+        'waiting_amount' => 'float',
     ];
 
     protected static function booted()
@@ -29,6 +32,16 @@ class BankReconciliation extends Model
                 $model->institution_id = Tenant::idForCreate();
             }
         });
+    }
+
+    public function preparer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'prepared_by');
+    }
+
+    public function checker(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'checked_by');
     }
 
     public function coa()

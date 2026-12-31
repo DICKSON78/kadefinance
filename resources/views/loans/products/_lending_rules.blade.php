@@ -2,6 +2,8 @@
 <x-section icon="ph-shield-check" title="Security and limits" subtitle="Checked before a loan is approved, and again when it is paid out">
     <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
         <label class="md:col-span-2 flex items-center gap-3 text-sm text-gray-600 cursor-pointer"><input type="hidden" name="requires_collateral" value="0"><input type="checkbox" name="requires_collateral" value="1" class="rounded" @checked(old('requires_collateral', $product->requires_collateral ?? false))> Requires collateral</label>
+        <x-field label="Currency" name="currency" hint="Limits and fixed fees here stay in shillings. The debt follows the rate of the day" :error="$errors->first('currency')"><x-form.select id="currency" name="currency"><option value="TZS">TZS, Tanzanian shilling</option>@foreach(config('currencies') as $code => $name)<option value="{{ $code }}" @selected(old('currency', $product->currency ?? 'TZS') === $code)>{{ $code }}, {{ $name }}</option>@endforeach</x-form.select></x-field>
+        <x-field label="What a loan gives" name="gives" hint="For goods, the seller is paid instead of the borrower"><x-form.select id="gives" name="gives">@foreach(\App\Services\GoodsLoans::PRODUCT_GIVES as $value => $label)<option value="{{ $value }}" @selected(old('gives', $product->gives ?? 'Any') === $value)>{{ $label }}</option>@endforeach</x-form.select></x-field>
         <x-field label="Number of guarantors" name="requires_guarantors"><x-form.input type="number" name="requires_guarantors" value="{{ old('requires_guarantors', $product->requires_guarantors ?? 0) }}" min="0" max="2"/></x-field>
         <x-field label="Collateral cover (% of the principal)" name="min_cover" hint="0 when it is not checked. 120 means 1.2 million behind a loan of 1 million." :error="$errors->first('min_cover')"><x-form.input type="number" id="min_cover" name="min_cover" min="0" max="1000" step="any" value="{{ old('min_cover', (float) ($product->min_cover ?? 0)) }}"/></x-field>
         <x-field label="Borrower's savings held (% of the loan)" name="own_savings_pct" :error="$errors->first('own_savings_pct')"><x-form.input type="number" id="own_savings_pct" name="own_savings_pct" min="0" max="100" step="any" value="{{ old('own_savings_pct', (float) ($product->own_savings_pct ?? 0)) }}"/></x-field>
@@ -23,5 +25,12 @@
             </div>
         </div>
         <label class="md:col-span-2 flex items-center gap-3 text-sm text-gray-600 cursor-pointer"><input type="checkbox" name="is_only_loan" value="1" class="rounded" @checked(old('is_only_loan', $product->is_only_loan ?? false))> Not given beside another running loan</label>
+    </div>
+</x-section>
+<x-section icon="ph-folder-open" title="Papers" subtitle="What must be on file before approval and before payout">
+    <div x-data="{ own: @js((bool) old('own_papers', $product->papers !== null)) }">
+        <label class="flex items-center gap-3 text-sm text-gray-600 cursor-pointer"><input type="checkbox" name="own_papers" value="1" class="rounded" x-model="own"> This product asks for papers of its own</label>
+        <p class="form-help" x-show="! own">It follows the list under Lending limits.</p>
+        <div class="mt-4" x-show="own" x-cloak>@include('loans._paper_choices', ['chosen' => old('papers', $product->papers ?? \App\Services\LoanPapers::asked(\App\Support\Tenant::currentId()))])</div>
     </div>
 </x-section>

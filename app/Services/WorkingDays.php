@@ -9,6 +9,7 @@ use App\Models\LoanAdjustment;
 use App\Models\LoanPause;
 use App\Models\LoanRepayment;
 use App\Models\RepaymentSchedule;
+use App\Support\LoanPeriods;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -44,12 +45,23 @@ class WorkingDays
         if ($move === 'keep' || $this->isWorking($date, $institutionId, $branchId)) {
             return $date;
         }
-        $moved = $move === 'with_next' ? ($unit === 'weeks' ? $date->copy()->addWeek() : $date->copy()->addMonthNoOverflow()) : $date->copy();
+        $moved = $move === 'with_next' ? LoanPeriods::add($date, 1, $unit) : $date->copy();
         for ($tries = 0; $tries < 60 && ! $this->isWorking($moved, $institutionId, $branchId); $tries++) {
             $move === 'previous' ? $moved->subDay() : $moved->addDay();
         }
 
         return $moved;
+    }
+
+    /** The day so many working days later. A loan paid every day rests on the days nobody works, so two payments never meet on one day. */
+    public function later(Carbon $date, int $days, int $institutionId, ?int $branchId): Carbon
+    {
+        $day = $date->copy();
+        for ($found = 0, $tries = 0; $found < $days && $tries < $days * 7 + 60; $tries++) {
+            $found += $this->isWorking($day->addDay(), $institutionId, $branchId) ? 1 : 0;
+        }
+
+        return $day;
     }
 
     /** Moves the installments of running loans that fall on a new holiday. Returns how many moved. */

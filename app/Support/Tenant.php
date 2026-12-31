@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Institution;
+use App\Models\Plan;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
@@ -13,6 +14,10 @@ class Tenant
 {
     /** The page that waits until the platform owner has chosen an institution. */
     public const WANTED = 'tenant_wanted_page';
+
+    private const KNOWN = 'tenant_institution';
+
+    private const FIRST_PLAN = 'tenant_first_plan';
 
     protected static ?int $tenantId = null;
 
@@ -92,12 +97,34 @@ class Tenant
     public static function institution(): ?Institution
     {
         $id = static::currentId();
-
-        if ($id) {
-            return Institution::find($id);
+        if (! $id) {
+            return null;
+        }
+        // A page asks for it hundreds of times. It is kept for one request, and read again when something about it changes.
+        $request = request();
+        if ($request->attributes->get(self::KNOWN)?->getKey() !== $id) {
+            $request->attributes->set(self::KNOWN, Institution::find($id));
         }
 
-        return null;
+        return $request->attributes->get(self::KNOWN);
+    }
+
+    /** The institution, its plan or its apps changed: read them again. */
+    public static function forget(): void
+    {
+        request()->attributes->remove(self::KNOWN);
+        request()->attributes->remove(self::FIRST_PLAN);
+    }
+
+    /** The plan of an institution that has not chosen one, also asked hundreds of times on a page. */
+    public static function firstPlan(): ?Plan
+    {
+        $request = request();
+        if (! $request->attributes->has(self::FIRST_PLAN)) {
+            $request->attributes->set(self::FIRST_PLAN, Plan::trialPlan());
+        }
+
+        return $request->attributes->get(self::FIRST_PLAN);
     }
 
     public static function idForCreate(): ?int

@@ -21,7 +21,7 @@
     <tbody>@forelse($transfers as $transfer)
         <tr>
             <td>@if($transfer->loan)<a href="{{ route('loans.show', $transfer->loan) }}" class="font-medium text-[#4E5186] hover:underline">{{ $transfer->loan->loan_no }}</a>@else — @endif</td>
-            <td>{{ $transfer->loan?->client?->full_name }}</td>
+            <td><x-person :of="$transfer->loan?->client" /></td>
             <td><a href="{{ route('accounting.partners.show', $transfer->partner) }}" class="hover:underline">{{ $transfer->partner->name }}</a></td>
             <td class="text-right tabular-nums">{{ $transfer->share_percent }}%</td><td>{{ $transfer->sells_on->format('d M Y') }}</td>
             <td class="text-right tabular-nums">{{ $transfer->principal === null ? '—' : number_format($transfer->principal) }}</td>

@@ -26,6 +26,9 @@
                     @endif
                 </x-field>
             @endforeach
+            <x-photo-field name="{{ $slot }}[photo]" label="Passport photo" class="sm:col-span-2" />
+            <x-paper-field name="{{ $slot }}[papers][id_front]" label="ID card, front" />
+            <x-paper-field name="{{ $slot }}[papers][id_back]" label="ID card, back" />
         </div>
     </template>
 </div>

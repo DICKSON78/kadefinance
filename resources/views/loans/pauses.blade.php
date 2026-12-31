@@ -40,7 +40,7 @@
         <tbody>
             @forelse($pauses as $pause)
                 <tr>
-                    <td>@if($pause->loan)<a href="{{ route('loans.show', $pause->loan) }}#payments" class="font-medium text-[#4E5186] hover:underline">{{ $pause->loan->loan_no }}</a>@endif</td><td>{{ $pause->loan?->client?->full_name }}</td>
+                    <td>@if($pause->loan)<a href="{{ route('loans.show', $pause->loan) }}#payments" class="font-medium text-[#4E5186] hover:underline">{{ $pause->loan->loan_no }}</a>@endif</td><td><x-person :of="$pause->loan?->client" /></td>
                     <td>{{ $pause->starts_on->format('d M Y') }}</td><td>{{ $pause->endsOn()->format('d M Y') }}</td><td class="text-right tabular-nums">{{ number_format($pause->interest_added) }}</td><td class="!whitespace-normal min-w-52">{{ $pause->reason }}</td>
                     <td class="text-right">@if($pause->cancelled_at)<span class="badge badge-gray">Taken back</span>@elseif(in_array($pause->loan?->status, ['Disbursed', 'Active']))<form method="POST" action="{{ route('loans.pauses.cancel', $pause) }}" class="inline" data-confirm="Take this pause back? The old dates apply again and payments made since are counted again.">@csrf<button type="submit" class="kade-btn kade-btn-outline kade-btn-xs">Take back</button></form>@endif</td>
                 </tr>

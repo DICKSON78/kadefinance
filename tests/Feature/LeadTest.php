@@ -47,7 +47,7 @@ class LeadTest extends TestCase
     private function brought(Originator $agent): Loan
     {
         $loan = $this->createLoan($this->institution, ['product_id' => $this->product->id, 'originator_id' => $agent->id, 'status' => 'Approved']);
-        $this->post(route('loans.disburse', $loan), ['disbursement_date' => today()->toDateString(), 'payment_method' => 'Bank'])->assertSessionHasNoErrors();
+        $this->post(route('loans.disburse', $loan), ['disbursement_date' => today()->toDateString(), ...$this->toBank()])->assertSessionHasNoErrors();
 
         return $loan->fresh();
     }
@@ -68,7 +68,7 @@ class LeadTest extends TestCase
         $this->assertSame($client->id, $lead->fresh()->client_id);
 
         $this->get(route('loans.create', ['lead' => $lead->id]))->assertOk()->assertSee('Juma Agent');
-        $this->post(route('loans.store'), ['lead_id' => $lead->id, 'client_id' => $client->id, 'product_id' => $this->product->id, 'applied_amount' => 400000, 'tenor' => 4, 'originator_id' => $agent->id])->assertSessionHasNoErrors();
+        $this->post(route('loans.store'), ['payout_method' => 'Cash', 'lead_id' => $lead->id, 'client_id' => $client->id, 'product_id' => $this->product->id, 'applied_amount' => 400000, 'tenor' => 4, 'originator_id' => $agent->id])->assertSessionHasNoErrors();
         $this->assertSame(['Applied', Loan::sole()->id], [$lead->fresh()->status, $lead->fresh()->loan_id]);
         $this->assertSame($agent->id, Loan::sole()->originator_id);
     }

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AuditLog;
 use App\Models\Loan;
 use App\Models\LoanCheque;
+use App\Support\LoanPeriods;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -37,7 +38,7 @@ class LoanCheques
                 }
                 $day = Carbon::parse($data['dated']);
                 $loan->cheques()->create(['institution_id' => $loan->institution_id, 'cheque_no' => $number, 'bank' => $data['bank'], 'amount' => $data['amount'], 'created_by' => $userId,
-                    'dated' => ($loan->tenor_unit === 'weeks' ? $day->addWeeks($place) : $day->addMonthsNoOverflow($place))->toDateString()]);
+                    'dated' => LoanPeriods::add($day, $place, $loan->tenor_unit)->toDateString()]);
             }
             AuditLog::record('CREATE', $loan, $loan->loan_no, $data['count'].' cheque(s) of '.$data['bank'].' from '.$first);
 

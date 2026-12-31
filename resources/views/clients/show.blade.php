@@ -25,26 +25,8 @@
 </x-page-head>
 
 <!-- Status hero -->
-<div class="hero-card mb-6">
-    <div class="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-        <div class="hero-avatar !w-20 !h-20">@if($client->photoUrl())<img src="{{ $client->photoUrl() }}" alt="{{ $client->full_name }}">@else{{ strtoupper(mb_substr($client->first_name, 0, 1)) }}{{ strtoupper(mb_substr($client->last_name, 0, 1)) }}@endif</div>
-        <div class="flex-1">
-            <p class="hero-subtitle mb-1">{{ strtoupper($client->occupation ?? 'CLIENT') }}</p>
-            <h2 class="hero-title">{{ $client->full_name }}</h2>
-            <div class="hero-meta">
-                <span><i class="ph ph-hash"></i> {{ $client->client_no }}</span>
-                <span><i class="ph ph-phone"></i> {{ $client->phone }}{{ $client->phone2 ? ' / ' . $client->phone2 : '' }}</span>
-                <span><i class="ph ph-envelope-simple"></i> {{ $client->email ?? '—' }}</span>
-                <span><i class="ph ph-map-pin"></i> {{ implode(', ', array_filter([$client->region?->name, $client->district?->name])) ?: '—' }}</span>
-            </div>
-        </div>
-        <div class="hero-actions flex items-center gap-2">
-            <span class="badge {{ $client->is_active ? 'badge-green' : 'badge-gray' }}">
-                {{ $client->is_active ? 'Active' : 'Inactive' }}
-            </span>
-        </div>
-    </div>
-</div>
+<x-hero :of="$client" :title="$client->full_name" :over="$client->occupation ?? 'Client'" :status="$client->is_active ? 'Active' : 'Inactive'" :tone="$client->is_active ? 'green' : 'gray'"
+    :facts="[['ph-hash', $client->client_no], ['ph-phone', $client->phone.($client->phone2 ? ' / '.$client->phone2 : '')], ['ph-envelope-simple', $client->email], ['ph-map-pin', implode(', ', array_filter([$client->region?->name, $client->district?->name]))]]" />
 
 <!-- Stats -->
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
@@ -60,7 +42,7 @@
         'savings' => ['Savings', 'ph-piggy-bank', $client->savingsAccounts->count() + $client->fixedDeposits->count() + $client->recurringDeposits->count()],
         'profile' => ['Profile', 'ph-user', 0],
         'checks' => ['Checks', 'ph-identification-card', 0],
-        'papers' => ['Letters & documents', 'ph-folder-open', $client->letters->count() + $client->documents->count()],
+        'papers' => ['Papers and letters', 'ph-folder-open', $client->letters->count() + $client->documents->count()],
     ];
 @endphp
 {{-- A form sent from a tab brings the user back to the same tab. --}}
@@ -136,7 +118,7 @@
         @if($client->sharedLoans->isNotEmpty())
         <x-data-card title="Loans owed together with others" :count="$client->sharedLoans->count()">
             <table class="kade-table"><thead><tr><th>Number</th><th>Borrower</th><th class="text-right">Owed</th><th>Status</th></tr></thead><tbody>
-                @foreach($client->sharedLoans as $shared)<tr><td><a class="font-semibold hover:underline" href="{{ route('loans.show', $shared) }}">{{ $shared->loan_no }}</a></td><td>{{ $shared->client?->full_name }}</td><td class="text-right tabular-nums">{{ number_format(in_array($shared->status, ['Disbursed', 'Active'], true) ? $shared->outstanding_balance : 0) }}</td><td><span class="badge badge-gray">{{ str_replace('_', ' ', $shared->status) }}</span></td></tr>@endforeach
+                @foreach($client->sharedLoans as $shared)<tr><td><a class="font-semibold hover:underline" href="{{ route('loans.show', $shared) }}">{{ $shared->loan_no }}</a></td><td><x-person :of="$shared->client" /></td><td class="text-right tabular-nums">{{ number_format(in_array($shared->status, ['Disbursed', 'Active'], true) ? $shared->outstanding_balance : 0) }}</td><td><span class="badge badge-gray">{{ str_replace('_', ' ', $shared->status) }}</span></td></tr>@endforeach
             </tbody></table>
         </x-data-card>
         @endif
@@ -284,8 +266,8 @@
     </div>
 
     <div role="tabpanel" id="panel-papers" aria-labelledby="tab-papers" x-show="tab === 'papers'" x-cloak class="space-y-4">
+        @include('partials.documents', ['kind' => 'client', 'owner' => $client, 'title' => 'Photos and papers', 'types' => \App\Models\Document::CLIENT_TYPES, 'canAdd' => auth()->user()->can('clients.manage'), 'canDelete' => auth()->user()->can('clients.manage')])
         @include('letters._list', ['letters' => $client->letters, 'templates' => $letterTemplates, 'loan' => null])
-        @include('partials.documents', ['kind' => 'client', 'owner' => $client, 'types' => \App\Models\Document::LOAN_TYPES, 'canAdd' => auth()->user()->can('clients.manage'), 'canDelete' => auth()->user()->can('clients.manage')])
         <x-extra-forms kind="client" :record="$client" />
         @if($surveys->isNotEmpty() || $client->surveyReplies->isNotEmpty())<section class="card p-5">
             <div class="flex flex-wrap items-center justify-between gap-3 mb-4"><h2 class="font-semibold">Surveys</h2>@can('clients.manage')<div class="flex flex-wrap gap-2">@foreach($surveys as $survey)<a href="{{ route('surveys.ask', [$survey, $client]) }}" class="kade-btn kade-btn-outline kade-btn-sm">{{ $survey->name }}</a>@endforeach</div>@endcan</div>

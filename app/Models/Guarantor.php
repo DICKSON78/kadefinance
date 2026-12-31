@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Guarantor extends Model
 {
@@ -29,6 +30,16 @@ class Guarantor extends Model
             'employer' => ['nullable', 'string', 'max:255'],
             'monthly_income' => ['nullable', 'numeric', 'min:0'],
         ];
+    }
+
+    public function documents(): MorphMany
+    {
+        return $this->morphMany(Document::class, 'documentable')->latest('id');
+    }
+
+    public function photoUrl(): ?string
+    {
+        return str_starts_with((string) $this->photo, 'photos/') ? route('clients.guarantors.photo', ['guarantor' => $this->id, 'v' => substr($this->photo, -12, 8)], false) : null;
     }
 
     public function getFullNameAttribute()

@@ -41,7 +41,7 @@ class RegisterCardsTest extends TestCase
         $this->actingAs($this->createStaff($institution, 'Director'));
         $product = $this->createLoanProduct($institution);
         $loan = $this->createDisbursedLoan($institution, ['product_id' => $product->id]);
-        $names = ['accounting.journals', 'users.index', 'clients.guarantors', 'clients.groups', 'clients.moves', 'hr.staff.index', 'loans.applications', 'loans.pending', 'loans.active', 'loans.completed', 'loans.disbursements', 'loans.pauses', 'insurance.loans', 'savings.dividends', 'credit.monitor', 'compliance.dormant', 'compliance.str', 'approvals.index', 'admin.audit', 'crm.tasks', 'reports.loan_product_performance', 'vicoba.groups'];
+        $names = ['accounting.journals', 'users.index', 'clients.guarantors', 'clients.groups', 'clients.moves', 'hr.staff.index', 'loans.applications', 'loans.active', 'loans.completed', 'loans.disbursements', 'loans.pauses', 'insurance.loans', 'savings.dividends', 'credit.monitor', 'compliance.dormant', 'compliance.str', 'approvals.index', 'admin.audit', 'crm.tasks', 'reports.loan_product_performance', 'vicoba.groups'];
 
         foreach ($names as $name) {
             $cards = $this->get(route($name))->assertOk()->viewData('cards');

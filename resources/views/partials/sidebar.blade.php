@@ -53,4 +53,18 @@
             <small>{{ $tenant?->name ?? 'Platform-wide' }}</small>
         </span>
     </a>
+    {{-- The menu stands where it was left, and the open page is always in sight. It runs before the page is painted, and after the name below, which takes some of the height. --}}
+    <script>
+        (function () {
+            const nav = document.querySelector('.sidebar-nav');
+            const key = 'menu-place-{{ $currentApp['slug'] ?? $currentApp['name'] ?? 'home' }}';
+            try { nav.scrollTop = Number(sessionStorage.getItem(key)) || 0; } catch {}
+            const open = nav.querySelector('.sidebar-link.active');
+            if (open) {
+                const top = open.getBoundingClientRect().top - nav.getBoundingClientRect().top;
+                if (top < 40 || top + open.offsetHeight > nav.clientHeight - 24) { nav.scrollTop += top - (nav.clientHeight - open.offsetHeight) / 2; }
+            }
+            window.addEventListener('pagehide', () => { try { sessionStorage.setItem(key, nav.scrollTop); } catch {} });
+        })();
+    </script>
 </aside>

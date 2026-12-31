@@ -16,6 +16,7 @@
         @endcan
     </x-slot:actions>
 </x-page-head>
+<x-hero :of="$customer" :title="$customer->name" :over="$customer->kind === 'Company' ? 'Company' : 'Customer'" :facts="[['ph-hash', $customer->customer_no], ['ph-phone', $customer->phone], ['ph-envelope-simple', $customer->email], ['ph-map-pin', implode(', ', array_filter([$customer->region?->name, $customer->district?->name]))]]" />
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-shield-check" label="Policies in force" :value="number_format($issued->filter(fn ($policy) => $policy->stage() === 'In force')->count())" :hint2="'Of '.$issued->count().' '.Str::plural('policy', $issued->count()).' issued'" />

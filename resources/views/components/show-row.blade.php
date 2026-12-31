@@ -1,6 +1,6 @@
 <div class="show-row">
     <div class="show-row-icon show-row-icon-{{ $tone ?? 'brand' }}">
-        <i class="ph {{ $icon }}"></i>
+        @isset($flag)<x-flag :currency="$flag" />@else<i class="ph {{ $icon }}"></i>@endisset
     </div>
     <div class="show-row-text">
         <p class="show-row-label">{{ $label }}</p>

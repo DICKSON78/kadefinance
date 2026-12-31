@@ -11,6 +11,7 @@
         <button type="button" class="kade-btn kade-btn-primary" onclick="openModal('pay')"><i class="ph ph-money"></i> Receive payment</button>
     @endif </x-slot:actions>
 </x-page-head>
+<x-hero :of="$loan->member" :title="$loan->member->name" over="Group loan" :status="str_replace('_', ' ', $loan->status)" :tone="['Open' => 'blue', 'Paid' => 'green', 'Written_Off' => 'red'][$loan->status] ?? 'gray'" :facts="[['ph-hash', $loan->loan_no], ['ph-users-three', $group->name], ['ph-phone', $loan->member->client?->phone]]" />
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-hand-coins" label="Given" :value="number_format($loan->principal)" :hint2="$loan->disbursed_at->format('d M Y')" />
     <x-stat-card icon="ph-percent" label="Interest" :value="number_format($loan->interest_amount)" :hint2="(float) $loan->interest_rate.'%'" />

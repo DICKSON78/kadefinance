@@ -255,6 +255,6 @@ class OfficeWorkTest extends TestCase
         foreach (['loans', 'savings', 'profile', 'checks', 'papers'] as $tab) {
             $page->assertSee('id="tab-'.$tab.'"', false)->assertSee('id="panel-'.$tab.'"', false);
         }
-        $page->assertSeeInOrder(['id="panel-loans"', 'Next Payment', 'id="panel-savings"', 'Fixed Deposits', 'id="panel-profile"', 'Next of kin', 'Groups &amp; Centers', 'id="panel-checks"', 'Credit bureau', 'id="panel-papers"', 'Documents'], false);
+        $page->assertSeeInOrder(['id="panel-loans"', 'Next Payment', 'id="panel-savings"', 'Fixed Deposits', 'id="panel-profile"', 'Next of kin', 'Groups &amp; Centers', 'id="panel-checks"', 'Credit bureau', 'id="panel-papers"', 'Photos and papers'], false);
     }
 }

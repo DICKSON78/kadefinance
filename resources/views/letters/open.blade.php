@@ -17,6 +17,7 @@
         @if($letter->isSigned())<button type="button" class="kade-btn kade-btn-primary w-full" onclick="window.print()"><i class="ph ph-printer"></i> Print</button>
             @can('letters.write')@if($letter->email())<form method="POST" action="{{ route('letters.email', $letter) }}" data-confirm="Send this letter to {{ $letter->email() }}?">@csrf<button type="submit" class="kade-btn kade-btn-outline w-full"><i class="ph ph-paper-plane-tilt"></i> Send by email</button></form>@endif @endcan
         @endif
+            <button type="button" class="kade-btn kade-btn-outline w-full" data-look="pdf" data-look-url="{{ route('letters.show', $letter) }}" data-look-name="{{ $letter->letter_no }}, {{ $letter->subject }}"><i class="ph ph-eye"></i> Preview</button>
             <a href="{{ route('letters.show', [$letter, 'download' => 1]) }}" class="kade-btn kade-btn-outline w-full"><i class="ph ph-file-pdf"></i> PDF</a>
         @if($letter->isSigned())@can('letters.sign')<button type="button" class="kade-btn kade-btn-outline w-full" onclick="openModal('cancelLetter')"><i class="ph ph-prohibit"></i> Cancel letter</button>@endcan
         @elseif($letter->isOpen() && $isMine)<form method="POST" action="{{ route('letters.destroy', $letter) }}" data-confirm="Delete this draft?">@csrf @method('DELETE')<button type="submit" class="kade-btn kade-btn-outline w-full"><i class="ph ph-trash"></i> Delete draft</button></form>@endif</div></section>

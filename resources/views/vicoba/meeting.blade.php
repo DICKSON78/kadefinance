@@ -46,7 +46,7 @@
                 @foreach($group->members as $client)
                     @php $m = $client->pivot; $loans = $openLoans->get($m->id, collect()); $owed = (float) $loans->sum('balance'); $due = $loans->sum(fn ($loan) => min((float) $loan->balance, $loan->arrears + (float) $loan->weekly_installment)); $fine = (float) $openFines->get($m->id, 0); $request = $requests->get($m->id); $limit = max(0, (float) $m->share_capital * (float) $cf['max_loan_multiple'] - $owed); @endphp
                     <tr>
-                        <td class="min-w-56"><span class="font-medium">{{ $client->full_name }}</span><span class="block text-xs text-gray-500">Shares {{ number_format($m->share_capital) }}@if($cf['max_loan_multiple'] > 0), can borrow {{ number_format($limit) }}@endif</span>
+                        <td class="min-w-56"><x-person :of="$client" :sub="'Shares '.number_format($m->share_capital).($cf['max_loan_multiple'] > 0 ? ', can borrow '.number_format($limit) : '')" />
                             @if($owed > 0)<span class="block text-xs text-amber-800">Owes {{ number_format($owed) }}, brings {{ number_format($due) }} today</span>@endif
                             @if($fine > 0)<span class="block text-xs text-red-700">Fine not paid: {{ number_format($fine) }}</span>@endif
                             @if($request)<span class="block text-xs text-green-800">Loan of {{ number_format($request->amount) }} agreed, {{ $request->weeks }} weeks</span>@endif</td>

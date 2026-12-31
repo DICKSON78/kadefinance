@@ -20,7 +20,7 @@
     <tbody>
         @forelse($people as $member)
             @php $item = $items->get($member->id); $status = $attendance->get($member->id)?->status; @endphp
-            <tr><td><a href="{{ route('vicoba.passbook', $member->id) }}" class="font-medium hover:underline">{{ $member->name }}</a></td><td>@if($status)<span class="badge badge-{{ $colors[$status] }}">{{ $status }}</span>@endif</td>
+            <tr><td><x-person :of="$member" :href="route('vicoba.passbook', $member->id)" /></td><td>@if($status)<span class="badge badge-{{ $colors[$status] }}">{{ $status }}</span>@endif</td>
                 <td class="text-right tabular-nums">{{ $item?->shares ? $item->shares.' ('.number_format($item->share_amount).')' : '' }}</td>
                 @foreach(['social_fund', 'fine', 'loan_repayment', 'loan_disbursed'] as $key)<td class="text-right tabular-nums">{{ $item && $item->$key > 0 ? number_format($item->$key) : '' }}</td>@endforeach</tr>
         @empty<tr><td colspan="7" class="text-center py-8 text-gray-500">Nothing was written for this meeting.</td></tr>@endforelse

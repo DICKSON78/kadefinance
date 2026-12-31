@@ -97,8 +97,15 @@ class User extends Authenticatable
             'Accountant' => ['accountant'],
             'Underwriter' => ['underwriter'],
             'Claims Officer' => ['claims_officer'],
+            'Auditor' => ['auditor'],
             default => [],
         };
+    }
+
+    /** An auditor sees the books and changes nothing but findings, whatever other role they were given. */
+    public function isAuditor(): bool
+    {
+        return in_array('auditor', $this->roleCodes(), true);
     }
 
     public function isSuperAdmin(): bool

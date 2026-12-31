@@ -38,7 +38,7 @@ class AlertTest extends TestCase
         $product = $this->createLoanProduct($institution);
 
         $this->actingAs($team['Loan Officer'])->post(route('loans.store'), [
-            'client_id' => $this->createClient($institution)->id, 'product_id' => $product->id, 'applied_amount' => 300000, 'tenor' => 3,
+            'client_id' => $this->createClient($institution)->id, 'product_id' => $product->id, 'applied_amount' => 300000, 'tenor' => 3, 'payout_method' => 'Cash',
         ])->assertSessionHasNoErrors();
         $loan = $product->loans()->sole();
         $this->assertTold($team, 'New loan application', ['Director']);

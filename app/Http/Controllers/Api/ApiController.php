@@ -19,6 +19,7 @@ use App\Services\SavingsService;
 use App\Services\SubscriptionService;
 use App\Services\Webhooks;
 use App\Support\ApiShape;
+use App\Support\Identity;
 use App\Support\Tenant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -55,8 +56,8 @@ class ApiController extends Controller
         $this->lendersOnly();
         $data = $request->validate([
             'first_name' => ['required', 'string', 'max:255'], 'middle_name' => ['nullable', 'string', 'max:255'], 'last_name' => ['required', 'string', 'max:255'], 'gender' => ['required', 'in:Male,Female'],
-            'phone' => ['required', 'string', 'max:20'], 'email' => ['nullable', 'email', 'max:255'], 'date_of_birth' => ['nullable', 'date_format:Y-m-d', 'before:today'],
-            'id_type' => ['nullable', 'string', 'max:255'], 'id_number' => ['nullable', 'string', 'max:255'], 'address' => ['nullable', 'string', 'max:255'], 'occupation' => ['nullable', 'string', 'max:255'],
+            'phone' => ['required', ...Identity::phoneRules()], 'email' => ['nullable', 'email', 'max:255'], 'date_of_birth' => ['nullable', 'date_format:Y-m-d', 'before:today'],
+            'id_type' => ['nullable', 'string', 'max:255'], 'id_number' => ['nullable', 'string', 'max:255', Identity::oneClient()], 'address' => ['nullable', 'string', 'max:255'], 'occupation' => ['nullable', 'string', 'max:255'],
         ]);
         $institution = Tenant::institution();
         $plans->ensureCapacity($institution, 'clients_limit');
@@ -119,7 +120,7 @@ class ApiController extends Controller
 
         try {
             $payment = match ($loan->status) {
-                'Disbursed', 'Active' => ApiShape::payment($repayments->record($loan, (float) $data['amount'], $on, $data['method'], $data['reference'], $userId)),
+                'Disbursed', 'Active' => ApiShape::payment($repayments->record($loan, (float) $data['amount'], $on, $data['method'], $data['reference'], $userId, links: ['reference' => $data['reference']])),
                 'Written_Off' => ApiShape::recovery($recoveries->record($loan, (float) $data['amount'], $on, $data['method'], $data['reference'], $userId)),
                 default => throw new \DomainException('This loan does not take payments: it is '.strtolower(str_replace('_', ' ', $loan->status)).'.'),
             };

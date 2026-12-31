@@ -24,7 +24,7 @@
                 <td class="font-semibold" style="color:#4E5186;">{{ $loan->loan_no }}</td>
                 <td>
                     <div class="cell-client">
-                        <x-avatar :name="$loan->client?->full_name ?? '—'" />
+                        <x-avatar :of="$loan->client" />
                         <div>
                             <strong>{{ $loan->client?->full_name ?? '—' }}</strong>
                             <small>{{ $loan->client?->client_no ?? '' }}</small>

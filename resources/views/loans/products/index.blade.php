@@ -14,6 +14,8 @@
     </x-slot:actions>
 </x-page-head>
 
+<x-stat-cards :cards="$cards" />
+
 <x-list-tools :rows="$products" />
 @if($products->isEmpty())
     <x-data-card title="Loan Products">

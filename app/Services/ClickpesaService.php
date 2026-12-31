@@ -35,7 +35,7 @@ class ClickpesaService
      * An institution never borrows the platform's: its clients' repayments would
      * then land in the platform's account.
      *
-     * @return array{enabled: bool, client_id: ?string, api_key: ?string, webhook_secret: ?string}
+     * @return array{enabled: bool, client_id: ?string, api_key: ?string, webhook_secret: ?string, checksum_key: ?string}
      */
     public function config(int $institutionId): array
     {
@@ -48,6 +48,7 @@ class ClickpesaService
             'client_id' => $value('client_id') ?: null,
             'api_key' => $value('api_key') ?: null,
             'webhook_secret' => $value('webhook_secret') ?: null,
+            'checksum_key' => $value('checksum_key') ?: null,
         ];
     }
 
@@ -109,6 +110,68 @@ class ClickpesaService
         $body = $response->json();
 
         return is_array($body) && array_key_exists(0, $body) ? $body[0] : (array) $body;
+    }
+
+    /**
+     * What a payout would cost and whose account it is. Nothing is sent.
+     *
+     * @param  array<string, mixed>  $order
+     * @return array<string, mixed>
+     */
+    public function previewPayout(int $institutionId, string $method, array $order): array
+    {
+        return $this->payout($institutionId, $method === 'Bank' ? 'preview-bank-payout' : 'preview-mobile-money-payout', $order);
+    }
+
+    /**
+     * Sends money from the account of the institution. The order reference makes it one order, however often it is sent.
+     *
+     * @param  array<string, mixed>  $order
+     * @return array<string, mixed>
+     */
+    public function createPayout(int $institutionId, string $method, array $order): array
+    {
+        return $this->payout($institutionId, $method === 'Bank' ? 'create-bank-payout' : 'create-mobile-money-payout', $order);
+    }
+
+    /** @return array<string, mixed> */
+    public function queryPayout(int $institutionId, string $orderReference): array
+    {
+        $body = Http::timeout(15)->withHeaders(['Authorization' => $this->token($institutionId)])->get(self::API_BASE.'/payouts/'.rawurlencode($orderReference))->throw()->json();
+
+        return is_array($body) && array_key_exists(0, $body) ? (array) $body[0] : (array) $body;
+    }
+
+    /** @return list<array{name: string, bic: string}> Banks a payout can reach. */
+    public function banks(int $institutionId): array
+    {
+        return (array) Http::timeout(15)->withHeaders(['Authorization' => $this->token($institutionId)])->get(self::API_BASE.'/list/banks')->throw()->json();
+    }
+
+    /**
+     * @param  array<string, mixed>  $order
+     * @return array<string, mixed>
+     */
+    private function payout(int $institutionId, string $path, array $order): array
+    {
+        $key = $this->config($institutionId)['checksum_key'];
+
+        return (array) Http::timeout(30)->withHeaders(['Authorization' => $this->token($institutionId)])->post(self::API_BASE.'/payouts/'.$path, $key ? $order + ['checksum' => self::checksum($order, $key)] : $order)->throw()->json();
+    }
+
+    /** @param  array<string, mixed>  $order */
+    public static function checksum(array $order, string $key): string
+    {
+        $sorted = function (array $values) use (&$sorted): array {
+            if (! array_is_list($values)) {
+                ksort($values);
+            }
+
+            return array_map(fn ($value) => is_array($value) ? $sorted($value) : $value, $values);
+        };
+        unset($order['checksum'], $order['checksumMethod']);
+
+        return hash_hmac('sha256', (string) json_encode($sorted($order), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $key);
     }
 
     /** Normalize a phone number to Clickpesa format: country code, no plus sign (e.g. 255712345678). */

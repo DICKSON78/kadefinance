@@ -42,9 +42,9 @@ class SettingsController extends Controller
     ];
 
     /** Only an institution has these; the platform's gateway account is in its environment file. */
-    private const OWN_KEYS = ['clickpesa_enabled', 'clickpesa_client_id', 'clickpesa_api_key', 'clickpesa_webhook_secret', 'require_two_factor', 'apply_on', 'portal_on', 'offer_needed', 'portal_colour'];
+    private const OWN_KEYS = ['clickpesa_enabled', 'clickpesa_client_id', 'clickpesa_api_key', 'clickpesa_webhook_secret', 'clickpesa_checksum_key', 'clickpesa_payouts', 'clickpesa_largest_payout', 'require_two_factor', 'apply_on', 'portal_on', 'offer_needed', 'portal_colour'];
 
-    private const SECRETS = ['smtp_password', 'imap_password', 'sms_api_key', 'clickpesa_api_key', 'clickpesa_webhook_secret', 'google_client_secret', 'microsoft_client_secret'];
+    private const SECRETS = ['smtp_password', 'imap_password', 'sms_api_key', 'clickpesa_api_key', 'clickpesa_webhook_secret', 'clickpesa_checksum_key', 'google_client_secret', 'microsoft_client_secret'];
 
     public function index()
     {
@@ -180,6 +180,9 @@ class SettingsController extends Controller
             'clickpesa_client_id' => ['nullable', 'string', 'max:255', 'required_if_accepted:clickpesa_enabled'],
             'clickpesa_api_key' => ['nullable', 'string', 'max:255'],
             'clickpesa_webhook_secret' => ['nullable', 'string', 'max:255'],
+            'clickpesa_checksum_key' => ['nullable', 'string', 'max:255'],
+            'clickpesa_payouts' => ['nullable', 'boolean'],
+            'clickpesa_largest_payout' => ['nullable', 'numeric', 'min:0', 'max:1000000000'],
             'require_two_factor' => ['nullable', 'boolean'],
             'apply_on' => ['nullable', 'boolean'],
             'portal_on' => ['nullable', 'boolean'],

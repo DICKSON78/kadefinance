@@ -31,7 +31,7 @@ class AlertController extends Controller
             'badge' => $alerts->badge($user, $waiting),
             'waiting' => array_map(fn (array $item) => Arr::except($item, 'loans'), $waiting),
             'unread' => $user->unreadNotifications()->count(),
-            'alerts' => $user->notifications()->limit(8)->get()->map(fn (DatabaseNotification $alert) => [
+            'alerts' => $user->notifications()->limit(3)->get()->map(fn (DatabaseNotification $alert) => [
                 'id' => $alert->id,
                 'title' => $alert->data['title'],
                 'body' => $alert->data['body'],

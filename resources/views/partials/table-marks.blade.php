@@ -101,7 +101,7 @@
             if (/text-(right|center)/.test(cell.className) || state.dense) {
                 return;
             }
-            if (isDate(text)) { kind = 'ph-calendar-blank'; } else if (isPhone(text)) { kind = 'ph-phone'; } else if (isEmail(text)) { kind = 'ph-envelope-simple'; }
+            if (isDate(text)) { kind = 'ph-calendar-blank'; } else if (isPhone(text) && kind !== 'ph-hash') { kind = 'ph-phone'; } else if (isEmail(text)) { kind = 'ph-envelope-simple'; }
             if (! kind || kind === 'person') {
                 return;
             }

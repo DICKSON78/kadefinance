@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AuditorsOnlyLook;
 use App\Http\Middleware\CheckTrialStatus;
 use App\Http\Middleware\ClientPages;
 use App\Http\Middleware\EnsureAppInstalled;
@@ -44,6 +45,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->appendToGroup('web', [
             TenantMiddleware::class,
+            AuditorsOnlyLook::class,
             SaveFormOnce::class,
             ForgetSavedDraft::class,
         ]);
@@ -57,6 +59,12 @@ return Application::configure(basePath: dirname(__DIR__))
         // The same reference is in the log, in the alert and on the page the user sees.
         $exceptions->context(fn () => ['reference' => ErrorAlert::reference()]);
         $exceptions->report(fn (Throwable $e) => ErrorAlert::send($e));
+
+        // A rule of the work refused it: the person is told what stands in the way, on the page they came from.
+        $exceptions->dontReport(DomainException::class);
+        $exceptions->render(fn (DomainException $e, Request $request) => $request->is('api/*') || $request->expectsJson()
+            ? response()->json(['message' => $e->getMessage()], 422)
+            : ($request->isMethod('GET') ? null : back()->withInput($request->except(['password', '_token']))->withErrors(['general' => $e->getMessage()])));
 
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),

@@ -4,14 +4,19 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\Client;
+use App\Models\Collateral;
 use App\Models\Document;
+use App\Models\Guarantor;
 use App\Models\Insurance\Claim;
 use App\Models\Insurance\Customer;
 use App\Models\Insurance\Policy;
 use App\Models\Loan;
 use App\Models\PayrollEmployee;
+use App\Support\Pictures;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -23,6 +28,8 @@ class DocumentController extends Controller
         $owner = match ($kind) {
             'loan' => Loan::findOrFail($id),
             'client' => Client::findOrFail($id),
+            'guarantor' => Guarantor::findOrFail($id),
+            'collateral' => Collateral::findOrFail($id),
             'staff' => PayrollEmployee::findOrFail($id),
             'insured' => Customer::findOrFail($id),
             'policy' => Policy::findOrFail($id),
@@ -32,15 +39,71 @@ class DocumentController extends Controller
 
         $data = $request->validate([
             'type' => ['required', 'string', 'max:80'],
-            'file' => ['required', ...Document::fileRules()],
+            'file' => ['required_without:files', ...Document::fileRules()],
+            'files' => ['required_without:file', 'array', 'max:10'],
+            'files.*' => Document::fileRules(),
+            'expires_on' => ['nullable', 'date_format:Y-m-d', 'after:today'],
         ]);
-        $document = Document::attach($owner, $data['file'], $data['type']);
-        AuditLog::record('DOCUMENT_ADD', $document, null, "{$document->type} added: {$document->name}");
+        $files = $data['files'] ?? [$data['file']];
+        foreach ($files as $file) {
+            $document = Document::attach($owner, $file, $data['type']);
+            if ($data['expires_on'] ?? null) {
+                $document->update(['expires_on' => $data['expires_on']]);
+            }
+            AuditLog::record('DOCUMENT_ADD', $document, null, "{$document->type} added: {$document->name}");
+        }
 
-        return back()->with('success', 'Document saved.');
+        return back()->with('success', count($files) > 1 ? count($files).' documents saved.' : 'Document saved.');
     }
 
     public function show(Request $request, Document $document): StreamedResponse
+    {
+        $this->ensureMayOpen($request, $document);
+        $this->noteOpened($request, $document);
+
+        return Storage::disk('local')->response($document->path, $document->name, ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store'], $request->boolean('download') ? 'attachment' : 'inline');
+    }
+
+    /** A small picture for lists. Too small to read a number from, so it is not written down as opened. */
+    public function thumb(Request $request, Document $document): StreamedResponse|Response
+    {
+        $this->ensureMayOpen($request, $document);
+        abort_unless($document->look() === 'image', 404);
+        $disk = Storage::disk('local');
+        if (! $disk->exists($document->thumbPath())) {
+            $small = Pictures::thumb((string) $disk->get($document->path));
+            abort_if($small === null, 404);
+            $disk->put($document->thumbPath(), $small);
+        }
+
+        return $disk->response($document->thumbPath(), null, ['Content-Type' => 'image/jpeg', 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, max-age=86400']);
+    }
+
+    /** Somebody looked at the paper itself and says whether it is good. */
+    public function check(Request $request, Document $document): RedirectResponse
+    {
+        $owner = $document->documentable ?? abort(404);
+        Gate::authorize($this->ability($owner));
+        $data = $request->validate([
+            'verdict' => ['required', 'in:'.Document::ACCEPTED.','.Document::REFUSED],
+            'refusal_reason' => ['nullable', 'required_if:verdict,'.Document::REFUSED, 'string', 'max:255'],
+            'expires_on' => ['nullable', 'date_format:Y-m-d'],
+        ], ['refusal_reason.required_if' => 'Write why it is refused.']);
+        $isGood = $data['verdict'] === Document::ACCEPTED;
+        if ($isGood && ($data['expires_on'] ?? null) && $data['expires_on'] < today()->toDateString()) {
+            return back()->withErrors(['expires_on' => 'This paper has already expired, so it cannot be accepted.']);
+        }
+
+        $document->update([
+            'verdict' => $data['verdict'], 'refusal_reason' => $isGood ? null : $data['refusal_reason'], 'expires_on' => $data['expires_on'] ?? $document->expires_on?->toDateString(),
+            'checked_by' => $request->user()->id, 'checked_at' => now(),
+        ]);
+        AuditLog::record('DOCUMENT_CHECK', $document, null, "{$document->type} ".strtolower($document->verdict).($isGood ? '' : ': '.$document->refusal_reason).": {$document->name}");
+
+        return back()->with('success', $document->type.' '.strtolower($document->verdict).'.');
+    }
+
+    private function ensureMayOpen(Request $request, Document $document): void
     {
         $owner = $document->documentable ?? abort(404);
 
@@ -52,15 +115,40 @@ class DocumentController extends Controller
             Gate::authorize('ins.view');
         }
         abort_unless(Storage::disk('local')->exists($document->path), 404);
+    }
 
-        return Storage::disk('local')->response($document->path, $document->name, ['X-Content-Type-Options' => 'nosniff']);
+    /** Who opened somebody's identity papers, once an hour for each person and paper. */
+    private function noteOpened(Request $request, Document $document): void
+    {
+        if ($document->isPersonal() && Cache::add('paper-opened:'.$document->id.':'.$request->user()->id, true, now()->addHour())) {
+            AuditLog::record('DOCUMENT_OPEN', $document, null, "{$document->type} opened: {$document->name}");
+        }
+    }
+
+    /** Papers a decision was made on stay, even when a better copy comes later. One added by mistake after it can still go. */
+    private function ensureNotDecidedOn(Document $document, Loan|Client|Guarantor|Collateral $owner): void
+    {
+        $loans = match (true) {
+            $owner instanceof Loan => Loan::whereKey($owner->id),
+            $owner instanceof Client => Loan::where('client_id', $owner->id),
+            $owner instanceof Collateral => Loan::whereIn('id', $owner->securedLoans()->pluck('id')),
+            default => Loan::where(fn ($query) => $query->where('guarantor1_id', $owner->id)->orWhere('guarantor2_id', $owner->id)),
+        };
+        $added = $document->created_at->toDateString();
+        $loans->withoutGlobalScopes()->where('status', '!=', 'Pending');
+        if (! in_array($document->type, [Document::AGREEMENT, 'Guarantor statement'], true)) {
+            $loans->where(fn ($query) => $query->whereNull('approval_date')->orWhereDate('approval_date', '>=', $added)->orWhereDate('disbursement_date', '>=', $added));
+        }
+        abort_if($loans->exists(), 403, 'A loan was decided with these papers, so they are kept. Add the new one beside it.');
     }
 
     public function destroy(Document $document): RedirectResponse
     {
         $owner = $document->documentable ?? abort(404);
         Gate::authorize($this->ability($owner));
-        abort_if($owner instanceof Loan && $owner->status !== 'Pending', 403, 'The papers of a decided loan are kept.');
+        if ($owner instanceof Loan || $owner instanceof Client || $owner instanceof Guarantor || $owner instanceof Collateral) {
+            $this->ensureNotDecidedOn($document, $owner);
+        }
 
         abort_if($owner instanceof Claim && ! $owner->isOpen(), 403, 'The papers of a decided claim are kept.');
 
@@ -70,11 +158,11 @@ class DocumentController extends Controller
         return back()->with('success', 'Document deleted.');
     }
 
-    private function ability(Loan|Client|PayrollEmployee|Customer|Policy|Claim $owner): string
+    private function ability(Loan|Client|Guarantor|Collateral|PayrollEmployee|Customer|Policy|Claim $owner): string
     {
         return match (true) {
-            $owner instanceof Loan => 'loans.apply',
-            $owner instanceof Client => 'clients.manage',
+            $owner instanceof Loan, $owner instanceof Collateral => 'loans.apply',
+            $owner instanceof Client, $owner instanceof Guarantor => 'clients.manage',
             $owner instanceof Customer, $owner instanceof Policy => 'ins.underwrite',
             $owner instanceof Claim => 'ins.claims',
             default => 'hr.manage',

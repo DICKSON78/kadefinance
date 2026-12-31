@@ -70,7 +70,7 @@
                 <tr>
                     <td>{{ $t->happened_on->format('d/m/Y') }}</td>
                     <td class="font-semibold">{{ $t->meeting?->meeting_no ?? '—' }}</td>
-                    <td class="font-medium">{{ $t->member?->client?->full_name ?? '—' }}</td>
+                    <td><x-person :of="$t->member?->client" /></td>
                     <td><span class="text-xs px-2 py-1 rounded-full" style="background:#f3f4f6;color:#374151;">{{ str_replace('_', ' ', $t->type) }}</span></td>
                     <td class="text-right text-green-700">{{ $t->direction === 'in' ? number_format($t->amount, 2) : '—' }}</td>
                     <td class="text-right text-red-600">{{ $t->direction === 'out' ? number_format($t->amount, 2) : '—' }}</td>

@@ -30,7 +30,7 @@
         .print-header { display: none; }
     </style>
 </head>
-<body class="bg-canvas">
+<body class="bg-canvas {{ auth()->user()?->isAuditor() ? 'only-looks' : '' }}">
     <script>
         document.documentElement.classList.add('css-ready');
     </script>
@@ -72,6 +72,8 @@
     </div>
 
     @include('partials.result')
+
+    @if($moneyAccounts->isNotEmpty())<script type="application/json" id="money-accounts">@json($moneyAccounts)</script>@endif
 
     @include('partials.table-marks')
 

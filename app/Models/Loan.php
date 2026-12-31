@@ -2,9 +2,13 @@
 
 namespace App\Models;
 
+use App\Services\Currencies;
+use App\Services\GoodsLoans;
 use App\Services\LoanClasses;
 use App\Services\Signings;
+use App\Support\LoanPeriods;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Support\Facades\DB;
 
 class Loan extends Model
 {
@@ -41,11 +46,11 @@ class Loan extends Model
         'non_accrual_date', 'suspense_months', 'is_dormant', 'dormant_date',
         'written_off_at', 'written_off_amount', 'write_off_reason', 'written_off_by',
         'is_restructured', 'restructured_at', 'restructure_count',
-        'group_id', 'repayment_source', 'monthly_income', 'monthly_expenses', 'other_installments', 'payout_method', 'payout_account',
-        'approval_note', 'refinances_loan_id', 'refinanced_amount',
+        'group_id', 'repayment_source', 'monthly_income', 'monthly_expenses', 'other_installments', 'payout_method', 'payout_provider', 'payout_account', 'payout_name',
+        'approval_note', 'papers_note', 'refinances_loan_id', 'refinanced_amount',
         'funding_partner_id', 'partner_share', 'partner_interest_share', 'partner_fee_share', 'min_cover', 'credit_line_id', 'originator_id', 'originator_commission', 'sales_share', 'expected_sales', 'sales_near_pct', 'sales_breach_pct',
         'pay_order', 'pay_order_late', 'pays_oldest_first', 'penalty_grace_days', 'round_to', 'day_count', 'broken_interest', 'prepay_pct', 'down_payment_pct', 'deposit_pct',
-        'security_deposit', 'first_due_on', 'frozen_on', 'freeze_reason',
+        'security_deposit', 'first_due_on', 'frozen_on', 'freeze_reason', 'gives', 'currency', 'fx_rate', 'vendor_id',
     ];
 
     /** Why and on which day the class changes; read when it is saved. */
@@ -88,6 +93,27 @@ class Loan extends Model
         'is_dormant' => 'boolean',
         'is_restructured' => 'boolean',
     ];
+
+    /** Owed in another currency than the books are kept in. */
+    public function isForeign(): bool
+    {
+        return ($this->currency ?? Currencies::HOME) !== Currencies::HOME;
+    }
+
+    /** The rate that the amount asked for and paid out was worked out with; what is owed has followed the rate since. */
+    public function rateAtPayout(): float
+    {
+        $first = $this->isForeign() && $this->disbursement_date
+            ? $this->adjustments->filter(fn (LoanAdjustment $change) => $change->kind === LoanAdjustment::RESTATE && ! $change->cancelled_at)->sortBy('sequence')->first() : null;
+
+        return (float) ($first?->state_before['loan']['fx_rate'] ?? $this->fx_rate);
+    }
+
+    /** Shillings of this loan as people agreed on them, e.g. "USD 1,000.00". */
+    public function say(float|string|null $shillings, ?float $rate = null): string
+    {
+        return $this->isForeign() ? Currencies::write($this->currency, (float) $shillings, $rate ?? (float) $this->fx_rate) : 'TZS '.number_format((float) $shillings);
+    }
 
     public function product()
     {
@@ -137,7 +163,7 @@ class Loan extends Model
     /** The largest installment, brought to a month whatever the tenor unit is. */
     public function monthlyInstallment(): float
     {
-        return round((float) $this->schedules->max('total') * (['weeks' => 52 / 12, 'days' => 365 / 12][$this->tenor_unit] ?? 1), 2);
+        return round((float) $this->schedules->max('total') * LoanPeriods::perMonth($this->tenor_unit), 2);
     }
 
     /** The share of what is left each month that this loan takes; null when income was never asked. */
@@ -284,7 +310,36 @@ class Loan extends Model
         return $this->hasMany(LoanRepayment::class);
     }
 
+    /** @return BelongsTo<Vendor, $this> The seller who is paid for the goods. */
+    public function vendor(): BelongsTo
+    {
+        return $this->belongsTo(Vendor::class);
+    }
+
+    /** @return HasMany<LoanGood, $this> */
+    public function goods(): HasMany
+    {
+        return $this->hasMany(LoanGood::class);
+    }
+
+    /** @return HasMany<GatewayPayout, $this> */
+    public function gatewayPayouts(): HasMany
+    {
+        return $this->hasMany(GatewayPayout::class);
+    }
+
+    public function givesGoods(): bool
+    {
+        return $this->gives === GoodsLoans::GOODS;
+    }
+
     /** Money received after the loan was written off. */
+    /** @return HasMany<MoneySending, $this> */
+    public function sendings(): HasMany
+    {
+        return $this->hasMany(MoneySending::class);
+    }
+
     public function recoveries()
     {
         return $this->hasMany(LoanRecovery::class);
@@ -401,7 +456,7 @@ class Loan extends Model
     {
         return match (true) {
             (float) $this->penalty_rate <= 0 => 'None',
-            $this->penalty_type === 'flat' => 'TZS '.number_format((float) $this->penalty_rate).' once per late installment',
+            $this->penalty_type === 'flat' => $this->say($this->penalty_rate).' once per late installment',
             default => number_format((float) $this->penalty_rate, 2).'% per 30 days on the unpaid principal of a late installment',
         };
     }
@@ -417,6 +472,26 @@ class Loan extends Model
         return $schedule->installments > 0
             ? (float) $schedule->due
             : (float) $this->applied_amount;
+    }
+
+    /** Brings what is owed with the loans, so a list does not ask for each one again. */
+    public function scopeWithOwed(Builder $query): void
+    {
+        $query->withCount('schedules as owed_installments')
+            ->withSum('schedules as owed_due', DB::raw('principal + interest + fees'))
+            ->withSum('schedules as owed_paid', DB::raw('paid_principal + paid_interest + paid_fees'))
+            ->withSum('schedules as owed_principal', DB::raw('principal - paid_principal'));
+    }
+
+    /** Somebody with the right to it said yes, and it was not refused or withdrawn later. */
+    public function isGranted(): bool
+    {
+        return in_array($this->status, ['Approved', 'Disbursed', 'Active', 'Paid', 'Written_Off'], true);
+    }
+
+    public function isRunning(): bool
+    {
+        return in_array($this->status, ['Disbursed', 'Active'], true);
     }
 
     public function getOutstandingBalanceAttribute()
@@ -448,6 +523,10 @@ class Loan extends Model
 
     private function scheduleTotals(): object
     {
+        if (array_key_exists('owed_installments', $this->attributes)) {
+            return (object) ['installments' => $this->attributes['owed_installments'], 'due' => $this->attributes['owed_due'] ?? 0, 'paid' => $this->attributes['owed_paid'] ?? 0, 'principal_due' => $this->attributes['owed_principal'] ?? 0];
+        }
+
         return $this->schedules()->toBase()->selectRaw(
             'COUNT(*) as installments,
              COALESCE(SUM(principal + interest + fees), 0) as due,

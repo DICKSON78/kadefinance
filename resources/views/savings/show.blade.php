@@ -32,22 +32,8 @@
     </div>
 </div>
 
-<div class="hero-card mb-4">
-    <div class="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-        <div class="hero-avatar"><i class="ph ph-piggy-bank"></i></div>
-        <div class="flex-1 min-w-0">
-            <h1 class="hero-title">{{ $account->client?->full_name ?? $account->account_no }}</h1>
-            <div class="hero-meta">
-                <span><i class="ph ph-hash"></i> {{ $account->account_no }}</span>
-                <span><i class="ph ph-package"></i> {{ $product?->name ?? '—' }}</span>
-                <span><i class="ph ph-phone"></i> {{ $account->client?->phone ?? '—' }}</span>
-                <span><i class="ph ph-calendar-blank"></i> Opened {{ $account->opened_at?->format('d M Y') }}</span>
-            </div>
-        </div>
-        @if($account->is_dormant)<span class="badge badge-amber">Dormant since {{ $account->dormant_date?->format('d M Y') }}</span>@endif
-        <span class="badge badge-{{ ['Active' => 'green', 'Matured' => 'amber', 'Closed' => 'red', 'Unclaimed' => 'amber'][$account->status] ?? 'gray' }}">{{ $account->status }}</span>
-    </div>
-</div>
+<x-hero :of="$account->client" level="1" :title="$account->client?->full_name ?? $account->account_no" :over="$product?->name" :status="$account->status" :tone="['Active' => 'green', 'Matured' => 'amber', 'Closed' => 'red', 'Unclaimed' => 'amber'][$account->status] ?? 'gray'"
+    :facts="[['ph-hash', $account->account_no], ['ph-phone', $account->client?->phone], ['ph-calendar-blank', 'Opened '.$account->opened_at?->format('d M Y')]]">@if($account->is_dormant)<span class="badge badge-amber">Dormant since {{ $account->dormant_date?->format('d M Y') }}</span>@endif</x-hero>
 
 @if($account->status === 'Unclaimed')<div class="notice notice-warning mb-4"><i class="ph ph-clock-countdown"></i><span>Nobody used this account for years, so TZS {{ number_format($account->unclaimed_amount) }} moved to unclaimed savings on {{ $account->unclaimed_on?->format('d M Y') }}. It still belongs to the client.</span></div>@endif
 @if($due->isNotEmpty())

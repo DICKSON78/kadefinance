@@ -8,6 +8,7 @@ use App\Models\InsuranceClaim;
 use App\Models\Loan;
 use App\Models\LoanAdjustment;
 use App\Models\LoanPause;
+use App\Models\LoanRecovery;
 use App\Models\LoanRepayment;
 use App\Models\RepaymentSchedule;
 use App\Support\ApiShape;
@@ -35,7 +36,7 @@ class RepaymentService
     public const REDUCE_PRINCIPAL = 'reduce_principal';
 
     private const SCHEDULE_STATE = [
-        'principal', 'interest', 'fees', 'penalty', 'total', 'paid_principal', 'paid_interest',
+        'principal', 'interest', 'interest_brought', 'fees', 'penalty', 'total', 'paid_principal', 'paid_interest',
         'paid_fees', 'paid_penalty', 'paid_total', 'balance', 'status', 'paid_at', 'penalty_accrued_to', 'due_date', 'start_date',
     ];
 
@@ -89,6 +90,7 @@ class RepaymentService
             // Serialise payments on the same loan so two of them cannot settle the same installment.
             Loan::withoutGlobalScopes()->whereKey($loan->id)->lockForUpdate()->first();
             $loan->refresh();
+            $links = ['reference' => self::newReference($loan->institution_id, $links['reference'] ?? null)] + $links;
 
             // Money that came in before a payment already recorded is counted on its own day, and the later ones are counted again after it.
             // A loan cleared by a new one closes with everything already on it.
@@ -105,6 +107,7 @@ class RepaymentService
                 ...$counted['columns'],
                 'payment_method' => $method,
                 'notes' => $notes,
+                'fx_rate' => $loan->isForeign() ? $loan->fx_rate : null,
                 ...$links,
                 'created_by' => $createdBy,
             ]);
@@ -117,6 +120,29 @@ class RepaymentService
 
             return $repayment;
         });
+    }
+
+    /**
+     * The number on a slip or phone message as it is kept, once it is sure that the money was not recorded before,
+     * on a running loan or on a written-off one.
+     *
+     * @throws \DomainException
+     */
+    public static function newReference(int $institutionId, ?string $reference): ?string
+    {
+        $reference = mb_strtoupper(trim((string) $reference));
+        if ($reference === '') {
+            return null;
+        }
+        $loans = Loan::withoutGlobalScopes()->where('institution_id', $institutionId)->select('id');
+        $known = LoanRepayment::withoutGlobalScopes()->whereNull('reversed_at')->where('reference', $reference)->whereIn('loan_id', $loans)->first()
+            ?? LoanRecovery::withoutGlobalScopes()->whereNull('reversed_at')->where('reference', $reference)->where('institution_id', $institutionId)->first();
+        if ($known) {
+            $loan = Loan::withoutGlobalScopes()->whereKey($known->loan_id)->value('loan_no');
+            throw new \DomainException("Reference {$reference} was already recorded: ".($known->payment_no ?? $known->receipt_no).' of TZS '.number_format((float) $known->amount)." on {$loan}.");
+        }
+
+        return $reference;
     }
 
     /**
@@ -241,6 +267,50 @@ class RepaymentService
         });
     }
 
+    /**
+     * Brings a loan in another currency to a new rate, on the day of that rate. What was recorded since is counted again after it.
+     *
+     * @throws \DomainException when that can no longer be done on that day
+     */
+    public function restate(Loan $loan, float $rate, Carbon $day, ?int $userId): void
+    {
+        DB::transaction(function () use ($loan, $rate, $day, $userId): void {
+            $loan = Loan::withoutGlobalScopes()->whereKey($loan->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($loan->status, ['Disbursed', 'Active'], true) || $this->schedules($loan)->isEmpty()) {
+                throw new \DomainException("Loan {$loan->loan_no} has no installments to restate.");
+            }
+            $day = $day->copy()->startOfDay();
+            $events = $this->events($loan);
+            $same = $events->first(fn ($event) => $event instanceof LoanAdjustment && $event->kind === LoanAdjustment::RESTATE && $event->happened_on->isSameDay($day));
+            // The rate of a day counts before what happened on that day.
+            $from = $same ?? $events->first(fn ($event) => $this->happenedOn($event)->gte($day));
+            $later = $from ? $events->where('sequence', '>=', $from->sequence)->values() : collect();
+            if ($problem = $this->obstacle($loan, $later)) {
+                if (! $later->every(fn ($event) => $this->happenedOn($event)->isSameDay($day))) {
+                    throw new \DomainException($problem);
+                }
+                // Sold or restructured today: the rate counts after it.
+                [$same, $from, $later] = [null, null, collect()];
+            }
+            $loan = $this->rewind($loan, $from);
+            if ($same) {
+                $same->fx_rate = $rate;
+                $this->countAgain($loan, $later, $userId);
+
+                return;
+            }
+            if (abs((float) $loan->fx_rate - $rate) < 0.0000005) {
+                $this->countAgain($loan, $later, $userId);
+
+                return;
+            }
+            $change = new LoanAdjustment(['institution_id' => $loan->institution_id, 'loan_id' => $loan->id, 'kind' => LoanAdjustment::RESTATE, 'happened_on' => $day->toDateString(), 'amount' => 0, 'fx_rate' => $rate, 'reason' => 'The rate of the day', 'created_by' => $userId]);
+            $this->applyChange($loan, $change);
+            $this->journals->post($this->journals->loanRestated($loan, $change, $userId), again: true);
+            $this->countAgain($loan, $later, $userId);
+        });
+    }
+
     /** Takes a change back. Payments made since are counted again as if it never was. */
     public function cancelAdjustment(LoanAdjustment $change, string $reason, int $userId): void
     {
@@ -257,6 +327,11 @@ class RepaymentService
 
             $loan = $this->rewind($loan, $change);
             $change->update(['cancelled_at' => now(), 'cancelled_by' => $userId]);
+            if ($change->kind === LoanAdjustment::RESTATE) {
+                $change->principal_change = 0;
+                $this->journals->post($this->journals->loanRestated($loan, $change, $userId), again: true);
+                $change->discardChanges();
+            }
             if ($journal = $this->journals->existing('loan_adjustment', $change->id)) {
                 $this->journals->post($this->journals->reversal($journal, 'loan_adjustment_reversal', $change->id, $reason, $userId));
             }
@@ -271,6 +346,7 @@ class RepaymentService
         $schedules = $this->schedules($loan);
         $change->state_before = [...$this->state($loan, $schedules), 'loan' => [
             ...$loan->only(['is_restructured', 'classification', 'disbursed_amount', 'interest_rate']), 'restructured_at' => $loan->restructured_at?->toDateString(), 'maturity_date' => $loan->maturity_date?->toDateString(),
+            ...($loan->isForeign() ? $loan->only(['fx_rate', 'installment_fee', 'penalty_rate']) : []),
         ]];
         $change->sequence = $this->nextSequence($loan);
         $date = $change->happened_on->copy()->startOfDay();
@@ -285,9 +361,18 @@ class RepaymentService
             'maturity_date' => $schedules->max('due_date')?->toDateString(),
             ...($change->kind === LoanAdjustment::PAYOUT ? ['disbursed_amount' => (float) $loan->disbursed_amount + (float) $change->amount] : []),
             ...($change->kind === LoanAdjustment::RATE ? ['interest_rate' => $change->rate] : []),
+            ...($change->kind === LoanAdjustment::RESTATE ? $this->restated($loan, (float) $change->fx_rate) : []),
             ...($change->distress ? ['is_restructured' => true, 'restructured_at' => $date->toDateString(), 'classification' => app(LoanClasses::class)->afterNewTerms($loan)] : []),
             ...($isCleared ? ['status' => 'Paid', 'closed_date' => $date->toDateString()] : ['closed_date' => null, 'status' => $loan->status === 'Paid' ? 'Disbursed' : $loan->status]),
         ]);
+    }
+
+    /** @return array<string, float> Charges of a fixed amount move with the rate too. */
+    private function restated(Loan $loan, float $rate): array
+    {
+        $factor = $rate / (float) $loan->fx_rate;
+
+        return ['fx_rate' => $rate, 'installment_fee' => round((float) $loan->installment_fee * $factor, 2), ...($loan->penalty_type === 'flat' ? ['penalty_rate' => round((float) $loan->penalty_rate * $factor, 4)] : [])];
     }
 
     /**
@@ -477,6 +562,9 @@ class RepaymentService
             }
             if ($event instanceof LoanAdjustment) {
                 $this->applyAgain($loan, $event);
+                if ($event->kind === LoanAdjustment::RESTATE) {
+                    $this->journals->post($this->journals->loanRestated($loan, $event, $userId), again: true);
+                }
 
                 continue;
             }
@@ -577,6 +665,27 @@ class RepaymentService
             + $schedule->fees - $schedule->paid_fees
             + $schedule->penalty - $schedule->paid_penalty
             + $schedule->interestEarnedBy($until) - $schedule->paid_interest) + $this->earlyCharge($loan, $schedules, $date), 2);
+    }
+
+    /**
+     * What is unpaid up to a day besides the principal: interest earned, fees, and late charges. Negative interest
+     * was paid ahead of time. Fees that every coming installment has by itself are not counted; they are not owed yet.
+     *
+     * @return array{interest: float, fees: float, penalty: float}
+     */
+    public function owedBesidesPrincipal(Loan $loan, Carbon $date): array
+    {
+        $schedules = $this->schedules($loan);
+        $schedules->each(fn (RepaymentSchedule $schedule) => $this->accruePenalty($loan, $schedule, $date));
+        $terms = $loan->terms();
+        $usual = fn (RepaymentSchedule $schedule): float => $schedule->due_date?->gt($date)
+            ? round((float) ($terms['installment_fee'] ?? 0) + ($schedule->principal + $schedule->interest) * (float) ($terms['installment_fee_pct'] ?? 0) / 100) : 0.0;
+
+        return [
+            'interest' => round($schedules->sum(fn (RepaymentSchedule $schedule) => $schedule->interestEarnedBy($this->earnsUntil($loan, $date)) - $schedule->paid_interest), 2),
+            'fees' => round($schedules->sum(fn (RepaymentSchedule $schedule) => max(0, $schedule->fees - $schedule->paid_fees - $usual($schedule))), 2),
+            'penalty' => round($schedules->sum(fn (RepaymentSchedule $schedule) => max(0, $schedule->penalty - $schedule->paid_penalty)), 2),
+        ];
     }
 
     /** A frozen loan earns nothing after the day it was frozen. */

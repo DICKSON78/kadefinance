@@ -72,10 +72,9 @@
                     <x-field label="Maximum Tenure" name="max_duration">
                         <x-form.input type="number" name="max_duration" value="{{ old('max_duration', $product->max_duration ?? 24) }}"/>
                     </x-field>
-                    <x-field label="Unit" name="duration_unit">
+                    <x-field label="Installments fall due" name="duration_unit" hint="The tenure is counted in the same time">
                         <x-form.select name="duration_unit">
-                            <option value="months" @selected(old('duration_unit', $product->duration_unit) !== 'weeks')>Months (monthly installments)</option>
-                            <option value="weeks" @selected(old('duration_unit', $product->duration_unit) === 'weeks')>Weeks (weekly installments)</option>
+                            @foreach(\App\Support\LoanPeriods::names() as $unit => $said)<option value="{{ $unit }}" @selected(old('duration_unit', $product->duration_unit ?? 'months') === $unit)>{{ $said }}</option>@endforeach
                         </x-form.select>
                     </x-field>
                     <x-field label="Processing Fee (%)" name="processing_fee_pct">

@@ -38,6 +38,21 @@ class Pictures
         return self::store(self::bytes(fn () => imagejpeg($square, null, 86)), $folder, 'jpg');
     }
 
+    /** A small copy for a list, or null when the picture cannot be read. */
+    public static function thumb(string $contents): ?string
+    {
+        try {
+            $image = self::small(self::open($contents, 'file'), 260, 260);
+        } catch (ValidationException) {
+            return null;
+        }
+        $paper = imagecreatetruecolor(imagesx($image), imagesy($image));
+        imagefill($paper, 0, 0, imagecolorallocate($paper, 255, 255, 255));
+        imagecopy($paper, $image, 0, 0, 0, 0, imagesx($image), imagesy($image));
+
+        return self::bytes(fn () => imagejpeg($paper, null, 78));
+    }
+
     /** Ink on paper: the paper becomes see-through and the empty edges go. Also takes a drawing as a data address. */
     public static function ink(UploadedFile|string $given, string $folder, string $field): string
     {
@@ -93,6 +108,27 @@ class Pictures
         }
 
         return 'data:image/'.(str_ends_with($path, '.png') ? 'png' : 'jpeg').';base64,'.base64_encode((string) Storage::disk('local')->get($path));
+    }
+
+    /** A face cut to the shape of a passport photo, 35 by 45, inside the page itself. */
+    public static function passport(?string $path): ?string
+    {
+        if (blank($path) || ! Storage::disk('local')->exists($path)) {
+            return null;
+        }
+        try {
+            $image = self::open((string) Storage::disk('local')->get($path), 'photo');
+        } catch (ValidationException) {
+            return null;
+        }
+        [$wide, $high] = [imagesx($image), imagesy($image)];
+        $width = (int) min($wide, $high * 35 / 45);
+        $height = (int) ($width * 45 / 35);
+        $photo = imagecreatetruecolor(420, 540);
+        imagefill($photo, 0, 0, imagecolorallocate($photo, 255, 255, 255));
+        imagecopyresampled($photo, $image, 0, 0, intdiv($wide - $width, 2), intdiv($high - $height, 3), 420, 540, $width, $height);
+
+        return 'data:image/jpeg;base64,'.base64_encode(self::bytes(fn () => imagejpeg($photo, null, 88)));
     }
 
     /** @param  callable(): mixed  $draw */

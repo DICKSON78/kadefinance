@@ -22,25 +22,8 @@
 </x-page-head>
 
 <!-- Status hero -->
-<div class="hero-card mb-6">
-    <div class="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-        <div class="hero-avatar">{{ strtoupper(mb_substr($group->name, 0, 2)) }}</div>
-        <div class="flex-1">
-            <p class="hero-subtitle mb-1">MEMBER GROUP</p>
-            <h2 class="hero-title">{{ $group->name }}</h2>
-            <div class="hero-meta">
-                <span><i class="ph ph-hash"></i> {{ $group->code ?? '—' }}</span>
-                <span><i class="ph ph-users"></i> {{ $group->members->count() }} members</span>
-                <span><i class="ph ph-buildings"></i> {{ $group->center?->name ?? $group->branch?->name ?? '—' }}</span>
-            </div>
-        </div>
-        <div class="hero-actions flex items-center gap-2">
-            <span class="badge {{ $group->is_active ? 'badge-green' : 'badge-gray' }}">
-                {{ $group->is_active ? 'Active' : 'Inactive' }}
-            </span>
-        </div>
-    </div>
-</div>
+<x-hero :title="$group->name" over="Member group" :status="$group->is_active ? 'Active' : 'Inactive'" :tone="$group->is_active ? 'green' : 'gray'"
+    :facts="[['ph-hash', $group->code], ['ph-users', $group->members->count().' members'], ['ph-buildings', $group->center?->name ?? $group->branch?->name]]" />
 
 <!-- Stats -->
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
@@ -66,7 +49,7 @@
                 <tr>
                     <td>
                         <div class="cell-client">
-                            <x-avatar :name="$member->full_name" />
+                            <x-avatar :of="$member" />
                             <div>
                                 <strong>{{ $member->full_name }}</strong>
                                 <small>{{ $member->client_no ?? '' }}</small>

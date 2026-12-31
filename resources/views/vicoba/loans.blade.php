@@ -19,7 +19,7 @@
     @if($tab === 'requests')
         <table class="kade-table"><thead><tr><th>Member</th><th class="text-right">Amount</th><th>Weeks</th><th>For</th><th>Asked on</th><th>Answer</th><th></th></tr></thead><tbody>
             @forelse($requests as $one)
-                <tr><td class="font-medium">{{ $one->member->name }}@unless($chosen)<span class="block text-xs font-normal text-gray-500">{{ $one->group->name }}</span>@endunless</td><td class="text-right tabular-nums">{{ number_format($one->amount) }}</td><td>{{ $one->weeks }}</td>
+                <tr><td><x-person :of="$one->member" :sub="$chosen ? null : $one->group->name" /></td><td class="text-right tabular-nums">{{ number_format($one->amount) }}</td><td>{{ $one->weeks }}</td>
                     <td>{{ $one->purpose }}@if($one->guarantors)<span class="block text-xs text-gray-500">Guarantors: {{ $people->whereIn('id', $one->guarantors)->map->name->implode(', ') }}</span>@endif</td><td>{{ $one->requested_on->format('d M Y') }}</td>
                     <td><span class="badge badge-{{ ['Waiting' => 'amber', 'Approved' => 'green', 'Given' => 'green', 'Refused' => 'red', 'Cancelled' => 'gray'][$one->status] }}">{{ $one->status === 'Approved' ? 'Agreed, not given yet' : $one->status }}</span>@if($one->decision_note)<span class="block text-xs text-gray-500">{{ $one->decision_note }}</span>@endif</td>
                     <td class="text-right">
@@ -33,7 +33,7 @@
     @else
         <table class="kade-table"><thead><tr><th>Loan</th><th>Member</th><th class="text-right">Given</th><th class="text-right">Owes</th><th class="text-right">Late</th><th>{{ $tab === 'closed' ? 'Closed on' : 'Must end by' }}</th><th></th></tr></thead><tbody>
             @forelse($rows as $loan)
-                <tr><td><a href="{{ route('vicoba.loans.show', $loan) }}" class="font-semibold text-[#4E5186] hover:underline">{{ $loan->loan_no }}</a></td><td>{{ $loan->member->name }}@unless($chosen)<span class="block text-xs text-gray-500">{{ $loan->group->name }}</span>@endunless</td>
+                <tr><td><a href="{{ route('vicoba.loans.show', $loan) }}" class="font-semibold text-[#4E5186] hover:underline">{{ $loan->loan_no }}</a></td><td><x-person :of="$loan->member" :sub="$chosen ? null : $loan->group->name" /></td>
                     <td class="text-right tabular-nums">{{ number_format($loan->principal) }}</td><td class="text-right tabular-nums font-semibold">{{ number_format($loan->balance) }}</td>
                     <td class="text-right tabular-nums {{ $tab !== 'closed' && $loan->arrears > 0 ? 'text-red-700 font-semibold' : 'text-gray-500' }}">{{ $tab === 'closed' ? '' : number_format($loan->arrears) }}</td>
                     <td>{{ $tab === 'closed' ? ($loan->closed_at?->format('d M Y').($loan->status === 'Written_Off' ? ', written off' : '')) : $loan->due_at?->format('d M Y') }}</td>

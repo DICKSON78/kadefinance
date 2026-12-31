@@ -4,10 +4,14 @@ namespace Tests\Concerns;
 
 use App\Models\Client;
 use App\Models\Institution;
+use App\Models\InstitutionSetting;
 use App\Models\JournalEntry;
 use App\Models\Loan;
 use App\Models\LoanProduct;
 use App\Models\User;
+use App\Services\LoanPapers;
+use App\Services\MoneyAccounts;
+use App\Services\Stamp;
 use App\Support\ChartOfAccounts;
 
 trait CreatesLendingData
@@ -16,6 +20,11 @@ trait CreatesLendingData
     {
         $institution = Institution::create(['name' => "MFI {$code}", 'code' => $code, 'is_active' => true]);
         ChartOfAccounts::ensureFor($institution->id);
+        // Papers are tested in LoanPapersTest; every other loan goes ahead without them.
+        InstitutionSetting::setValue($institution->id, LoanPapers::SETTING, '{}');
+        // Whether the money is there is tested in MoneyTest.
+        InstitutionSetting::setValue($institution->id, MoneyAccounts::SETTING, '0');
+        InstitutionSetting::setValue($institution->id, Stamp::SETTING, json_encode(['stamp' => 'letters/stamp.png']));
 
         return $institution;
     }
@@ -33,6 +42,16 @@ trait CreatesLendingData
             'institution_id' => $institution?->id,
             'is_active' => true,
         ]);
+    }
+
+    /**
+     * A payout sent to a bank account that nobody else received money in.
+     *
+     * @return array<string, string>
+     */
+    protected function toBank(): array
+    {
+        return ['payment_method' => 'Bank', 'payout_provider' => 'crdb', 'payout_account' => '0150'.random_int(100000000, 999999999), 'payout_name' => 'Bob Client', 'payout_reference' => 'FT'.uniqid()];
     }
 
     protected function createClient(Institution $institution): Client

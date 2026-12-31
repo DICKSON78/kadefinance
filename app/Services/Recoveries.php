@@ -36,7 +36,7 @@ class Recoveries
         return ceil(max(0, $this->owed($loan) - (float) $loan->recoveries()->standing()->sum('amount')));
     }
 
-    /** @param  array{savings_transaction_id?: int}  $links */
+    /** @param  array{savings_transaction_id?: int, reference?: ?string}  $links */
     public function record(Loan $loan, float $amount, Carbon $date, string $method, ?string $notes, ?int $userId, array $links = []): LoanRecovery
     {
         return DB::transaction(function () use ($loan, $amount, $date, $method, $notes, $userId, $links): LoanRecovery {
@@ -52,6 +52,7 @@ class Recoveries
                 throw new \DomainException('Only TZS '.number_format($left).' is still owed on this loan.');
             }
 
+            $links = ['reference' => RepaymentService::newReference($loan->institution_id, $links['reference'] ?? null)] + $links;
             $recovery = LoanRecovery::create([
                 'institution_id' => $loan->institution_id, 'loan_id' => $loan->id, 'receipt_no' => 'REC-'.str_pad((string) ((LoanRecovery::withoutGlobalScopes()->max('id') ?? 0) + 1), 6, '0', STR_PAD_LEFT),
                 'paid_on' => $date->toDateString(), 'amount' => $amount, 'partner_amount' => $loan->partnerPrincipal($amount), 'payment_method' => $method, 'notes' => $notes, 'created_by' => $userId, ...$links,

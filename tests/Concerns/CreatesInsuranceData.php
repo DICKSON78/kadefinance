@@ -3,6 +3,7 @@
 namespace Tests\Concerns;
 
 use App\Models\Institution;
+use App\Models\InstitutionSetting;
 use App\Models\Insurance\Customer;
 use App\Models\Insurance\Policy;
 use App\Models\Insurance\Product;
@@ -11,6 +12,7 @@ use App\Models\Insurance\Treaty;
 use App\Models\JournalEntryLine;
 use App\Models\User;
 use App\Services\Insurance\Underwriting;
+use App\Services\MoneyAccounts;
 use App\Support\ChartOfAccounts;
 
 trait CreatesInsuranceData
@@ -19,6 +21,8 @@ trait CreatesInsuranceData
     {
         $institution = Institution::create(['name' => "Insurer {$code}", 'code' => $code, 'mfi_tier' => 'BIMA', 'is_active' => true]);
         ChartOfAccounts::ensureFor($institution->id);
+        // Whether the money is there is tested in MoneyTest.
+        InstitutionSetting::setValue($institution->id, MoneyAccounts::SETTING, '0');
 
         return $institution;
     }

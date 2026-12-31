@@ -102,6 +102,7 @@ class SupplierBillController extends Controller
 
         DB::transaction(function () use ($bill, $data, $request, $journals): void {
             $bill = SupplierBill::whereKey($bill->id)->lockForUpdate()->firstOrFail();
+            abort_if($bill->loan_id !== null, 409, 'This bill is for the goods of a loan. Take the payout of the loan back instead.');
             abort_if($bill->reversed_at !== null || $bill->paid > 0, 409, 'A bill that was paid or already reversed cannot be reversed.');
 
             if ($journal = $journals->existing('supplier_bill', $bill->id)) {

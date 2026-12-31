@@ -1,5 +1,5 @@
 @php $on ??= null; $field ??= null; @endphp
-<x-modal id="newTask" icon="ph-check-square" title="New task" :subtitle="$on?->full_name"><form method="POST" action="{{ route('crm.tasks.store') }}" class="space-y-4">@csrf @if($on)<input type="hidden" name="{{ $field }}" value="{{ $on->id }}">@endif
+<x-modal id="newTask" size="lg" icon="ph-check-square" title="New task" :subtitle="$on?->full_name"><form method="POST" action="{{ route('crm.tasks.store') }}" class="space-y-4">@csrf @if($on)<input type="hidden" name="{{ $field }}" value="{{ $on->id }}">@endif
     <x-field label="What to do" name="title" required><x-form.input id="title" name="title" maxlength="255" value="{{ old('title') }}" placeholder="Call about the papers" required /></x-field>
     <div class="grid sm:grid-cols-2 gap-4">
         <x-field label="Kind" name="task_kind" required><x-form.select id="task_kind" name="kind">@foreach(array_keys(\App\Models\CrmTask::KINDS) as $kind)<option @selected(old('kind') === $kind)>{{ $kind }}</option>@endforeach</x-form.select></x-field>

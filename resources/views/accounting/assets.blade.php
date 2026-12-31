@@ -39,7 +39,7 @@
                         <tr>
                             <td><span class="font-medium">{{ $asset->name }}</span><span class="block text-xs text-gray-600">{{ $asset->asset_no }}{{ $asset->serial_no ? ', '.$asset->serial_no : '' }}</span></td>
                             <td>{{ $asset->category }}</td>
-                            <td>{{ $asset->employee?->full_name ?? $asset->location ?? '—' }}<span class="block text-xs text-gray-600">{{ $asset->branch?->name }}</span></td>
+                            <td>@if($asset->employee)<x-person :of="$asset->employee" :sub="$asset->branch?->name" />@else{{ $asset->location ?? '—' }}<span class="block text-xs text-gray-600">{{ $asset->branch?->name }}</span>@endif</td>
                             <td>{{ $asset->purchased_on->format('d M Y') }}</td>
                             <td class="text-right tabular-nums">{{ number_format($asset->cost) }}</td>
                             <td class="text-right tabular-nums">{{ number_format($asset->accumulated()) }}</td>

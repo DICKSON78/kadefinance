@@ -24,7 +24,7 @@
             <tbody>
                 @forelse($employees as $employee)
                     <tr>
-                        <td><a href="{{ route('hr.staff.show', $employee) }}" class="font-medium hover:underline" style="color:#4E5186;">{{ $employee->full_name }}</a> @if($employee->status !== 'Active')<span class="badge badge-gray">Left</span>@endif<span class="block text-xs text-gray-600">{{ $employee->emp_no }}</span></td>
+                        <td><x-person :of="$employee" :href="route('hr.staff.show', $employee)">@if($employee->status !== 'Active')<span class="badge badge-gray">Left</span>@endif</x-person></td>
                         <td>{{ $employee->designation }}</td>
                         <td>{{ $employee->department }}</td>
                         <td>{{ $employee->branch?->name }}</td>

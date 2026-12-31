@@ -20,6 +20,7 @@ class LoanDecisions
      */
     public function approve(Loan $loan, User $user, ?float $amount, ?string $note): float
     {
+        Stamp::ensureUploaded((int) $loan->institution_id);
         if ($loan->product?->requires_collateral && ! $loan->collaterals()->where('status', 'Active')->exists()) {
             throw new \DomainException('This product requires collateral. Register it on the loan before approving.');
         }

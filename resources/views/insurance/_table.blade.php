@@ -7,7 +7,7 @@
             @forelse($loans as $loan)
                 <tr>
                     <td><a href="{{ route('loans.show', $loan) }}" class="font-semibold text-[#4E5186] hover:underline">{{ $loan->loan_no }}</a></td>
-                    <td>{{ $loan->client?->full_name }}</td>
+                    <td><x-person :of="$loan->client" /></td>
                     <td>{{ $loan->product?->name }}</td>
                     <td class="text-right tabular-nums">{{ number_format($loan->disbursed_amount) }}</td>
                     <td class="text-right tabular-nums">{{ $loan->insurance_fee > 0 ? number_format($loan->insurance_fee) : '—' }}</td>

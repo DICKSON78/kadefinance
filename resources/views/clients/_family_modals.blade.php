@@ -1,7 +1,7 @@
 @can('clients.manage')
 @foreach([null, ...$client->family] as $member)
     @php $id = $member ? 'family'.$member->id : 'addFamily'; @endphp
-    <x-modal :id="$id" icon="ph-users-four" :title="$member ? 'Edit '.$member->full_name : 'Add to the family'"><form method="POST" action="{{ $member ? route('clients.family.update', $member) : route('clients.family.store', $client) }}" class="space-y-4">@csrf @if($member) @method('PUT') @endif
+    <x-modal :id="$id" size="lg" icon="ph-users-four" :title="$member ? 'Edit '.$member->full_name : 'Add to the family'"><form method="POST" action="{{ $member ? route('clients.family.update', $member) : route('clients.family.store', $client) }}" class="space-y-4">@csrf @if($member) @method('PUT') @endif
         <div class="grid sm:grid-cols-2 gap-4">
             <div class="sm:col-span-2"><x-field label="Full name" :name="$id.'_name'" required><x-form.input :id="$id.'_name'" name="full_name" maxlength="255" :value="$member?->full_name" required /></x-field></div>
             <x-field label="Relationship" :name="$id.'_rel'" required><x-form.select :id="$id.'_rel'" name="relationship" required>@foreach(\App\Models\FamilyMember::RELATIONSHIPS as $kind)<option value="{{ $kind }}" @selected($member?->relationship === $kind)>{{ $kind }}</option>@endforeach</x-form.select></x-field>

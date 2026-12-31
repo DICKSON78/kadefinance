@@ -11,6 +11,7 @@
     @elseif($lead->status === 'Lost')<form method="POST" action="{{ route('leads.reopen', $lead) }}">@csrf<button type="submit" class="kade-btn kade-btn-outline">Open again</button></form>
     @endif
 </x-slot:actions></x-page-head>
+<x-hero :of="$lead" :title="$lead->full_name" over="Lead" :status="$lead->status" :tone="$tones[$lead->status] ?? 'gray'" :facts="[['ph-phone', $lead->phone], ['ph-package', $lead->product?->name], ['ph-calendar-blank', 'Came '.$lead->created_at->format('d M Y')]]" />
 @foreach($known as $person)<div class="notice notice-warning mb-4 flex-wrap justify-between"><span><strong>{{ $person->full_name }}, {{ $person->client_no }}, has the same phone.</strong> Is it the same person?</span><form method="POST" action="{{ route('leads.link', $lead) }}">@csrf<input type="hidden" name="client_id" value="{{ $person->id }}"><button type="submit" class="kade-btn kade-btn-outline kade-btn-sm">Yes, the same</button></form></div>@endforeach
 <div class="grid lg:grid-cols-3 gap-4 items-start [&>*]:min-w-0">
     <section class="card lg:col-span-2"><div class="card-header"><h2 class="font-semibold">What was said</h2></div><div class="card-body">

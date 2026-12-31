@@ -22,7 +22,7 @@
             <thead><tr><th>Policy</th><th>Customer</th><th class="text-right">Owed</th><th class="text-right">Late</th><th></th></tr></thead>
             <tbody>@forelse($debtors as $row)
                 <tr><td><a href="{{ route('ins.policies.show', $row['policy']) }}" class="font-medium hover:underline">{{ $row['policy']->policy_no }}</a><span class="block text-xs text-gray-600">{{ $row['policy']->product->name }}</span></td>
-                <td>{{ $row['policy']->customer->name }}<span class="block text-xs text-gray-600">{{ $row['policy']->customer->phone }}</span></td>
+                <td><x-person :of="$row['policy']->customer" :sub="$row['policy']->customer->phone" /></td>
                 <td class="text-right tabular-nums font-semibold">{{ number_format($row['owed']) }}</td>
                 <td class="text-right tabular-nums">@if($row['overdue'] > 0)<span class="badge badge-red">{{ number_format($row['overdue']) }}</span>@else — @endif</td>
                 <td class="text-right"><a href="{{ route('ins.policies.show', $row['policy']) }}" class="kade-btn kade-btn-outline kade-btn-xs">Open</a></td></tr>
@@ -35,7 +35,7 @@
         <x-list-tools :rows="$receipts" /><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
             <thead><tr><th>Receipt</th><th>Customer</th><th>Date</th><th>Method</th><th class="text-right">Amount</th><th></th></tr></thead>
             <tbody>@forelse($receipts as $row)
-                <tr class="{{ $row->reversed_at ? 'text-gray-500' : '' }}"><td><a href="{{ route('ins.receipts.show', $row) }}" class="font-medium hover:underline">{{ $row->receipt_no }}</a><span class="block text-xs text-gray-600">{{ $row->policy->policy_no }}</span></td><td>{{ $row->policy->customer->name }}</td><td>{{ $row->received_on->format('d M Y') }}</td><td>{{ str_replace('_', ' ', $row->method) }}<span class="block text-xs text-gray-600">{{ $row->reference }}</span></td><td class="text-right tabular-nums font-semibold">{{ number_format($row->signedAmount()) }}</td><td>@if($row->reversed_at)<span class="badge badge-gray">Reversed</span>@endif</td></tr>
+                <tr class="{{ $row->reversed_at ? 'text-gray-500' : '' }}"><td><a href="{{ route('ins.receipts.show', $row) }}" class="font-medium hover:underline">{{ $row->receipt_no }}</a><span class="block text-xs text-gray-600">{{ $row->policy->policy_no }}</span></td><td><x-person :of="$row->policy->customer" /></td><td>{{ $row->received_on->format('d M Y') }}</td><td>{{ str_replace('_', ' ', $row->method) }}<span class="block text-xs text-gray-600">{{ $row->reference }}</span></td><td class="text-right tabular-nums font-semibold">{{ number_format($row->signedAmount()) }}</td><td>@if($row->reversed_at)<span class="badge badge-gray">Reversed</span>@endif</td></tr>
             @empty<tr><td colspan="6"><x-empty icon="ph-money" title="No receipts yet" /></td></tr>@endforelse</tbody>
         </table></div>
         @if($receipts->hasPages())<div class="p-4">{{ $receipts->links() }}</div>@endif

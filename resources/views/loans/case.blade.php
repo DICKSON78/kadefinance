@@ -16,6 +16,7 @@
         @endif
     </x-slot:actions>
 </x-page-head>
+<x-hero :of="$loan->client" :title="$loan->client?->full_name ?? $loan->loan_no" over="Late loan" :status="$open ? $case->status : 'Closed'" :tone="$open ? 'amber' : 'gray'" :facts="[['ph-hash', $loan->loan_no], ['ph-phone', $loan->client?->phone], ['ph-map-pin', $loan->client?->address]]" />
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-clock-countdown" label="Days late" :value="number_format($case->days_late)" :hint2="$case->class" />
     <x-stat-card icon="ph-money-wavy" label="Money late" :value="\App\Support\Money::short($case->amount_late)" hint2="Due and not paid" />

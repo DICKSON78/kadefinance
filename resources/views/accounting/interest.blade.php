@@ -31,7 +31,7 @@
         <thead><tr><th>Loan</th><th>Borrower</th><th class="num">Days late</th><th class="num">Earned, not received</th><th class="num">In suspense</th><th class="num">In advance</th></tr></thead>
         <tbody>
             @forelse($rows as $row)
-                <tr><td><a href="{{ route('loans.show', $row['loan']) }}" class="font-medium text-[#4E5186] hover:underline">{{ $row['loan']->loan_no }}</a></td><td>{{ $row['loan']->client?->full_name }}</td><td class="num">{{ (int) $row['loan']->days_overdue }}</td>
+                <tr><td><a href="{{ route('loans.show', $row['loan']) }}" class="font-medium text-[#4E5186] hover:underline">{{ $row['loan']->loan_no }}</a></td><td><x-person :of="$row['loan']->client" /></td><td class="num">{{ (int) $row['loan']->days_overdue }}</td>
                     @foreach(['due', 'suspended', 'advance'] as $part)<td class="num">{{ number_format($row[$part]) }}</td>@endforeach</tr>
             @empty
                 <tr><td colspan="6"><x-empty icon="ph-percent" title="No interest is open" subtitle="Running loans have paid all they earned." /></td></tr>

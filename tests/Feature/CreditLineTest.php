@@ -64,7 +64,7 @@ class CreditLineTest extends TestCase
 
     private function payOut(Loan $loan): Loan
     {
-        $this->post(route('loans.disburse', $loan), ['disbursement_date' => today()->toDateString(), 'payment_method' => 'Bank'])->assertSessionHasNoErrors();
+        $this->post(route('loans.disburse', $loan), ['disbursement_date' => today()->toDateString(), ...$this->toBank()])->assertSessionHasNoErrors();
 
         return $loan->fresh();
     }
@@ -138,7 +138,7 @@ class CreditLineTest extends TestCase
     private function salesLoan(): Loan
     {
         $this->product->update(['is_from_sales' => true, 'sales_share' => 10, 'interest_rate' => 20, 'rate_frequency' => 'once']);
-        $this->post(route('loans.store'), ['client_id' => $this->client->id, 'product_id' => $this->product->id, 'applied_amount' => 1000000, 'expected_sales' => 3000000])->assertSessionHasNoErrors();
+        $this->post(route('loans.store'), ['client_id' => $this->client->id, 'product_id' => $this->product->id, 'applied_amount' => 1000000, 'payout_method' => 'Cash', 'expected_sales' => 3000000])->assertSessionHasNoErrors();
 
         return Loan::sole();
     }
@@ -149,8 +149,8 @@ class CreditLineTest extends TestCase
         $loan = $this->salesLoan();
 
         $this->assertSame([4, 1200000.0, 300000.0], [$loan->tenor, (float) $loan->schedules->sum('total'), (float) $loan->schedules->first()->total]);
-        $this->getJson(route('loans.schedule-preview', ['product_id' => $this->product->id, 'applied_amount' => 1000000, 'expected_sales' => 6000000]))->assertJson(['ok' => true, 'tenor' => 2, 'total_interest' => 200000]);
-        $this->getJson(route('loans.schedule-preview', ['product_id' => $this->product->id, 'applied_amount' => 1000000, 'expected_sales' => 1000]))->assertJson(['ok' => false]);
+        $this->getJson(route('loans.schedule-preview', ['product_id' => $this->product->id, 'applied_amount' => 1000000, 'payout_method' => 'Cash', 'expected_sales' => 6000000]))->assertJson(['ok' => true, 'tenor' => 2, 'total_interest' => 200000]);
+        $this->getJson(route('loans.schedule-preview', ['product_id' => $this->product->id, 'applied_amount' => 1000000, 'payout_method' => 'Cash', 'expected_sales' => 1000]))->assertJson(['ok' => false]);
     }
 
     public function test_reported_sales_say_what_to_collect_and_a_poor_month_is_marked(): void

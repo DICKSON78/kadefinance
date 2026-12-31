@@ -15,7 +15,6 @@
 @endphp
 <x-page-head :title="$claim->claim_no" :subtitle="e($claim->cause).', '.e($policy->customer->name)" :backUrl="route('ins.claims.index')">
     <x-slot:actions>
-        <span class="badge badge-{{ $claim->tone() }}">{{ $claim->status }}</span>
         @if($claim->approved_amount !== null)<a href="{{ route('ins.claims.voucher', $claim) }}" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Discharge voucher</a>@endif
         @if($claim->isOpen())
             @can('ins.claims')<button type="button" class="kade-btn kade-btn-outline" onclick="openModal('reserve')">Change reserve</button>@endcan
@@ -33,6 +32,7 @@
         @endif
     </x-slot:actions>
 </x-page-head>
+<x-hero :of="$policy->customer" :title="$policy->customer->name" over="Claim" :status="$claim->status" :tone="$claim->tone()" :facts="[['ph-hash', $claim->claim_no], ['ph-shield-check', $policy->policy_no], ['ph-phone', $policy->customer->phone]]" />
 
 @if($claim->isLate())<div class="notice notice-danger mb-4"><span><strong>{{ $next['label'] }} was due on {{ $next['due']->format('d M Y') }}.</strong></span></div>@endif
 @if($claim->status === 'Rejected')<div class="notice notice-danger mb-4"><span><strong>Rejected.</strong> {{ $claim->decision_note }}</span></div>@endif

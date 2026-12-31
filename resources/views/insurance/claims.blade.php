@@ -36,7 +36,7 @@
                 @forelse($claims as $claim)
                     <tr>
                         <td class="font-medium">{{ $claim->claim_no }}</td>
-                        <td>{{ $claim->loan?->client?->full_name }}<span class="block text-xs">@if($claim->loan)<a href="{{ route('loans.show', $claim->loan) }}" class="text-[#4E5186] hover:underline">{{ $claim->loan->loan_no }}</a>@endif</span></td>
+                        <td><x-person :of="$claim->loan?->client" :sub="$claim->loan?->loan_no" :href="$claim->loan ? route('loans.show', $claim->loan) : null" /></td>
                         <td>{{ $claim->event }}<span class="block text-xs text-gray-600">{{ $claim->event_date?->format('d M Y') }}</span></td>
                         <td>{{ $claim->insurer?->name ?? 'Own cover' }}</td>
                         <td class="text-right tabular-nums">{{ number_format($claim->amount_claimed) }}</td>

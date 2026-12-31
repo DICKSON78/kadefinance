@@ -19,12 +19,14 @@
             ->map(fn ($item) => $item + ['params' => []]);
     }
 
+    // The tab that names the screen most closely is the one that is lit, and only that one.
     $route = (string) Route::currentRouteName();
+    $lit = $tabs->pluck('route')->filter(fn ($name) => $route === $name || str_starts_with($route, $name.'.'))->sortByDesc(fn ($name) => strlen($name))->first();
 @endphp
 @if($tabs->count() > 1)
 <div class="module-tabs no-print {{ $module === 'vicoba' && $group ? '' : 'module-tabs-menu' }}">
     @foreach($tabs as $tab)
-        <a href="{{ route($tab['route'], $tab['params']) }}" class="kade-chip {{ $route === $tab['route'] || str_starts_with($route, $tab['route'].'.') ? 'active' : '' }}">{{ $tab['label'] }}</a>
+        <a href="{{ route($tab['route'], $tab['params']) }}" class="kade-chip {{ $tab['route'] === $lit ? 'active' : '' }}">{{ $tab['label'] }}</a>
     @endforeach
 </div>
 @endif

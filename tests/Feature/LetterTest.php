@@ -31,6 +31,8 @@ class LetterTest extends TestCase
     {
         parent::setUp();
         $this->institution = $this->createInstitution('LET');
+        // Here it is about letters, which also take a stamp made by the system.
+        InstitutionSetting::setValue($this->institution->id, Stamp::SETTING, '{}');
         $this->director = $this->createStaff($this->institution, 'Director');
         $this->officer = $this->createStaff($this->institution, 'Loan Officer');
         $this->actingAs($this->director);

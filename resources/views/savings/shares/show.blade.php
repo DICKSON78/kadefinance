@@ -7,6 +7,7 @@
     @if($canMove)<button type="button" class="kade-btn kade-btn-outline" onclick="openModal('dividendsTo')"><i class="ph ph-piggy-bank"></i> Dividends to</button>@if($account->shares)<button type="button" class="kade-btn kade-btn-outline" onclick="openModal('sell')"><i class="ph ph-arrow-u-up-left"></i> Give back</button>@endif
     <a href="{{ route('savings.shares', ['client' => $account->client_id]) }}" class="kade-btn kade-btn-primary"><i class="ph ph-shopping-cart"></i> Sell more</a>@endif
 </x-slot:actions></x-page-head>
+<x-hero :of="$account->client" :title="$account->client?->full_name ?? $account->account_no" over="Member shares" :facts="[['ph-hash', $account->account_no], ['ph-package', $account->product->name], ['ph-phone', $account->client?->phone]]" />
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
     <x-stat-card icon="ph-chart-pie-slice" label="Shares" :value="number_format($account->shares)" :hint2="number_format($free).' can be given back'" />
     <x-stat-card icon="ph-coins" label="Paid in" :value="'TZS '.number_format($account->paid_in)" hint2="For the shares held" />

@@ -11,6 +11,7 @@
 <x-page-head :title="e($product->name)" :subtitle="$product->code.', '.$product->class.($product->is_active ? '' : ', not sold now')" :backUrl="route('ins.products.index')">
     <x-slot:actions><x-record-actions kind="ins-product" :record="$product" labels />@can('ins.setup')<a href="{{ route('ins.products.edit', $product) }}" class="kade-btn kade-btn-primary"><i class="ph ph-pencil-simple"></i> Edit</a>@endcan</x-slot:actions>
 </x-page-head>
+<x-hero :title="$product->name" icon="ph-shield-check" :over="$product->class" :status="$product->is_active ? 'Sold now' : 'Not sold now'" :tone="$product->is_active ? 'green' : 'gray'" :facts="[['ph-hash', $product->code], ['ph-calendar-blank', $product->period_months.' months']]" />
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-percent" label="Rate" :value="Rating::percent($product->rate)" :hint2="'For '.$product->period_months.' months'" />
     <x-stat-card icon="ph-shield-check" label="In force" :value="number_format($inForce)" hint2="Policies today" />
@@ -31,7 +32,7 @@
     <div class="card-header"><h2 class="font-semibold">Latest policies</h2></div>
     <div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
         <thead><tr><th>Policy</th><th>Customer</th><th>Ends</th><th class="text-right">Sum insured</th><th class="text-right">Premium</th><th>Status</th></tr></thead>
-        <tbody>@forelse($policies as $policy)<tr><td><a href="{{ route('ins.policies.show', $policy) }}" class="font-medium hover:underline">{{ $policy->policy_no }}</a></td><td>{{ $policy->customer->name }}</td><td>{{ $policy->ends_on->format('d M Y') }}</td><td class="text-right tabular-nums">{{ number_format($policy->sum_insured) }}</td><td class="text-right tabular-nums">{{ number_format($policy->premium) }}</td><td><span class="badge badge-{{ $policy->tone() }}">{{ $policy->stage() }}</span></td></tr>
+        <tbody>@forelse($policies as $policy)<tr><td><a href="{{ route('ins.policies.show', $policy) }}" class="font-medium hover:underline">{{ $policy->policy_no }}</a></td><td><x-person :of="$policy->customer" /></td><td>{{ $policy->ends_on->format('d M Y') }}</td><td class="text-right tabular-nums">{{ number_format($policy->sum_insured) }}</td><td class="text-right tabular-nums">{{ number_format($policy->premium) }}</td><td><span class="badge badge-{{ $policy->tone() }}">{{ $policy->stage() }}</span></td></tr>
         @empty<tr><td colspan="6"><x-empty icon="ph-shield" title="No policies yet" /></td></tr>@endforelse</tbody>
     </table></div>
 </section>

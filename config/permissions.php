@@ -7,7 +7,8 @@
 | Ability => role codes allowed to perform it. Every ability is registered
 | as a Gate in AppServiceProvider and enforced with the `can:` middleware.
 | The platform owner (super admin) passes every ability; an empty list
-| therefore means "platform owner only".
+| therefore means "platform owner only". An auditor is given abilities to look:
+| App\Http\Middleware\AuditorsOnlyLook refuses everything they would change.
 */
 
 return [
@@ -30,10 +31,11 @@ return [
     'loans.products' => ['director'],
     'decisions.manage' => ['director'],
     'originators.manage' => ['director'],
+    'vendors.manage' => ['director', 'accountant'],
     'originators.pay' => ['director', 'accountant'],
     'securities.manage' => ['director', 'accountant'],
 
-    'savings.view' => ['director', 'loan_officer', 'cashier'],
+    'savings.view' => ['director', 'loan_officer', 'cashier', 'auditor'],
     'savings.transact' => ['director', 'cashier'],
     'savings.reverse' => ['director', 'accountant'],
     'savings.hold' => ['director'],
@@ -43,10 +45,10 @@ return [
     'shares.setup' => ['director'],
     'savings.interest' => ['director', 'accountant'],
 
-    'loans.follow_up' => ['director', 'loan_officer'],
+    'loans.follow_up' => ['director', 'loan_officer', 'auditor'],
 
     'insurance.manage' => ['director', 'accountant'],
-    'insurance.view' => ['director', 'loan_officer', 'accountant'],
+    'insurance.view' => ['director', 'loan_officer', 'accountant', 'auditor'],
 
     'reports.build' => ['director', 'accountant'],
     'crm.use' => ['director', 'loan_officer'],
@@ -57,27 +59,27 @@ return [
     // Their signature makes a letter official.
     'letters.sign' => ['director'],
     'surveys.manage' => ['director'],
-    'reports.cash_ahead' => ['director', 'accountant'],
-    'reports.branches' => ['director', 'accountant'],
+    'reports.cash_ahead' => ['director', 'accountant', 'auditor'],
+    'reports.branches' => ['director', 'accountant', 'auditor'],
 
     'till.use' => ['director', 'cashier'],
-    'till.review' => ['director', 'accountant'],
-    'accounting.manage' => ['director', 'accountant'],
-    'hr.manage' => ['director', 'accountant'],
-    'payroll.manage' => ['director', 'accountant'],
-    'compliance.manage' => ['director', 'accountant'],
-    'credit.manage' => ['director', 'loan_officer'],
-    'vicoba.manage' => ['director'],
+    'till.review' => ['director', 'accountant', 'auditor'],
+    'accounting.manage' => ['director', 'accountant', 'auditor'],
+    'hr.manage' => ['director', 'accountant', 'auditor'],
+    'payroll.manage' => ['director', 'accountant', 'auditor'],
+    'compliance.manage' => ['director', 'accountant', 'auditor'],
+    'credit.manage' => ['director', 'loan_officer', 'auditor'],
+    'vicoba.manage' => ['director', 'auditor'],
 
     // An insurance company's own work.
-    'ins.view' => ['director', 'underwriter', 'claims_officer', 'accountant', 'cashier'],
+    'ins.view' => ['director', 'underwriter', 'claims_officer', 'accountant', 'cashier', 'auditor'],
     'ins.underwrite' => ['director', 'underwriter'],
     'ins.approve' => ['director'],
     'ins.claims' => ['director', 'claims_officer'],
     'ins.claims_approve' => ['director'],
     'ins.cash' => ['director', 'cashier', 'accountant'],
     'ins.setup' => ['director'],
-    'ins.books' => ['director', 'accountant'],
+    'ins.books' => ['director', 'accountant', 'auditor'],
 
     // Agree to, or refuse, what a colleague did (config/approvals.php).
     'approvals.decide' => ['director', 'accountant'],
@@ -87,7 +89,7 @@ return [
     'settings.manage' => ['director'],
     'billing.manage' => ['director'],
     'apps.manage' => ['director'],
-    'audit.view' => ['director'],
+    'audit.view' => ['director', 'auditor'],
 
     'platform.manage' => [],
 ];

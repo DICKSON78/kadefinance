@@ -90,6 +90,7 @@ class ChartOfAccounts
         ['6700', 'Miscellaneous Expense', 'Expense', 'Debit'],
         ['6800', 'Loss on Asset Disposal', 'Expense', 'Debit'],
         ['6810', 'Loss on Loans Sold', 'Expense', 'Debit'],
+        ['6820', 'Foreign Exchange Loss', 'Expense', 'Debit'],
         ['6860', 'Loan Corrections and Goodwill', 'Expense', 'Debit'],
         ['6850', 'Cash Shortages and Surpluses', 'Expense', 'Debit'],
     ];

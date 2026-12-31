@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\BranchTransfer;
 use App\Models\JournalEntryLine;
 use App\Models\User;
+use App\Support\Tenant;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -59,7 +60,7 @@ class BranchCash
     public function holdings(): array
     {
         return JournalEntryLine::query()->toBase()->join('journal_entries', 'journal_entries.id', '=', 'journal_entry_lines.journal_id')->join('coas', 'coas.id', '=', 'journal_entry_lines.coa_id')
-            ->whereIn('journal_entries.branch_id', Branch::pluck('id'))->where('journal_entries.status', 'Posted')->whereIn('coas.code', ['1000', '1100', '1200', '1300', '1400'])
+            ->whereIn('journal_entries.branch_id', Branch::pluck('id'))->where('journal_entries.status', 'Posted')->whereIn('coas.id', app(MoneyAccounts::class)->coaIds(Tenant::currentId()))
             ->groupBy('journal_entries.branch_id')->selectRaw('journal_entries.branch_id, SUM(journal_entry_lines.debit - journal_entry_lines.credit) as amount')
             ->pluck('amount', 'branch_id')->map(fn ($amount) => round((float) $amount, 2))->all();
     }

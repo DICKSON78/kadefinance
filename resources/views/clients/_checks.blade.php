@@ -1,11 +1,18 @@
 {{-- Who the client is, and what credit bureaus say. --}}
-@php $last = $client->checks->first(); $reports = $client->bureauReports; $report = $reports->first(); $manage = auth()->user()->can('clients.manage'); $credit = auth()->user()->can('credit.manage'); @endphp
+@php $last = $client->checks->first(); $reports = $client->bureauReports; $report = $reports->first(); $manage = auth()->user()->can('clients.manage'); $credit = auth()->user()->can('credit.manage'); $lookup = $client->identityLookups->first(); $isOld = $lookup && ! \App\Services\IdentityRegister::isAbout($lookup, $client); $connected = $registerConnected; $wrong = \App\Services\IdentityRegister::problemWithNumber($client); @endphp
 <x-section icon="ph-identification-card" title="Identity">
     @if($last)
         <div class="flex justify-between items-start gap-3 text-sm"><div><p class="font-medium">{{ $last->passed ? 'Checked' : 'Not proved' }} on {{ $last->checked_on->format('d M Y') }}</p><p class="text-gray-600">{{ $last->risk }} risk, again on {{ $last->next_on->format('d M Y') }}. {{ $last->author?->name }}</p>@if($last->note)<p class="mt-1">{{ $last->note }}</p>@endif</div><span class="badge badge-{{ ! $last->passed ? 'red' : ($last->next_on->lt(today()) ? 'amber' : 'green') }} shrink-0">{{ ! $last->passed ? 'Not proved' : ($last->next_on->lt(today()) ? 'Due again' : 'Checked') }}</span></div>
         <ul class="text-sm mt-3 space-y-1">@foreach(\App\Models\ClientCheck::SEEN as $field => $label)<li class="flex gap-2 {{ $last->$field ? '' : 'text-gray-500' }}"><i class="ph {{ $last->$field ? 'ph-check text-green-700' : 'ph-minus' }} mt-0.5" aria-hidden="true"></i>{{ $label }}{{ $last->$field ? '' : ': no' }}</li>@endforeach</ul>
     @else<p class="text-sm text-gray-600">Not checked yet.</p>@endif
-    @if($manage)<button type="button" class="kade-btn kade-btn-outline kade-btn-sm mt-3" onclick="openModal('checkClient')">Check now</button>@endif
+    @if($wrong)<div class="notice notice-warning mt-3"><span>{{ $wrong }}</span></div>@endif
+    @if($lookup)
+        @php [$word, $tone] = \App\Models\IdentityLookup::OUTCOMES[$lookup->outcome]; @endphp
+        <div class="border-t border-gray-100 mt-4 pt-3 text-sm"><div class="flex justify-between items-start gap-3"><div><p class="font-medium">{{ $lookup->source }}</p><p class="text-gray-600">{{ $lookup->created_at->format('d M Y') }}, {{ $lookup->author?->name }}{{ $isOld ? '. The number was changed since.' : '' }}</p></div><span class="badge badge-{{ $isOld ? 'gray' : $tone }} shrink-0">{{ $word }}</span></div>
+            @if($lookup->found)<p class="mt-2">{{ $lookup->found['full_name'] ?? implode(' ', \Illuminate\Support\Arr::only($lookup->found, ['first_name', 'middle_name', 'last_name'])) }}{{ isset($lookup->found['date_of_birth']) ? ', born '.$lookup->found['date_of_birth'] : '' }}</p>
+            <ul class="mt-2 space-y-1">@foreach($lookup->compared ?? [] as $field => $same)<li class="flex gap-2"><i class="ph {{ $same ? 'ph-check text-green-700' : 'ph-x text-red-700' }} mt-0.5" aria-hidden="true"></i>{{ \App\Services\IdentityRegister::ANSWER[$field][0] }}{{ $same ? '' : ': not the same' }}</li>@endforeach</ul>@endif</div>
+    @endif
+    @if($manage)<div class="flex flex-wrap gap-2 mt-3">@if($connected && $client->id_number)<button type="button" class="kade-btn kade-btn-primary kade-btn-sm" onclick="openModal('askRegister')"><i class="ph ph-identification-card"></i> Ask NIDA</button>@endif<button type="button" class="kade-btn kade-btn-outline kade-btn-sm" onclick="openModal('checkClient')">Check now</button></div>@endif
 </x-section>
 <x-section icon="ph-chart-bar" title="Credit bureau">
     @if($report)
@@ -17,7 +24,14 @@
     @if($credit)@if($client->consent_shared)<div class="flex flex-wrap gap-2 mt-3">@if($bureauConnected)<form method="POST" action="{{ route('clients.bureau.fetch', $client) }}" data-confirm="Ask the credit bureau now? It may cost money.">@csrf<button type="submit" class="kade-btn kade-btn-outline kade-btn-sm">Ask the bureau</button></form>@endif<button type="button" class="kade-btn kade-btn-outline kade-btn-sm" onclick="openModal('bureauReport')">Write a report</button></div>
     @else<p class="text-sm mt-3">The client must first agree that credit information is shared.</p>@endif @endif
 </x-section>
+@if($manage && $connected)<x-modal id="askRegister" icon="ph-identification-card" title="Ask whose number it is" subtitle="{{ implode(' ', array_filter([$client->id_type, $client->id_number])) }}"><form method="POST" action="{{ route('clients.identity.look', $client) }}" class="space-y-4">@csrf
+    <p class="text-sm">The number is sent to the register. It answers with a name and a birth date, which are compared with this client. Each question may cost money.</p>
+    <label class="flex items-start gap-3 text-sm"><input type="checkbox" name="agreed" value="1" class="mt-0.5" required> {{ $client->full_name }} knows about this and agrees</label>@include('insurer._buttons', ['modal' => 'askRegister', 'label' => 'Ask'])</form></x-modal>@endif
 @if($manage)<x-modal id="checkClient" icon="ph-identification-card" title="Check who the client is" subtitle="{{ $client->full_name }}"><form method="POST" action="{{ route('clients.checks.store', $client) }}" class="space-y-4">@csrf
+    @php $cards = $client->documents->whereIn('type', ['ID card, front', 'ID card, back', 'Identity card']); @endphp
+    <div class="flex flex-wrap gap-3">@if($client->photoUrl())<button type="button" class="paper-thumb !w-24 !h-24" data-look="image" data-look-url="{{ $client->photoUrl() }}" data-look-name="{{ $client->full_name }}" aria-label="Look at the photo"><img src="{{ $client->photoUrl() }}" alt=""></button>@endif
+        @foreach($cards as $card)<button type="button" class="paper-thumb !w-36 !h-24" data-look="{{ $card->look() }}" data-look-url="{{ route('documents.show', $card) }}" data-look-name="{{ $card->type }}" aria-label="Look at {{ $card->type }}">@if($card->look() === 'image')<img src="{{ route('documents.thumb', $card) }}" alt="">@else<i class="ph ph-file-pdf"></i>@endif</button>@endforeach
+        @if($cards->isEmpty())<p class="text-sm text-gray-600">No picture of the ID card is on file yet.</p>@endif</div>
     <p class="text-sm">{{ implode(' ', array_filter([$client->id_type, $client->id_number])) ?: 'No ID number is written for this client.' }}</p>
     @foreach(\App\Models\ClientCheck::SEEN as $field => $label)<label class="flex items-center gap-3 text-sm"><input type="checkbox" name="{{ $field }}" value="1"> {{ $label }}</label>@endforeach
     <div class="grid sm:grid-cols-2 gap-4"><x-field label="Risk" name="risk" required :hint="$client->is_pep ? 'High, for they hold a public office' : null"><x-form.select id="risk" name="risk">@foreach(\App\Models\ClientCheck::RISKS as $key => $label)<option value="{{ $key }}" @selected($client->is_pep && $key === 'High')>{{ $label }}</option>@endforeach</x-form.select></x-field>

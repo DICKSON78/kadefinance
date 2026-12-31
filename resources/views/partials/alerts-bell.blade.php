@@ -14,7 +14,8 @@
                 </button>
             </div>
         </div>
-        <div class="max-h-96 overflow-y-auto divide-y divide-[#E9EBF4] border-y border-[#E9EBF4]">
+        <div class="alert-list max-h-96 overflow-y-auto divide-y divide-[#E9EBF4] border-y border-[#E9EBF4]">
+            <p class="alert-part" x-show="waiting.length">Waiting for you</p>
             <template x-for="item in waiting" :key="item.url">
                 <a :href="item.url" class="alert-row unread">
                     <i class="ph" :class="item.icon"></i>
@@ -22,6 +23,7 @@
                     <i class="ph ph-caret-right"></i>
                 </a>
             </template>
+            <p class="alert-part" x-show="alerts.length">Recent</p>
             <template x-for="alert in alerts" :key="alert.id">
                 <a :href="alert.url" class="alert-row" :class="{ unread: !alert.read }">
                     <i class="ph" :class="alert.icon"></i>
