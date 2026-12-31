@@ -18,7 +18,7 @@
         <p class="text-sm text-gray-500 mt-2">Lost your phone? Type one of your recovery codes, or ask your director to turn this step off for you.</p>
     </div>
 
-    <button type="submit" class="kade-btn kade-btn-primary w-full justify-center">Continue</button>
+    <button type="submit" data-wait="Checking…" class="kade-btn kade-btn-primary w-full justify-center">Continue</button>
 </form>
 
 <p class="mt-8 text-center text-sm"><a href="{{ route('login') }}" class="text-[#2F5D5B] hover:text-[#244A48] font-medium">Back to sign in</a></p>

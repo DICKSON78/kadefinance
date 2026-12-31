@@ -68,13 +68,15 @@ class AppNavigationTest extends TestCase
         $this->get(route('home'))->assertOk()->assertSee(route('saas.institutions'))->assertDontSee('<h2 class="font-semibold">Waiting for you</h2>', false)->assertDontSee('New borrower');
     }
 
-    public function test_home_shows_nine_apps_to_a_page(): void
+    public function test_home_shows_every_app_at_once_as_an_icon_with_its_name(): void
     {
         $institution = $this->createInstitution();
 
-        // Twelve apps and the App Store tile for a director, four apps for a cashier.
-        $this->actingAs($this->createStaff($institution, 'Director'))->get(route('home'))->assertSee('appPages(2)', false)->assertSee('aria-label="Page 2"', false)->assertDontSee('aria-label="Page 3"', false);
-        $this->actingAs($this->createStaff($institution, 'Cashier'))->get(route('home'))->assertSee('appPages(1)', false)->assertDontSee('Pages of apps');
+        foreach (['Director' => true, 'Cashier' => false] as $role => $managesApps) {
+            $page = $this->actingAs($this->createStaff($institution, $role))->get(route('home'))->assertOk();
+            $this->assertSame(count($page->viewData('apps')) + ($managesApps ? 1 : 0), substr_count($page->getContent(), 'class="phone-app '));
+            $managesApps ? $page->assertSee(route('app.store.index')) : $page->assertDontSee('Add or remove apps');
+        }
     }
 
     public function test_a_face_shows_the_first_letter_and_keeps_its_colour(): void

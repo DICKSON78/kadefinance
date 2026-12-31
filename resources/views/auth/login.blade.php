@@ -46,7 +46,7 @@
         </label>
     </div>
 
-    <button type="submit" class="w-full py-2.5 text-white rounded-lg font-bold text-sm transition-colors"
+    <button type="submit" data-wait="Signing in…" class="w-full py-2.5 text-white rounded-lg font-bold text-sm transition-colors"
             style="background:#2F5D5B;" onmouseover="this.style.background='#244A48'" onmouseout="this.style.background='#2F5D5B'">
         Sign in
     </button>
@@ -54,7 +54,7 @@
 
 @if($providers)
 <div class="flex items-center gap-3 my-5 text-sm text-gray-500"><span class="h-px flex-1 bg-[#E1E5F0]"></span>or<span class="h-px flex-1 bg-[#E1E5F0]"></span></div>
-<div class="grid gap-3 {{ count($providers) > 1 ? 'sm:grid-cols-2' : '' }}">@foreach($providers as $provider => $name)<a href="{{ route('login.with', $provider) }}" class="kade-btn kade-btn-outline w-full justify-center" aria-label="Sign in with {{ $name }}">@include('auth._provider_mark') {{ $name }}</a>@endforeach</div>
+<div class="grid gap-3 {{ count($providers) > 1 ? 'sm:grid-cols-2' : '' }}">@foreach($providers as $provider => $name)<a href="{{ route('login.with', $provider) }}" class="kade-btn kade-btn-outline w-full justify-center" aria-label="Sign in with {{ $name }}" data-wait="Opening {{ $name }}…">@include('auth._provider_mark') {{ $name }}</a>@endforeach</div>
 @endif
 
 <button type="button" class="kade-btn kade-btn-outline w-full justify-center mt-3 max-md:hidden!" data-install hidden><i class="ph ph-download-simple"></i> Install the app on this computer</button>

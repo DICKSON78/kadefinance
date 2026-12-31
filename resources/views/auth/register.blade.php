@@ -113,7 +113,7 @@
 
         <div class="flex items-center justify-between gap-3 mt-7">
             <button type="button" class="kade-btn kade-btn-outline" x-show="step > 0" x-cloak @click="open(step - 1)"><i class="ph ph-arrow-left"></i> Back</button>
-            <button type="submit" class="kade-btn kade-btn-primary !px-6 !py-2.5 ml-auto" :disabled="sending"><span x-text="step === titles.length - 1 ? 'Start free trial' : 'Continue'">Continue</span> <i class="ph ph-arrow-right"></i></button>
+            <button type="submit" data-wait="Opening your account…" class="kade-btn kade-btn-primary !px-6 !py-2.5 ml-auto" :disabled="sending"><span x-text="step === titles.length - 1 ? 'Start free trial' : 'Continue'">Continue</span> <i class="ph ph-arrow-right"></i></button>
         </div>
     </form>
 

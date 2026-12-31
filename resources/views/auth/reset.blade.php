@@ -48,7 +48,7 @@
         </div>
     </div>
 
-    <button type="submit" class="w-full py-2.5 text-white rounded-lg font-bold text-sm transition-colors"
+    <button type="submit" data-wait="Saving…" class="w-full py-2.5 text-white rounded-lg font-bold text-sm transition-colors"
             style="background:#2F5D5B;" onmouseover="this.style.background='#244A48'" onmouseout="this.style.background='#2F5D5B'">
         <i class="ph ph-key mr-2"></i> Reset Password
     </button>

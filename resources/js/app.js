@@ -9,6 +9,7 @@ import look from './look';
 import photo from './photo';
 import { paperDrop } from './shrink';
 import steps from './steps';
+import wait from './wait';
 
 window.Alpine = Alpine;
 
@@ -118,5 +119,6 @@ steps();
 accounts();
 install();
 lists();
+wait();
 live();
 look();
