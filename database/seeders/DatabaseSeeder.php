@@ -7,6 +7,7 @@ use App\Models\Center;
 use App\Models\Client;
 use App\Models\Group;
 use App\Models\Institution;
+use App\Models\InstitutionSetting;
 use App\Models\Loan;
 use App\Models\LoanProduct;
 use App\Models\LoanRepayment;
@@ -25,10 +26,19 @@ use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
+    /** On a live server the samples are made only with a password of their own, given as SAMPLE_PASSWORD and never written down here. */
+    public static function password(): ?string
+    {
+        $given = (string) getenv('SAMPLE_PASSWORD');
+
+        return app()->isProduction() ? (strlen($given) >= 14 ? $given : null) : 'password';
+    }
+
     public function run(): void
     {
-        if (app()->isProduction()) {
-            throw new \RuntimeException('This makes sample customers and logins with a known password. Use "php artisan fedhadesk:install" on a live server.');
+        $password = self::password();
+        if ($password === null) {
+            throw new \RuntimeException('This makes sample customers and logins. Use "php artisan fedhadesk:install" on a live server, or give SAMPLE_PASSWORD (14 letters or more) to have the samples there too.');
         }
 
         $this->call([
@@ -57,6 +67,13 @@ class DatabaseSeeder extends Seeder
         ]));
 
         $defaultBranch = $branchModels->first();
+
+        // The phone numbers of the samples are invented but may belong to somebody: no SMS ever leaves from here on a live server.
+        if (app()->isProduction()) {
+            // With a gateway of its own it never borrows the one of the platform.
+            InstitutionSetting::setValue($inst->id, 'sms_gateway', 'log');
+            InstitutionSetting::setValue($inst->id, 'sms_phone_whitelist', '+255000000000');
+        }
 
         // ============ ROLES ============
         $roles = [
@@ -92,6 +109,11 @@ class DatabaseSeeder extends Seeder
             ['username' => 'glass',  'name' => 'Glass John',            'email' => 'glass@kadefinance.co.tz',   'role' => $cashierRole->id,  'account_type' => 'Cashier',  'institution_id' => $inst->id, 'branch_id' => $defaultBranch->id],
         ];
 
+        // A live server has its owner already.
+        if (app()->isProduction()) {
+            array_shift($users);
+        }
+
         $userModels = [];
         foreach ($users as $u) {
             $user = User::create([
@@ -100,7 +122,7 @@ class DatabaseSeeder extends Seeder
                 'email' => $u['email'],
                 'phone' => '+255 700 000 000',
                 'email_verified_at' => now(),
-                'password' => 'password',
+                'password' => $password,
                 'account_type' => $u['account_type'],
                 'institution_id' => $u['institution_id'],
                 'branch_id' => $u['branch_id'],
@@ -462,12 +484,15 @@ class DatabaseSeeder extends Seeder
         ]);
 
         // The sample institution is past its trial, so its apps stay open.
-        Subscription::query()->update([
+        Subscription::where('institution_id', $inst->id)->update([
             'plan_id' => Plan::where('code', 'GROWTH')->value('id'), 'status' => 'Active',
             'trial_ends_at' => null, 'price_per_month' => 75000,
         ]);
 
         $this->command->info('✓ Database seeded successfully!');
+        if (app()->isProduction()) {
+            return;
+        }
         $this->command->info('Login credentials:');
         $this->command->info('  Super Admin:  admin@kadefinance.co.tz / password');
         $this->command->info('  Director:     site@kadefinance.co.tz / password');

@@ -23,6 +23,19 @@
                 <x-field label="Statutory interest rate (%)" name="loan_rate" hint="Published by TRA. A staff loan below it is taxed. Without it no loan is taxed."><x-form.input type="number" id="loan_rate" name="loan_rate" min="0" max="100" step="0.01" :value="old('loan_rate', $settings['loan_rate'])" /></x-field>
                 <x-field label="Day HESLB is paid" name="heslb_day" required hint="Of the month after the salary"><x-form.input type="number" id="heslb_day" name="heslb_day" min="1" max="31" :value="old('heslb_day', $settings['heslb_day'])" required /></x-field>
             </div>
+            <div class="grid sm:grid-cols-3 gap-4 pt-4 border-t border-gray-100">
+                <x-field label="Advances up to" name="advance_times" required hint="Months of basic salary"><x-form.input type="number" id="advance_times" name="advance_times" min="0" max="24" step="0.5" :value="old('advance_times', $settings['advance_times'])" required /></x-field>
+                <x-field label="Taken back a month" name="advance_part" required hint="At most this % of the basic salary"><x-form.input type="number" id="advance_part" name="advance_part" min="1" max="100" :value="old('advance_part', $settings['advance_part'])" required /></x-field>
+                <x-field label="Break in a day" name="rest_minutes" required hint="Minutes, not paid, after 5 hours of work"><x-form.input type="number" id="rest_minutes" name="rest_minutes" min="0" max="180" :value="old('rest_minutes', $settings['rest_minutes'])" required /></x-field>
+            </div>
+            <fieldset class="pt-4 border-t border-gray-100"><legend class="sr-only">Payslips</legend>
+                <p class="font-medium text-sm">When a salary is paid, the payslip goes by</p>
+                <div class="flex flex-wrap gap-x-6 gap-y-2 mt-2"><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="slip_email" value="1" @checked($settings['slip_email'])> Email, with the PDF</label><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="slip_sms" value="1" @checked($settings['slip_sms'])> SMS, with the amount and the number</label></div>
+                <p class="font-medium text-sm mt-4">Payslips are written in</p>
+                <div class="flex flex-wrap gap-x-6 gap-y-2 mt-2">@foreach(\App\Services\Payslips::LANGUAGES as $key => $name)<label class="flex items-center gap-2 text-sm"><input type="radio" name="slip_language" value="{{ $key }}" @checked(old('slip_language', $settings['slip_language']) === $key)> {{ $name }}</label>@endforeach</div>
+                <p class="form-help">The one sent by email. Whoever prints can still choose the other.</p>
+                <p class="form-help">The law asks for a written statement with every payment. An SMS costs what your gateway charges. Who has neither gets it on paper.</p>
+            </fieldset>
             <div class="flex justify-end"><button type="submit" class="kade-btn kade-btn-primary">Save</button></div>
         </form>
     </x-section>

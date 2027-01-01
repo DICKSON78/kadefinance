@@ -80,6 +80,7 @@ use App\Http\Controllers\Hr\JobController;
 use App\Http\Controllers\Hr\LeaveController;
 use App\Http\Controllers\Hr\MyWorkController;
 use App\Http\Controllers\Hr\PayController;
+use App\Http\Controllers\Hr\RaiseController;
 use App\Http\Controllers\Hr\SetupController;
 use App\Http\Controllers\Hr\StaffController;
 use App\Http\Controllers\ImportController;
@@ -132,7 +133,10 @@ use App\Http\Controllers\OriginatorController;
 use App\Http\Controllers\OwnReportController;
 use App\Http\Controllers\PaymentFileController;
 use App\Http\Controllers\PayrollController;
+use App\Http\Controllers\PayrollExtraController;
+use App\Http\Controllers\PayrollRateController;
 use App\Http\Controllers\PayrollReportController;
+use App\Http\Controllers\PayslipCheckController;
 use App\Http\Controllers\PlatformSupportController;
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\PortalMeetingController;
@@ -277,6 +281,7 @@ Route::post('/clickpesa/webhook', [ClickpesaWebhookController::class, 'handle'])
 // Whoever holds a letter of an institution can see here whether it is true.
 // The same for a loan agreement, a payslip, a return or an approval that was signed here.
 Route::get('/check/{code?}', [SigningController::class, 'check'])->where('code', '[A-Za-z0-9-]{16,24}')->name('signings.check')->middleware('throttle:20,1');
+Route::get('/check-payslip/{code?}', PayslipCheckController::class)->where('code', '[0-9 -]{16,24}')->name('payslips.check')->middleware('throttle:20,1');
 Route::get('/check-letter', [LetterController::class, 'check'])->name('letters.check')->middleware('throttle:20,1');
 
 Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
@@ -1590,6 +1595,9 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
             Route::post('/staff/{employee}/place', [PayController::class, 'place'])->name('staff.place')->middleware('second');
             Route::post('/staff/{employee}/benefits', [PayController::class, 'benefit'])->name('staff.benefits.store');
 
+            Route::get('/raise', [RaiseController::class, 'index'])->name('raise');
+            Route::post('/raise', [RaiseController::class, 'store'])->name('raise.store')->middleware('second');
+
             Route::get('/claims', [StaffClaimController::class, 'index'])->name('claims');
             Route::post('/claims', [StaffClaimController::class, 'store'])->name('claims.store');
             Route::post('/claims/{claim}/pay', [StaffClaimController::class, 'pay'])->name('claims.pay')->middleware('second');
@@ -1643,9 +1651,20 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::get('/', [PayrollController::class, 'index'])->name('payroll.index');
         Route::post('/process', [PayrollController::class, 'process'])->name('payroll.process');
         Route::post('/recalculate', [PayrollController::class, 'recalculate'])->name('payroll.recalculate');
-        Route::post('/extras', [PayrollController::class, 'extraStore'])->name('payroll.extras.store')->middleware('second');
+        Route::post('/extras', [PayrollExtraController::class, 'store'])->name('payroll.extras.store')->middleware('second');
+        Route::get('/extras/attendance', [PayrollExtraController::class, 'attendance'])->name('payroll.extras.attendance');
+        Route::get('/extras/example', [PayrollExtraController::class, 'example'])->name('payroll.extras.example');
+        Route::get('/extras/file', [PayrollExtraController::class, 'file'])->name('payroll.extras.file');
+        Route::post('/extras/file', [PayrollExtraController::class, 'read'])->name('payroll.extras.read')->middleware('throttle:20,1');
+        Route::post('/extras/many', [PayrollExtraController::class, 'many'])->name('payroll.extras.many')->middleware('second');
+        Route::get('/payslips', [PayrollController::class, 'slips'])->name('payroll.slips');
+        Route::post('/payslips/send', [PayrollController::class, 'sendSlips'])->name('payroll.slips.send')->middleware('throttle:20,1');
+        Route::get('/rates', [PayrollRateController::class, 'index'])->name('payroll.rates');
+        Route::post('/rates/tax', [PayrollRateController::class, 'bands'])->name('payroll.rates.bands')->middleware('second');
+        Route::post('/rates/contribution', [PayrollRateController::class, 'rate'])->name('payroll.rates.rate')->middleware('second');
+        Route::delete('/rates/{kind}/{key}', [PayrollRateController::class, 'destroy'])->name('payroll.rates.destroy')->whereIn('kind', ['bands', 'rate'])->where('key', '[0-9-]+')->middleware('second');
         Route::post('/staff/{employee}/loans', [PayrollController::class, 'loanStore'])->name('payroll.loans.store');
-        Route::get('/reports/{report?}', PayrollReportController::class)->name('payroll.reports')->whereIn('report', ['register', 'changes', 'year']);
+        Route::get('/reports/{report?}', PayrollReportController::class)->name('payroll.reports')->whereIn('report', ['register', 'changes', 'cost', 'year']);
         Route::get('/statutory', [PayrollController::class, 'statutory'])->name('payroll.statutory');
         Route::post('/statutory/pay', [PayrollController::class, 'statutoryPay'])->name('payroll.statutory.pay')->middleware('second');
         Route::post('/salaries/approve', [PayrollController::class, 'approveAll'])->name('payroll.approve_all')->middleware('second');

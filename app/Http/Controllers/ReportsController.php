@@ -46,6 +46,7 @@ class ReportsController extends Controller
 
         $byOfficer = $activeLoans->groupBy(fn ($l) => $l->loanOfficer?->name ?? 'N/A')
             ->map(fn ($items, $name) => [
+                'officer' => $items->first()->loanOfficer,
                 'name' => $name,
                 'count' => $items->count(),
                 'principal' => $items->sum(fn ($l) => $l->disbursed_amount ?? $l->approved_amount),

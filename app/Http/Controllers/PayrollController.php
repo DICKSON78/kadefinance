@@ -14,6 +14,7 @@ use App\Models\PayrollSalary;
 use App\Models\StaffLoan;
 use App\Models\StatutoryPayment;
 use App\Services\Payroll;
+use App\Services\Payslips;
 use App\Services\PdfPaper;
 use App\Services\Signings;
 use App\Services\StaffRequests;
@@ -44,24 +45,31 @@ class PayrollController extends Controller
             ->latest('id')
             ->get();
         $counted = $salaries->where('status', '!=', 'Cancelled');
+        [$drafts, $approved, $paid] = array_map(fn (string $status) => $salaries->where('status', $status), ['Draft', 'Approved', 'Paid']);
+        [$columns, $changes] = $counted->isEmpty() ? [[], collect()] : app(PayrollReportController::class)->changes($month);
+        $asked = $request->query('step');
 
         return view('payroll.index', [
-            'departments' => $counted->groupBy(fn (PayrollSalary $salary) => $salary->employee?->department ?: 'No department')->sortKeys(),
             'month' => $month,
+            'step' => in_array($asked, ['prepare', 'check', 'approve', 'pay'], true) ? $asked : match (true) {
+                $counted->isEmpty() => 'prepare', $drafts->isNotEmpty() => 'check', default => 'pay',
+            },
             'signing' => Tenant::institution() ? app(Signings::class)->state('payroll', Tenant::institution(), $request->user(), $month) : null,
             'papers' => Tenant::institution() ? app(Signings::class)->papers('payroll', Tenant::institution(), $month) : collect(),
             'extras' => PayrollExtra::with('employee')->where('payroll_month', $month)->latest('id')->get(),
             'employees' => $payroll->employees($month)->sortBy('first_name'),
             'problems' => $payroll->problems($month),
-            'waiting' => $this->waiting($salaries->where('status', 'Approved')),
-            'salaries' => $salaries,
-            'runs' => PayrollRun::latest('id')->take(10)->get(),
+            'changes' => $changes->sortByDesc(fn (array $row) => abs($row['cells']['Change']))->values(),
+            'older' => PayrollSalary::where('status', 'Draft')->where('payroll_month', '<', $month)->selectRaw('payroll_month, count(*) as people')->groupBy('payroll_month')->orderBy('payroll_month')->pluck('people', 'payroll_month'),
+            'waiting' => $this->waiting($approved),
+            'onPaper' => $paid->filter(Payslips::onPaper(...))->count(),
+            'salaries' => $salaries, 'drafts' => $drafts, 'approved' => $approved, 'paid' => $paid,
+            'runs' => PayrollRun::latest('payroll_month')->latest('id')->take(12)->get(),
+            'states' => PayrollSalary::where('status', '!=', 'Cancelled')->selectRaw('payroll_run_id, status, count(*) as people')->groupBy('payroll_run_id', 'status')->toBase()->get()->groupBy('payroll_run_id')->map(fn (Collection $rows) => $rows->pluck('people', 'status')),
             'stats' => [
                 'employees' => PayrollEmployee::where('status', 'Active')->count(),
                 'gross' => $counted->sum('gross_pay'),
-                'ded' => $counted->sum('total_deductions'),
                 'net' => $counted->sum('net_pay'),
-                'month' => $month,
             ],
         ]);
     }
@@ -177,7 +185,8 @@ class PayrollController extends Controller
     public function payheads()
     {
         return view('payroll.payheads', [
-            'payheads' => PayrollPayhead::with('coa')->latest('id')->get(),
+            'payheads' => PayrollPayhead::with(['coa', 'rates', 'percentageOf'])->latest('id')->get(),
+            'month' => now()->format('Y-m'),
             'coas' => Coa::orderBy('code')->get(),
             'earnings' => PayrollPayhead::where('type', 'Earning')->orderBy('name')->get(['id', 'name']),
         ]);
@@ -241,7 +250,7 @@ class PayrollController extends Controller
         return view('payroll.pay_structure', [
             'employee' => $employee,
             'payheads' => PayrollPayhead::where('status', 'Active')->orderBy('name')->get(),
-            'assigns' => $employee->payheads()->with('payhead')->latest('id')->get(),
+            'assigns' => $employee->payheads()->with(['payhead.rates', 'payhead.percentageOf'])->latest('id')->get(),
         ]);
     }
 
@@ -305,49 +314,6 @@ class PayrollController extends Controller
         $count = $payroll->refreshDrafts($month);
 
         return redirect()->route('payroll.index', ['month' => $month])->with('success', $count.' drafts worked out again.');
-    }
-
-    /** Overtime, bonuses and other amounts of one month. Left without a name, everyone gets it. */
-    public function extraStore(Request $request, Payroll $payroll): RedirectResponse
-    {
-        $byHour = PayrollExtra::byTheHour((string) $request->input('kind'));
-        $data = $request->validate([
-            'payroll_month' => ['required', 'date_format:Y-m'],
-            'employee_id' => [$byHour ? 'required' : 'nullable', Tenant::exists('payroll_employees')],
-            'kind' => ['required', Rule::in(array_keys(PayrollExtra::KINDS))],
-            'hours' => [$byHour ? 'required' : 'exclude', 'numeric', 'min:0.25', 'max:200'],
-            'amount' => [$byHour ? 'exclude' : 'required', 'numeric', 'min:1'],
-            // Whoever pays for a loss must be told the cause in writing (Cap. 366, s. 28(2)(b)).
-            'note' => [PayrollExtra::takes((string) $request->input('kind')) ? 'required' : 'nullable', 'string', 'max:255'],
-        ], ['note.required' => 'Write the cause. The employee must be given it in writing before anything is taken.'], ['employee_id' => 'employee']);
-        $employees = isset($data['employee_id']) ? collect([PayrollEmployee::findOrFail($data['employee_id'])]) : $payroll->employees($data['payroll_month']);
-
-        DB::transaction(function () use ($employees, $data, $payroll, $byHour, $request): void {
-            foreach ($employees as $employee) {
-                // What everybody gets alike may reach the one who writes it; its approval is still somebody else's.
-                isset($data['employee_id']) && StaffRequests::ensureMayTouchPayOf($request->user(), $employee);
-                isset(PayrollExtra::KINDS[$data['kind']]['quarter']) && $this->ensureWithinQuarter($payroll, $employee, $data);
-                $payroll->ensureOpen($employee, $data['payroll_month']);
-                PayrollExtra::ensureHoursAllowed($employee, $data['payroll_month'], $data['kind'], (float) ($data['hours'] ?? 0));
-                $extra = PayrollExtra::create([
-                    ...$data, 'employee_id' => $employee->id, 'institution_id' => $employee->institution_id, 'created_by' => $request->user()->id,
-                    'amount' => $byHour ? PayrollExtra::price($employee, $data['payroll_month'], $data['kind'], (float) $data['hours']) : $data['amount'],
-                ]);
-                AuditLog::record('CREATE', $extra, $employee->emp_no, "{$extra->kind} of TZS ".number_format((float) $extra->amount)." for {$employee->full_name}, {$extra->payroll_month}");
-            }
-        });
-
-        return redirect()->to(route('payroll.index', ['month' => $data['payroll_month']]).'#extras')->with('success', $data['kind'].' added for '.($employees->count() === 1 ? $employees->first()->full_name : $employees->count().' employees').'.');
-    }
-
-    /** @param  array<string, mixed>  $data */
-    private function ensureWithinQuarter(Payroll $payroll, PayrollEmployee $employee, array $data): void
-    {
-        $most = Payroll::mostForLoss($payroll->gross($employee, $data['payroll_month']))
-            - (float) PayrollExtra::where('employee_id', $employee->id)->where('payroll_month', $data['payroll_month'])->where('kind', $data['kind'])->sum('amount');
-        if ((float) $data['amount'] > $most) {
-            throw ValidationException::withMessages(['amount' => 'At most one quarter of the pay may be taken for a loss: TZS '.number_format(max(0, $most))." from {$employee->full_name} in {$data['payroll_month']}. Take the rest in the months after."]);
-        }
     }
 
     public function loanStore(Request $request, PayrollEmployee $employee): RedirectResponse
@@ -499,11 +465,42 @@ class PayrollController extends Controller
     {
         $salary->load(['employee', 'breakdowns.payhead', 'run']);
 
-        return $request->query('view') === 'pdf' ? self::payslipPdf($salary) : view('payroll.payslip', ['salary' => $salary]);
+        return $request->query('view') === 'pdf' ? self::payslipPdf($salary, $request->string('lang')->toString()) : view('payroll.payslip', Payslips::data($salary, $request->string('lang')->toString()));
     }
 
-    public static function payslipPdf(PayrollSalary $salary): Response
+    /** Once more to one person, or to everybody paid this month whom it has not reached. */
+    public function sendSlips(Request $request): RedirectResponse
     {
-        return PdfPaper::show('payroll.payslip_pdf', ['salary' => $salary, 'institution' => Tenant::institution(), 'signing' => app(Signings::class)->ofSalary($salary)], 'Payslip_'.$salary->employee->emp_no.'_'.$salary->payroll_month.'.pdf', 'landscape', 'A5');
+        $data = $request->validate(['month' => ['required', 'date_format:Y-m'], 'salary_id' => ['nullable', 'integer']]);
+        $rules = PayRules::settings(Tenant::require());
+        if (! $rules['slip_email'] && ! $rules['slip_sms']) {
+            return back()->withErrors(['general' => 'Sending payslips is switched off. Switch it on under HR, Setup.']);
+        }
+        $salaries = PayrollSalary::with('employee')->where('payroll_month', $data['month'])->where('status', 'Paid')->whereNull('slip_due_at')
+            ->when($data['salary_id'] ?? null, fn ($query, $id) => $query->whereKey($id), fn ($query) => $query->whereNull('slip_sent_at'))->get()
+            ->filter(fn (PayrollSalary $salary) => ($rules['slip_email'] && filled($salary->employee->email)) || ($rules['slip_sms'] && MoneyPlaces::phone($salary->employee->phone) !== null));
+        $salaries->each(fn (PayrollSalary $salary) => $salary->update(['slip_due_at' => now(), 'slip_sent_at' => null, 'slip_way' => null]));
+
+        return redirect()->route('payroll.index', ['month' => $data['month'], 'step' => 'pay'])
+            ->with($salaries->isEmpty() ? 'error' : 'success', $salaries->isEmpty() ? 'Nobody to send to: every payslip is sent, or there is no address on the staff file. Print those.' : $salaries->count().' '.str('payslip')->plural($salaries->count()).' will leave within a few minutes.');
+    }
+
+    /** All payslips of a month in one file, or only those of people it does not reach any other way. */
+    public function slips(Request $request): Response|RedirectResponse
+    {
+        $data = $request->validate(['month' => ['required', 'date_format:Y-m'], 'only' => ['nullable', 'in:paper'], 'lang' => ['nullable', 'in:en,sw']]);
+        $salaries = PayrollSalary::with(['employee.user', 'breakdowns.payhead', 'run'])->where('payroll_month', $data['month'])->whereIn('status', ['Approved', 'Paid'])->get()
+            ->when(isset($data['only']), fn (Collection $all) => $all->filter(Payslips::onPaper(...)))->sortBy(fn (PayrollSalary $salary) => $salary->employee->full_name)->values();
+        if ($salaries->isEmpty()) {
+            return back()->withErrors(['general' => 'There is no payslip to print.']);
+        }
+        abort_if($salaries->count() > 200, 422, 'At most 200 payslips fit in one file.');
+
+        return PdfPaper::answer(Payslips::together($salaries, $data['lang'] ?? null), 'Payslips_'.$data['month'].'.pdf');
+    }
+
+    public static function payslipPdf(PayrollSalary $salary, ?string $language = null): Response
+    {
+        return PdfPaper::answer(Payslips::pdf($salary, $language), Payslips::name($salary));
     }
 }

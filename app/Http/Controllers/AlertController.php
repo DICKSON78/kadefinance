@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Alerts;
+use App\Services\OpenedJobs;
 use App\Services\SupportDesk;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -19,20 +20,27 @@ class AlertController extends Controller
         return view('alerts.index', [
             'alerts' => $request->user()->notifications()->where(Alerts::notSupport(...))->listing(),
             'waiting' => $alerts->waitingFor($request->user()),
-            'unread' => $request->user()->unreadNotifications()->where(Alerts::notSupport(...))->count(),
+            'unread' => $alerts->badge($request->user(), $alerts->waitingFor($request->user())),
         ]);
     }
 
-    public function feed(Request $request, Alerts $alerts, SupportDesk $desk): JsonResponse
+    public function feed(Request $request, Alerts $alerts, SupportDesk $desk, OpenedJobs $jobs): JsonResponse
     {
         $user = $request->user();
         $waiting = $alerts->waitingFor($user);
+        // Sent once when a page opens, not by the rounds that follow.
+        $page = $request->string('at')->limit(500, '')->value();
+        if ($page !== '') {
+            $jobs->visited($user, $page, $waiting);
+            $jobs->forgetDone($user, $waiting);
+        }
+        $alerts->readWhatIsDone($user, $waiting);
         $newest = $user->notifications()->first();
 
         return response()->json([
             'badge' => $alerts->badge($user, $waiting),
             'waiting' => array_map(fn (array $item) => Arr::except($item, 'loans'), $waiting),
-            'unread' => $user->unreadNotifications()->where(Alerts::notSupport(...))->count(),
+            'unread' => $alerts->badge($user, $waiting),
             'support' => $desk->inHeader($user),
             // It rings for either icon.
             'newest' => $newest ? $this->row($newest) : null,
@@ -63,8 +71,10 @@ class AlertController extends Controller
         return redirect($alert->data['url']);
     }
 
-    public function readAll(Request $request): JsonResponse|RedirectResponse
+    /** The jobs stay on the list until they are done; only the number goes. */
+    public function readAll(Request $request, Alerts $alerts, OpenedJobs $jobs): JsonResponse|RedirectResponse
     {
+        $jobs->remember($request->user(), $alerts->waitingFor($request->user()));
         $request->user()->unreadNotifications()->where(Alerts::notSupport(...))->update(['read_at' => now()]);
 
         return $request->expectsJson() ? response()->json(['unread' => 0]) : back();

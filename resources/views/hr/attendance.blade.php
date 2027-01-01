@@ -51,7 +51,7 @@
     </div>
     @if($employees->isNotEmpty())
         <div class="p-4 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100">
-            <p class="text-sm text-gray-600">Payroll cuts a day's pay only for days marked absent. Days left empty change nothing.</p>
+            <p class="text-sm text-gray-600">Payroll cuts a day's pay only for days marked absent. Days left empty change nothing. Hours beyond the ordinary ones become overtime only when you agree to them in <a class="underline" href="{{ route('payroll.extras.attendance', ['month' => $day->format('Y-m')]) }}">Payroll</a>.</p>
             <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Save sheet</button>
         </div>
     @endif

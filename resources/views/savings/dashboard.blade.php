@@ -60,7 +60,7 @@
                         @endif
                     </td>
                     <td>
-                        {{ $t->account?->client?->full_name ?? '—' }}
+                        <x-person :of="$t->account?->client" />
                     </td>
                     <td>
                         @php

@@ -77,7 +77,7 @@
         <tbody>
             @forelse($rows as $row)
                 <tr>
-                    <td>{{ trim(($row['employee']?->first_name ?? '').' '.($row['employee']?->last_name ?? '')) ?: $row['employee']?->emp_no }}</td>
+                    <td><x-person :of="$row['employee']" /></td>
                     <td class="num">{{ number_format($row['gross']) }}</td>
                     @foreach($columns as $category => $column)<td class="num">{{ number_format($row['amounts']->get($category, 0)) }}</td>@endforeach
                     <td class="num font-medium">{{ number_format($row['amounts']->only(array_keys($columns))->sum()) }}</td>

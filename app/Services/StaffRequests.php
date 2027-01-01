@@ -7,6 +7,7 @@ use App\Models\PayrollLeave;
 use App\Models\StaffAdvance;
 use App\Models\User;
 use App\Support\LeaveRules;
+use App\Support\PayRules;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -36,7 +37,8 @@ class StaffRequests
         return [
             'amount' => ['required', 'numeric', 'min:1000'],
             'months' => ['required', 'integer', 'min:1', 'max:24'],
-            'first_month' => ['required', 'date_format:Y-m'],
+            // The salary of the month before may still be open.
+            'first_month' => ['required', 'date_format:Y-m', 'after_or_equal:'.today()->startOfMonth()->subMonth()->format('Y-m')],
             'reason' => ['nullable', 'string', 'max:255'],
             // Section 28 of the Act: nothing is taken from pay without written agreement.
             'agreed' => ['accepted'],
@@ -93,6 +95,7 @@ class StaffRequests
     /** @param  array<string, mixed>  $data */
     public function advance(PayrollEmployee $employee, array $data): StaffAdvance
     {
+        $this->ensureAdvanceAllowed($employee, (float) $data['amount'], (int) $data['months']);
         $advance = $employee->advances()->create([
             'institution_id' => $employee->institution_id, 'amount' => $data['amount'], 'months' => $data['months'],
             'first_month' => $data['first_month'], 'reason' => $data['reason'] ?? null, 'status' => 'Pending', 'created_by' => Auth::id(),
@@ -100,6 +103,27 @@ class StaffRequests
         $this->alerts->staffRequest($employee, 'a salary advance of TZS '.number_format((float) $advance->amount), 'hr.advances');
 
         return $advance;
+    }
+
+    /** An advance is part of the pay given early, so what is owed stays within what the salary can give back. */
+    public function ensureAdvanceAllowed(PayrollEmployee $employee, float $amount, int $months, ?int $except = null): void
+    {
+        $rules = PayRules::settings($employee->institution_id);
+        $basic = $employee->basicOn(today());
+        $open = $employee->advances()->whereIn('status', ['Pending', 'Active'])->when($except, fn ($query) => $query->whereKeyNot($except))->get();
+        $owed = $open->sum(fn (StaffAdvance $one) => $one->balance());
+        $most = max(0, floor($basic * $rules['advance_times'] - $owed));
+        $monthly = ceil($amount / $months) + $open->sum(fn (StaffAdvance $one) => min($one->installment(), $one->balance()));
+        $part = floor($basic * $rules['advance_part'] / 100);
+        $problem = match (true) {
+            $basic <= 0 => ['amount' => "{$employee->full_name} has no basic salary yet, so no advance can be taken back from it."],
+            $amount > $most => ['amount' => 'At most TZS '.number_format($most)." for {$employee->full_name}: advances may reach {$rules['advance_times']} months of basic salary".($owed > 0 ? ', and TZS '.number_format($owed).' is still owed.' : '.')],
+            $monthly > $part => ['months' => 'TZS '.number_format($monthly)." would be taken each month. At most {$rules['advance_part']}% of the basic salary may be, TZS ".number_format($part).'. Spread it over more months.'],
+            default => null,
+        };
+        if ($problem !== null) {
+            throw ValidationException::withMessages($problem);
+        }
     }
 
     /**

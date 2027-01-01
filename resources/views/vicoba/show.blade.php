@@ -77,8 +77,7 @@
                     @endphp
                     <tr>
                         <td class="font-medium">
-                            <a href="{{ route('vicoba.passbook', $mb->id) }}" class="hover:underline">{{ $m->full_name }}</a>
-                            <span class="block text-xs font-normal text-gray-500">{{ $mb->member_no }}</span>
+                            <x-person :of="$m" :href="route('vicoba.passbook', $mb->id)" :sub="$mb->member_no" />
                         </td>
                         <td class="text-right">{{ number_format($mb->share_capital) }}</td>
                         <td class="text-right">{{ number_format($mb->social_fund) }}</td>

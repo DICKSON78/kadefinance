@@ -45,7 +45,7 @@ class Messenger
     /**
      * @param  string|list<string>  $to  Several people get one message together and see each other.
      * @param  array<string, string>  $files  File name => contents.
-     * @param  array{html?: ?string, cc?: list<string>, bcc?: list<string>, answers?: ?NotificationLog, label?: ?int, author?: ?int}  $more
+     * @param  array{html?: ?string, cc?: list<string>, bcc?: list<string>, answers?: ?NotificationLog, label?: ?int, author?: ?int, kept?: string}  $more  With kept, only those words stay in the list of messages and no file does.
      */
     public function email(string|array $to, string $subject, string $text, ?int $institutionId, ?Model $about = null, array $files = [], array $more = []): bool
     {
@@ -64,12 +64,12 @@ class Messenger
             $problem = $e->getMessage();
         }
         $kept = NotificationLog::create([
-            'institution_id' => $institutionId, 'channel' => 'email', 'recipient' => $to[0], 'subject' => $subject, 'content' => $text, 'status' => $problem === null ? 'Sent' : 'Failed',
+            'institution_id' => $institutionId, 'channel' => 'email', 'recipient' => $to[0], 'subject' => $subject, 'content' => $more['kept'] ?? $text, 'status' => $problem === null ? 'Sent' : 'Failed',
             'error' => $problem, 'related_type' => $about ? $about::class : null, 'related_id' => $about?->getKey(), 'sent_at' => now(),
             'files' => $files === [] ? null : array_map('strval', array_keys($files)), 'created_by' => $more['author'] ?? Auth::id(), 'html' => $html, 'message_id' => $number, 'mail_label_id' => $more['label'] ?? null,
             'people' => count($to) > 1 || ($more['cc'] ?? []) || ($more['bcc'] ?? []) ? ['to' => $to, 'cc' => $more['cc'] ?? [], 'bcc' => $more['bcc'] ?? []] : null, 'thread_id' => $answers ? ($answers->thread_id ?? $answers->id) : null,
         ]);
-        foreach ($files as $name => $contents) {
+        foreach (isset($more['kept']) ? [] : $files as $name => $contents) {
             MailFile::keep($institutionId, (string) $name, $contents, ['notification_log_id' => $kept->id]);
         }
 

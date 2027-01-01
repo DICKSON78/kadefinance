@@ -68,13 +68,14 @@
 
     <div x-show="tab === 'pay'" x-cloak class="grid lg:grid-cols-3 gap-4 items-start">
         <x-section icon="ph-bank" title="Pay details">
-            <x-show-row icon="ph-money" tone="green" label="Basic salary" :value="'TZS '.number_format($employee->basic_salary).($least !== null && $employee->basic_salary < $least ? ' <span class=&quot;badge badge-red&quot;>Below the lowest pay, TZS '.number_format($least).'</span>' : '')" />
+            <x-show-row icon="ph-money" tone="green" label="Basic salary" :value="'TZS '.number_format($employee->basic_salary)">@if($least !== null && $employee->basic_salary < $least)<span class="badge badge-red mt-1">Below the lowest pay, TZS {{ number_format($least) }}</span>@endif</x-show-row>
             <x-show-row icon="ph-bank" tone="blue" label="Paid to" :value="$dash($employee->payPlace())" />
             <x-show-row icon="ph-shield-check" tone="gold" label="NSSF or pension number" :value="$dash($employee->nssf_no)" />
             <x-show-row icon="ph-receipt" tone="red" label="TIN" :value="$dash($employee->tin)" />
             @if(! $employee->is_resident || $employee->is_secondary)<x-show-row icon="ph-percent" tone="amber" label="Tax" :value="$employee->is_resident ? 'Second job, 30% on all pay' : 'Does not live in Tanzania, 15% on all pay'" />@endif
-            @foreach($payheads as $item)
-                <x-show-row icon="ph-list-plus" tone="gray" :label="$item->payhead?->name" :value="$item->amount > 0 ? number_format($item->amount) : 'By its rule'" />
+            @foreach($payheads->groupBy(fn ($item) => $item->payhead->side()) as $side => $items)
+                <p class="pt-5 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-600">{{ $side }}</p>
+                <dl class="text-sm divide-y divide-gray-100">@foreach($items as $item)<div class="flex justify-between gap-4 py-2.5"><dt class="text-gray-700">{{ $item->payhead->plainName() }}</dt><dd class="font-medium text-right">{{ $item->says() }}</dd></div>@endforeach</dl>
             @endforeach
             <div class="grid gap-2 pt-4">
                 <button type="button" class="kade-btn kade-btn-primary justify-center" onclick="openModal('newPay')"><i class="ph ph-trend-up"></i> Change the salary</button>
@@ -91,7 +92,7 @@
                 <thead><tr><th>Month</th><th class="text-right">Gross</th><th class="text-right">Deductions</th><th class="text-right">Net</th><th>Status</th><th></th></tr></thead>
                 <tbody>@forelse($salaries as $salary)
                     <tr><td class="font-medium">{{ $salary->payroll_month }}</td><td class="text-right tabular-nums">{{ number_format($salary->gross_pay) }}</td><td class="text-right tabular-nums">{{ number_format($salary->total_deductions) }}</td><td class="text-right tabular-nums font-semibold">{{ number_format($salary->net_pay) }}</td><td><span class="badge badge-{{ $tone[$salary->status] ?? 'gray' }}">{{ $salary->status }}</span></td>
-                        <td class="text-right">@can('payroll.manage')<a href="{{ route('payroll.payslip', $salary) }}" data-look="pdf" data-look-url="{{ route('payroll.payslip', [$salary, 'view' => 'pdf']) }}" data-look-name="Payslip, {{ $employee->full_name }}, {{ $salary->payroll_month }}" class="kade-icon-btn kade-icon-btn-brand" aria-label="Payslip {{ $salary->payroll_month }}"><i class="ph ph-eye"></i></a>@endcan</td></tr>
+                        <td class="text-right">@can('payroll.manage')<a href="{{ route('payroll.payslip', $salary) }}" data-look="pdf" data-look-url="{{ route('payroll.payslip', [$salary, 'view' => 'pdf']) }}" data-look-language="{{ $slipLanguage }}" data-look-name="Payslip, {{ $employee->full_name }}, {{ $salary->payroll_month }}" class="kade-icon-btn kade-icon-btn-brand" aria-label="Payslip {{ $salary->payroll_month }}"><i class="ph ph-eye"></i></a>@endcan</td></tr>
                 @empty<tr><td colspan="6" class="text-center py-8 text-gray-600">No salary yet.</td></tr>@endforelse</tbody>
             </table></div>
         </section>

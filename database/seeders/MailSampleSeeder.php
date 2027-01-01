@@ -11,13 +11,13 @@ use App\Models\RepaymentSchedule;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 
-/** Invented messages that were never sent, so that the mailbox of the sample institution has something to show. Never on a live system. */
+/** Invented messages that were never sent, so that the mailbox of the sample institution has something to show. On a live system only as DatabaseSeeder allows. */
 class MailSampleSeeder extends Seeder
 {
     public function run(): void
     {
         $institution = Institution::where('code', 'KDL')->first();
-        if (app()->isProduction() || ! $institution || NotificationLog::where('institution_id', $institution->id)->exists()) {
+        if (DatabaseSeeder::password() === null || ! $institution || NotificationLog::where('institution_id', $institution->id)->exists()) {
             return;
         }
         $director = User::where('institution_id', $institution->id)->orderBy('id')->value('id');

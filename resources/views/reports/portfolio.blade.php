@@ -101,7 +101,7 @@
                 <tbody>
                     @forelse($byOfficer as $officer)
                         <tr>
-                            <td class="font-medium">{{ $officer['name'] }}</td>
+                            <td><x-person :of="$officer['officer']" :empty="$officer['name']" /></td>
                             <td class="text-right">{{ number_format($officer['count']) }}</td>
                             <td class="text-right">{{ number_format($officer['principal'], 0) }}</td>
                             <td class="text-right text-red-600 font-medium">{{ number_format($officer['outstanding'], 0) }}</td>
@@ -172,7 +172,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4" crossorigin="anonymous"></script>
 <script>
     const productData = @json($byProduct);
-    const officerData = @json($byOfficer);
+    const officerData = @json($byOfficer->map(fn (array $row) => collect($row)->except('officer')));
     const tzs = v => 'TZS ' + Number(v || 0).toLocaleString();
 
     const palette = ['#8FC1E3', '#F69872', '#FCC077', '#6E72A8', '#16a34a', '#ef4444', '#8b5cf6', '#f97316', '#14b8a6'];

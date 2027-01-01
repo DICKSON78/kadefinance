@@ -16,10 +16,10 @@
                 <tbody>
                     @forelse($assigns as $assign)
                     <tr>
-                        <td class="font-semibold text-gray-900">{{ $assign->payhead?->name }}
-                            <span class="block text-xs text-gray-600 font-normal">{{ $assign->payhead?->type }}</span>
+                        <td class="font-semibold text-gray-900">{{ $assign->payhead?->plainName() }}
+                            <span class="block text-xs text-gray-600 font-normal">{{ $assign->payhead?->side() }}</span>
                         </td>
-                        <td class="text-right whitespace-nowrap">{{ $assign->amount > 0 ? number_format($assign->amount) : 'By its rule' }}</td>
+                        <td class="text-right whitespace-nowrap">{{ $assign->says() }}</td>
                         <td class="text-sm text-gray-600 whitespace-nowrap">{{ $assign->effective_from?->format('d M Y') }}</td>
                         <td class="text-sm text-gray-600 whitespace-nowrap">{{ $assign->effective_to?->format('d M Y') ?? 'Goes on' }}</td>
                         <td class="text-right">

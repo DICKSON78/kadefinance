@@ -9,6 +9,7 @@ use App\Models\Insurance\Claim;
 use App\Models\Insurance\Customer;
 use App\Models\Insurance\Policy;
 use App\Models\Loan;
+use App\Models\PayrollSalary;
 use App\Models\SavingsAccount;
 use App\Models\User;
 use App\Support\AppRegistry;
@@ -31,7 +32,11 @@ class SiteSearch
         }
 
         $found = [['name' => 'Pages', 'items' => $this->pages($user, $text)]];
-        foreach ($this->kinds($user) as $kind) {
+        $digits = preg_replace('/[\s\-]/', '', $text);
+        // The long number of a payslip, as its check page shows it.
+        $slips = preg_match('/^\d{16}$/', $digits) ? [['name' => 'Payslips', 'model' => PayrollSalary::class, 'by' => ['slip_code'], 'with' => ['employee'], 'list' => 'payroll.index', 'show' => 'payroll.payslip', 'icon' => 'ph-barcode', 'title' => fn (PayrollSalary $one): string => (string) $one->employee?->full_name, 'note' => fn (PayrollSalary $one): string => $this->line('Payslip', $one->payroll_month, $one->status)]] : [];
+        $slips && $text = $digits;
+        foreach ([...$slips, ...$this->kinds($user)] as $kind) {
             if (! AppRegistry::mayOpen(['route' => $kind['list']], $user) || ! AppRegistry::mayOpen(['route' => $kind['show']], $user)) {
                 continue;
             }

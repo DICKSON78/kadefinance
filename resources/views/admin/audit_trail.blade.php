@@ -81,7 +81,7 @@
                 @forelse($logs as $log)
                 <tr>
                     <td class="text-gray-500 text-sm whitespace-nowrap">{{ $log->created_at?->format('d M Y H:i') }}</td>
-                    <td class="font-semibold text-gray-900">{{ $log->username ?? ($log->user?->name ?? '—') }}</td>
+                    <td><x-person :of="$log->user" :sub="$log->username" :empty="$log->username ?? '—'" /></td>
                     <td>
                         @php
                             $badge = match ($log->action) {

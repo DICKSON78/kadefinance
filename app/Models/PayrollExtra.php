@@ -52,7 +52,7 @@ class PayrollExtra extends Model
     /** Average number of weeks in a month (First Schedule of the Act). */
     public const WEEKS = 4.333;
 
-    protected $fillable = ['institution_id', 'employee_id', 'payroll_month', 'kind', 'hours', 'amount', 'note', 'created_by'];
+    protected $fillable = ['institution_id', 'employee_id', 'payroll_month', 'kind', 'hours', 'amount', 'note', 'created_by', 'carried_from'];
 
     protected $casts = ['hours' => 'float', 'amount' => 'decimal:2'];
 

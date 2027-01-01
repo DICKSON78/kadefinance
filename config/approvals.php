@@ -122,6 +122,10 @@ return [
     'payroll.statutory.pay' => ['label' => 'Record PAYE, NSSF and the like handed over'],
     'payroll.statutory.reverse' => ['label' => 'Reverse PAYE, NSSF and the like handed over'],
     'payroll.extras.store' => ['label' => 'Add a bonus, overtime or a deduction', 'amount' => 'amount'],
+    'payroll.extras.many' => ['label' => 'Add overtime and other amounts for many people'],
+    'payroll.rates.bands' => ['label' => 'Change the tax on salaries'],
+    'payroll.rates.rate' => ['label' => 'Change a contribution fixed by law'],
+    'payroll.rates.destroy' => ['label' => 'Remove a tax or contribution that has not begun'],
     'payroll.payheads.store' => ['label' => 'Change a payhead'],
     'payroll.payheads.toggle' => ['label' => 'Switch a payhead on or off'],
     'payroll.pay_structure.store' => ['label' => 'Give an employee an allowance or a deduction', 'amount' => 'amount'],
@@ -129,6 +133,7 @@ return [
     'hr.advances.pay' => ['label' => 'Receive a salary advance back', 'amount' => 'amount'],
     'hr.claims.pay' => ['label' => 'Pay back what an employee spent'],
     // Whoever can change what somebody earns or where it goes can steal a salary, so these are never for one person while there is another.
+    'hr.raise.store' => ['label' => 'Raise the salaries of many people', 'always' => 'possible'],
     'hr.staff.pay' => ['label' => 'Change a basic salary', 'always' => 'possible'],
     'hr.staff.place' => ['label' => 'Change where a salary is paid', 'always' => 'possible'],
 ];

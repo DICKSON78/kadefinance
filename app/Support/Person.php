@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Models\PayrollEmployee;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 
 /** How a person is shown: their name, picture and the ring that tells a man from a woman, the same on every page. */
@@ -25,7 +27,7 @@ class Person
 
     public static function ring(?Model $person): string
     {
-        return match (strtolower((string) $person?->getAttribute('gender'))) {
+        return match (strtolower((string) ($person?->getAttribute('gender') ?? self::staffFile($person)?->gender))) {
             'male' => 'is-male', 'female' => 'is-female', default => '',
         };
     }
@@ -45,6 +47,14 @@ class Person
     /** The number they are known by in the office, or else their phone. */
     public static function number(?Model $person): ?string
     {
-        return $person?->getAttribute('client_no') ?? $person?->getAttribute('emp_no') ?? $person?->getAttribute('customer_no') ?? $person?->getAttribute('phone');
+        return $person?->getAttribute('client_no') ?? $person?->getAttribute('emp_no') ?? $person?->getAttribute('customer_no') ?? self::staffFile($person)?->emp_no ?? $person?->getAttribute('phone');
+    }
+
+    /** Somebody who signs in has their gender and number on the staff file, when they have one. Read once for a whole page. */
+    private static function staffFile(?Model $person): ?PayrollEmployee
+    {
+        return $person instanceof User
+            ? once(fn () => PayrollEmployee::whereNotNull('user_id')->get(['id', 'user_id', 'gender', 'emp_no'])->keyBy('user_id'))->get($person->id)
+            : null;
     }
 }

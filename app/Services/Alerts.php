@@ -30,14 +30,19 @@ use App\Models\OfficePaperStep;
 use App\Models\OnlineMeeting;
 use App\Models\OnlineMeetingPerson;
 use App\Models\PayrollEmployee;
+use App\Models\PayrollLeave;
+use App\Models\PayrollSalary;
 use App\Models\SkipRequest;
+use App\Models\StaffAdvance;
 use App\Models\StaffAppraisal;
+use App\Models\StaffClaim;
 use App\Models\StrLog;
 use App\Models\SupportRequest;
 use App\Models\User;
 use App\Notifications\Alert;
 use App\Support\AppRegistry;
 use App\Support\Tenant;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -64,7 +69,7 @@ class Alerts
             return;
         }
         $this->send($this->staff($loan->institution_id, 'loans.approve', $loan), new Alert(
-            'New loan application', $this->describe($loan, (float) $loan->applied_amount).' waits for a decision.', $this->path('loans.show', $loan), 'ph-tray',
+            'New loan application', $this->describe($loan, (float) $loan->applied_amount).' waits for a decision.', $this->path('loans.show', $loan), 'ph-tray', true,
         ));
     }
 
@@ -213,7 +218,7 @@ class Alerts
     {
         $paper = $step->paper;
         $days = (int) $step->began_at?->diffInDays(now());
-        $this->send(User::whereKey($step->user_id)->where('is_active', true)->get()->toBase(), new Alert($days >= 2 ? "A paper waits {$days} days for you" : 'A paper waits for your signature', $paper->number.', '.$paper->publicName().', from '.(User::find($paper->author_id)->name ?? 'a colleague').'.', $this->path('files.written.show', $paper), 'ph-signature'));
+        $this->send(User::whereKey($step->user_id)->where('is_active', true)->get()->toBase(), new Alert($days >= 2 ? "A paper waits {$days} days for you" : 'A paper waits for your signature', $paper->number.', '.$paper->publicName().', from '.(User::find($paper->author_id)->name ?? 'a colleague').'.', $this->path('files.written.show', $paper), 'ph-signature', true));
     }
 
     /** The author hears what was decided; the department that was asked hears that it can begin. */
@@ -312,7 +317,7 @@ class Alerts
     public function staffRequest(PayrollEmployee $employee, string $what, string $route): void
     {
         $this->send($this->staff($employee->institution_id, 'hr.manage'), new Alert(
-            'Staff request', "{$employee->full_name} asks for {$what}.", $this->path($route), 'ph-user-list',
+            'Staff request', "{$employee->full_name} asks for {$what}.", $this->path($route), 'ph-user-list', true,
         ));
     }
 
@@ -327,6 +332,12 @@ class Alerts
     public function payPlaceChanged(PayrollEmployee $employee): void
     {
         $this->send(User::whereKey($employee->user_id)->where('is_active', true)->get(), new Alert('Your salary goes to another place', "From now on it is paid to {$employee->payPlace()}. If you did not ask for this, tell the office today.", $this->path('hr.me'), 'ph-bank'));
+    }
+
+    /** The payslip is one click away. */
+    public function salaryPaid(PayrollSalary $salary): void
+    {
+        $this->send(User::whereKey($salary->employee->user_id)->where('is_active', true)->get(), new Alert('Your salary is paid', 'TZS '.number_format((float) $salary->net_pay).' for '.CarbonImmutable::parse($salary->payroll_month.'-01')->format('F Y').'. Open your payslip.', $this->path('hr.me.payslip', $salary), 'ph-money'));
     }
 
     public function appraisal(StaffAppraisal $appraisal, string $title, string $text): void
@@ -358,7 +369,7 @@ class Alerts
     public function quoteReferred(Policy $policy): void
     {
         $this->send($this->staff($policy->institution_id, 'ins.approve'), new Alert(
-            'Quotation to approve', "{$policy->quote_no}, {$policy->customer->name}, sum insured TZS ".number_format((float) $policy->sum_insured).'.', $this->path('ins.policies.show', $policy), 'ph-shield-warning',
+            'Quotation to approve', "{$policy->quote_no}, {$policy->customer->name}, sum insured TZS ".number_format((float) $policy->sum_insured).'.', $this->path('ins.policies.show', $policy), 'ph-shield-warning', true,
         ));
     }
 
@@ -381,7 +392,7 @@ class Alerts
     {
         $claim->refresh();
         $this->send($this->staff($claim->institution_id, 'ins.claims_approve'), new Alert(
-            'Claim to decide', $this->describeClaim($claim, (float) $claim->assessed_amount).' was assessed.', $this->path('ins.claims.show', $claim), 'ph-gavel',
+            'Claim to decide', $this->describeClaim($claim, (float) $claim->assessed_amount).' was assessed.', $this->path('ins.claims.show', $claim), 'ph-gavel', true,
         ));
     }
 
@@ -396,7 +407,7 @@ class Alerts
     public function approvalAsked(ApprovalRequest $held): void
     {
         $this->send($this->staff($held->institution_id, 'approvals.decide')->where('id', '!==', $held->made_by), new Alert(
-            'A second person is needed', $held->describe().'. Asked by '.$held->maker->name.'.', $this->path('approvals.index', ['open' => $held->id]), 'ph-check-square-offset',
+            'A second person is needed', $held->describe().'. Asked by '.$held->maker->name.'.', $this->path('approvals.index', ['open' => $held->id]), 'ph-check-square-offset', true,
         ));
     }
 
@@ -432,7 +443,7 @@ class Alerts
     /** @param  Collection<int, User>  $people */
     public function signatureWaits(Collection $people, string $paper, string $step, string $path): void
     {
-        $this->send($people->toBase(), new Alert('Waits for your signature', "{$paper}. You sign as: {$step}.", $path, 'ph-signature'));
+        $this->send($people->toBase(), new Alert('Waits for your signature', "{$paper}. You sign as: {$step}.", $path, 'ph-signature', true));
     }
 
     /** @param  list<?int>  $people */
@@ -503,7 +514,7 @@ class Alerts
         }
 
         if (Tenant::institution()?->isInsurer()) {
-            return [...$this->insuranceWaiting($user), ...$this->lawWaits($user), ...$this->toSign($user), ...$this->writtenPapers($user), ...$this->secondPerson($user)];
+            return [...$this->insuranceWaiting($user), ...$this->payWaits($user), ...$this->lawWaits($user), ...$this->toSign($user), ...$this->writtenPapers($user), ...$this->secondPerson($user)];
         }
 
         $decisions = $user->can('loans.approve') && ! app(Signings::class)->isOn('loan') ? Loan::where('status', 'Pending')->get(['id', 'created_by'])->filter(fn (Loan $loan) => $user->can('loans.approve', $loan)) : collect();
@@ -519,6 +530,7 @@ class Alerts
             $this->waiting($tasks, 'task', 'Calls and visits for today', 'ph-check-square', $this->path('crm.tasks'), 'crm.tasks'),
             $this->waiting($leads, 'lead', 'People to call about a loan', 'ph-user-focus', $this->path('leads.index'), 'leads.show'),
             $this->waiting($payouts, 'approved loan', 'Ready to be paid out', 'ph-hand-deposit', $this->path('loans.index', ['status' => 'Approved'])),
+            ...$this->payWaits($user),
             ...$this->coverWaits($user),
             ...$this->creditWaits($user),
             ...$this->lawWaits($user),
@@ -550,6 +562,36 @@ class Alerts
             'title' => $papers->count().' to sign', 'body' => $papers->count() === 1 ? $papers[0]['title'].', '.$papers[0]['body'] : 'Papers that wait for your signature', 'icon' => 'ph-signature',
             'url' => $papers->count() === 1 ? $papers[0]['url'] : $this->path('approvals.index'), 'loans' => $papers->pluck('url')->all(),
         ]];
+    }
+
+    /** Salaries of a month that stand between two steps, and what the staff asked for. @return list<array{title: string, body: string, icon: string, url: string, loans: list<string>}> */
+    private function payWaits(User $user): array
+    {
+        if ($user->isAuditor()) {
+            return [];
+        }
+        $waits = [];
+        if ($user->can('payroll.manage')) {
+            $months = PayrollSalary::whereIn('status', ['Draft', 'Approved'])->where('payroll_month', '<=', now()->format('Y-m'))->selectRaw('status, payroll_month, count(*) as people, sum(net_pay) as net')->groupBy('status', 'payroll_month')->orderBy('payroll_month')->toBase()->get();
+            foreach ($months as $month) {
+                // Salaries that are signed by several stand among the papers to sign.
+                if ($month->status === 'Draft' && app(Signings::class)->isOn('payroll')) {
+                    continue;
+                }
+                $url = $this->path('payroll.index', ['month' => $month->payroll_month]);
+                $waits[] = ['title' => 'Salaries of '.CarbonImmutable::parse($month->payroll_month.'-01')->format('F Y'), 'body' => $month->people.' to '.($month->status === 'Draft' ? 'approve' : 'pay').', TZS '.number_format((float) $month->net), 'icon' => $month->status === 'Draft' ? 'ph-checks' : 'ph-money', 'url' => $url, 'loans' => [$url]];
+            }
+        }
+        if ($user->can('hr.manage')) {
+            foreach (['hr.leaves' => [PayrollLeave::class, 'leave request', 'ph-calendar-check'], 'hr.advances' => [StaffAdvance::class, 'salary advance', 'ph-hand-deposit'], 'hr.claims' => [StaffClaim::class, 'expense claim', 'ph-receipt']] as $route => [$model, $noun, $icon]) {
+                $ids = $model::where('status', 'Pending')->pluck('id');
+                if ($ids->isNotEmpty()) {
+                    $waits[] = ['title' => $ids->count().' '.Str::plural($noun, $ids->count()), 'body' => 'Asked by the staff', 'icon' => $icon, 'url' => $this->path($route), 'loans' => $ids->map(fn (int $id): string => $this->path($route).'#'.$id)->all()];
+                }
+            }
+        }
+
+        return $waits;
     }
 
     /** Papers and requests of the office whose next signature is theirs. @return list<array{title: string, body: string, icon: string, url: string, loans: list<string>}> */
@@ -621,17 +663,17 @@ class Alerts
         }
         $suspicions = $isLender ? StrLog::where('status', '!=', 'Filed')->count() : 0;
         if ($suspicions) {
-            $waits[] = $item($suspicions.' '.Str::plural('suspicion', $suspicions).' to file', 'The law gives 24 hours', 'ph-eye', $this->path('compliance.str'));
+            $waits[] = $item($suspicions.' '.Str::plural('suspicion', $suspicions).' to file', 'The law gives 24 hours', 'ph-eye', $this->path('compliance.str'), [$this->path('compliance.str').'#'.$suspicions]);
         }
         if ($isLender && $large = app(FiuReports::class)->waitingCount()) {
-            $waits[] = $item($large.' large '.Str::plural('transaction', $large), 'The FIU has to be told within 5 working days', 'ph-money-wavy', $this->path('compliance.ctr', ['from' => today()->subDays(FiuReports::LOOK_BACK)->toDateString()]));
+            $waits[] = $item($large.' large '.Str::plural('transaction', $large), 'The FIU has to be told within 5 working days', 'ph-money-wavy', $this->path('compliance.ctr', ['from' => today()->subDays(FiuReports::LOOK_BACK)->toDateString()]), [$this->path('compliance.ctr').'#'.$large]);
         }
         if (now()->day <= ComplaintDesk::REPORT_DAY && Complaint::exists() && $month = app(ComplaintDesk::class)->reportWaiting()) {
             $waits[] = $item('Complaints of '.$month->format('F'), 'Send the month to the Bank by the '.ComplaintDesk::REPORT_DAY.'th', 'ph-paper-plane-tilt', $this->path('compliance.complaints'));
         }
         $duties = ComplianceDuty::where('next_on', '<=', today()->addDays(7))->count();
         if ($duties) {
-            $waits[] = $item($duties.' '.Str::plural('duty', $duties).' to do', 'Training and reviews the law asks for', 'ph-calendar-check', $this->path('compliance.duties'));
+            $waits[] = $item($duties.' '.Str::plural('duty', $duties).' to do', 'Training and reviews the law asks for', 'ph-calendar-check', $this->path('compliance.duties'), [$this->path('compliance.duties').'#'.$duties]);
         }
 
         return $waits;
@@ -676,15 +718,27 @@ class Alerts
     }
 
     /**
-     * The number on the bell. An unread alert about a loan already counted as waiting is not counted again.
+     * Somebody did the job, perhaps a colleague: the alert that asked for it has nothing more to say.
+     *
+     * @param  list<array{url: string, loans: list<string>}>  $waiting
+     */
+    public function readWhatIsDone(User $user, array $waiting): void
+    {
+        $open = array_merge(array_column($waiting, 'url'), ...array_column($waiting, 'loans'));
+        $done = $user->unreadNotifications()->where('data->job', true)->get(['id', 'data'])->whereNotIn('data.url', $open)->pluck('id');
+        $done->isNotEmpty() && $user->unreadNotifications()->whereKey($done)->update(['read_at' => now()]);
+    }
+
+    /**
+     * The number on the bell: jobs not opened yet and alerts not read yet. An unread alert about a loan already counted as waiting is not counted again.
      *
      * @param  list<array{loans: list<string>}>  $waiting
      */
     public function badge(User $user, array $waiting): int
     {
-        $loans = array_merge(...array_column($waiting, 'loans'));
+        $loans = array_map(fn (string $url): string => Str::before($url, '#'), array_merge(...array_column($waiting, 'loans')));
 
-        return count($loans) + $user->unreadNotifications()->where(self::notSupport(...))->get(['data'])->whereNotIn('data.url', $loans)->count();
+        return app(OpenedJobs::class)->countNew($user, $waiting) + $user->unreadNotifications()->where(self::notSupport(...))->get(['data'])->whereNotIn('data.url', $loans)->count();
     }
 
     /**

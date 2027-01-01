@@ -328,7 +328,9 @@ class SigningTest extends TestCase
         $this->assertTrue(JournalEntry::whereKey($salary->journal_id)->exists());
         $this->assertNotNull(app(Signings::class)->ofSalary($salary));
         $this->get(route('payroll.index', ['month' => '2026-09']))->assertOk()->assertSee('Signed PDF');
-        $this->assertStringStartsWith('%PDF', $this->get(route('payroll.payslip', [$salary, 'view' => 'pdf']))->assertOk()->getContent());
+        $paper = $this->get(route('payroll.payslip', [$salary, 'view' => 'pdf']))->assertOk()->getContent();
+        $this->assertStringStartsWith('%PDF', $paper);
+        $this->assertSame(1, preg_match_all('~/Type /Page\b(?!s)~', $paper), 'A signed payslip stays on one page');
         $this->assertStringStartsWith('%PDF', $this->get(route('approvals.paper', Signing::sole()))->assertOk()->getContent());
         $this->as('officer')->get(route('approvals.paper', Signing::sole()))->assertForbidden();
     }

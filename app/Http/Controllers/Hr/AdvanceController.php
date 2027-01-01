@@ -9,6 +9,7 @@ use App\Models\StaffAdvance;
 use App\Services\Alerts;
 use App\Services\JournalPoster;
 use App\Services\StaffRequests;
+use App\Support\PayRules;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,6 +26,7 @@ class AdvanceController extends Controller
         $active = StaffAdvance::where('status', 'Active')->get();
 
         return view('hr.advances', [
+            'rules' => PayRules::settings(Tenant::currentId()),
             'status' => $status,
             'advances' => StaffAdvance::with('employee', 'decider')
                 ->when(in_array($status, ['Pending', 'Active', 'Repaid', 'Rejected'], true), fn ($query) => $query->where('status', $status))
@@ -58,6 +60,7 @@ class AdvanceController extends Controller
 
         DB::transaction(function () use ($request, $advance, $data): void {
             $advance = $this->pending($advance);
+            $this->requests->ensureAdvanceAllowed($advance->employee, (float) $advance->amount, $advance->months, $advance->id);
             $advance->update([...$data, 'status' => 'Active', 'decided_by' => $request->user()->id]);
             $this->journals->post($this->journals->staffAdvance($advance));
             AuditLog::record('APPROVE', $advance, $advance->employee->emp_no, 'Salary advance of TZS '.number_format((float) $advance->amount)." paid to {$advance->employee->full_name}");

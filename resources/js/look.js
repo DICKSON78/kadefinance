@@ -12,6 +12,7 @@ function build() {
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-modal', 'true');
     box.innerHTML = `<div class="look-bar"><strong></strong>
+        <span class="look-language" role="group" aria-label="Language"><button type="button" data-do="speak" data-language="en">English</button><button type="button" data-do="speak" data-language="sw">Kiswahili</button></span>
         <span class="look-picture"><button type="button" data-do="smaller" aria-label="Smaller" title="Smaller"><i class="ph ph-magnifying-glass-minus"></i></button><button type="button" data-do="larger" aria-label="Larger" title="Larger"><i class="ph ph-magnifying-glass-plus"></i></button><button type="button" data-do="turn" aria-label="Turn" title="Turn"><i class="ph ph-arrow-clockwise"></i></button></span>
         <button type="button" data-do="print" aria-label="Print" title="Print"><i class="ph ph-printer"></i></button>
         <a data-do="tab" target="_blank" rel="noopener" aria-label="Open in a new tab" title="Open in a new tab"><i class="ph ph-arrow-square-out"></i></a>
@@ -26,10 +27,20 @@ function build() {
         if (what === 'larger') { size = Math.min(6, size * 1.3); place(); }
         if (what === 'turn') { turn = (turn + 90) % 360; place(); }
         if (what === 'print') { print(); }
+        if (what === 'speak') { speak(event.target.closest('button').dataset.language); }
     });
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape' && ! box.classList.contains('hidden')) { event.stopPropagation(); close(); }
     }, true);
+}
+
+// A paper that can be had in two languages is opened again in the other one.
+function speak(language) {
+    const url = new URL(box.querySelector('[data-do=tab]').href);
+    url.searchParams.set('lang', language);
+    const from = before;
+    open(box.dataset.kind, url.href, box.querySelector('strong').textContent, language);
+    before = from;
 }
 
 // Phones cannot show all pages of a PDF inside another page, so there it is opened by itself.
@@ -62,11 +73,13 @@ function close() {
     before?.focus();
 }
 
-function open(kind, url, name) {
+function open(kind, url, name, language) {
     if (! box) { build(); }
     [turn, size, before] = [0, 1, document.activeElement];
     box.querySelector('strong').textContent = name;
     box.dataset.kind = kind;
+    box.querySelector('.look-language').hidden = ! language;
+    box.querySelectorAll('[data-language]').forEach(one => one.setAttribute('aria-pressed', one.dataset.language === language));
     const local = url.startsWith('blob:');
     const more = extra => local ? url : `${url}${url.includes('?') ? '&' : '?'}${extra}`;
     box.querySelector('[data-do=tab]').href = url;
@@ -101,8 +114,8 @@ export default function look() {
         const from = event.target.closest('[data-look]');
         if (! from) { return; }
         event.preventDefault();
-        const { look: kind, lookUrl: url, lookName: name } = from.dataset;
-        kind === 'file' ? window.location.assign(`${url}?download=1`) : open(kind, url, name ?? '');
+        const { look: kind, lookUrl: url, lookName: name, lookLanguage: language } = from.dataset;
+        kind === 'file' ? window.location.assign(`${url}?download=1`) : open(kind, url, name ?? '', language);
     });
     window.lookAt = open;
 }

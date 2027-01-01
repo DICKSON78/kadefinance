@@ -31,7 +31,7 @@
                 <tbody>
                     @forelse($users as $user)
                         <tr>
-                            <td class="font-medium">{{ $user->name }}</td>
+                            <td><x-person :of="$user" /></td>
                             <td>{{ $user->email }}</td>
                             <td>
                                 @foreach($user->roles as $role)

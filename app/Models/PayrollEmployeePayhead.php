@@ -33,7 +33,22 @@ class PayrollEmployeePayhead extends Model
             ->where(fn ($query) => $query->whereNull('effective_from')->orWhereDate('effective_from', '<=', $to))
             ->where(fn ($query) => $query->whereNull('effective_to')->orWhereDate('effective_to', '>=', $from))
             ->whereHas('payhead', fn ($payhead) => $payhead->where('status', 'Active'))
-            ->with('payhead')->oldest('effective_from')->oldest('id')->get()->keyBy('payhead_id')->values()->toBase();
+            ->with(['payhead.rates', 'payhead.percentageOf'])->oldest('effective_from')->oldest('id')->get()->keyBy('payhead_id')->values()->toBase();
+    }
+
+    /** How much it is today, in words: an amount, or the rule it is worked out by. */
+    public function says(): string
+    {
+        $payhead = $this->payhead;
+        $amount = (float) $this->amount > 0 ? (float) $this->amount : (float) $payhead?->default_amount;
+
+        return match (true) {
+            $payhead === null => '—',
+            $payhead->category === 'stat-paye' => 'By the tax steps',
+            (bool) $payhead->is_percentage => $payhead->percentIn(now()->format('Y-m')).'% of '.(str_starts_with((string) $payhead->category, 'stat-') ? 'the pay' : mb_strtolower($payhead->percentageOf?->name ?? 'basic salary')),
+            $amount > 0 => 'TZS '.number_format($amount),
+            default => 'No amount yet',
+        };
     }
 
     public function employee()

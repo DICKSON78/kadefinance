@@ -3,9 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\Institution;
+use App\Models\Loan;
+use App\Models\PayrollEmployee;
+use App\Models\PayrollLeave;
 use App\Models\User;
 use App\Notifications\Alert;
 use App\Services\Alerts;
+use App\Services\Payroll;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesLendingData;
 use Tests\TestCase;
@@ -117,7 +121,7 @@ class AlertTest extends TestCase
         $this->assertSame(0, $user->unreadNotifications()->count());
     }
 
-    public function test_bell_counts_work_that_waits_even_after_it_was_read(): void
+    public function test_work_that_waits_stays_on_the_list_but_the_bell_counts_it_only_until_it_is_opened(): void
     {
         $institution = $this->createInstitution();
         $officer = $this->createStaff($institution, 'Loan Officer');
@@ -127,7 +131,7 @@ class AlertTest extends TestCase
 
         // Nobody was told about this one, yet it waits.
         $this->actingAs($director)->getJson(route('alerts.feed'))
-            ->assertJsonPath('badge', 1)->assertJsonPath('waiting.0.title', '1 application')->assertJsonPath('unread', 0);
+            ->assertJsonPath('badge', 1)->assertJsonPath('waiting.0.title', '1 application')->assertJsonPath('unread', 1);
         $this->actingAs($officer)->getJson(route('alerts.feed'))->assertJsonPath('badge', 0);
 
         // An unread alert about the same loan is not counted twice.
@@ -136,10 +140,72 @@ class AlertTest extends TestCase
         $director->notify(new Alert('Other', 'Body', '/dashboard'));
         $this->actingAs($director)->getJson(route('alerts.feed'))->assertJsonPath('badge', 2);
         $this->postJson(route('alerts.read'))->assertOk();
-        $this->getJson(route('alerts.feed'))->assertJsonPath('badge', 1);
+        $this->getJson(route('alerts.feed'))->assertJsonPath('badge', 0)->assertJsonPath('waiting.0.title', '1 application');
         $this->get(route('alerts.index'))->assertSee('1 application')->assertDontSee('Nothing yet. New');
 
         $loan->update(['status' => 'Approved']);
-        $this->getJson(route('alerts.feed'))->assertJsonPath('waiting.0.title', '1 approved loan');
+        // The same loan asks for something else now.
+        $this->getJson(route('alerts.feed'))->assertJsonPath('waiting.0.title', '1 approved loan')->assertJsonPath('badge', 1);
+    }
+
+    public function test_opening_the_page_by_any_road_takes_the_number_down(): void
+    {
+        $institution = $this->createInstitution();
+        $director = $this->createStaff($institution, 'Director');
+        $loans = [$first = $this->createLoan($institution), $this->another($first, 2), $this->another($first, 3)];
+        app(Alerts::class)->applicationSubmitted($loans[0]);
+        $director->notify(new Alert('Loan paid out', 'Body', route('loans.show', $loans[0], false)));
+        $at = fn (string $page) => $this->actingAs($director)->getJson(route('alerts.feed', ['at' => $page]));
+
+        $at('/home')->assertJsonPath('badge', 3);
+        $at(route('loans.show', $loans[0], false))->assertJsonPath('badge', 2)->assertJsonPath('waiting.0.title', '3 applications');
+        $this->assertSame(0, $director->unreadNotifications()->count());
+        // The list shows them all.
+        $at(route('loans.applications', [], false).'?q=x')->assertJsonPath('badge', 0);
+        $this->another($first, 4);
+        $at('/home')->assertJsonPath('badge', 1);
+    }
+
+    private function another(Loan $loan, int $number): Loan
+    {
+        $copy = $loan->replicate()->fill(['loan_no' => $loan->loan_no.'-'.$number]);
+        $copy->save();
+
+        return $copy;
+    }
+
+    public function test_an_alert_for_a_job_a_colleague_has_done_is_over(): void
+    {
+        $institution = $this->createInstitution();
+        $director = $this->createStaff($institution, 'Director');
+        $loan = $this->createLoan($institution);
+        app(Alerts::class)->applicationSubmitted($loan);
+        $this->actingAs($director)->getJson(route('alerts.feed'))->assertJsonPath('badge', 1);
+
+        $loan->update(['status' => 'Rejected']);
+        $this->getJson(route('alerts.feed'))->assertJsonPath('badge', 0);
+        $this->assertSame(0, $director->unreadNotifications()->count());
+    }
+
+    public function test_salaries_and_requests_of_the_staff_wait_behind_the_bell_until_they_are_done(): void
+    {
+        $institution = $this->createInstitution();
+        $this->actingAs($director = $this->createStaff($institution, 'Director'));
+        $employee = PayrollEmployee::create(['emp_no' => 'E-1', 'first_name' => 'Neema', 'last_name' => 'Kileo', 'gender' => 'Female', 'basic_salary' => 900000, 'joining_date' => '2020-01-01', 'status' => 'Active', 'institution_id' => $institution->id]);
+        $month = now()->format('Y-m');
+        app(Payroll::class)->run($month);
+        $leave = PayrollLeave::create(['employee_id' => $employee->id, 'leave_type' => 'Annual', 'leave_from' => today()->addMonths(2), 'leave_to' => today()->addMonths(2), 'total_days' => 1, 'status' => 'Pending', 'institution_id' => $institution->id]);
+        $waits = fn (): array => array_column($this->getJson(route('alerts.feed'))->json('waiting'), 'body');
+
+        $this->getJson(route('alerts.feed'))->assertJsonPath('badge', 2);
+        $this->assertSame(['1 to approve, TZS 900,000', 'Asked by the staff'], $waits());
+
+        $leave->update(['status' => 'Rejected']);
+        $this->post(route('payroll.approve_all'), ['month' => $month])->assertSessionHasNoErrors();
+        $this->assertSame(['1 to pay, TZS 900,000'], $waits());
+        $this->post(route('payroll.pay_all'), ['month' => $month, 'payment_mode' => 'Bank'])->assertSessionHasNoErrors();
+        $this->assertSame([], $waits());
+        $this->assertDatabaseHas('audit_logs', ['action' => 'APPROVE']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'PAY']);
     }
 }

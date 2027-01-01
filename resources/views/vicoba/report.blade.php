@@ -61,7 +61,6 @@
             <table class="kade-table">
                 <thead>
                     <tr>
-                        <th>No</th>
                         <th data-mark="person">Name</th>
                         <th class="text-right">Shares (TZS)</th>
                         <th class="text-right">Social (TZS)</th>
@@ -74,8 +73,7 @@
                 <tbody>
                     @forelse ($memberRows as $r)
                     <tr>
-                        <td class="font-semibold" style="color:#4E5186;">{{ $r['member_no'] }}</td>
-                        <td class="font-medium">{{ $r['name'] }}</td>
+                        <td><x-person :of="$r['member']" :sub="$r['member_no']" /></td>
                         <td class="text-right">{{ $fmt($r['shares']) }}</td>
                         <td class="text-right">{{ $fmt($r['social']) }}</td>
                         <td class="text-right">{{ $fmt($r['principal']) }}</td>

@@ -2,7 +2,7 @@
 <section class="card mb-6 min-w-0" id="extras">
     <div class="card-header">
         <div><h2 class="font-semibold">Overtime, bonuses and one-off amounts</h2><p class="text-sm text-gray-600">Counted in {{ $month }} only</p></div>
-        <button type="button" class="kade-btn kade-btn-primary kade-btn-sm" onclick="openModal('addExtra')"><i class="ph ph-plus"></i> Add</button>
+        <div class="flex flex-wrap gap-2"><a href="{{ route('payroll.extras.attendance', ['month' => $month]) }}" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-clock"></i> From attendance</a><button type="button" class="kade-btn kade-btn-outline kade-btn-sm" onclick="openModal('fileExtras')"><i class="ph ph-file-csv"></i> From a file</button><button type="button" class="kade-btn kade-btn-primary kade-btn-sm" onclick="openModal('addExtra')"><i class="ph ph-plus"></i> Add</button></div>
     </div>
     <div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
         <thead><tr><th>Employee</th><th>What</th><th class="text-right">Hours</th><th class="text-right">Amount</th><th>Note</th><th></th></tr></thead>
@@ -26,4 +26,14 @@
         <div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('addExtra')">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">Add</button></div>
     </form>
 </x-modal>
+<x-modal id="fileExtras" icon="ph-file-csv" title="Overtime and amounts from a file" subtitle="You see every line before anything is saved">
+    <form method="POST" action="{{ route('payroll.extras.read') }}" enctype="multipart/form-data" class="space-y-4">
+        @csrf <input type="hidden" name="month" value="{{ $month }}">
+        <ol class="text-sm text-gray-700 space-y-2 list-decimal pl-5"><li><a href="{{ route('payroll.extras.example', ['month' => $month]) }}" class="font-medium text-[#1B7F52] underline">Take the example file</a>. It holds the number of every employee.</li><li>Open it in Excel, write hours or an amount on each line, and take out the lines you do not need.</li><li>Save it as CSV and choose it here.</li></ol>
+        <p class="text-sm text-gray-600">Kinds: {{ implode(', ', array_keys(\App\Models\PayrollExtra::KINDS)) }}.</p>
+        <x-field label="File (CSV)" name="file" required><x-form.input type="file" id="file" name="file" accept=".csv,text/csv" required /></x-field>
+        @include('insurer._buttons', ['modal' => 'fileExtras', 'label' => 'Show the lines'])
+    </form>
+</x-modal>
+@if($errors->has('file'))<script>document.addEventListener('DOMContentLoaded', () => openModal('fileExtras'));</script>@endif
 @if($errors->hasAny(['kind', 'employee_id', 'hours', 'amount', 'note']))<script>document.addEventListener('DOMContentLoaded', () => openModal('addExtra'));</script>@endif

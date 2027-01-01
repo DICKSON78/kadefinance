@@ -8,9 +8,12 @@ use App\Models\PayrollEmployee;
 use App\Models\PayrollSalary;
 use App\Models\StaffAppraisal;
 use App\Services\Alerts;
+use App\Services\Payslips;
 use App\Services\StaffRequests;
 use App\Services\StatutoryReturns;
 use App\Support\LeaveRules;
+use App\Support\PayRules;
+use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -25,6 +28,7 @@ class MyWorkController extends Controller
         $employee?->load(['leaves', 'documents', 'branch', 'pays', 'claims.expense', 'claims.documents', 'appraisals' => fn ($query) => $query->latest('ends_on'), 'advances' => fn ($query) => $query->latest('id')]);
 
         return view('hr.me', [
+            'rules' => PayRules::settings(Tenant::currentId()),
             'employee' => $employee,
             'balances' => $employee ? LeaveRules::balances($employee) : [],
             'today' => $employee?->attendances()->whereDate('day', today())->first(),
@@ -77,7 +81,9 @@ class MyWorkController extends Controller
 
         $salary->load(['employee', 'breakdowns.payhead', 'run']);
 
-        return $request->query('view') === 'pdf' ? PayrollController::payslipPdf($salary) : view('payroll.payslip', ['salary' => $salary, 'backUrl' => route('hr.me')]);
+        $salary->slip_seen_at ?? $salary->update(['slip_seen_at' => now()]);
+
+        return $request->query('view') === 'pdf' ? PayrollController::payslipPdf($salary, $request->string('lang')->toString()) : view('payroll.payslip', [...Payslips::data($salary, $request->string('lang')->toString()), 'backUrl' => route('hr.me')]);
     }
 
     public function year(Request $request, int $year, StatutoryReturns $returns): Response

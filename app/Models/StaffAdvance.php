@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Payroll;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -15,6 +16,13 @@ class StaffAdvance extends Model
     ];
 
     protected $casts = ['amount' => 'decimal:2', 'months' => 'integer', 'paid_on' => 'date'];
+
+    protected static function booted(): void
+    {
+        // Money handed out while a draft is open is taken back from that draft at once.
+        static::saved(fn (self $advance) => ($advance->wasRecentlyCreated ? $advance->status === 'Active' : $advance->wasChanged(['status', 'amount', 'months', 'first_month']))
+            && app(Payroll::class)->refreshDrafts(null, $advance->employee_id));
+    }
 
     public function employee(): BelongsTo
     {

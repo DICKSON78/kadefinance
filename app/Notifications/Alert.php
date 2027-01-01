@@ -13,6 +13,8 @@ class Alert extends Notification
         public readonly string $body,
         public readonly string $url,
         public readonly string $icon = 'ph-bell',
+        /** It asks for a job that also stands under "Waiting for you", so it is over when the job is. */
+        public readonly bool $isJob = false,
     ) {}
 
     /** @return list<string> */
@@ -21,9 +23,9 @@ class Alert extends Notification
         return ['database'];
     }
 
-    /** @return array<string, string> */
+    /** @return array<string, string|bool> */
     public function toArray(object $notifiable): array
     {
-        return ['title' => $this->title, 'body' => $this->body, 'url' => $this->url, 'icon' => $this->icon];
+        return ['title' => $this->title, 'body' => $this->body, 'url' => $this->url, 'icon' => $this->icon, ...($this->isJob ? ['job' => true] : [])];
     }
 }

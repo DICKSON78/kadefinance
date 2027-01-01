@@ -22,7 +22,7 @@
                     <td class="text-right tabular-nums whitespace-nowrap">TZS {{ number_format((float) ($loan->disbursed_amount ?: $loan->approved_amount)) }}</td>
                     <td class="whitespace-nowrap">{{ $loan->approval_date?->format('d M Y') ?? '—' }}</td>
                     <td class="whitespace-nowrap">{{ $loan->disbursement_date?->format('d M Y') ?? 'Not yet' }}</td>
-                    <td>{{ $loan->loanOfficer?->name ?? '—' }}</td>
+                    <td><x-person :of="$loan->loanOfficer" /></td>
                     <td><span class="badge badge-{{ ! $signed ? 'amber' : ($signed->verdict === 'Accepted' ? 'green' : 'blue') }} whitespace-nowrap">{{ ! $signed ? 'Not returned' : ($signed->verdict === 'Accepted' ? 'Checked' : 'To be checked') }}</span></td>
                     <td><div class="flex justify-end gap-1.5">
                         @if($signed)<button type="button" class="kade-icon-btn kade-icon-btn-blue" title="Look at the signed one" aria-label="Look at the signed agreement" data-look="{{ $signed->look() }}" data-look-url="{{ route('documents.show', $signed) }}" data-look-name="{{ $loan->loan_no }}, signed"><i class="ph ph-seal-check"></i></button>@endif

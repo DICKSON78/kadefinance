@@ -13,7 +13,7 @@ class PayrollSalary extends Model
         'employee_id', 'payroll_month', 'payroll_run_id', 'basic_salary', 'total_earnings',
         'total_deductions', 'gross_pay', 'taxable_pay', 'net_pay', 'benefits', 'working_days', 'present_days', 'lop_days',
         'paid_leaves', 'status', 'payment_date', 'payment_mode', 'notes', 'journal_id',
-        'approved_by', 'approved_at',
+        'approved_by', 'approved_at', 'slip_code', 'slip_due_at', 'slip_sent_at', 'slip_way', 'slip_seen_at',
     ];
 
     protected $casts = [
@@ -30,6 +30,9 @@ class PayrollSalary extends Model
         'present_days' => 'float',
         'lop_days' => 'float',
         'paid_leaves' => 'float',
+        'slip_due_at' => 'datetime',
+        'slip_sent_at' => 'datetime',
+        'slip_seen_at' => 'datetime',
     ];
 
     public function employee()

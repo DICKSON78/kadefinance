@@ -3,7 +3,7 @@
 @section('title', 'Notifications - FedhaDesk')
 
 @section('content')
-<x-page-head title="Notifications" subtitle="What needs you, newest first.">
+<x-page-head title="Notifications" subtitle="What needs you, newest first. A job stays here until it is done">
     <x-slot:actions>
         @if($unread)
             <form method="POST" action="{{ route('alerts.read') }}">

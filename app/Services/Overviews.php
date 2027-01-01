@@ -343,7 +343,7 @@ class Overviews
             ])),
             'counts' => ['Complaints', Complaint::selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status')->map(fn ($total, $status) => [str_replace('_', ' ', (string) $status), (int) $total, route('compliance.complaints')])->values()->all()],
             'table' => ['title' => 'Latest complaints', 'href' => route('compliance.complaints'), 'heads' => ['Received', 'Who', 'About', 'Status'],
-                'rows' => Complaint::latest('received_at')->latest('id')->limit(6)->get()->map(fn (Complaint $one) => [(string) $one->received_at?->format('d M Y'), (string) $one->complainant_name, str_replace('_', ' ', (string) $one->category), str_replace('_', ' ', (string) $one->status)])->all()],
+                'rows' => Complaint::with('client')->latest('received_at')->latest('id')->limit(6)->get()->map(fn (Complaint $one) => [(string) $one->received_at?->format('d M Y'), $one->client ?? (string) $one->complainant_name, str_replace('_', ' ', (string) $one->category), str_replace('_', ' ', (string) $one->status)])->all()],
             'start' => array_merge([['Record a complaint', route('compliance.complaints')]], $isInsurer ? [] : [['Returns to the regulator', route('compliance.bot.index')], ['Large cash', route('compliance.ctr')], ['Credit bureau file', route('compliance.crb')]]),
         ];
     }
@@ -361,7 +361,7 @@ class Overviews
             ],
             'counts' => ['Late loans', collect($classes)->map(fn (array $days, string $name) => [$name.' days', $late->whereBetween('days', $days)->count(), route('credit.monitor')])->values()->all()],
             'table' => ['title' => 'Look at these first', 'href' => route('credit.monitor'), 'heads' => ['Loan', 'Client', '>Days late', '>Principal'],
-                'rows' => $late->sortByDesc('days')->take(6)->map(fn (array $row) => [$row['loan']->loan_no, (string) $row['loan']->client?->full_name, (string) $row['days'], number_format($row['principal'])])->values()->all()],
+                'rows' => $late->sortByDesc('days')->take(6)->map(fn (array $row) => [$row['loan']->loan_no, $row['loan']->client, (string) $row['days'], number_format($row['principal'])])->values()->all()],
             'start' => [['Assess a client', route('credit.index')], ['Watchlist', route('credit.monitor')]],
         ];
     }
@@ -396,7 +396,7 @@ class Overviews
                 ['Never signed in', $this->users()->where('is_active', true)->whereNull('last_login_at')->count(), route('users.index')],
             ]],
             'table' => ['title' => 'Latest changes', 'href' => route('admin.audit'), 'heads' => ['When', 'Who', 'What'],
-                'rows' => Auth::user()->can('audit.view') ? AuditLog::latest('id')->limit(6)->get()->map(fn (AuditLog $log) => [$log->created_at->format('d M H:i'), (string) $log->username, str($log->summary)->limit(80)->toString()])->all() : []],
+                'rows' => Auth::user()->can('audit.view') ? AuditLog::with('user')->latest('id')->limit(6)->get()->map(fn (AuditLog $log) => [$log->created_at->format('d M H:i'), $log->user ?? (string) $log->username, str($log->summary)->limit(80)->toString()])->all() : []],
             'start' => [['Add a user', route('users.index'), 'users.manage'], ['Roles', route('users.roles'), 'users.manage'], ['Branches', route('admin.branches'), 'branches.manage'], ['Settings', route('settings.index'), 'settings.manage']],
         ];
     }

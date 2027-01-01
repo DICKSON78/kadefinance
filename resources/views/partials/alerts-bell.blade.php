@@ -50,16 +50,17 @@
                 if (idle) this.load();
                 if (this.soundDue) this.play();
             }, true));
-            this.load();
+            this.load(true);
             setInterval(() => this.isIdle() || this.load(), 30000);
         },
 
         // Asking the server renews the session, so an unattended screen must stop asking.
         isIdle() { return Date.now() - this.active > {{ (int) config('session.lifetime') }} * 60000; },
 
-        async load() {
+        // Opening a page that a notification leads to is reading it, so the first round says where we are.
+        async load(isNewPage = false) {
             try {
-                const response = await fetch('{{ route('alerts.feed') }}', { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+                const response = await fetch('{{ route('alerts.feed') }}' + (isNewPage ? '?at=' + encodeURIComponent(location.pathname + location.search) : ''), { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
                 if (!response.ok) return;
                 const feed = await response.json();
                 this.badge = feed.badge;

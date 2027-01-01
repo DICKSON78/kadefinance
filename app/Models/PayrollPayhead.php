@@ -6,6 +6,7 @@ use App\Services\Payroll;
 use App\Support\Tenant;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PayrollPayhead extends Model
 {
@@ -34,6 +35,40 @@ class PayrollPayhead extends Model
     {
         static::updated(fn (self $payhead) => $payhead->wasChanged(['status', 'type', 'category', 'is_taxable', 'is_pf_applicable', 'default_amount', 'is_percentage', 'percentage_of', 'percentage_value'])
             && Tenant::runAs($payhead->institution_id, fn () => app(Payroll::class)->refreshDrafts()));
+    }
+
+    public function rates(): HasMany
+    {
+        return $this->hasMany(PayheadRate::class, 'payhead_id');
+    }
+
+    /** The percentage in force in a month. */
+    public function percentIn(string $month): float
+    {
+        $newest = $this->rates->filter(fn (PayheadRate $rate) => $rate->starts_on->format('Y-m') <= $month)->sortByDesc('starts_on')->first();
+
+        return (float) ($newest?->percentage_value ?? $this->percentage_value);
+    }
+
+    /** "NSSF Employee (10%)" says the percentage of the month it is written for. */
+    public function nameIn(string $month): string
+    {
+        return $this->is_percentage && $this->relationLoaded('rates') && $this->rates->isNotEmpty() ? (string) preg_replace('/\([\d.]+%\)/', '('.$this->percentIn($month).'%)', $this->name) : $this->name;
+    }
+
+    /** Whose money it is. */
+    public function side(): string
+    {
+        return match (true) {
+            str_starts_with((string) $this->category, 'stat-emp-') => 'Paid by the employer',
+            $this->type === 'Earning' => 'Added to the pay',
+            default => 'Taken from the pay',
+        };
+    }
+
+    public function plainName(): string
+    {
+        return (string) preg_replace('/\s*\([\d.]+%\)/', '', $this->name);
     }
 
     public function percentageOf()

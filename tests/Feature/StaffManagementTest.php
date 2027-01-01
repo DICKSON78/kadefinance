@@ -253,8 +253,11 @@ class StaffManagementTest extends TestCase
 
     public function test_an_advance_never_takes_more_than_the_salary(): void
     {
-        $employee = $this->employee(['basic_salary' => 200000]);
+        // The advance was within what the salary could give back; the salary fell afterwards.
+        $this->post(route('hr.setup.update'), ['week' => 5, 'sector' => 'micro', 'heslb_day' => 15, 'advance_times' => 1, 'advance_part' => 100, 'rest_minutes' => 60])->assertSessionHasNoErrors();
+        $employee = $this->employee(['basic_salary' => 500000]);
         $advance = $this->advance($employee, 500000, 1);
+        $employee->update(['basic_salary' => 200000]);
 
         $this->assertEqualsWithDelta(0, (float) $this->salary($employee)->net_pay, 0.01);
         $this->post(route('hr.advances.pay', $advance), ['amount' => 300000, 'paid_on' => '2026-09-30', 'payment_method' => 'Bank'])->assertSessionHasNoErrors();

@@ -381,7 +381,10 @@ html:not(.is-framed) body:has(>.header)::-webkit-scrollbar-track{margin-top:72px
 /* Men sky blue, women coral: the badge and the ring around the face alike. */
 .badge-male{color:#1B5E8C;background:#D9EBF8}.badge-female{color:#A8401F;background:#FDE1D6}
 .hero-avatar.is-male,.table-avatar.is-male{border-color:#3B8FC7}.hero-avatar.is-female,.table-avatar.is-female{border-color:#F07A4F}
-.table-avatar:is(.is-male,.is-female):not(:has(img)){width:2.5rem;height:2.5rem;border-width:2px;border-style:solid;background-clip:content-box;padding:1px}
+/* Nobody in a table is without a ring: periwinkle when the gender is not known, or for a company. */
+.table-avatar:not(:has(img)){width:2.5rem;height:2.5rem;border:2px solid #9A9DCB;background-clip:content-box;padding:1px}
+.table-avatar.is-male:not(:has(img)){border-color:#3B8FC7}.table-avatar.is-female:not(:has(img)){border-color:#F07A4F}
+.table-avatar.table-avatar-sm:not(:has(img)){width:1.875rem;height:1.875rem;border-width:1.5px}
 .photo-camera{position:fixed;inset:0;z-index:9995;display:grid;place-items:center;padding:1rem;background:rgb(20 27 38 / .8)}
 .photo-camera>div{background:#fff;border-radius:1rem;overflow:hidden;width:min(36rem,100%)}
 .photo-camera video{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#1A2233}
@@ -1288,6 +1291,10 @@ main :has(>.stat-card){border:.38mm solid #000;gap:0!important;margin-bottom:5mm
 .look-bar :is(button,a):focus-visible{outline:2px solid #FCC077}
 .look:not([data-kind=image]) .look-picture{display:none}
 .look-picture{display:flex;gap:.35rem}
+.look-language{display:flex;gap:.2rem;padding:.2rem;border-radius:999px;background:rgb(255 255 255 / .1)}.look-language[hidden]{display:none}
+.look-bar .look-language button{width:auto;height:2rem;padding:0 .8rem;border-radius:999px;font-size:.85rem;font-weight:500;background:none}
+.look-bar .look-language button[aria-pressed=true]{color:#1A2233;background:#fff}
+@media (max-width:640px){.look-bar{flex-wrap:wrap}.look-language:not([hidden]){order:9;flex-basis:100%;justify-content:center}.look-bar .look-language button{flex:1}}
 .look-body{flex:1;min-height:0;overflow:auto;display:grid;place-items:center;padding:1rem}
 .look-body>.wheel{--wheel:5rem;z-index:0}
 .look-body>.wheel~*{position:relative;z-index:1}
@@ -1541,3 +1548,6 @@ body:has(.wr){display:flex;flex-direction:column;height:100dvh;position:relative
 .access-choice{flex:none;display:inline-flex;padding:.1875rem;border-radius:99px;background:#E9ECF6}.access-choice label{position:relative;cursor:pointer}.access-choice input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.access-choice span{display:block;min-width:3.25rem;padding:.3125rem .875rem;border-radius:99px;color:#4A5168;font-size:.8125rem;font-weight:500;text-align:center}.access-choice .is-role span{min-width:8.5rem}.access-choice input:checked+span{color:#fff;background:#5F6299}.access-choice .is-yes input:checked+span{background:#1B7F52}.access-choice .is-no input:checked+span{background:#C8432B}.access-choice input:focus-visible+span{outline:2px solid #5F6299;outline-offset:2px}.access-choice input:disabled+span{opacity:.35;cursor:not-allowed}
 @media (max-width:1023px){.access-roles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:639px){.access-roles{grid-template-columns:minmax(0,1fr)}.access-table tbody th{width:10.5rem}.access-table tbody th small{display:none}.access-table .app-mark{display:none}.access-rows>li{flex-wrap:wrap}.access-choice{width:100%}.access-choice label{flex:1}.access-choice .is-role{flex:2}}
+
+.pay-older{display:flex;gap:.625rem;align-items:flex-start;background:#FFF4E2;border-radius:.875rem;padding:.75rem 1rem;margin-bottom:1rem;font-size:.875rem}
+.pay-older i{color:#B45309;font-size:1.25rem;line-height:1.25}.pay-older a{font-weight:600;text-decoration:underline}

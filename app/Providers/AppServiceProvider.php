@@ -132,6 +132,7 @@ use App\Models\OutgoingMessage;
 use App\Models\PartnerClaim;
 use App\Models\PartnerPayment;
 use App\Models\PayeBand;
+use App\Models\PayheadRate;
 use App\Models\PaymentFile;
 use App\Models\PayrollEmployee;
 use App\Models\PayrollEmployeePayhead;
@@ -212,6 +213,7 @@ use App\Services\Approvals;
 use App\Services\Currencies;
 use App\Services\Messenger;
 use App\Services\MoneyAccounts;
+use App\Services\Payslips;
 use App\Services\SmsService;
 use App\Support\Abilities;
 use App\Support\AppAccess;
@@ -438,6 +440,7 @@ class AppServiceProvider extends ServiceProvider
         LoanProvision::class,
         LoanRestructure::class,
         PayeBand::class,
+        PayheadRate::class,
         PayrollEmployee::class,
         PayrollPayhead::class,
         StrLog::class,
@@ -598,6 +601,7 @@ class AppServiceProvider extends ServiceProvider
     /** What the application shell shows around every page: the user's apps and the current one. */
     protected function shareNavigation(): void
     {
+        View::composer(['payroll.index', 'payroll._salary_rows', 'hr.staff.show', 'hr.me'], fn ($view) => $view->with('slipLanguage', once(fn () => Payslips::language())));
         View::composer(['layouts.app', 'loans.overview'], function ($view) {
             $user = Auth::user();
             $apps = $user ? AppRegistry::visibleTo($user) : [];

@@ -42,16 +42,22 @@ class PayRules
 
     public const TRAVEL_MONTHS = 24;
 
-    /** @return array{week: int, sector: string, loan_rate: ?float, heslb_day: int} */
+    /** Somebody who takes home less than this part of the pay is pointed out. A caution, not a limit of the law. */
+    public const LOW_NET = 0.3333;
+
+    /** Most hours of ordinary work in a day (Cap. 366, s. 19(2)(c)). */
+    public const DAY_HOURS = 9;
+
+    /** @return array{week: int, sector: string, loan_rate: ?float, heslb_day: int, advance_times: float, advance_part: int, rest_minutes: int, slip_email: bool, slip_sms: bool, slip_language: string} */
     public static function settings(?int $institutionId): array
     {
         $saved = $institutionId ? json_decode((string) InstitutionSetting::getValue($institutionId, self::SETTING), true) ?: [] : [];
 
-        return [...['week' => 5, 'sector' => null, 'loan_rate' => null, 'heslb_day' => 15], ...$saved,
+        return [...['week' => 5, 'sector' => null, 'loan_rate' => null, 'heslb_day' => 15, 'advance_times' => 3.0, 'advance_part' => 50, 'rest_minutes' => 60, 'slip_email' => true, 'slip_sms' => false, 'slip_language' => 'en'], ...$saved,
             'sector' => $saved['sector'] ?? ($institutionId && Institution::find($institutionId)?->isInsurer() ? 'insurance' : 'micro')];
     }
 
-    /** @param  array{week: int, sector: string, loan_rate: ?float, heslb_day: int}  $settings */
+    /** @param  array{week: int, sector: string, loan_rate: ?float, heslb_day: int, advance_times: float, advance_part: int, rest_minutes: int, slip_email: bool, slip_sms: bool, slip_language: string}  $settings */
     public static function save(int $institutionId, array $settings): void
     {
         InstitutionSetting::setValue($institutionId, self::SETTING, (string) json_encode($settings));

@@ -37,7 +37,7 @@
         <div class="card-header"><h2 class="font-semibold">My payslips</h2><span class="flex flex-wrap gap-2">@foreach($years as $year)<a href="{{ route('hr.me.year', $year) }}" data-look="pdf" data-look-url="{{ route('hr.me.year', $year) }}" data-look-name="My pay and tax of {{ $year }}" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-file-pdf"></i> {{ $year }}</a>@endforeach</span></div>
         <div class="divide-y divide-gray-100">
             @forelse($salaries as $salary)
-                <a href="{{ route('hr.me.payslip', $salary) }}" data-look="pdf" data-look-url="{{ route('hr.me.payslip', [$salary, 'view' => 'pdf']) }}" data-look-name="Payslip {{ $salary->payroll_month }}" class="flex justify-between gap-3 px-5 py-3 text-sm hover:bg-gray-50"><span class="font-medium">{{ \Carbon\Carbon::createFromFormat('!Y-m', $salary->payroll_month)->format('F Y') }}</span><span class="tabular-nums font-semibold">TZS {{ number_format($salary->net_pay) }}</span></a>
+                <a href="{{ route('hr.me.payslip', $salary) }}" data-look="pdf" data-look-url="{{ route('hr.me.payslip', [$salary, 'view' => 'pdf']) }}" data-look-language="{{ $slipLanguage }}" data-look-name="Payslip {{ $salary->payroll_month }}" class="flex justify-between gap-3 px-5 py-3 text-sm hover:bg-gray-50"><span class="font-medium">{{ \Carbon\Carbon::createFromFormat('!Y-m', $salary->payroll_month)->format('F Y') }}</span><span class="tabular-nums font-semibold">TZS {{ number_format($salary->net_pay) }}</span></a>
             @empty
                 <p class="px-5 py-8 text-sm text-gray-600 text-center">No payslips yet.</p>
             @endforelse

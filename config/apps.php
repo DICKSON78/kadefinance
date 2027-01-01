@@ -164,6 +164,7 @@ return [
             ['route' => 'hr.leaves', 'label' => 'Leave', 'icon' => 'ph-calendar-minus', 'section' => 'Staff'],
             ['route' => 'hr.me', 'label' => 'My Work', 'icon' => 'ph-user-circle', 'section' => 'Staff'],
             ['route' => 'hr.advances', 'label' => 'Salary Advances', 'icon' => 'ph-hand-deposit', 'section' => 'Salaries'],
+            ['route' => 'hr.raise', 'label' => 'Raise Pay', 'icon' => 'ph-trend-up', 'section' => 'Salaries'],
             ['route' => 'hr.claims', 'label' => 'Expense Claims', 'icon' => 'ph-receipt', 'section' => 'Salaries'],
             ['route' => 'payroll.index', 'label' => 'Payroll', 'icon' => 'ph-money', 'section' => 'Salaries'],
             ['route' => 'hr.appraisals', 'label' => 'Appraisals', 'icon' => 'ph-chart-line-up', 'section' => 'Growth'],
@@ -189,6 +190,7 @@ return [
             ['route' => 'payroll.statutory', 'label' => 'Statutory Returns', 'icon' => 'ph-bank', 'section' => 'Returns & reports'],
             ['route' => 'payroll.reports', 'label' => 'Reports', 'icon' => 'ph-chart-bar', 'section' => 'Returns & reports'],
             ['route' => 'payroll.payheads', 'label' => 'Payheads',   'icon' => 'ph-coins', 'section' => 'Setup'],
+            ['route' => 'payroll.rates', 'label' => 'Tax & Rates', 'icon' => 'ph-percent', 'section' => 'Setup'],
         ],
     ],
 

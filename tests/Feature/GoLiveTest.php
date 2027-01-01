@@ -8,6 +8,7 @@ use App\Models\ClickpesaTransaction;
 use App\Models\Client;
 use App\Models\Institution;
 use App\Models\InstitutionSetting;
+use App\Models\JournalEntry;
 use App\Models\Plan;
 use App\Models\Sector;
 use App\Models\Subscription;
@@ -15,12 +16,16 @@ use App\Models\User;
 use App\Models\Ward;
 use App\Services\ClickpesaService;
 use App\Services\GatewayPayments;
+use App\Services\SmsService;
 use App\Services\TwoFactor;
 use App\Support\ErrorAlert;
 use App\Support\Totp;
 use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\ProvisioningRuleSeeder;
+use Database\Seeders\StatutoryPayrollSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
@@ -333,5 +338,25 @@ class GoLiveTest extends TestCase
 
         $this->expectExceptionMessage('fedhadesk:install');
         (new DatabaseSeeder)->run();
+    }
+
+    public function test_sample_data_comes_to_a_live_server_only_with_a_password_of_its_own(): void
+    {
+        $this->artisan('fedhadesk:install', ['--name' => 'Owner', '--email' => 'owner@example.com'])->assertSuccessful();
+        $this->app['env'] = 'production';
+        putenv('SAMPLE_PASSWORD=a-long-secret-of-ours');
+        try {
+            foreach ([DatabaseSeeder::class, StatutoryPayrollSeeder::class, ProvisioningRuleSeeder::class] as $seeder) {
+                $this->artisan('db:seed', ['--class' => $seeder, '--force' => true])->assertSuccessful();
+            }
+        } finally {
+            putenv('SAMPLE_PASSWORD');
+        }
+
+        $this->assertSame(['owner@example.com'], User::whereNull('institution_id')->pluck('email')->all());
+        $director = User::where('email', 'site@kadefinance.co.tz')->sole();
+        $this->assertTrue(Hash::check('a-long-secret-of-ours', $director->password));
+        $this->assertSame('Skipped', app(SmsService::class)->send('+255712345001', 'Hello', $director->institution_id)->status);
+        $this->assertSame(5, JournalEntry::withoutGlobalScopes()->where('institution_id', $director->institution_id)->where('reference_type', 'sample')->count());
     }
 }

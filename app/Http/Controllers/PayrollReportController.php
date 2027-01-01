@@ -14,7 +14,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** The payroll of a month line by line, what changed since the month before, and each employee's year. */
 class PayrollReportController extends Controller
 {
-    public const REPORTS = ['register' => 'Payroll register', 'changes' => 'What changed', 'year' => 'Employees, whole year'];
+    public const REPORTS = ['register' => 'Payroll register', 'changes' => 'What changed', 'cost' => 'Cost by department', 'year' => 'Employees, whole year'];
 
     public function __invoke(Request $request, string $report = 'register'): View|StreamedResponse
     {
@@ -25,11 +25,12 @@ class PayrollReportController extends Controller
         [$columns, $rows] = match ($report) {
             'register' => $this->register($month),
             'changes' => $this->changes($month),
+            'cost' => $this->cost($month),
             'year' => $this->year($year),
         };
 
         if ($request->boolean('csv')) {
-            return Csv::download("payroll-{$report}-".($report === 'year' ? $year : $month).'.csv', collect([['Number', 'Employee', ...$columns]])
+            return Csv::download("payroll-{$report}-".($report === 'year' ? $year : $month).'.csv', collect([['Number', $report === 'cost' ? 'Department' : 'Employee', ...$columns]])
                 ->concat($rows->map(fn (array $row) => [$row['number'], $row['employee'], ...array_map(fn ($column) => $row['cells'][$column] ?? 0, $columns), ...($row['why'] ?? [])])));
         }
 
@@ -53,7 +54,7 @@ class PayrollReportController extends Controller
     }
 
     /** @return array{list<string>, Collection<int, array<string, mixed>>} */
-    private function changes(string $month): array
+    public function changes(string $month): array
     {
         $now = $this->salaries($month)->keyBy('employee_id');
         $before = $this->salaries(CarbonImmutable::parse($month.'-01')->subMonth()->format('Y-m'))->keyBy('employee_id');
@@ -73,6 +74,25 @@ class PayrollReportController extends Controller
         })->filter(fn (array $row) => $row['why'] !== [])->sortBy('employee')->values();
 
         return [['Net before', 'Net now', 'Change'], $rows];
+    }
+
+    /**
+     * What the salaries cost the office, its own contributions on top, by department and branch.
+     *
+     * @return array{list<string>, Collection<int, array<string, mixed>>}
+     */
+    private function cost(string $month): array
+    {
+        $rows = $this->salaries($month)->groupBy(fn (PayrollSalary $salary) => ($salary->employee?->department ?: 'No department').'|'.($salary->employee?->branch?->name ?? 'No branch'))
+            ->map(function (Collection $salaries, string $key): array {
+                [$department, $branch] = explode('|', $key, 2);
+                $own = (float) $salaries->flatMap->breakdowns->where('type', 'Statutory')->sum('amount');
+                $gross = (float) $salaries->sum('gross_pay');
+
+                return ['person' => null, 'number' => $branch, 'employee' => $department, 'cells' => ['People' => $salaries->count(), 'Gross' => $gross, 'Paid by the employer' => $own, 'Full cost' => $gross + $own, 'Net' => (float) $salaries->sum('net_pay')]];
+            })->sortKeys()->values();
+
+        return [['People', 'Gross', 'Paid by the employer', 'Full cost', 'Net'], $rows];
     }
 
     /** @return array{list<string>, Collection<int, array<string, mixed>>} */
@@ -96,7 +116,7 @@ class PayrollReportController extends Controller
     /** @return Collection<int, PayrollSalary> */
     private function salaries(string $month): Collection
     {
-        return PayrollSalary::with(['employee', 'breakdowns'])->where('payroll_month', $month)->where('status', '!=', 'Cancelled')->get()
+        return PayrollSalary::with(['employee.branch', 'breakdowns'])->where('payroll_month', $month)->where('status', '!=', 'Cancelled')->get()
             ->sortBy(fn (PayrollSalary $salary) => $salary->employee?->full_name)->toBase();
     }
 
@@ -111,6 +131,6 @@ class PayrollReportController extends Controller
      */
     private function row(PayrollSalary $salary, array $cells): array
     {
-        return ['number' => $salary->employee?->emp_no, 'employee' => (string) $salary->employee?->full_name, 'cells' => $cells];
+        return ['person' => $salary->employee, 'number' => $salary->employee?->emp_no, 'employee' => (string) $salary->employee?->full_name, 'cells' => $cells];
     }
 }

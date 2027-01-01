@@ -5,5 +5,6 @@
     <div class="show-row-text">
         <p class="show-row-label">{{ $label }}</p>
         <p class="show-row-value">{!! e($value, false) !!}</p>
+        {{ $slot }}
     </div>
 </div>

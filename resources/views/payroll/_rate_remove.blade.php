@@ -1,0 +1,1 @@
+<form method="POST" action="{{ route('payroll.rates.destroy', [$kind, $key]) }}" class="inline-flex" data-confirm="Remove {{ $what }}? Draft salaries are worked out again.">@csrf @method('DELETE')<button class="kade-icon-btn kade-icon-btn-danger" title="Remove" aria-label="Remove {{ $what }}"><i class="ph ph-trash"></i></button></form>

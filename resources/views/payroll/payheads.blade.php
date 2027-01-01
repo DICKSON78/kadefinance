@@ -32,11 +32,11 @@
                 @forelse($payheads as $payhead)
                 <tr>
                     <td class="font-mono text-xs">{{ $payhead->code }}</td>
-                    <td class="font-semibold text-gray-900">{{ $payhead->name }}@if($payhead->type === 'Earning' && ! $payhead->is_taxable)<span class="block text-xs font-normal text-gray-600">Not taxed</span>@endif</td>
+                    <td class="font-semibold text-gray-900">{{ $payhead->nameIn($month) }}@if($payhead->type === 'Earning' && ! $payhead->is_taxable)<span class="block text-xs font-normal text-gray-600">Not taxed</span>@endif</td>
                     <td>@if(str_starts_with((string) $payhead->category, 'stat-emp-'))<span class="badge badge-blue">Paid by the employer</span>@else<span class="badge badge-{{ $payhead->type === 'Earning' ? 'green' : 'amber' }}">{{ $payhead->type }}</span>@endif</td>
                     <td class="text-sm">{{ $legal[$payhead->category] ?? $payhead->category ?? '—' }}</td>
                     <td class="text-right tabular-nums">{{ $payhead->default_amount > 0 ? number_format($payhead->default_amount) : '—' }}</td>
-                    <td class="text-sm">{{ $payhead->is_percentage ? (float) $payhead->percentage_value.'% of '.($payhead->percentageOf?->name ?? 'basic salary') : '—' }}</td>
+                    <td class="text-sm">{{ $payhead->is_percentage ? $payhead->percentIn($month).'% of '.($payhead->percentageOf?->name ?? 'basic salary') : '—' }}</td>
                     <td class="text-sm">{{ $payhead->coa ? $payhead->coa->code.' '.$payhead->coa->name : '—' }}</td>
                     <td><span class="badge badge-{{ $payhead->status === 'Active' ? 'green' : 'gray' }}">{{ $payhead->status === 'Active' ? 'On' : 'Off' }}</span></td>
                     <td><div class="flex items-center justify-end gap-1.5">
@@ -66,7 +66,7 @@
             <x-field label="How much" name="ph_how"><x-form.select id="ph_how" ::value="row.is_percentage ? '1' : ''" @change="row.is_percentage = $event.target.value === '1'"><option value="">A fixed amount</option><option value="1">A percentage</option></x-form.select></x-field>
             <input type="hidden" name="is_percentage" :value="row.is_percentage ? 1 : 0">
             <div x-show="! row.is_percentage"><x-field label="Amount (TZS)" name="ph_amount" hint="Used when an employee has no amount of their own"><x-form.input type="number" step="0.01" min="0" id="ph_amount" name="default_amount" x-model="row.default_amount" /></x-field></div>
-            <div x-show="row.is_percentage" x-cloak><x-field label="Percent" name="ph_percent"><x-form.input type="number" step="0.01" min="0" max="100" id="ph_percent" name="percentage_value" x-model="row.percentage_value" /></x-field></div>
+            <div x-show="row.is_percentage" x-cloak><x-field label="Percent" name="ph_percent"><x-form.input type="number" step="0.01" min="0" max="100" id="ph_percent" name="percentage_value" x-model="row.percentage_value" ::readonly="legal" /></x-field><p class="form-help" x-show="legal">What the law fixes changes from a month on: <a href="{{ route('payroll.rates') }}" class="underline font-medium">Tax &amp; Rates</a>.</p></div>
             <div x-show="row.is_percentage" x-cloak><x-field label="Of" name="ph_of"><x-form.select id="ph_of" name="percentage_of" x-model="row.percentage_of"><option value="">Basic salary</option>@foreach($earnings as $one)<option value="{{ $one->id }}">{{ $one->name }}</option>@endforeach</x-form.select></x-field></div>
             <x-field label="Account in the books" name="ph_coa" hint="Empty: the salary account"><x-form.select id="ph_coa" name="coa_id" x-model="row.coa_id"><option value="">The usual one</option>@foreach($coas as $coa)<option value="{{ $coa->id }}">{{ $coa->code }} {{ $coa->name }}</option>@endforeach</x-form.select></x-field>
         </div>

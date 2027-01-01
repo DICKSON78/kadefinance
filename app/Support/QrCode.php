@@ -58,18 +58,22 @@ class QrCode
         return $best[1];
     }
 
-    /** The code as a picture inside the page, with the white edge a reader needs. */
-    public static function picture(string $text, int $scale = 8): string
+    /** The code as a picture inside the page, with the white edge a reader needs; a clear one stands on light paper that has room around it. */
+    public static function picture(string $text, int $scale = 8, bool $isClear = false): string
     {
         $dots = self::dots($text);
-        $side = (count($dots) + 4) * $scale;
+        $edge = $isClear ? 0 : 2;
+        $side = (count($dots) + 2 * $edge) * $scale;
         $image = imagecreate($side, $side);
-        imagecolorallocate($image, 255, 255, 255);
+        $light = imagecolorallocate($image, 255, 255, 255);
+        if ($isClear) {
+            imagecolortransparent($image, $light);
+        }
         $dark = imagecolorallocate($image, 20, 24, 33);
         foreach ($dots as $y => $row) {
             foreach ($row as $x => $isDark) {
                 if ($isDark) {
-                    imagefilledrectangle($image, ($x + 2) * $scale, ($y + 2) * $scale, ($x + 3) * $scale - 1, ($y + 3) * $scale - 1, $dark);
+                    imagefilledrectangle($image, ($x + $edge) * $scale, ($y + $edge) * $scale, ($x + $edge + 1) * $scale - 1, ($y + $edge + 1) * $scale - 1, $dark);
                 }
             }
         }

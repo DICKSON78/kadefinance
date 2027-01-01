@@ -14,7 +14,7 @@ use App\Models\User;
 use App\Support\Tenant;
 use Illuminate\Database\Seeder;
 
-/** Invented leads, tasks and talks for the sample institution. Never on a live system, and only where there are none. */
+/** Invented leads, tasks and talks for the sample institution. On a live system only as DatabaseSeeder allows, and only where there are none. */
 class CrmSampleSeeder extends Seeder
 {
     private const LEADS = [
@@ -26,7 +26,7 @@ class CrmSampleSeeder extends Seeder
     public function run(): void
     {
         $institution = Institution::where('code', 'KDL')->first();
-        if (app()->isProduction() || ! $institution || Lead::withoutGlobalScopes()->where('institution_id', $institution->id)->exists()) {
+        if (DatabaseSeeder::password() === null || ! $institution || Lead::withoutGlobalScopes()->where('institution_id', $institution->id)->exists()) {
             return;
         }
         Tenant::set($institution->id);

@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\AuditLog;
 use App\Models\Coa;
+use App\Models\Institution;
 use App\Models\JournalEntry;
 use App\Models\JournalEntryLine;
 use App\Models\User;
@@ -16,26 +17,31 @@ class JournalEntrySeeder extends Seeder
     {
         if (JournalEntry::where('reference_type', 'sample')->exists()) {
             $this->command?->warn('Sample journals already seeded; skipping.');
+
             return;
         }
 
-        $user = User::first();
-        $institutionId = $user?->institution_id;
-        $cash = Coa::firstOrCreate(['code' => '1000'])->id;
-        $loansPortfolio = Coa::firstOrCreate(['code' => '1500'])->id;
-        $shareCapital = Coa::firstOrCreate(['code' => '3000'])->id;
-        $savingsLiability = Coa::firstOrCreate(['code' => '2000'])->id;
-        $interestIncome = Coa::firstOrCreate(['code' => '4000'])->id;
-        $penaltyIncome = Coa::firstOrCreate(['code' => '4100'])->id;
-        $salaries = Coa::firstOrCreate(['code' => '5100'])->id;
-        $rent = Coa::firstOrCreate(['code' => '5300'])->id;
-        $utilities = Coa::firstOrCreate(['code' => '5400'])->id;
+        $institutionId = Institution::where('code', 'KDL')->value('id');
+        $user = User::where('institution_id', $institutionId)->orderBy('id')->first();
+        if (! $user) {
+            return;
+        }
+        $cash = Coa::where('institution_id', $institutionId)->where('code', '1000')->value('id');
+        $loansPortfolio = Coa::where('institution_id', $institutionId)->where('code', '1500')->value('id');
+        $shareCapital = Coa::where('institution_id', $institutionId)->where('code', '3000')->value('id');
+        $savingsLiability = Coa::where('institution_id', $institutionId)->where('code', '2000')->value('id');
+        $interestIncome = Coa::where('institution_id', $institutionId)->where('code', '4000')->value('id');
+        $penaltyIncome = Coa::where('institution_id', $institutionId)->where('code', '4100')->value('id');
+        $salaries = Coa::where('institution_id', $institutionId)->where('code', '5100')->value('id');
+        $rent = Coa::where('institution_id', $institutionId)->where('code', '5300')->value('id');
+        $utilities = Coa::where('institution_id', $institutionId)->where('code', '5400')->value('id');
 
-        $disbursed = (float) DB::table('loans')->whereIn('status', ['Disbursed', 'Active', 'Paid'])->where('disbursed_amount', '>', 0)->sum('disbursed_amount');
-        $repayPrincipal = (float) DB::table('loan_repayments')->sum('principal');
-        $repayInterest = (float) DB::table('loan_repayments')->sum('interest');
-        $repayPenalty = (float) DB::table('loan_repayments')->sum('penalty');
-        $savingsBalance = (float) DB::table('savings_accounts')->sum('balance');
+        $loans = DB::table('loans')->where('institution_id', $institutionId)->pluck('id');
+        $disbursed = (float) DB::table('loans')->where('institution_id', $institutionId)->whereIn('status', ['Disbursed', 'Active', 'Paid'])->where('disbursed_amount', '>', 0)->sum('disbursed_amount');
+        $repayPrincipal = (float) DB::table('loan_repayments')->whereIn('loan_id', $loans)->sum('principal');
+        $repayInterest = (float) DB::table('loan_repayments')->whereIn('loan_id', $loans)->sum('interest');
+        $repayPenalty = (float) DB::table('loan_repayments')->whereIn('loan_id', $loans)->sum('penalty');
+        $savingsBalance = (float) DB::table('savings_accounts')->where('institution_id', $institutionId)->sum('balance');
         $repayTotal = $repayPrincipal + $repayInterest + $repayPenalty;
 
         $entries = [
@@ -93,7 +99,7 @@ class JournalEntrySeeder extends Seeder
         DB::transaction(function () use ($entries, $user, $institutionId) {
             foreach ($entries as $data) {
                 $entry = JournalEntry::create([
-                    'journal_no' => 'JE-' . date('Y') . '-' . str_pad((JournalEntry::max('id') ?? 0) + 1, 5, '0', STR_PAD_LEFT),
+                    'journal_no' => 'JE-'.date('Y').'-'.str_pad((JournalEntry::max('id') ?? 0) + 1, 5, '0', STR_PAD_LEFT),
                     'entry_date' => $data['entry_date'],
                     'description' => $data['description'],
                     'reference_type' => 'sample',
@@ -121,7 +127,7 @@ class JournalEntrySeeder extends Seeder
                     'entity_type' => 'JournalEntry',
                     'entity_id' => $entry->id,
                     'entity_code' => $entry->journal_no,
-                    'summary' => 'Posted sample journal: ' . $data['description'],
+                    'summary' => 'Posted sample journal: '.$data['description'],
                     'institution_id' => $institutionId,
                 ]);
             }

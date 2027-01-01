@@ -11,6 +11,7 @@ use App\Services\Mailings;
 use App\Services\OfficeFiles;
 use App\Services\OnlineMeetings;
 use App\Services\Payroll;
+use App\Services\Payslips;
 use App\Services\RateSource;
 use App\Services\SmsDelivery;
 use App\Services\StaffExit;
@@ -68,6 +69,9 @@ Schedule::command('notifications:repayment-reminders', ['--quiet'])
 
 // Campaigns whose time has come, and messages that wait to leave.
 Schedule::call(fn () => app(Campaigns::class)->send())->name('campaigns:send')->everyMinute()->withoutOverlapping(15);
+
+// Payslips of salaries that were paid just now.
+Schedule::call(fn () => app(Payslips::class)->sendDue())->name('payslips:send')->everyMinute()->withoutOverlapping(15);
 
 // What became of loan money that the gateway sends.
 Schedule::call(fn () => app(GatewayPayouts::class)->askAll())->name('gateway:payouts')->everyTwoMinutes()->withoutOverlapping(15);

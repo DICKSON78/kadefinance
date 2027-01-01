@@ -109,7 +109,9 @@ class StatutoryReturns
         $base = function (PayrollSalary $salary, string $category): float {
             $line = $salary->breakdowns->first(fn ($line) => $line->payhead?->category === $category);
 
-            return $line && $line->payhead->is_percentage && $line->payhead->percentage_value > 0 ? round($line->amount * 100 / $line->payhead->percentage_value, 2) : 0.0;
+            $percent = $line?->payhead->is_percentage ? $line->payhead->percentIn($salary->payroll_month) : 0;
+
+            return $percent > 0 ? round($line->amount * 100 / $percent, 2) : 0.0;
         };
         $name = fn (PayrollSalary $salary): array => [$salary->employee->first_name, $salary->employee->middle_name, $salary->employee->last_name];
 
