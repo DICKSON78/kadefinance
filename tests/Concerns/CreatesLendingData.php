@@ -9,6 +9,8 @@ use App\Models\JournalEntry;
 use App\Models\Loan;
 use App\Models\LoanProduct;
 use App\Models\User;
+use App\Services\ClientProfile;
+use App\Services\LoanLadder;
 use App\Services\LoanPapers;
 use App\Services\MoneyAccounts;
 use App\Services\Stamp;
@@ -22,6 +24,10 @@ trait CreatesLendingData
         ChartOfAccounts::ensureFor($institution->id);
         // Papers are tested in LoanPapersTest; every other loan goes ahead without them.
         InstitutionSetting::setValue($institution->id, LoanPapers::SETTING, '{}');
+        // How complete a profile must be is tested in ClientProfileTest.
+        InstitutionSetting::setValue($institution->id, ClientProfile::SETTING, '0');
+        // First loans and larger ones are tested in LoanLadderTest.
+        InstitutionSetting::setValue($institution->id, LoanLadder::SETTING, json_encode(['repeat' => 'allow', 'first' => 0, 'complete' => 0]));
         // Whether the money is there is tested in MoneyTest.
         InstitutionSetting::setValue($institution->id, MoneyAccounts::SETTING, '0');
         InstitutionSetting::setValue($institution->id, Stamp::SETTING, json_encode(['stamp' => 'letters/stamp.png']));

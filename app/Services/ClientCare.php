@@ -25,6 +25,9 @@ class ClientCare
     /** A loan this far repaid is near enough its end to speak of the next one. */
     private const NEARLY = 0.75;
 
+    /** This part of the installments on time, and the next loan may be larger. */
+    private const ON_TIME = 0.95;
+
     /** After this many days without a new loan a borrower counts as gone. */
     public const GONE_AFTER = 60;
 
@@ -60,15 +63,22 @@ class ClientCare
         return $loans->map(fn (Loan $loan): ?array => $this->offer($loan, $growth))->filter()->sortByDesc('offer')->values()->toBase();
     }
 
-    /** @return ?array{loan: Loan, client: Client, onTime: int, due: int, part: int, offer: float, why: string} */
-    private function offer(Loan $loan, int $growth): ?array
+    /** At the end of the loan, or near it, with nothing left unpaid and installments paid on time: the borrower can carry more. */
+    public function paidWell(Loan $loan): bool
+    {
+        $record = $this->record($loan);
+
+        return $record !== null && $record['share'] >= self::ON_TIME;
+    }
+
+    /** @return ?array{due: int, onTime: int, share: float, part: float} Null when it is too early to say, or the borrower pays badly. */
+    private function record(Loan $loan): ?array
     {
         $rows = $loan->schedules;
         $due = $rows->filter(fn (RepaymentSchedule $row): bool => $row->isFullyPaid() || $row->due_date?->lt(today()));
         $total = (float) $rows->sum(fn (RepaymentSchedule $row): float => $row->principal + $row->interest + $row->fees);
         $part = $total > 0 ? 1 - (float) $rows->sum(fn (RepaymentSchedule $row): float => $row->unpaid()) / $total : 0;
-        $lent = (float) $loan->disbursed_amount;
-        if ($due->isEmpty() || $lent <= 0 || ($loan->status !== 'Paid' && $part < self::NEARLY) || $due->contains(fn (RepaymentSchedule $row): bool => ! $row->isFullyPaid())) {
+        if ($due->isEmpty() || ($loan->status !== 'Paid' && $part < self::NEARLY) || $due->contains(fn (RepaymentSchedule $row): bool => ! $row->isFullyPaid())) {
             return null;
         }
         $late = $due->filter(fn (RepaymentSchedule $row): bool => $row->paid_at !== null && $row->paid_at->copy()->startOfDay()->gt($row->due_date->copy()->addDays(3)));
@@ -76,7 +86,20 @@ class ClientCare
         if ($share < 0.7 || $late->contains(fn (RepaymentSchedule $row): bool => $row->due_date->diffInDays($row->paid_at) > 30)) {
             return null;
         }
-        [$offer, $why] = $share >= 0.95 ? [$lent * (1 + $growth / 100), 'Paid on time'] : [$lent, 'Was late a few times'];
+
+        return ['due' => $due->count(), 'onTime' => $due->count() - $late->count(), 'share' => $share, 'part' => $part];
+    }
+
+    /** @return ?array{loan: Loan, client: Client, onTime: int, due: int, part: int, offer: float, why: string} */
+    private function offer(Loan $loan, int $growth): ?array
+    {
+        $record = $this->record($loan);
+        $rows = $loan->schedules;
+        $lent = (float) $loan->disbursed_amount;
+        if ($record === null || $lent <= 0) {
+            return null;
+        }
+        [$offer, $why] = $record['share'] >= self::ON_TIME ? [$lent * (1 + $growth / 100), 'Paid on time'] : [$lent, 'Was late a few times'];
         $client = $loan->client;
         $installment = (float) $rows->max('total') * LoanPeriods::perMonth($loan->tenor_unit);
         if ((float) $client->monthly_income > 0 && $installment > 0) {
@@ -91,7 +114,7 @@ class ClientCare
         }
         $offer = floor($offer / 10000) * 10000;
 
-        return $offer > 0 && $offer >= (float) $loan->product?->min_amount ? ['loan' => $loan, 'client' => $client, 'onTime' => $due->count() - $late->count(), 'due' => $due->count(), 'part' => (int) round($part * 100), 'offer' => $offer, 'why' => $why] : null;
+        return $offer > 0 && $offer >= (float) $loan->product?->min_amount ? ['loan' => $loan, 'client' => $client, 'onTime' => $record['onTime'], 'due' => $record['due'], 'part' => (int) round($record['part'] * 100), 'offer' => $offer, 'why' => $why] : null;
     }
 
     /** Clients brought by others, whose reward was not paid. @return Builder<Client> */

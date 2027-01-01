@@ -25,7 +25,12 @@
             </div>
         @endforeach
     @endif
-    <nav class="steps-rail" aria-label="Steps of this form"><ol></ol></nav>
+    <div class="steps-side">
+    <nav class="steps-rail" aria-label="Steps of this form">
+        @unless($filled)<div class="steps-progress"><p><b>0%</b> <span></span></p><div role="progressbar" aria-label="How much of the form is filled in" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div></div>@endunless
+        <ol></ol></nav>
+    {{ $under ?? '' }}
+    </div>
     <div class="steps-main">
         <div class="steps-body">{{ $slot }}</div>
         <div class="steps-bar">

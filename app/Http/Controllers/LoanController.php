@@ -29,6 +29,7 @@ use App\Models\Security;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Services\Alerts;
+use App\Services\ClientProfile;
 use App\Services\ClientRefunds;
 use App\Services\CollateralCover;
 use App\Services\Currencies;
@@ -45,6 +46,7 @@ use App\Services\LoanApplications;
 use App\Services\LoanCare;
 use App\Services\LoanCover;
 use App\Services\LoanDecisions;
+use App\Services\LoanLadder;
 use App\Services\LoanOffers;
 use App\Services\LoanPapers;
 use App\Services\LoanPayouts;
@@ -272,15 +274,17 @@ class LoanController extends Controller
     {
         $ids = $clients->pluck('id');
         $running = Loan::whereIn('client_id', $ids)->whereIn('status', ['Disbursed', 'Active'])->withSum('schedules as owed', 'balance')->get(['id', 'client_id', 'loan_no'])->groupBy('client_id');
-        $papers = Document::where('documentable_type', (new Client)->getMorphClass())->whereIn('documentable_id', $ids)->whereIn('type', Document::AT_REGISTRATION)->get()
+        $papers = Document::where('documentable_type', (new Client)->getMorphClass())->whereIn('documentable_id', $ids)->get()
             ->filter(fn (Document $document) => $document->counts())->groupBy('documentable_id');
-        $clients->loadMissing('groups:id');
+        $clients->loadMissing(['groups:id', 'loans.schedules', 'savingsAccounts']);
 
         return $clients->mapWithKeys(fn (Client $client) => [$client->id => [
             'id' => (string) $client->id, 'name' => $client->full_name, 'no' => $client->client_no,
             'income' => (float) $client->monthly_income ?: '', 'expenses' => (float) $client->monthly_expenses ?: '', 'sector' => (string) $client->sector_id,
             'phone' => $client->phone, 'photo' => $client->photoUrl(), 'bank' => trim($client->bank_name.' '.$client->bank_account_no), 'network' => MoneyPlaces::networkOf($client->phone), 'bankCode' => MoneyPlaces::bankCalled($client->bank_name), 'bankAccount' => $client->bank_account_no, 'name' => $client->full_name, 'work' => implode(', ', array_filter([$client->occupation, $client->employer])),
-            'papers' => $papers->get($client->id, collect())->pluck('type')->unique()->values(),
+            'papers' => $papers->get($client->id, collect())->pluck('type')->intersect(Document::AT_REGISTRATION)->unique()->values(),
+            'profile' => app(ClientProfile::class)->parts($client, $papers->get($client->id, collect())), 'editUrl' => route('clients.edit', $client), 'step' => app(LoanLadder::class)->of($client),
+            'open' => app(LoanLadder::class)->open($client)->map(fn (Loan $open) => ['id' => (string) $open->id, 'no' => $open->loan_no, 'product' => (string) $open->product_id])->values(),
             'loans' => $running->get($client->id, collect())->map(fn (Loan $open) => ['id' => (string) $open->id, 'label' => $open->loan_no.', TZS '.number_format((float) $open->owed).' left'])->values(),
             'groups' => $client->groups->pluck('id')->map(fn ($id) => (string) $id)->values(),
         ]]);
@@ -292,7 +296,7 @@ class LoanController extends Controller
         $institution && app(RateSource::class)->ready($institution);
 
         return view('loans.form', [
-            'loan' => $loan, 'lead' => $lead, 'rates' => $institution ? Currencies::rates($institution) : [],
+            'loan' => $loan, 'lead' => $lead, 'profileNeeded' => $institution ? ClientProfile::needed((int) $institution) : 0, 'ladder' => LoanLadder::settings((int) $institution), 'rates' => $institution ? Currencies::rates($institution) : [],
             'vendors' => Vendor::where('for_loans', true)->where('is_active', true)->when($loan->exists, fn ($query) => $query->orWhere('id', $loan->vendor_id))->orderBy('name')->get(),
             'originators' => Originator::where('is_active', true)->when($loan->exists, fn ($query) => $query->orWhere('id', $loan->originator_id))->orderBy('name')->get(['id', 'name']),
             'borrowers' => $this->borrowerFacts(Client::whereKey(old('client_id', $loan->client_id))->get()),
@@ -427,6 +431,16 @@ class LoanController extends Controller
         $client = Client::findOrFail($data['client_id']);
         $this->applications->ensureWithinProduct($product, (float) $data['applied_amount'], (int) $data['tenor']);
         $this->applications->ensureMayBorrow($client);
+        // What comes with this form is part of the profile too.
+        $given = [
+            'photo' => $request->hasFile('photo'), 'id_picture' => $request->hasFile('client_papers.id_front') && $request->user()->can('clients.manage'),
+            'income' => (float) ($data['monthly_income'] ?? 0) > 0, 'work' => filled($data['sector_id'] ?? null),
+        ];
+        app(ClientProfile::class)->ensureEnough($client, $given);
+        $asked = (new Loan)->forceFill(['product_id' => $product->id, 'refinances_loan_id' => $data['refinances_loan_id'] ?? null])->setRelation('client', $client);
+        if ($problem = app(LoanLadder::class)->whyNot($asked, (float) $data['applied_amount'], app(ClientProfile::class)->of($client, $given)['percent'])) {
+            throw ValidationException::withMessages(['client_id' => $problem]);
+        }
         if ($stop = $this->waitsForForms('loan.apply', $client, productId: $product->id)) {
             return $stop->withInput();
         }
@@ -606,6 +620,7 @@ class LoanController extends Controller
         return [
             'notes' => $isWaiting ? app(DecisionRules::class)->about($loan, $amount)['note'] : [],
             'problems' => $isWaiting ? app(LendingLimits::class)->problems($loan, $amount) : [],
+            'stops' => $loan->status === 'Pending' && $loan->client ? array_filter([app(ClientProfile::class)->whyNot($loan->client), app(LoanLadder::class)->whyNot($loan, $amount)]) : [],
             'held' => $cover->items($loan), 'cover' => $cover, 'covered' => $cover->cover($loan), 'coverNeeded' => $isRunning || $isWaiting ? $cover->required($loan, $amount) : 0.0,
             'shortfall' => CollateralShortfall::where('loan_id', $loan->id)->whereNull('cured_on')->first(),
             'otherItems' => $isRunning || $isWaiting ? Collateral::with('type', 'loan')->where('status', 'Active')->where('loan_id', '!=', $loan->id)->whereHas('loan', fn ($query) => $query->where('client_id', $loan->client_id))->get() : collect(),

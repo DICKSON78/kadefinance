@@ -16,6 +16,7 @@
     @csrf
     @method('PUT')
     <x-steps save="Save changes" filled>
+        <x-slot:under>@include('clients._profile_donut')</x-slot:under>
         @include('clients._form', ['client' => $client])
     </x-steps>
 </form>

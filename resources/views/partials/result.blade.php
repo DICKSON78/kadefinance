@@ -51,14 +51,19 @@
         if (stay) { kfResultTimer = setTimeout(kfResultClose, stay); }
         document.getElementById('kf-result-ok').focus({ preventScroll: true });
     }
-    function showResult(message, kind = 'success') {
+    // `message` may be a list. `link` is one more button, to where it can be put right.
+    function showResult(message, kind = 'success', { title = null, link = null } = {}) {
+        const lines = [message].flat(), box = document.getElementById('kf-result-message'), ok = document.getElementById('kf-result-ok');
+        const make = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
         kfMark(document.getElementById('kf-result-mark'), kind);
-        document.getElementById('kf-result-title').textContent = KF_TITLES[kind] || KF_TITLES.info;
-        const line = document.createElement('p');
-        line.textContent = message;
-        document.getElementById('kf-result-message').replaceChildren(line);
+        document.getElementById('kf-result-title').textContent = title || KF_TITLES[kind] || KF_TITLES.info;
+        const list = lines.length > 1 ? document.createElement('ul') : make('p', lines[0]);
+        if (lines.length > 1) { list.append(...lines.map(line => make('li', line))); }
+        box.replaceChildren(list);
+        ok.parentElement.querySelectorAll('.kade-btn:not(#kf-result-ok)').forEach(button => button.remove());
+        if (link) { ok.before(Object.assign(make('a', link.text), { href: link.url, className: 'kade-btn kade-btn-outline' })); }
         kfResult.classList.remove('hidden');
-        kfResultCount(kind, message.length);
+        kfResultCount(kind, lines.join(' ').length);
     }
     document.getElementById('kf-result-ok').addEventListener('click', kfResultClose);
     kfResult.addEventListener('click', (event) => { if (event.target === kfResult) { event.stopPropagation(); kfResultClose(); } });

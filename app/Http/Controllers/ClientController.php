@@ -11,9 +11,11 @@ use App\Models\LetterTemplate;
 use App\Models\Loan;
 use App\Models\Survey;
 use App\Services\Campaigns;
+use App\Services\ClientProfile;
 use App\Services\ClientStatement;
 use App\Services\CreditBureau;
 use App\Services\IdentityRegister;
+use App\Services\LoanLadder;
 use App\Services\Mailings;
 use App\Services\PdfPaper;
 use App\Services\RecordKeeper;
@@ -64,7 +66,7 @@ class ClientController extends Controller
     {
         $lead = Lead::open()->whereNull('client_id')->find($request->integer('lead'));
 
-        return view('clients.create', ['client' => new Client($lead?->only(['first_name', 'last_name', 'phone', 'email', 'branch_id']) ?? []), 'lead' => $lead]);
+        return view('clients.create', ['client' => new Client($lead?->only(['first_name', 'last_name', 'phone', 'email', 'branch_id']) ?? []), 'lead' => $lead, 'parts' => app(ClientProfile::class)->parts(new Client, collect()), 'needed' => ClientProfile::needed((int) Tenant::currentId())]);
     }
 
     public function store(Request $request)
@@ -136,7 +138,17 @@ class ClientController extends Controller
         $daysLate = (int) $client->loans->max(fn (Loan $loan) => $loan->daysOverdue());
         $surveys = Survey::where('is_active', true)->orderBy('name')->get()->filter(fn (Survey $survey) => $survey->isOpen());
 
-        return view('clients.show', compact('client', 'totalLoans', 'outstanding', 'daysLate', 'surveys') + ['groupDebts' => $client->vicobaDebts(), 'letterTemplates' => LetterTemplate::where('is_active', true)->where('about', 'client')->orderBy('name')->get(['id', 'name']), 'clientCharges' => Charge::where('is_active', true)->where('module', 'client')->orderBy('name')->get(), 'registerConnected' => IdentityRegister::isConnected((int) $client->institution_id), 'bureauConnected' => CreditBureau::isConnected((int) $client->institution_id)]);
+        return view('clients.show', compact('client', 'totalLoans', 'outstanding', 'daysLate', 'surveys') + ['profile' => app(ClientProfile::class)->of($client), 'nextLoan' => $this->nextLoan($client), 'groupDebts' => $client->vicobaDebts(), 'letterTemplates' => LetterTemplate::where('is_active', true)->where('about', 'client')->orderBy('name')->get(['id', 'name']), 'clientCharges' => Charge::where('is_active', true)->where('module', 'client')->orderBy('name')->get(), 'registerConnected' => IdentityRegister::isConnected((int) $client->institution_id), 'bureauConnected' => CreditBureau::isConnected((int) $client->institution_id)]);
+    }
+
+    /** The most this client may get now, in words for the banner. */
+    private function nextLoan(Client $client): ?string
+    {
+        $step = app(LoanLadder::class)->of($client);
+        $isComplete = app(ClientProfile::class)->of($client)['percent'] >= LoanLadder::settings((int) $client->institution_id)['complete'];
+        $most = $isComplete ? $step['raised'] : $step['steady'];
+
+        return $most === null || $client->died_on ? null : ($step['new'] ? 'First loan' : 'Next loan').' up to TZS '.number_format($most);
     }
 
     /** Every movement between two dates, on the screen or as a PDF. */
@@ -164,7 +176,7 @@ class ClientController extends Controller
 
     public function edit(Client $client)
     {
-        return view('clients.edit', ['client' => $client->load('documents')]);
+        return view('clients.edit', ['client' => $client->load('documents'), 'parts' => app(ClientProfile::class)->parts($client), 'needed' => ClientProfile::needed((int) $client->institution_id)]);
     }
 
     public function update(Request $request, Client $client)

@@ -26,7 +26,7 @@
             <a href="{{ route('loans.index') }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-left"></i> Back</a>
             <div class="flex flex-wrap items-center gap-2">
         @if($loan->status === 'Pending' && auth()->user()->can('loans.approve', $loan))
-            @unless($signing)<button type="button" onclick="openModal('approveModal')" class="kade-btn kade-btn-primary"><i class="ph ph-check"></i> Approve</button>@endunless
+            @unless($signing)<button type="button" onclick="{{ $stops ? "document.dispatchEvent(new Event('loan-stopped'))" : "openModal('approveModal')" }}" class="kade-btn kade-btn-primary"><i class="ph ph-check"></i> Approve</button>@endunless
             <button onclick="openModal('rejectModal')" class="kade-btn kade-btn-danger">
                 <i class="ph ph-x"></i> Reject
             </button>
@@ -98,7 +98,7 @@
         @if($shortfall)
             <div class="notice notice-danger mb-4"><span><strong>The collateral is worth too little.</strong> TZS {{ number_format($shortfall->amount) }} is missing, to be made good by {{ $shortfall->cure_by->format('d M Y') }}.</span></div>
         @endif
-        @includeWhen($signing, 'signings._steps', ['state' => $signing, 'what' => $loan->loan_no.', '.$loan->client?->full_name.', TZS '.number_format((float) ($loan->approved_amount ?? $loan->applied_amount)), 'askNote' => $problems !== [] || ((float) $loan->product?->max_installment_share > 0 && ($loan->installmentShare() === null || $loan->installmentShare() > (float) $loan->product->max_installment_share))])
+        @includeWhen($signing, 'signings._steps', ['state' => $signing, 'stopped' => $stops ? 'loan-stopped' : null, 'what' => $loan->loan_no.', '.$loan->client?->full_name.', TZS '.number_format((float) ($loan->approved_amount ?? $loan->applied_amount)), 'askNote' => $problems !== [] || ((float) $loan->product?->max_installment_share > 0 && ($loan->installmentShare() === null || $loan->installmentShare() > (float) $loan->product->max_installment_share))])
         @if($offer?->is_agreed)
             <div class="notice notice-info mb-4"><span><strong>{{ $offer->client?->full_name }} agreed to the terms</strong> on the client page on {{ $offer->answered_at->format('d M Y, H:i') }}. Number {{ $offer->code }}.@unless($offer->isUntouched()) <strong>This record was changed after that.</strong>@endunless</span></div>
         @elseif($offer)
@@ -457,6 +457,14 @@
 </x-modal>
 @endif
 
+@if($stops)
+@push('scripts')
+<script>
+    // Said when somebody wants to approve, not before.
+    document.addEventListener('loan-stopped', () => showResult(@js(array_values($stops)), 'error', { title: 'This loan cannot be approved yet', @can('clients.manage') link: { text: 'Open the profile', url: @js(route('clients.edit', $loan->client_id)) } @endcan }));
+</script>
+@endpush
+@endif
 @if(in_array($loan->status, ['Pending']) && auth()->user()->can('loans.approve', $loan))
 @php
     $share = $loan->installmentShare();

@@ -10,12 +10,12 @@
         ->mapWithKeys(fn ($field) => [$field => (string) old($field, $loan->$field)])->put('amount', (string) old('applied_amount', $loan->applied_amount ? (float) $loan->applied_amount : ''));
     $productFacts = $products->mapWithKeys(fn ($product) => [$product->id => [
         'min' => (float) $product->min_amount, 'max' => (float) $product->max_amount, 'shortest' => max(1, (int) $product->min_duration), 'longest' => (int) $product->max_duration,
-        'insurance' => (float) $product->insurance_pct, 'unit' => $product->duration_unit ?? 'months', 'guarantors' => (int) $product->requires_guarantors, 'collateral' => (bool) $product->requires_collateral, 'gives' => $product->gives ?? 'Any', 'currency' => $product->currency ?? 'TZS', 'fx' => (float) ($rates[$product->currency] ?? 1), 'sales' => $product->is_from_sales ? (float) $product->sales_share : 0,
+        'insurance' => (float) $product->insurance_pct, 'unit' => $product->duration_unit ?? 'months', 'guarantors' => (int) $product->requires_guarantors, 'collateral' => (bool) $product->requires_collateral, 'gives' => $product->gives ?? 'Any', 'currency' => $product->currency ?? 'TZS', 'fx' => (float) ($rates[$product->currency] ?? 1), 'steps' => filled($product->cycle_limits), 'sales' => $product->is_from_sales ? (float) $product->sales_share : 0,
     ]]);
 @endphp
 <x-page-head :title="$isNew ? 'Apply for loan' : 'Edit application'" :subtitle="$isNew ? null : e($loan->loan_no.', '.$loan->client?->full_name)" :backUrl="$isNew ? route('loans.index') : route('loans.show', $loan)" />
 
-<form method="POST" action="{{ $isNew ? route('loans.store') : route('loans.update', $loan) }}" enctype="multipart/form-data" x-data="loanApplication()" @submit="checkFiles($event)" class="grid lg:grid-cols-3 gap-4 items-start">
+<form method="POST" action="{{ $isNew ? route('loans.store') : route('loans.update', $loan) }}" enctype="multipart/form-data" x-data="loanApplication()" @submit="checkFiles($event)" @change.debounce.100ms="readGiven()" @click.debounce.100ms="readGiven()" @focus.window="refreshClient()" class="grid lg:grid-cols-3 gap-4 items-start">
     @csrf
     @unless($isNew) @method('PUT') @endunless
     @if($lead)<input type="hidden" name="lead_id" value="{{ $lead->id }}">@endif
@@ -103,7 +103,7 @@
                     <p class="text-red-700 text-sm" x-show="Number(form.amount) > worth() && worth() > 0">The loan cannot be more than the price of the goods.</p>
                     <p class="form-help" x-show="schedule && worth() > 0 && Number(form.amount) <= worth()" x-text="'We pay the seller TZS ' + money(schedule?.net_disbursement) + '. The borrower pays them TZS ' + money(worth() - (schedule?.net_disbursement ?? 0)) + '.'"></p>
                 </div></template>
-                <div x-show="foreign" x-cloak><label class="form-label" for="fx_amount">Amount (<span x-text="product.currency"></span>)</label><x-form.input type="number" id="fx_amount" min="0" step="any" x-model="fxAmount" @input.debounce.400ms="fromForeign()" /><p class="form-help" x-text="'1 ' + product.currency + ' = TZS ' + product.fx.toLocaleString() + '. This amount stays; the shillings follow the rate.'"></p></div>
+                <div x-show="foreign" x-cloak><label class="form-label" for="fx_amount">Amount (<span x-text="product.currency"></span>)</label><x-form.input type="number" id="fx_amount" min="0" step="any" x-model="fxAmount" @input.debounce.400ms="fromForeign()" /><p class="form-help" x-text="'1 ' + product.currency + ' = TZS ' + (product.fx ?? 1).toLocaleString() + '. This amount stays; the shillings follow the rate.'"></p></div>
                 <x-field label="Amount (TZS)" name="applied_amount" required :error="$errors->first('applied_amount')"><x-form.input type="number" id="applied_amount" name="applied_amount" min="1000" step="any" x-model="form.amount" @input.debounce.400ms="toForeign(); preview()" required /></x-field>
                 <div x-show="product.sales" x-cloak><x-field label="Sales in a month (TZS)" name="expected_sales" required :error="$errors->first('expected_sales')"><x-form.input type="number" id="expected_sales" name="expected_sales" min="1" step="any" x-model="form.expected_sales" @input.debounce.400ms="preview()" ::required="!! product.sales" ::disabled="! product.sales" /></x-field><p class="form-help" x-text="product.sales + '% of the sales repays the loan' + (schedule ? ', in ' + schedule.rows.length + ' installments.' : '.')"></p></div>
                 <div x-show="! product.sales"><label class="form-label" for="tenor">Tenure (<span x-text="product.unit ?? 'months'"></span>) <span class="req">*</span></label><x-form.input type="number" id="tenor" name="tenor" min="1" x-model="form.tenor" @input.debounce.400ms="preview()" ::required="! product.sales" ::disabled="!! product.sales" />@error('tenor')<p class="form-error">{{ $message }}</p>@enderror</div>
@@ -208,6 +208,20 @@
     </div>
 
     <aside class="space-y-4 lg:sticky lg:top-24">
+        @if($isNew)
+        <section class="card" x-show="form.client_id" x-cloak>
+            <div class="card-header"><h2 class="font-semibold">Profile of the borrower</h2></div>
+            <div class="card-body profile-gap is-side" :class="profileEnough && 'is-enough'">
+                <div><p><b x-text="profilePercent + '%'"></b> <span x-text="profileEnough ? 'Complete enough for a loan' : 'A loan needs ' + profileNeeded + '%'"></span></p>
+                    <div class="profile-line" role="progressbar" aria-label="Profile of the borrower" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="profilePercent"><i :style="`width:${profilePercent}%`"></i></div></div>
+                <ul><template x-for="part in profile" :key="part.key"><li x-show="! part.done"><i class="ph ph-circle-dashed" aria-hidden="true"></i> <span x-text="part.label"></span></li></template></ul>
+                <div class="rounded-lg bg-[#F4F5FB] px-3 py-2.5 text-sm" x-show="most !== null"><p class="flex flex-wrap justify-between gap-x-3"><span class="text-gray-600">May get up to</span><strong class="tabular-nums" x-text="'TZS ' + money(most)"></strong></p><p class="form-help" x-text="stepWords"></p></div>
+                <p class="rounded-lg px-3 py-2 text-sm bg-red-50 text-red-800" x-show="profileEnough && stopped" x-text="stopped"></p>
+                <p class="rounded-lg px-3 py-2 text-sm bg-amber-50 text-amber-900" x-show="! stopped && most !== null && ! product.steps && Number(form.amount) > most">Above the step. Only a director can approve it, with a reason.</p>
+                @can('clients.manage')<a :href="client.editUrl" target="_blank" class="kade-btn kade-btn-outline kade-btn-sm" x-show="profilePercent < 100"><i class="ph ph-pencil-simple"></i> Complete the profile</a>@endcan
+            </div>
+        </section>
+        @endif
         <section class="card">
             <div class="card-header"><h2 class="font-semibold">Summary</h2></div>
             <div class="card-body text-sm space-y-2.5">
@@ -265,6 +279,53 @@
 
             clients: @js((object) $borrowers->all()), search: '', found: [], finding: false, looking: false,
             get client() { return this.clients[this.form.client_id] ?? {}; },
+
+            // How much this borrower may get: the same rules as app/Services/LoanLadder.php.
+            ladder: @js($ladder),
+            get isComplete() { return this.profilePercent >= this.ladder.complete; },
+            get most() {
+                const step = this.client.step;
+                if (! step) { return null; }
+                const most = this.isComplete ? step.raised : step.steady;
+                return most === null ? null : Number(step.new ? Math.max(most, this.product.min || 0) : most);
+            },
+            get stepWords() {
+                const step = this.client.step;
+                if (! step || this.most === null) { return ''; }
+                if (step.new) { return this.isComplete ? 'A new borrower starts here and climbs by paying on time.' : 'A new borrower starts here. A complete profile raises it.'; }
+                if (! this.isComplete) { return 'The same as before. A larger loan needs a profile of ' + this.ladder.complete + '%.'; }
+                return step.paysWell ? 'One step up, because the last loan was repaid on time.' : 'The same as before, until a loan is repaid on time.';
+            },
+            // Why it cannot be given at all; anything else is for the director to decide.
+            get stopped() {
+                const step = this.client.step;
+                if (! step) { return null; }
+                if (! this.profileEnough) { return `The profile of ${this.client.name} is ${this.profilePercent}% complete. A loan needs ${this.profileNeeded}%. Still missing: ${this.profile.filter(part => ! part.done).map(part => part.label).join(', ')}.`; }
+                const open = (this.client.open ?? []).find(one => one.id !== String(this.form.refinances_loan_id) && (this.ladder.repeat === 'any' || (this.ladder.repeat === 'product' && one.product === String(this.form.product_id))));
+                if (open) { return `${this.client.name} already has loan ${open.no}${this.ladder.repeat === 'product' ? ' of this kind' : ''}. Finish it first, or clear it with the new loan.`; }
+                return ! step.new && ! this.isComplete && Number(this.form.amount) > step.last ? `A larger loan needs a profile of ${this.ladder.complete}%. ${this.client.name} may get TZS ${this.money(step.last)} at most, as before.` : null;
+            },
+            // What is on file, and what this form adds to it.
+            given: {}, profileNeeded: {{ $profileNeeded }}, mayFile: @js(auth()->user()->can('clients.manage')),
+            get profile() {
+                const given = { ...this.given, income: Number(this.form.monthly_income) > 0, work: Boolean(this.form.sector_id) };
+                return Object.entries(this.client.profile ?? {}).map(([key, part]) => ({ key, label: part.label, done: part.done || Boolean(given[key]) }));
+            },
+            get profilePercent() { return this.profile.length ? Math.floor(this.profile.filter(part => part.done).length / this.profile.length * 100) : 0; },
+            get profileEnough() { return this.profilePercent >= this.profileNeeded; },
+            readGiven() {
+                const has = name => Boolean(this.$root.querySelector(`input[type=file][name="${name}"]`)?.files.length);
+                this.given = { photo: has('photo'), id_picture: this.mayFile && has('client_papers[id_front]') };
+            },
+            // Back from completing the profile in another tab: read it again.
+            async refreshClient() {
+                const id = this.form.client_id;
+                if (! this.client.profile || this.profilePercent === 100) { return; }
+                try {
+                    const [fresh] = await (await fetch('{{ route('loans.borrowers') }}?' + new URLSearchParams({ id }), { headers: { Accept: 'application/json' } })).json();
+                    if (fresh) { this.clients[id] = fresh; }
+                } catch (error) { console.error(error); }
+            },
 
             async find() {
                 const text = this.search === this.label(this.client) ? '' : this.search.trim();
@@ -359,6 +420,12 @@
             },
 
             checkFiles(event) {
+                this.readGiven();
+                if (@js($isNew) && this.stopped) {
+                    event.preventDefault();
+                    showResult(this.stopped, 'error', { title: 'This loan cannot be asked for yet' });
+                    return;
+                }
                 const files = [...event.target.querySelectorAll('input[type=file]')].flatMap(input => [...input.files]);
                 const big = files.find(file => file.size > limit.file);
                 const total = files.reduce((sum, file) => sum + file.size, 0);

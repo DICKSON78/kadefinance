@@ -28,7 +28,15 @@
 
 <!-- Status hero -->
 <x-hero :of="$client" :title="$client->full_name" :over="$client->occupation ?? 'Client'" :status="$client->died_on ? 'Died' : ($client->is_active ? 'Active' : 'Inactive')" :tone="$client->is_active ? 'green' : 'gray'"
-    :facts="[['ph-hash', $client->client_no], ['ph-phone', $client->phone.($client->phone2 ? ' / '.$client->phone2 : '')], ['ph-envelope-simple', $client->email], ['ph-map-pin', implode(', ', array_filter([$client->region?->name, $client->district?->name]))]]" />
+    :facts="[['ph-hash', $client->client_no], ['ph-phone', $client->phone.($client->phone2 ? ' / '.$client->phone2 : '')], ['ph-envelope-simple', $client->email], ['ph-map-pin', implode(', ', array_filter([$client->region?->name, $client->district?->name]))], ['ph-hand-coins', $nextLoan]]" :profile="$client->died_on ? null : $profile" />
+
+@if(! $client->died_on && $profile['missing'])
+<section class="card profile-gap mb-4">
+    <p class="font-semibold">Missing in the profile</p>
+    <ul>@foreach($profile['missing'] as $part)<li><i class="ph ph-circle-dashed" aria-hidden="true"></i> {{ $part }}</li>@endforeach</ul>
+    @can('clients.manage')<a href="{{ route('clients.edit', $client) }}" class="kade-btn kade-btn-primary kade-btn-sm"><i class="ph ph-pencil-simple"></i> Complete the profile</a>@endcan
+</section>
+@endif
 
 @if($client->died_on)<div class="notice notice-warning mb-4"><i class="ph ph-flower-lotus"></i><span>This client died on {{ $client->died_on->format('d M Y') }}. @can('savings.view')<a class="font-semibold underline" href="{{ route('savings.estate', $client) }}">Open the estate</a>@endcan</span></div>@endif
 @if(! $client->died_on && auth()->user()->can('savings.waive'))

@@ -119,6 +119,10 @@ class LendingLimits
             $problems[] = 'This is loan number '.$number.' of the borrower. It may be '.$money((float) $steps[$number - 1]).' at most.';
         }
 
+        if ($step = app(LoanLadder::class)->caution($loan, $amount)) {
+            $problems[] = $step;
+        }
+
         if ((float) $loan->min_cover > 0 && ($gap = $this->cover->gap($loan, $amount)) > 0) {
             $problems[] = 'The collateral counts for '.$money($this->cover->cover($loan)).', and '.$money($this->cover->required($loan, $amount)).' is needed. '.$money($gap).' is missing.';
         }

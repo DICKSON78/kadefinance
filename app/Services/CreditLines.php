@@ -77,6 +77,9 @@ class CreditLines
                 throw new \DomainException($problem);
             }
             $this->applications->ensureWithinProduct($line->product, $amount, $tenor);
+            if ($problem = app(ClientProfile::class)->whyNot($line->client)) {
+                throw new \DomainException($problem);
+            }
             $loan = $this->applications->open($line->product, $line->client, $amount, $tenor, ['credit_line_id' => $line->id, 'purpose' => $purpose ?? $line->purpose, 'client_type' => 'individual', 'branch_id' => $line->branch_id, 'loan_officer_id' => $user->id], $user->id);
 
             // What the borrower put up for the line stands behind every part of it.

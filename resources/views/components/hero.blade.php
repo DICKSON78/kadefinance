@@ -1,6 +1,6 @@
 {{-- The banner of one record. A person shows their picture; anything else shows an icon or its first letters.
      Facts are [icon, text]; an empty text is left out. --}}
-@props(['of' => null, 'icon' => null, 'letters' => null, 'title', 'over' => null, 'facts' => [], 'status' => null, 'tone' => 'gray', 'level' => 2])
+@props(['of' => null, 'icon' => null, 'letters' => null, 'title', 'over' => null, 'facts' => [], 'status' => null, 'tone' => 'gray', 'level' => 2, 'profile' => null])
 
 @php
     $person = \App\Support\Person::behind($of);
@@ -21,6 +21,9 @@
             <div class="flex items-center gap-2.5"><h{{ $level }} class="hero-title min-w-0">{{ $title }}</h{{ $level }}>@if($isMe)<button type="button" class="hero-change" data-audit onclick="openModal('myDetails')" title="Edit your details" aria-label="Edit your details"><i class="ph ph-pencil-simple"></i></button>@endif </div>
             <div class="hero-meta">@foreach($facts as [$mark, $text])@if(filled($text))<span><i class="ph {{ $mark }}"></i> {{ $text }}</span>@endif @endforeach</div>
         </div>
+        @if($profile)<div class="hero-profile {{ $profile['enough'] ? 'is-enough' : '' }}"><p><span>Profile</span> <b>{{ $profile['percent'] }}%</b></p>
+            <div class="profile-line" role="progressbar" aria-label="Profile" aria-valuenow="{{ $profile['percent'] }}" aria-valuemin="0" aria-valuemax="100"><i style="width:{{ $profile['percent'] }}%"></i></div>
+            <p class="hero-profile-note">{{ $profile['percent'] === 100 ? 'Everything is filled in' : ($profile['enough'] ? 'Enough for a loan' : 'A loan needs '.$profile['needed'].'%') }}</p></div>@endif
         <div class="hero-actions flex flex-wrap items-center gap-2">{{ $slot }}@if($status)<span class="badge badge-{{ $tone }}">{{ $status }}</span>@endif</div>
     </div>
 </div>

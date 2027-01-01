@@ -9,6 +9,7 @@ function start(root) {
     const body = root.querySelector('.steps-body');
     const list = root.querySelector('.steps-rail ol');
     const [back, next, count, draft] = ['[data-steps-back]', '[data-steps-next]', '.steps-count', '[data-steps-draft]'].map(one => root.querySelector(one));
+    const progress = root.querySelector('.steps-progress');
     const errors = JSON.parse(root.dataset.errors).map(inputName);
     const sent = JSON.parse(root.dataset.sent);
     const changed = new WeakSet();
@@ -54,6 +55,32 @@ function start(root) {
         return [panel.querySelector('[required]') ? 'Filled in' : 'Optional', ''];
     }
 
+    /** How much of a step is done, from 0 to 1. What came filled in by itself counts once somebody was there. */
+    function share(panel) {
+        if (! changed.has(panel) && (! visited.has(panel) || panel === now)) { return 0; }
+        const asked = fields(panel).filter((field, i, every) => field.required && field.willValidate && (field.type !== 'radio' || every.findIndex(one => one.name === field.name) === i)).length;
+        const need = missing(panel).length;
+        const part = need ? Math.max(0, asked - need) / Math.max(asked, need) : 1;
+
+        return wrong.has(panel) ? part / 2 : part;
+    }
+
+    // Every step weighs the same, so the figure and the marks on the steps say one thing.
+    function measure(steps) {
+        if (! progress) { return; }
+        const shares = steps.map(share);
+        const need = steps.reduce((sum, panel) => sum + missing(panel).length, 0);
+        const check = steps.filter(panel => wrong.has(panel)).length;
+        const left = shares.filter(one => one < 1).length;
+        const done = shares.reduce((sum, one) => sum + one, 0) / steps.length * 100;
+        const percent = left ? Math.min(99, Math.floor(done)) : 100;
+        progress.classList.toggle('is-full', percent === 100);
+        progress.querySelector('b').textContent = `${percent}%`;
+        progress.querySelector('span').textContent = check ? `${check} ${check === 1 ? 'step' : 'steps'} to check` : need ? `${need} needed ${need === 1 ? 'field' : 'fields'} left` : left ? `Ready to send, ${left} ${left === 1 ? 'step' : 'steps'} not opened` : 'Everything is filled in';
+        progress.querySelector('i').style.width = `${percent}%`;
+        progress.querySelector('[role=progressbar]').setAttribute('aria-valuenow', percent);
+    }
+
     function draw() {
         const steps = panels();
         if (! steps.length) { return; }
@@ -86,6 +113,7 @@ function start(root) {
         back.disabled = place === 0;
         next.hidden = place === steps.length - 1;
         count.textContent = `Step ${place + 1} of ${steps.length}`;
+        measure(steps);
         root.classList.add('is-ready');
     }
 
@@ -179,7 +207,8 @@ function start(root) {
 
     let waiting = null;
     new MutationObserver(() => { clearTimeout(waiting); waiting = setTimeout(draw, 30); })
-        .observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'required', 'disabled'] });
+        .observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'required', 'disabled', 'data-note'] });
+    body.addEventListener('step-open', event => { const panel = panelOf(event.target); if (panel) { open(panel); } });
     window.addEventListener('hashchange', () => { const panel = panels().find(one => `#${slug(one)}` === location.hash); if (panel) { open(panel, false); } });
 }
 

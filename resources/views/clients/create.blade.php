@@ -16,6 +16,7 @@
     @csrf
     @if($lead)<input type="hidden" name="lead_id" value="{{ $lead->id }}">@endif
     <x-steps save="Save client" drafts>
+        <x-slot:under>@include('clients._profile_donut')</x-slot:under>
         @include('clients._form', ['client' => $client])
     </x-steps>
 </form>

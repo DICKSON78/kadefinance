@@ -12,7 +12,7 @@
         @else Waits for {{ implode(' or ', array_slice($state['waitsFor'], 0, 3)) }}{{ count($state['waitsFor']) > 3 ? ' and others' : '' }}@endif</p></div>
         <div class="flex flex-wrap gap-2">
             @if($state['mayReturn'])<button type="button" class="kade-btn kade-btn-outline" onclick="openModal('back{{ $key }}')"><i class="ph ph-arrow-u-up-left"></i> Send back</button>@endif
-            @if($state['mine'])<button type="button" class="kade-btn kade-btn-primary" onclick="openModal('{{ $ink ? 'sign'.$key : 'mySignature' }}')"><i class="ph ph-signature"></i> {{ $ink ? 'Sign' : 'Put in my signature' }}</button>@endif
+            @if($state['mine'])<button type="button" class="kade-btn kade-btn-primary" onclick="{{ ($stopped ?? null) ? "document.dispatchEvent(new Event('".$stopped."'))" : "openModal('".($ink ? 'sign'.$key : 'mySignature')."')" }}"><i class="ph ph-signature"></i> {{ $ink ? 'Sign' : 'Put in my signature' }}</button>@endif
         </div></div>
     <ol class="sign-steps" style="--steps:{{ count($state['steps']) }}">
         @foreach($state['steps'] as $at => $step)

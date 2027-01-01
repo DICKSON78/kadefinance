@@ -71,6 +71,12 @@ class LoanDecisions
     /** Too much debt, too little collateral or savings behind it: a director may go on, in writing. */
     private function ensureWithinLimits(Loan $loan, float $amount, User $user, ?string $note): void
     {
+        if ($loan->client && $problem = app(ClientProfile::class)->whyNot($loan->client)) {
+            throw new \DomainException($problem);
+        }
+        if ($problem = app(LoanLadder::class)->whyNot($loan, $amount)) {
+            throw new \DomainException($problem);
+        }
         if ($refused = $this->limits->refusals($loan, $amount)) {
             throw new \DomainException('Your rules refuse this loan. '.implode(' ', $refused));
         }
