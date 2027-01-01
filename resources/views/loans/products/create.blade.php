@@ -1,6 +1,7 @@
 @extends('layouts.app')
 @section('title', (isset($editing) ? 'Edit' : 'Add') . ' Loan Product - FedhaDesk')
 @section('content')
+@php $wasFlat = $product->exists && $product->interest_method === 'flat'; @endphp
 <x-page-head icon="ph-package" title="{{ isset($editing) ? 'Edit Product' : 'Add Loan Product' }}" subtitle="{{ $product->name ?? 'New product' }}">
     <x-slot:actions>
         <a href="{{ route('loans.products') }}" class="kade-btn kade-btn-outline">
@@ -36,10 +37,10 @@
                         <x-form.textarea name="description" rows="2">{{ old('description', $product->description) }}</x-form.textarea>
                     </x-field>
                 </div>
-                <x-field label="Interest Method" name="interest_method" required>
+                <x-field label="Interest Method" name="interest_method" required :hint="$wasFlat ? 'The law no longer lets a new product be flat. Loans already given finish as they were signed' : 'On what is left to pay, as the law asks'" :error="$errors->first('interest_method')">
                     <x-form.select name="interest_method" required>
                         <option value="declining_balance" {{ old('interest_method', $product->interest_method) === 'declining_balance' ? 'selected' : '' }}>Declining Balance</option>
-                        <option value="flat" {{ old('interest_method', $product->interest_method) === 'flat' ? 'selected' : '' }}>Flat Rate</option>
+                        @if($wasFlat)<option value="flat" {{ old('interest_method', $product->interest_method) === 'flat' ? 'selected' : '' }}>Flat Rate</option>@endif
                     </x-form.select>
                 </x-field>
                 <x-field label="Repayment Type" name="amortization_type">
@@ -52,9 +53,14 @@
                     <x-form.select name="rate_frequency">
                         <option value="monthly" {{ old('rate_frequency', $product->rate_frequency ?? 'monthly') === 'monthly' ? 'selected' : '' }}>Monthly</option>
                         <option value="annually" {{ old('rate_frequency', $product->rate_frequency) === 'annually' ? 'selected' : '' }}>Annually</option>
-                        <option value="once" @selected(old('rate_frequency', $product->rate_frequency) === 'once')>Once for the whole loan (flat)</option>
+                        @if($wasFlat)<option value="once" @selected(old('rate_frequency', $product->rate_frequency) === 'once')>Once for the whole loan (flat)</option>@endif
                     </x-form.select>
                 </x-field>
+                <div class="md:col-span-2 rounded-xl bg-[#EEF0FA] p-4" x-data="{ flat: '', months: '', get same() { const rate = this.flat / 100, n = Number(this.months); if (! (rate > 0) || ! (n > 0)) { return null; } const pay = (1 + rate * n) / n; let low = 0, high = 1; for (let i = 0; i < 80; i++) { const mid = (low + high) / 2; mid / (1 - Math.pow(1 + mid, -n)) < pay ? low = mid : high = mid; } return (low * 100).toFixed(2); } }">
+                    <p class="text-sm font-medium mb-3">You used a flat rate before? This finds the rate that gives the same installment.</p>
+                    <div class="flex flex-wrap items-end gap-3"><div class="w-36"><label class="form-label" for="old_flat">Flat % a month</label><input type="number" id="old_flat" step="any" min="0" class="kade-input" x-model="flat"></div><div class="w-36"><label class="form-label" for="old_months">Months</label><input type="number" id="old_months" min="1" max="120" class="kade-input" x-model="months"></div>
+                        <p class="text-sm pb-2" x-show="same" x-cloak>Same as <strong x-text="same + '% a month'"></strong> on what is left.</p></div>
+                </div>
             </div>
         </x-section>
 

@@ -20,6 +20,7 @@
         </a>
         @can('clients.move')<a href="{{ route('clients.moves', ['client' => $client->id]) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrows-left-right"></i><span>Move</span></a>@endcan
         @if(! $client->died_on && auth()->user()->can('savings.waive'))<button type="button" class="kade-btn kade-btn-outline" onclick="openModal('deathModal')"><i class="ph ph-flower-lotus"></i><span>Died</span></button>@endif
+        @if(! $client->died_on && ! $client->left_on)<button type="button" class="kade-btn kade-btn-outline" onclick="openModal('leftModal')"><i class="ph ph-sign-out"></i><span>Left</span></button>@endif
         <x-record-actions kind="client" :record="$client" labels />
         @endcan
     </x-slot:actions>
@@ -36,6 +37,14 @@
         <x-field label="Number of the death certificate" name="death_certificate_no" hint="Keep a copy under Papers and letters" required><x-form.input id="death_certificate_no" name="death_certificate_no" maxlength="100" required /></x-field>
         @include('insurer._buttons', ['modal' => 'deathModal', 'label' => 'Save'])</form></x-modal>
 @endif
+
+@if($client->left_on)<div class="notice notice-info mb-4 flex-wrap justify-between"><span><strong>Left on {{ $client->left_on->format('d M Y') }}.</strong> {{ \App\Models\Client::LEFT_FOR[$client->left_reason] ?? '' }}{{ $client->left_note ? '. '.$client->left_note : '' }}</span>@can('clients.manage')<form method="POST" action="{{ route('crm.back', $client) }}">@csrf @method('DELETE')<button class="kade-btn kade-btn-outline kade-btn-sm">They came back</button></form>@endcan</div>@endif
+@can('clients.manage')
+    @if(! $client->wants_offers)<x-modal id="offersModal" icon="ph-tag" title="They agreed to offers" subtitle="{{ $client->full_name }}"><form method="POST" action="{{ route('clients.offers', $client) }}" class="space-y-4">@csrf<input type="hidden" name="wants_offers" value="1"><x-field label="How they agreed" name="how" required><x-form.select id="how" name="how">@foreach(\App\Http\Controllers\CampaignController::AGREED_HOW as $how)<option>{{ $how }}</option>@endforeach</x-form.select></x-field>@include('insurer._buttons', ['modal' => 'offersModal', 'label' => 'Save'])</form></x-modal>@endif
+    @if(! $client->left_on && ! $client->died_on)<x-modal id="leftModal" icon="ph-sign-out" title="The client left" subtitle="{{ $client->full_name }}"><form method="POST" action="{{ route('crm.left', $client) }}" class="space-y-4">@csrf
+        <div class="grid sm:grid-cols-2 gap-4"><x-field label="Why" name="left_reason" required><x-form.select id="left_reason" name="left_reason" required><option value="">Choose</option>@foreach(\App\Models\Client::LEFT_FOR as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-form.select></x-field><x-field label="Day" name="left_on" required><x-form.input type="date" id="left_on" name="left_on" max="{{ today()->toDateString() }}" value="{{ today()->toDateString() }}" required /></x-field></div>
+        <x-field label="What they said" name="left_note"><x-form.textarea id="left_note" name="left_note" rows="2" maxlength="255" /></x-field>@include('insurer._buttons', ['modal' => 'leftModal', 'label' => 'Save'])</form></x-modal>@endif
+@endcan
 
 <!-- Stats -->
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
@@ -246,6 +255,10 @@
             <x-show-row icon="ph-signature" tone="{{ $client->consent_shared ? 'green' : 'gray' }}" label="Data-Sharing Consent" value="{{ $client->consent_shared ? 'Consented ' . ($client->consent_date?->format('d M Y') ?? '') : 'Not consented' }}" />
             <x-show-row icon="ph-megaphone" tone="{{ $client->no_campaigns ? 'gray' : 'green' }}" label="Campaign messages" value="{{ $client->no_campaigns ? 'Does not want them' : 'Gets them' }}" />
             @can('clients.manage')<form method="POST" action="{{ route('clients.messages', $client) }}" class="pt-3">@csrf<input type="hidden" name="no_campaigns" value="{{ $client->no_campaigns ? 0 : 1 }}"><button class="kade-btn kade-btn-outline kade-btn-sm">{{ $client->no_campaigns ? 'Send campaign messages again' : 'Stop campaign messages' }}</button></form>@endcan
+            <x-show-row icon="ph-tag" tone="{{ $client->wants_offers ? 'green' : 'gray' }}" label="Offers and news" value="{{ $client->wants_offers ? 'Agreed on '.$client->offers_agreed_at?->format('d M Y').', '.mb_strtolower($client->offers_agreed_how ?? '') : 'Has not agreed' }}" />
+            @if($client->broughtBy)<x-show-row icon="ph-user-plus" tone="blue" label="Brought by" value="{{ $client->broughtBy->full_name.', '.$client->broughtBy->client_no }}" />@endif
+            @can('clients.manage')@if($client->wants_offers)<form method="POST" action="{{ route('clients.offers', $client) }}" class="pt-3">@csrf<input type="hidden" name="wants_offers" value="0"><button class="kade-btn kade-btn-outline kade-btn-sm">Stop offers</button></form>
+            @elseif(! $client->no_campaigns)<div class="pt-3"><button type="button" class="kade-btn kade-btn-outline kade-btn-sm" onclick="openModal('offersModal')">They agreed to offers</button></div>@endif @endcan
         </x-section>
 
         <x-section icon="ph-users-three" title="Groups & Centers" subtitle="Memberships held by this client">

@@ -1,132 +1,47 @@
 @extends('layouts.app')
-
-@section('title', 'STR Log - FedhaDesk')
-
+@section('title', 'Suspicious transactions - FedhaDesk')
 @section('content')
-
+@php use App\Http\Controllers\FiuController; @endphp
 @include('partials.module-tabs', ['module' => 'compliance'])
-
-<div class="page-header">
-    <div class="page-header-left">
-        <div class="page-header-icon">
-            <i class="ph ph-warning"></i>
-        </div>
-        <div>
-            <h1>Suspicious Transaction Log</h1>
-            <p class="subtitle">STR register for FIU submission — Anti-Money Laundering Act 2021 (Section 12)</p>
-        </div>
-    </div>
-</div>
-
+<x-page-head title="Suspicious transactions" subtitle="Filed with the FIU within 24 hours of the suspicion"><x-slot:actions>
+    <a href="{{ route('compliance.str', ['view' => 'csv']) }}" class="kade-btn kade-btn-outline"><i class="ph ph-file-csv"></i> CSV</a>
+    <button type="button" class="kade-btn kade-btn-primary" onclick="openModal('addStr')"><i class="ph ph-plus"></i> Write one down</button>
+</x-slot:actions></x-page-head>
 <x-stat-cards :cards="$cards" />
-
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <div class="card">
-        <div class="card-header">
-            <h3 class="text-lg font-semibold text-gray-900">Log a Suspicious Transaction</h3>
-            <span class="text-xs text-gray-400">Filed within 24 hours of detection</span>
-        </div>
-        <form method="POST" action="{{ route('compliance.str_store') }}" class="card-body space-y-4">
-            @csrf
-            <div>
-                <label class="kade-label">Client (if known)</label>
-                <x-form.select name="client_id">
-                    <option value="">— Anonymous / Unknown —</option>
-                    @foreach ($clients as $c)
-                        <option value="{{ $c->id }}">{{ $c->full_name }} ({{ $c->client_no }})</option>
-                    @endforeach
-                </x-form.select>
-            </div>
-            <div class="grid grid-cols-2 gap-3">
-                <div>
-                    <label class="kade-label">Transaction Date</label>
-                    <x-form.input type="date" name="transaction_date" required />
-                </div>
-                <div>
-                    <label class="kade-label">Amount (TZS)</label>
-                    <x-form.input type="number" step="0.01" min="0" name="amount" required placeholder="0.00" />
-                </div>
-            </div>
-            <div>
-                <label class="kade-label">Channel</label>
-                <x-form.select name="channel">
-                    <option value="Cash">Cash</option>
-                    <option value="Bank">Bank / Transfer</option>
-                    <option value="Mobile_Money">Mobile Money</option>
-                </x-form.select>
-            </div>
-            <div>
-                <label class="kade-label">Reason for Suspicion</label>
-                <x-form.select name="reason" required>
-                    <option value="">— Select —</option>
-                    <option value="Multiple cash deposits below CTR threshold">Structuring / multiple cash deposits below CTR</option>
-                    <option value="Unexplained large cash payment">Unexplained large cash payment</option>
-                    <option value="Early repayment with unclear source">Early repayment with unclear source of funds</option>
-                    <option value="Account activity inconsistent with profile">Activity inconsistent with client profile</option>
-                    <option value="Foreign currency / cross-border">Foreign currency / cross-border concern</option>
-                    <option value="Rapid funds pass-through">Rapid funds pass-through</option>
-                </x-form.select>
-            </div>
-            <div>
-                <label class="kade-label">Account No.</label>
-                <x-form.input type="text" name="account_no" placeholder="Optional" />
-            </div>
-            <div>
-                <label class="kade-label">Details</label>
-                <x-form.textarea name="description" rows="3" placeholder="Brief description of the suspicious transaction..."></x-form.textarea>
-            </div>
-            <button type="submit" class="kade-btn kade-btn-primary w-full"><i class="ph ph-flag"></i> Record STR</button>
-        </form>
-    </div>
-
-    <div class="card lg:col-span-2">
-        <div class="card-header">
-            <h3 class="text-lg font-semibold text-gray-900">Logged STRs</h3>
-            <a href="{{ route('compliance.str', ['view' => 'csv']) }}" class="kade-btn kade-btn-outline"><i class="ph ph-file-csv"></i> CSV</a>
-        </div>
-        <div class="overflow-x-auto">
-            <table class="kade-table">
-                <thead>
-                    <tr>
-                        <th>Ref</th>
-                        <th>Date</th>
-                        <th>Client</th>
-                        <th>Channel</th>
-                        <th class="text-right">Amount</th>
-                        <th>Reason</th>
-                        <th>Status</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($strs as $s)
-                    <tr>
-                        <td class="font-semibold" style="color:#4E5186;">{{ $s->reference_no }}</td>
-                        <td>{{ $s->transaction_date->format('d/m/Y') }}</td>
-                        <td><x-person :of="$s->client" :empty="$s->complainant_name ?? '—'" /></td>
-                        <td>{{ $s->channel ?? '—' }}</td>
-                        <td class="text-right font-semibold">TZS {{ number_format($s->amount, 2) }}</td>
-                        <td class="text-xs text-gray-600 max-w-xs">{{ $s->reason }}</td>
-                        <td>
-                            <form method="POST" action="{{ route('compliance.str_status', $s->id) }}" class="flex items-center gap-1">
-                                @csrf
-                                <x-form.select name="status" class="!py-1 !px-2 text-xs" onchange="this.form.submit()">
-                                    @foreach (['Logged', 'Under_Review', 'Filed'] as $st)
-                                        <option value="{{ $st }}" {{ $s->status === $st ? 'selected' : '' }}>{{ $st }}</option>
-                                    @endforeach
-                                </x-form.select>
-                            </form>
-                        </td>
-                        <td class="text-right"><x-record-actions kind="str" :record="$s" /></td>
-                    </tr>
-                    @empty
-                    <tr>
-                        <td colspan="8" class="text-center py-8 text-gray-400">No suspicious transactions logged yet.</td>
-                    </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </div>
-</div>
+<section class="card">
+    <x-list-tools :rows="$strs" placeholder="Number, name or reason" />
+    <div class="overflow-x-auto"><table class="kade-table"><thead><tr><th>Number</th><th>Client</th><th>Why</th><th class="text-right">Amount (TZS)</th><th>Status</th><th></th></tr></thead><tbody>
+    @forelse($strs as $one)<tr>
+        <td class="whitespace-nowrap font-medium">{{ $one->reference_no }}<span class="block text-xs font-normal text-gray-600">{{ $one->transaction_date->format('d M Y') }}</span></td>
+        <td><x-person :of="$one->client" :empty="$one->complainant_name ?? 'Unknown'" /></td>
+        <td class="min-w-56">{{ FiuController::REASONS[$one->reason] ?? $one->reason }}<span class="block text-xs text-gray-600">{{ \Illuminate\Support\Str::limit((string) $one->description, 120) ?: (FiuController::CHANNELS[$one->channel] ?? $one->channel) }}</span></td>
+        <td class="text-right font-semibold tabular-nums">{{ number_format((float) $one->amount, 2) }}</td>
+        <td class="whitespace-nowrap">@if($one->status === 'Filed')<span class="badge badge-green">Filed</span><span class="block text-xs text-gray-600 mt-1">{{ $one->filed_at?->format('d M Y, H:i') }}{{ $one->filed_reference ? ', '.$one->filed_reference : '' }}</span>@else<span class="badge badge-{{ $one->isLate() ? 'red' : 'amber' }}">{{ $one->status === 'Logged' ? 'Not filed' : 'Being looked at' }}</span><span class="block text-xs mt-1 {{ $one->isLate() ? 'text-red-700' : 'text-gray-600' }}">File by {{ $one->fileBy()->format('d M, H:i') }}</span>@endif</td>
+        <td class="text-right whitespace-nowrap">@if($one->status !== 'Filed')
+            @if($one->status === 'Logged')<form method="POST" action="{{ route('compliance.str_status', $one) }}" class="inline">@csrf<input type="hidden" name="status" value="Under_Review"><button class="kade-btn kade-btn-outline kade-btn-xs">Look into it</button></form>@endif
+            <button type="button" class="kade-btn kade-btn-primary kade-btn-xs" onclick="fileStr(@js(route('compliance.str_status', $one)), @js($one->reference_no))">Filed</button> <x-record-actions kind="str" :record="$one" />@endif</td>
+    </tr>@empty<tr><td colspan="6"><x-empty icon="ph-eye" title="Nothing written down" subtitle="Write it down as soon as somebody is suspicious." /></td></tr>@endforelse
+    </tbody></table></div>
+    @if($strs->hasPages())<div class="p-4">{{ $strs->links() }}</div>@endif
+</section>
+<x-modal id="addStr" icon="ph-eye" title="Suspicious transaction" size="lg"><form method="POST" action="{{ route('compliance.str_store') }}" class="space-y-4">@csrf
+    <div class="rounded-xl bg-[#FDF3E3] text-sm text-gray-800 p-3 flex gap-2"><i class="ph-fill ph-warning text-lg text-[#A8660F]"></i><span>Do not tell the client. The law forbids it.</span></div>
+    <div class="grid sm:grid-cols-2 gap-4">
+        <x-field label="Client" name="client_id"><x-form.select id="client_id" name="client_id"><option value="">Not a client</option>@foreach($clients as $one)<option value="{{ $one->id }}" @selected(old('client_id', $start['client_id'] ?? null) == $one->id)>{{ $one->full_name }}, {{ $one->client_no }}</option>@endforeach</x-form.select></x-field>
+        <x-field label="Name, if not a client" name="complainant_name"><x-form.input id="complainant_name" name="complainant_name" value="{{ old('complainant_name') }}" /></x-field>
+        <x-field label="Day of the transaction" name="transaction_date" required :error="$errors->first('transaction_date')"><x-form.input type="date" id="transaction_date" name="transaction_date" max="{{ today()->toDateString() }}" value="{{ old('transaction_date', $start['transaction_date'] ?? today()->toDateString()) }}" required /></x-field>
+        <x-field label="When you became suspicious" name="suspected_at" required :error="$errors->first('suspected_at')"><x-form.input type="datetime-local" id="suspected_at" name="suspected_at" max="{{ now()->format('Y-m-d\TH:i') }}" value="{{ old('suspected_at', now()->format('Y-m-d\TH:i')) }}" required /></x-field>
+        <x-field label="Amount (TZS)" name="amount" required :error="$errors->first('amount')"><x-form.input type="number" step="any" min="0" id="amount" name="amount" value="{{ old('amount', $start['amount'] ?? '') }}" required /></x-field>
+        <x-field label="How the money moved" name="channel"><x-form.select id="channel" name="channel">@foreach(FiuController::CHANNELS as $value => $label)<option value="{{ $value }}" @selected(old('channel', $start['channel'] ?? null) === $value)>{{ $label }}</option>@endforeach</x-form.select></x-field>
+        <x-field label="Why" name="reason" required><x-form.select id="reason" name="reason" required>@foreach(FiuController::REASONS as $value => $label)<option value="{{ $value }}" @selected(old('reason', $start['reason'] ?? null) === $value)>{{ $label }}</option>@endforeach</x-form.select></x-field>
+        <x-field label="Account number" name="account_no"><x-form.input id="account_no" name="account_no" value="{{ old('account_no') }}" /></x-field>
+        <div class="sm:col-span-2"><x-field label="What was seen" name="description"><x-form.textarea id="description" name="description" rows="3">{{ old('description') }}</x-form.textarea></x-field></div>
+    </div>@include('insurer._buttons', ['modal' => 'addStr', 'label' => 'Save'])</form></x-modal>
+<x-modal id="fileStr" icon="ph-paper-plane-tilt" title="Filed with the FIU"><form method="POST" class="space-y-4">@csrf<input type="hidden" name="status" value="Filed"><p class="text-sm font-medium" data-name></p>
+    <div class="grid sm:grid-cols-2 gap-4"><x-field label="When" name="filed_at" required><x-form.input type="datetime-local" id="filed_at" name="filed_at" max="{{ now()->format('Y-m-d\TH:i') }}" value="{{ now()->format('Y-m-d\TH:i') }}" required /></x-field><x-field label="Number the FIU gave" name="filed_reference"><x-form.input id="filed_reference" name="filed_reference" maxlength="80" /></x-field></div>
+    <p class="form-help">It locks after this.</p>@include('insurer._buttons', ['modal' => 'fileStr', 'label' => 'Save'])</form></x-modal>
+@push('scripts')<script>
+    function fileStr(url, name) { const form = document.querySelector('#fileStr form'); form.action = url; form.querySelector('[data-name]').textContent = name; openModal('fileStr'); }
+    @if($start || ($errors->any() && old('transaction_date')))document.addEventListener('DOMContentLoaded', () => openModal('addStr'));@endif
+</script>@endpush
 @endsection

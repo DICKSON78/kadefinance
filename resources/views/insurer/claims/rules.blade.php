@@ -11,7 +11,7 @@
 @include('partials.module-tabs', ['module' => 'ins'])
 <div x-data="{ row: @js($blank), checks: @js($checks), edit(row) { this.row = { ...@js($blank), ...row }; openModal('rule'); } }">
     <x-page-head title="Claim checks" subtitle="Questions asked about every claim before somebody approves it">
-        <x-slot:actions><button type="button" class="kade-btn kade-btn-primary" @click="edit({})"><i class="ph ph-plus"></i> Add check</button></x-slot:actions>
+        <x-slot:actions><button type="button" class="kade-btn kade-btn-outline" onclick="openModal('fastLimit')"><i class="ph ph-lightning"></i> Without an assessor: {{ $fastLimit > 0 ? 'up to '.\App\Support\Money::short($fastLimit) : 'off' }}</button> <button type="button" class="kade-btn kade-btn-primary" @click="edit({})"><i class="ph ph-plus"></i> Add check</button></x-slot:actions>
     </x-page-head>
     <section class="card">
         @if($rules->isEmpty())
@@ -37,5 +37,9 @@
         <label class="flex items-center gap-2 text-sm" x-show="row.id"><input type="checkbox" name="is_active" value="1" x-model="row.is_active"> In use</label>
         @include('insurer._buttons', ['modal' => 'rule', 'label' => 'Save'])
     </form></x-modal>
+    <x-modal id="fastLimit" icon="ph-lightning" title="Settle without an assessor" subtitle="Small losses are worked out from the papers alone"><form method="POST" action="{{ route('ins.claim_rules.fast') }}" class="space-y-4">@csrf @method('PUT')
+        <x-field label="Largest loss (TZS)" name="limit" required hint="0 when every claim needs an assessor"><x-form.input type="number" id="limit" name="limit" min="0" step="0.01" value="{{ $fastLimit }}" required /></x-field>
+        <p class="text-sm text-gray-600">Somebody else still approves each claim, and the claim checks still run.</p>
+        @include('insurer._buttons', ['modal' => 'fastLimit', 'label' => 'Save'])</form></x-modal>
 </div>
 @endsection

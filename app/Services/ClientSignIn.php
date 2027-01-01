@@ -4,10 +4,11 @@ namespace App\Services;
 
 use App\Models\Client;
 use App\Models\Institution;
+use App\Models\Insurance\Customer;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\RateLimiter;
 
-/** Signs a client in with a code sent to the phone on their file. Never says whether a phone is on file. */
+/** Signs a client, or the customer of an insurance company, in with a code sent to the phone on their file. Never says whether a phone is on file. */
 class ClientSignIn
 {
     private const WAITING = 'client_page_code';
@@ -31,7 +32,7 @@ class ClientSignIn
         RateLimiter::hit($day, 86400);
         RateLimiter::hit($day.':soon', 120);
 
-        $people = Client::withPhone($phone);
+        $people = $institution->isInsurer() ? Customer::withPhone($phone) : Client::withPhone($phone);
         $code = (string) random_int(100000, 999999);
         session()->put(self::WAITING, ['institution' => $institution->id, 'code' => $this->seal($code), 'clients' => $people->modelKeys(), 'until' => now()->addMinutes(self::MINUTES)->timestamp, 'tries' => 0]);
         if ($people->isNotEmpty()) {
@@ -50,7 +51,7 @@ class ClientSignIn
         return $waiting && $waiting['institution'] === $institution->id && $waiting['until'] > now()->timestamp;
     }
 
-    /** @return Collection<int, Client>|null The clients with that phone, or null when the code is wrong or too old. */
+    /** @return Collection<int, Client|Customer>|null The people with that phone, or null when the code is wrong or too old. */
     public function check(Institution $institution, string $code): ?Collection
     {
         if (! $this->isWaiting($institution)) {
@@ -69,7 +70,16 @@ class ClientSignIn
         }
         session()->forget(self::WAITING);
 
-        return Client::whereKey($waiting['clients'])->where('is_active', true)->get();
+        return self::people($institution, $waiting['clients']);
+    }
+
+    /**
+     * @param  list<int>  $keys
+     * @return Collection<int, Client|Customer>
+     */
+    public static function people(Institution $institution, array $keys): Collection
+    {
+        return $institution->isInsurer() ? Customer::whereKey($keys)->get() : Client::whereKey($keys)->where('is_active', true)->get();
     }
 
     private function seal(string $code): string

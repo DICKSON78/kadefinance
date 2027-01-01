@@ -21,31 +21,23 @@
         <span><i class="ph ph-clock"></i><b x-text="part({ hour: '2-digit', minute: '2-digit' })">{{ now()->format('H:i') }}</b></span>
     </time>
 
-    @if(auth()->user()?->isSuperAdmin())
-    <form method="GET" action="{{ route('saas.institutions') }}" class="header-search max-sm:hidden" role="search"><input type="search" name="search" placeholder="Search institutions by name or code" aria-label="Search institutions"><button type="submit" aria-label="Search"><i class="ph ph-caret-right text-xs"></i></button></form>
-    @elseif(! $tenant || isset($apps[$tenant->isInsurer() ? 'insurer' : 'mfi']))
-    <form method="GET" action="{{ $tenant?->isInsurer() ? route('ins.policies.index') : route('clients.index') }}" class="header-search max-sm:hidden" role="search">
-        @if($tenant?->isInsurer())
-            <input type="hidden" name="status" value="all">
-            <input type="search" name="search" placeholder="Search policies by number, customer or vehicle" aria-label="Search policies">
-        @else
-            <input type="search" name="search" placeholder="Search borrowers by name, phone or number" aria-label="Search borrowers">
-        @endif
-        <button type="submit" aria-label="Search"><i class="ph ph-caret-right text-xs"></i></button>
-    </form>
-    @endif
+    @include('partials.header-search')
 
     <div class="header-right">
-        <a href="{{ route('home') }}" class="header-icon-btn header-icon-sky" title="All apps" aria-label="All apps"><i class="ph ph-squares-four"></i></a>
-        <button type="button" class="header-icon-btn header-icon-install max-md:hidden!" data-install hidden title="Install FedhaDesk on this computer" aria-label="Install FedhaDesk on this computer"><i class="ph ph-download-simple"></i></button>
+        <button type="button" class="header-link xl:hidden" data-open-search aria-controls="headerSearch" aria-expanded="false" title="Search" aria-label="Search"><span class="header-icon-btn header-icon-plain"><i class="ph ph-magnifying-glass"></i></span></button>
+        <a href="{{ route('home') }}" class="header-link" title="Apps" aria-label="Apps"><span class="header-icon-btn header-icon-sky"><i class="ph ph-squares-four"></i></span></a>
+        <button type="button" class="header-link max-md:hidden!" data-install hidden title="Install FedhaDesk on this computer" aria-label="Install FedhaDesk on this computer"><span class="header-icon-btn header-icon-install"><i class="ph ph-download-simple"></i></span></button>
         @include('partials.alerts-bell')
+        @if($tenant || auth()->user()?->isSuperAdmin())@include('partials.support-bell')@endif
         @can('settings.manage')
-            <a href="{{ route('settings.index') }}" class="header-icon-btn max-md:hidden" title="Settings" aria-label="Settings"><i class="ph ph-gear-six"></i></a>
+            <a href="{{ route('settings.index') }}" class="header-link max-md:hidden" title="Settings" aria-label="Settings"><span class="header-icon-btn"><i class="ph ph-gear-six"></i></span></a>
         @endcan
+        @if(auth()->user() instanceof \App\Models\SupportVisitor)
+            @include('partials.support-visit')
+        @else
         @if($tenant)
-            <span class="hidden xl:block text-sm mr-1" >{{ $tenant->name }}</span>
+            <span class="hidden min-[1700px]:block text-sm mr-1">{{ $tenant->name }}</span>
         @endif
-
         <div class="relative" x-data="{ open: false }">
             <button type="button" class="header-user" @click="open = !open" aria-label="Account menu">
                 <span class="header-user-avatar">@if($face = auth()->user()?->photoUrl())<img src="{{ $face }}" alt="">@else{{ \App\Support\Person::letter(auth()->user()?->name ?? 'U') }}@endif</span>
@@ -54,6 +46,7 @@
             </button>
             <div class="user-dropdown" x-show="open" @click.outside="open = false" x-cloak>
                 <a href="{{ route('users.profile') }}" class="user-dropdown-item"><i class="ph ph-user"></i> Profile &amp; password</a>
+                @if($tenant)<a href="{{ route('support.index') }}" class="user-dropdown-item"><i class="ph ph-lifebuoy"></i> FedhaDesk Support</a>@endif
                 @can('billing.manage')
                     <a href="{{ route('billing.index') }}" class="user-dropdown-item"><i class="ph ph-receipt"></i> Plan &amp; Billing</a>
                 @endcan
@@ -65,5 +58,6 @@
                 </form>
             </div>
         </div>
+        @endif
     </div>
 </header>

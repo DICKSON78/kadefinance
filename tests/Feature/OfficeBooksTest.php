@@ -153,7 +153,7 @@ class OfficeBooksTest extends TestCase
         $this->assertTrue($complaint->isLate());
 
         $this->post(route('compliance.complaint_resolve', $complaint), ['status' => 'Resolved'])->assertSessionHasErrors('response');
-        $this->post(route('compliance.complaint_resolve', $complaint), ['status' => 'Resolved', 'response' => 'The second charge was returned.'])->assertSessionHasNoErrors();
+        $this->post(route('compliance.complaint_resolve', $complaint), ['status' => 'Resolved', 'response' => 'The second charge was returned.', 'outcome' => 'Put right'])->assertSessionHasNoErrors();
         $this->assertFalse($complaint->refresh()->isOpen());
         $this->get(route('compliance.complaints'))->assertOk()->assertSee('The second charge was returned.');
     }

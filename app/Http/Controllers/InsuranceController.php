@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
+use App\Models\ClientRefund;
 use App\Models\InsuranceClaim;
 use App\Models\Insurer;
 use App\Models\InsurerPayment;
@@ -10,6 +11,7 @@ use App\Models\Loan;
 use App\Models\LoanProduct;
 use App\Services\JournalPoster;
 use App\Services\ListCards;
+use App\Services\PdfPaper;
 use App\Services\RepaymentService;
 use App\Support\Tenant;
 use Illuminate\Database\Eloquent\Builder;
@@ -20,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 
 /** Insurance taken on loans when they are paid out: the fee, and what it covers. */
 class InsuranceController extends Controller
@@ -50,7 +53,7 @@ class InsuranceController extends Controller
             'recentLoans' => $this->insured()->with('client', 'product')->latest('disbursement_date')->latest('id')->limit(6)->get(),
             'byProduct' => $this->insured()->with('product')->selectRaw('product_id, SUM(insurance_fee) as fees')->groupBy('product_id')->orderByDesc('fees')->limit(5)->get(),
             'openClaims' => InsuranceClaim::whereIn('status', ['Submitted', 'Approved'])->count(),
-            'premiumsOwed' => round((float) Loan::sum('insurance_premium') - (float) InsurerPayment::sum('amount'), 2),
+            'premiumsOwed' => round((float) Loan::sum('insurance_premium') - (float) ClientRefund::where('from_insurance', true)->whereNull('reversed_at')->sum('premium_part') - (float) InsurerPayment::sum('amount'), 2),
             'productsWithout' => LoanProduct::where('is_active', true)->where(fn (Builder $query) => $query->whereNull('insurance_pct')->orWhere('insurance_pct', '<=', 0))->count(),
         ]);
     }
@@ -71,7 +74,7 @@ class InsuranceController extends Controller
     public function insurers(): View
     {
         return view('insurance.insurers', [
-            'insurers' => Insurer::withCount(['loans', 'claims'])->withSum('loans', 'insurance_premium')->withSum('payments', 'amount')->orderBy('name')->get(),
+            'insurers' => Insurer::withCount(['loans', 'claims'])->withSum('loans', 'insurance_premium')->withSum('payments', 'amount')->withSum('returned as returned_sum_premium_part', 'client_refunds.premium_part')->orderBy('name')->get(),
             'payments' => InsurerPayment::with('insurer')->latest('paid_on')->latest('id')->limit(20)->get(),
         ]);
     }
@@ -128,7 +131,7 @@ class InsuranceController extends Controller
         return view('insurance.claims', [
             'status' => $status,
             'counts' => InsuranceClaim::selectRaw('status, COUNT(*) as claims')->groupBy('status')->pluck('claims', 'status'),
-            'claims' => InsuranceClaim::with('loan.client', 'insurer')->when($status, fn ($query) => $query->where('status', $status))->latest('id')->listing(),
+            'claims' => InsuranceClaim::with('loan.client', 'insurer', 'documents')->when($status, fn ($query) => $query->where('status', $status))->latest('id')->listing(),
             'paid' => (float) InsuranceClaim::where('status', 'Paid')->sum('amount_paid'),
             'loans' => $this->insured()->whereIn('status', self::OPEN)->with('client')->orderBy('loan_no')->get(['id', 'loan_no', 'client_id']),
         ]);
@@ -164,12 +167,53 @@ class InsuranceController extends Controller
         ]);
         AuditLog::record('CREATE', $claim, $claim->claim_no, "Claim on {$loan->loan_no}: {$claim->event}");
 
-        return back()->with('success', $claim->claim_no.' submitted for TZS '.number_format((float) $claim->amount_claimed).'.');
+        return redirect()->route('insurance.claims.show', $claim)->with('success', $claim->claim_no.' is open for TZS '.number_format((float) $claim->amount_claimed).'. Now add its papers.');
+    }
+
+    public function claim(Request $request, InsuranceClaim $claim): View
+    {
+        return view('insurance.claim', ['claim' => $claim->load(['loan.client', 'loan.product', 'insurer', 'documents.author']), 'canManage' => $request->user()->can('insurance.manage')]);
+    }
+
+    /** It leaves with all its papers, or comes back. */
+    public function sendClaim(Request $request, InsuranceClaim $claim): RedirectResponse
+    {
+        $data = $request->validate(['sent_on' => ['required', 'date', 'before_or_equal:today', 'after_or_equal:'.$claim->event_date->toDateString()], 'insurer_reference' => ['nullable', 'string', 'max:80']]);
+        if ($claim->status !== 'Submitted' || ! $claim->insurer_id) {
+            throw new \DomainException('There is nothing to send for this claim.');
+        }
+        if ($missing = $claim->missing()) {
+            throw new \DomainException('Add first: '.implode(', ', $missing).'.');
+        }
+        $claim->update($data);
+        AuditLog::record('SEND', $claim, $claim->claim_no, "Claim {$claim->claim_no} sent to {$claim->insurer->name}");
+
+        return back()->with('success', 'Sent to '.$claim->insurer->name.'. We remind you if no answer comes in '.InsuranceClaim::FOLLOW_DAYS.' days.');
+    }
+
+    public function followClaim(Request $request, InsuranceClaim $claim): RedirectResponse
+    {
+        $data = $request->validate(['on' => ['required', 'date', 'before_or_equal:today'], 'note' => ['required', 'string', 'max:500']], [], ['note' => 'answer']);
+        if ($claim->status !== 'Submitted' || ! $claim->sent_on) {
+            throw new \DomainException('Only a claim that waits for the insurer is followed up.');
+        }
+        $claim->update(['follow_ups' => [...$claim->follow_ups ?? [], $data + ['by' => $request->user()->name]]]);
+
+        return back()->with('success', 'Written down.');
+    }
+
+    /** What goes to the insurer with the papers. */
+    public function claimLetter(InsuranceClaim $claim): Response
+    {
+        return PdfPaper::show('insurance.claim_pdf', ['claim' => $claim->load(['loan.client', 'loan.product', 'insurer', 'documents']), 'institution' => Tenant::institution()], $claim->claim_no.'.pdf');
     }
 
     public function decideClaim(Request $request, InsuranceClaim $claim): RedirectResponse
     {
         abort_unless($claim->status === 'Submitted', 409, 'This claim has already been decided.');
+        if ($claim->insurer_id && ! $claim->sent_on) {
+            throw new \DomainException('Send the claim to '.$claim->insurer->name.' first. Their answer comes after that.');
+        }
         $data = $request->validate([
             'status' => ['required', 'in:Approved,Rejected'],
             'decision_note' => ['nullable', 'required_if:status,Rejected', 'string', 'max:500'],

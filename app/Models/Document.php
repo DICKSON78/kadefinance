@@ -83,7 +83,7 @@ class Document extends Model
         return ['file', 'mimes:'.($isOffice ? self::OFFICE_FILES : self::FILES), 'max:'.self::maxKilobytes($isOffice)];
     }
 
-    public static function attach(Loan|Client|SavingsAccount|Guarantor|Collateral|PayrollEmployee|Insurance\Customer|Insurance\Policy|Insurance\Claim|Expense|SupplierBill|Vendor|StaffClaim|JobApplicant|OfficeFile|OfficePaper|OnlineMeeting $to, UploadedFile $file, string $type): self
+    public static function attach(Loan|Client|SavingsAccount|Guarantor|Collateral|PayrollEmployee|Insurance\Customer|Insurance\Policy|Insurance\Claim|Expense|SupplierBill|Vendor|StaffClaim|JobApplicant|OfficeFile|OfficePaper|OnlineMeeting|ComplianceDutyRecord|InsuranceClaim $to, UploadedFile $file, string $type): self
     {
         return $to->documents()->create([
             'institution_id' => $to->institution_id,

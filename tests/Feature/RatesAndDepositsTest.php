@@ -146,7 +146,7 @@ class RatesAndDepositsTest extends TestCase
         $this->post(route('loans.base_rates.change', $rate), ['starts_on' => '2026-07-01', 'rate' => 7])->assertSessionHasErrorsIn('change', 'starts_on');
         $this->delete(route('loans.base_rates.forget', [$rate, $rate->values->first()]))->assertSessionHasErrors('general');
         $this->post(route('loans.products.store'), [
-            'name' => 'Floating', 'interest_method' => 'flat', 'min_amount' => 1000, 'max_amount' => 1000000, 'min_duration' => 1, 'max_duration' => 12, 'rate_frequency' => 'annually', 'base_rate_id' => $rate->id, 'rate_margin' => 10,
+            'name' => 'Floating', 'interest_method' => 'declining_balance', 'min_amount' => 1000, 'max_amount' => 1000000, 'min_duration' => 1, 'max_duration' => 12, 'rate_frequency' => 'annually', 'base_rate_id' => $rate->id, 'rate_margin' => 10,
         ])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('loan_products', ['name' => 'Floating', 'interest_rate' => 16]);
         $this->get(route('loans.base_rates'))->assertOk()->assertSee('Policy rate');

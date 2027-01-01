@@ -28,7 +28,19 @@ class Loan extends Model
         'identity' => 'The identity could not be proved', 'purpose' => 'We do not lend for this purpose', 'rules' => 'The application does not meet the terms of the product', 'withdrawn' => 'The applicant took the application back', 'other' => 'Another reason',
     ];
 
+    /** The same reasons for an applicant who reads Swahili. */
+    public const REFUSALS_SW = [
+        'income' => 'Kipato hakitoshi kulipa rejesho', 'debts' => 'Tayari kuna madeni mengi', 'late' => 'Mikopo ya nyuma ililipwa kwa kuchelewa', 'security' => 'Dhamana haitoshi au hakuna mdhamini anayefaa', 'papers' => 'Kuna nyaraka zinazokosekana au zisizolingana',
+        'identity' => 'Utambulisho haukuthibitika', 'purpose' => 'Hatukopeshi kwa matumizi haya', 'rules' => 'Maombi hayakidhi masharti ya aina hii ya mkopo', 'withdrawn' => 'Mwombaji aliondoa maombi yake', 'other' => 'Sababu nyingine',
+    ];
+
+    /** Days to tell an applicant why (regulation 40, GN 679 of 2019). */
+    public const TELL_DAYS = 7;
+
+    public const TOLD_HOW = ['SMS', 'Letter given by hand', 'Phone call', 'At the office', 'Email'];
+
     protected $fillable = [
+        'refused_on', 'refusal_told_on', 'refusal_told_how',
         'refusal_reason',
         'loan_no', 'product_id', 'client_id', 'client_type',
         'applied_amount', 'approved_amount', 'disbursed_amount',
@@ -38,7 +50,7 @@ class Loan extends Model
         'grace_period_principal', 'grace_period_interest', 'penalty_rate', 'penalty_type',
         'status', 'application_date', 'approval_date', 'approved_by',
         'disbursement_date', 'disbursed_by', 'maturity_date', 'closed_date',
-        'processing_fee', 'insurance_fee', 'other_fees', 'insurer_id', 'insurance_premium', 'total_deductions',
+        'processing_fee', 'insurance_fee', 'insurance_choice', 'insurance_chosen_at', 'insurance_chosen_by', 'own_insurer', 'own_policy_no', 'own_policy_until', 'other_fees', 'insurer_id', 'insurance_premium', 'total_deductions',
         'guarantor1_id', 'guarantor2_id', 'collateral_details',
         'sector_id', 'institution_id', 'branch_id',
         'loan_officer_id', 'notes', 'created_by',
@@ -79,11 +91,11 @@ class Loan extends Model
         'application_date' => 'date',
         'approval_date' => 'date',
         'disbursement_date' => 'date',
-        'maturity_date' => 'date',
+        'maturity_date' => 'date', 'own_policy_until' => 'date', 'insurance_chosen_at' => 'datetime',
         'closed_date' => 'date',
         'non_accrual_date' => 'date',
         'dormant_date' => 'date',
-        'written_off_at' => 'date',
+        'written_off_at' => 'date', 'refused_on' => 'date', 'refusal_told_on' => 'date',
         'restructured_at' => 'date',
         'first_due_on' => 'date',
         'frozen_on' => 'date',

@@ -24,6 +24,9 @@ return [
     M\SurveyReply::class => ['search' => $person('client.'), 'sorts' => ['Date' => '@taken_on', 'Score' => '#score', 'Client' => 'client.first_name']],
     M\Campaign::class => ['search' => ['name', 'message', 'subject'], 'sorts' => ['Name' => 'name', 'Written' => '@created_at', 'Status' => 'status']],
     M\OutgoingMessage::class => ['search' => [...$person('client.'), 'text'], 'sorts' => ['Written' => '@created_at', 'Client' => 'client.first_name', 'Status' => 'status']],
+    M\Complaint::class => ['search' => ['number', 'complainant_name', 'contact', 'description', 'category'], 'sorts' => ['Received' => '@received_at', 'Answer by' => '@answer_by', 'Name' => 'complainant_name', 'Number' => 'number']],
+    M\StrLog::class => ['search' => ['reference_no', 'complainant_name', 'reason', 'account_no', ...$person('client.')], 'sorts' => ['Date' => '@transaction_date', 'Amount' => '#amount', 'Number' => 'reference_no']],
+    M\SupportRequest::class => ['search' => ['number', 'subject', 'institution.name'], 'sorts' => ['Last word' => '@updated_at', 'Asked' => '@created_at', 'Number' => 'number']],
     M\CrmTask::class => ['search' => ['title', 'note', ...$person('client.'), 'lead.first_name', 'lead.last_name'], 'sorts' => ['Day' => '@due_on', 'Title' => 'title', 'Kind' => 'kind']],
     M\Lead::class => ['search' => ['first_name', 'last_name', 'phone', 'email'], 'sorts' => ['Name' => 'first_name', 'Amount' => '#amount', 'Follow up' => '@follow_up_on', 'Added' => '@created_at']],
 
@@ -90,6 +93,7 @@ return [
     Ins\Policy::class => ['sorts' => ['Customer' => 'customer.name', 'Sum insured' => '#sum_insured', 'Premium' => '#premium', 'Starts' => '@starts_on', 'Ends' => '@ends_on']],
     Ins\Claim::class => ['sorts' => ['Reported' => '@notified_on', 'Lost on' => '@loss_on', 'Customer' => 'policy.customer.name', 'Estimate' => '#estimate', 'Status' => 'status']],
     Ins\Receipt::class => ['search' => ['receipt_no', 'reference', 'policy.policy_no', 'policy.customer.name'], 'sorts' => ['Date' => '@received_on', 'Amount' => '#amount', 'Customer' => 'policy.customer.name']],
+    Ins\LossReport::class => ['search' => ['cause', 'policy.policy_no', 'policy.customer.name'], 'sorts' => ['Date' => '@created_at', 'Amount' => '#estimate']],
     Ins\Settlement::class => ['search' => ['settlement_no', 'reference', 'intermediary.name', 'reinsurer.name'], 'sorts' => ['Date' => '@settled_on', 'Amount' => '#amount']],
     Ins\Transaction::class => ['search' => ['note_no', 'type', 'policy.policy_no', 'policy.customer.name'], 'sorts' => ['Date' => '@booked_on', 'Premium' => '#premium', 'Total' => '#total', 'Customer' => 'policy.customer.name']],
     Ins\Closing::class => ['search' => ['closed_to'], 'sorts' => ['Closed to' => '@closed_to', 'Unearned' => '#unearned']],

@@ -9,7 +9,7 @@ use Symfony\Component\HttpFoundation\Response;
 /** Whoever audits the books may not also keep them: an auditor can open pages, and change only findings and their own account. */
 class AuditorsOnlyLook
 {
-    private const OPEN = ['audit.*', 'logout', 'login.*', 'users.password', 'users.details', 'users.photo.*', 'users.two_factor.start', 'users.two_factor.confirm', 'users.two_factor.destroy', 'users.work_accounts.*', 'alerts.read', 'files.locks.open', 'files.locks.close', 'meet.answer', 'meet.enter', 'meet.pulse', 'meet.leave', 'meet.minutes', 'meet.promise', 'portal.language'];
+    private const OPEN = ['audit.*', 'logout', 'login.*', 'users.password', 'users.details', 'users.photo.*', 'users.two_factor.start', 'users.two_factor.confirm', 'users.two_factor.destroy', 'users.work_accounts.*', 'alerts.read', 'files.locks.open', 'files.locks.close', 'meet.answer', 'meet.enter', 'meet.pulse', 'meet.leave', 'meet.minutes', 'meet.promise', 'portal.language', 'support.*'];
 
     public function handle(Request $request, Closure $next): Response
     {

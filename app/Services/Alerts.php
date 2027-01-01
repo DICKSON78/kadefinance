@@ -6,12 +6,16 @@ use App\Models\ApprovalRequest;
 use App\Models\BranchTransfer;
 use App\Models\ClientMove;
 use App\Models\CollectionCase;
+use App\Models\Complaint;
+use App\Models\ComplianceDuty;
 use App\Models\CrmTask;
 use App\Models\Department;
 use App\Models\GatewayPayout;
 use App\Models\Institution;
 use App\Models\Insurance\Claim;
+use App\Models\Insurance\LossReport;
 use App\Models\Insurance\Policy;
+use App\Models\InsuranceClaim;
 use App\Models\Lead;
 use App\Models\Letter;
 use App\Models\Loan;
@@ -28,11 +32,14 @@ use App\Models\OnlineMeetingPerson;
 use App\Models\PayrollEmployee;
 use App\Models\SkipRequest;
 use App\Models\StaffAppraisal;
+use App\Models\StrLog;
+use App\Models\SupportRequest;
 use App\Models\User;
 use App\Notifications\Alert;
 use App\Support\AppRegistry;
 use App\Support\Tenant;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -45,6 +52,9 @@ use Illuminate\Support\Str;
  */
 class Alerts
 {
+    /** The icon that marks an alert about support. */
+    public const SUPPORT = 'ph-lifebuoy';
+
     public function applicationSubmitted(Loan $loan): void
     {
         $signings = app(Signings::class);
@@ -256,6 +266,16 @@ class Alerts
         $this->send($staff, new Alert('Somebody wants a loan', $lead->full_name.($lead->amount ? ', TZS '.number_format($lead->amount) : '').'. Call '.$lead->phone.'.', $this->path('leads.show', $lead), 'ph-user-focus'));
     }
 
+    public function complaintCame(Complaint $complaint): void
+    {
+        $this->send($this->staff($complaint->institution_id, 'compliance.manage')->where('id', '!==', $complaint->about_user_id), new Alert('A complaint came', $complaint->number.', '.$complaint->complainant_name.'. Answer by '.$complaint->answerBy()->format('d M, H:i').'.', $this->path('compliance.complaints.show', $complaint), 'ph-chats'));
+    }
+
+    public function complaintGiven(Complaint $complaint): void
+    {
+        $this->send(User::whereKey($complaint->assigned_to)->where('is_active', true)->get()->toBase(), new Alert('A complaint to look into', $complaint->number.', '.$complaint->complainant_name.'. Answer by '.$complaint->answerBy()->format('d M, H:i').'.', $this->path('compliance.complaints.show', $complaint), 'ph-chats'));
+    }
+
     /** A business sells less than its loan was built on. */
     public function salesShort(LoanSalesCheck $check): void
     {
@@ -433,6 +453,25 @@ class Alerts
         $this->send(User::whereKey($letter->created_by)->where('is_active', true)->get(), new Alert($isSigned ? 'Letter signed' : 'Letter sent back', "{$letter->letter_no} to {$letter->receiver()}".($isSigned ? ' can be printed and sent.' : ': '.$letter->note), $this->path('letters.open', $letter), $isSigned ? 'ph-seal-check' : 'ph-arrow-u-up-left'));
     }
 
+    public function supportAsked(SupportRequest $request): void
+    {
+        $owners = User::where('is_active', true)->with('roles')->get()->filter(fn (User $user) => $user->isSuperAdmin());
+        $this->send($owners->toBase(), new Alert($request->institution->name.' asks for support', $request->number.': '.$request->subject, $this->path('saas.support.show', $request), self::SUPPORT));
+    }
+
+    /** Words with the platform stand behind their own icon in the header, not behind the bell. */
+    public static function notSupport(Builder $query): void
+    {
+        $query->where('data->icon', '!=', self::SUPPORT);
+    }
+
+    /** Whoever asked hears it, and so do those who run the settings. */
+    public function supportAnswered(SupportRequest $request): void
+    {
+        $author = User::whereKey($request->created_by)->where('is_active', true)->get()->toBase();
+        $this->send($author->merge($this->staff($request->institution_id, 'settings.manage')), new Alert('FedhaDesk answered', $request->number.': '.$request->subject, $this->path('support.show', $request), self::SUPPORT));
+    }
+
     /** An institution asks us to connect its mail server. */
     public function mailAsked(Institution $institution, string $address): void
     {
@@ -464,7 +503,7 @@ class Alerts
         }
 
         if (Tenant::institution()?->isInsurer()) {
-            return [...$this->insuranceWaiting($user), ...$this->toSign($user), ...$this->writtenPapers($user), ...$this->secondPerson($user)];
+            return [...$this->insuranceWaiting($user), ...$this->lawWaits($user), ...$this->toSign($user), ...$this->writtenPapers($user), ...$this->secondPerson($user)];
         }
 
         $decisions = $user->can('loans.approve') && ! app(Signings::class)->isOn('loan') ? Loan::where('status', 'Pending')->get(['id', 'created_by'])->filter(fn (Loan $loan) => $user->can('loans.approve', $loan)) : collect();
@@ -480,6 +519,9 @@ class Alerts
             $this->waiting($tasks, 'task', 'Calls and visits for today', 'ph-check-square', $this->path('crm.tasks'), 'crm.tasks'),
             $this->waiting($leads, 'lead', 'People to call about a loan', 'ph-user-focus', $this->path('leads.index'), 'leads.show'),
             $this->waiting($payouts, 'approved loan', 'Ready to be paid out', 'ph-hand-deposit', $this->path('loans.index', ['status' => 'Approved'])),
+            ...$this->coverWaits($user),
+            ...$this->creditWaits($user),
+            ...$this->lawWaits($user),
             ...$this->toSign($user),
             ...$this->writtenPapers($user),
             ...$this->secondPerson($user),
@@ -524,6 +566,77 @@ class Alerts
         ]];
     }
 
+    /** Claims on loans that stand still. @return list<array{title: string, body: string, icon: string, url: string, loans: list<string>}> */
+    private function coverWaits(User $user): array
+    {
+        if (! $user->can('insurance.view') || $user->isAuditor() || ! (Tenant::institution()?->appInstalled('insurance') ?? true)) {
+            return [];
+        }
+        $claims = InsuranceClaim::where('status', 'Submitted')->whereNotNull('insurer_id')->get();
+        $rows = [[$claims->whereNull('sent_on'), 'to send', 'The insurer does not have them yet'], [$claims->filter(fn (InsuranceClaim $claim): bool => $claim->isQuiet()), 'to follow up', 'The insurer has not answered']];
+
+        return collect($rows)->filter(fn (array $row): bool => $row[0]->isNotEmpty())->map(fn (array $row): array => [
+            'title' => $row[0]->count().' '.Str::plural('claim', $row[0]->count()).' '.$row[1], 'body' => $row[2], 'icon' => 'ph-umbrella', 'url' => $row[0]->count() === 1 ? $this->path('insurance.claims.show', $row[0]->first()) : $this->path('insurance.claims', ['status' => 'Submitted']),
+            'loans' => $row[0]->map(fn (InsuranceClaim $claim): string => $this->path('insurance.claims.show', $claim))->values()->all(),
+        ])->values()->all();
+    }
+
+    /** Applicants who were not told why, and the file of the credit bureau. @return list<array{title: string, body: string, icon: string, url: string, loans: list<string>}> */
+    private function creditWaits(User $user): array
+    {
+        if ($user->isAuditor()) {
+            return [];
+        }
+        $waits = [];
+        $untold = $user->can('loans.apply') ? Loan::where('status', 'Rejected')->whereNotNull('refused_on')->whereNull('refusal_told_on')->orderBy('refused_on')->get(['id', 'refused_on', 'institution_id', 'branch_id']) : collect();
+        if ($untold->isNotEmpty()) {
+            $waits[] = ['title' => $untold->count().' '.Str::plural('applicant', $untold->count()).' to tell why', 'body' => 'Refused loans. The first by '.$untold[0]->refused_on->addDays(Loan::TELL_DAYS)->format('d M Y'), 'icon' => 'ph-chat-text',
+                'url' => $untold->count() === 1 ? $this->path('loans.show', $untold[0]) : $this->path('loans.index', ['status' => 'Rejected']), 'loans' => $untold->map(fn (Loan $loan): string => $this->path('loans.show', $loan))->values()->all()];
+        }
+        if ($user->can('compliance.manage') && app(BureauFile::class)->isWaiting()) {
+            $waits[] = ['title' => 'Credit bureau file', 'body' => 'Nothing was sent for '.now()->subMonthNoOverflow()->format('F').' yet', 'icon' => 'ph-identification-card', 'url' => $this->path('compliance.crb'), 'loans' => [$this->path('compliance.crb')]];
+        }
+
+        return $waits;
+    }
+
+    /** What an authority or a complaining client waits for. @return list<array{title: string, body: string, icon: string, url: string, loans: list<string>}> */
+    private function lawWaits(User $user): array
+    {
+        if (! $user->can('compliance.manage') || $user->isAuditor() || ! (Tenant::institution()?->appInstalled('compliance') ?? true)) {
+            return [];
+        }
+        $isLender = ! Tenant::institution()?->isInsurer();
+        $item = fn (string $title, string $body, string $icon, string $url, ?array $each = null): array => ['title' => $title, 'body' => $body, 'icon' => $icon, 'url' => $url, 'loans' => $each ?? [$url]];
+        $waits = [];
+
+        $near = Complaint::whereNotIn('status', ['Resolved', 'Closed'])->where('answer_by', '<=', now()->addDays(3))->orderBy('answer_by')->get(['id', 'answer_by', 'status', 'category', 'received_at', 'extended_at']);
+        if ($near->isNotEmpty()) {
+            $late = $near->filter(fn (Complaint $one): bool => $one->isLate())->count();
+            $waits[] = $item($near->count().' '.Str::plural('complaint', $near->count()).' to answer', $late ? $late.' past the time' : 'The time ends within 3 days', 'ph-chats', $near->count() === 1 ? $this->path('compliance.complaints.show', $near[0]) : $this->path('compliance.complaints', ['show' => 'open']), $near->map(fn (Complaint $one): string => $this->path('compliance.complaints.show', $one))->all());
+        }
+        $asked = Complaint::whereNotNull('bank_asked_on')->whereNull('bank_answered_on')->orderBy('bank_asked_on')->get(['id', 'bank_asked_on']);
+        if ($asked->isNotEmpty()) {
+            $waits[] = $item('The Bank waits for an answer', 'By '.$asked[0]->answerBankBy()->format('d M Y'), 'ph-bank', $this->path('compliance.complaints.show', $asked[0]));
+        }
+        $suspicions = $isLender ? StrLog::where('status', '!=', 'Filed')->count() : 0;
+        if ($suspicions) {
+            $waits[] = $item($suspicions.' '.Str::plural('suspicion', $suspicions).' to file', 'The law gives 24 hours', 'ph-eye', $this->path('compliance.str'));
+        }
+        if ($isLender && $large = app(FiuReports::class)->waitingCount()) {
+            $waits[] = $item($large.' large '.Str::plural('transaction', $large), 'The FIU has to be told within 5 working days', 'ph-money-wavy', $this->path('compliance.ctr', ['from' => today()->subDays(FiuReports::LOOK_BACK)->toDateString()]));
+        }
+        if (now()->day <= ComplaintDesk::REPORT_DAY && Complaint::exists() && $month = app(ComplaintDesk::class)->reportWaiting()) {
+            $waits[] = $item('Complaints of '.$month->format('F'), 'Send the month to the Bank by the '.ComplaintDesk::REPORT_DAY.'th', 'ph-paper-plane-tilt', $this->path('compliance.complaints'));
+        }
+        $duties = ComplianceDuty::where('next_on', '<=', today()->addDays(7))->count();
+        if ($duties) {
+            $waits[] = $item($duties.' '.Str::plural('duty', $duties).' to do', 'Training and reviews the law asks for', 'ph-calendar-check', $this->path('compliance.duties'));
+        }
+
+        return $waits;
+    }
+
     /** @return list<array{title: string, body: string, icon: string, url: string, loans: list<string>}> */
     private function secondPerson(User $user): array
     {
@@ -535,17 +648,29 @@ class Alerts
         ]];
     }
 
+    public function lossReported(LossReport $report): void
+    {
+        $this->send($this->staff($report->institution_id, 'ins.claims'), new Alert(
+            'A customer reported a loss', "{$report->policy->customer->name}, {$report->policy->policy_no}: {$report->cause}.", $this->path('ins.reported'), 'ph-device-mobile',
+        ));
+    }
+
     /** @return list<array{title: string, body: string, icon: string, url: string, loans: list<string>}> */
     private function insuranceWaiting(User $user): array
     {
         $referred = $user->can('ins.approve') ? Policy::where('status', 'Referred')->get(['id']) : collect();
         $open = $user->can('ins.claims') ? Claim::open()->with('movements')->get() : collect();
         $decide = $user->can('ins.claims_approve') ? $open->filter(fn (Claim $claim) => $claim->nextStep()['key'] === 'decided_on') : collect();
+        $works = $user->can('ins.claims') && ! $user->isAuditor();
+        $untold = $works ? Claim::where('status', 'Rejected')->whereNotNull('refused_on')->whereNull('refusal_told_on')->get(['id']) : collect();
+        $reports = $works ? LossReport::where('status', LossReport::NEW)->get(['id']) : collect();
         $late = $open->diff($decide)->filter(fn (Claim $claim) => $claim->isLate());
 
         return array_values(array_filter([
             $this->waiting($referred, 'quotation', 'Waiting for approval', 'ph-shield-warning', $this->path('ins.quotes', ['status' => 'Referred']), 'ins.policies.show'),
             $this->waiting($decide, 'claim', 'Waiting for a decision', 'ph-gavel', $this->path('ins.claims.index'), 'ins.claims.show'),
+            $this->waiting($untold, 'claimant', 'Claim refused, no letter given yet', 'ph-envelope-simple', $this->path('ins.claims.index', ['status' => 'Rejected']), 'ins.claims.show'),
+            $this->waiting($reports, 'loss report', 'Written by customers', 'ph-device-mobile', $this->path('ins.reported'), 'ins.reported'),
             $this->waiting($late, 'claim', 'Past the time allowed', 'ph-clock-countdown', $this->path('ins.claims.index', ['status' => 'late']), 'ins.claims.show'),
         ]));
     }
@@ -559,7 +684,7 @@ class Alerts
     {
         $loans = array_merge(...array_column($waiting, 'loans'));
 
-        return count($loans) + $user->unreadNotifications()->get(['data'])->whereNotIn('data.url', $loans)->count();
+        return count($loans) + $user->unreadNotifications()->where(self::notSupport(...))->get(['data'])->whereNotIn('data.url', $loans)->count();
     }
 
     /**
@@ -577,7 +702,7 @@ class Alerts
             'body' => $body,
             'icon' => $icon,
             'url' => $url,
-            'loans' => $loans->map(fn (Loan|Policy|Claim|Lead|CrmTask $row) => $this->path($route, $row))->values()->all(),
+            'loans' => $loans->map(fn (Loan|Policy|Claim|LossReport|Lead|CrmTask $row) => $this->path($route, $row))->values()->all(),
         ];
     }
 

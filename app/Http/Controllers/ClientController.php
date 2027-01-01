@@ -31,6 +31,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -229,11 +230,20 @@ class ClientController extends Controller
             'is_pep' => ['nullable', 'boolean'],
             'consent_shared' => ['nullable', 'boolean'],
             'consent_date' => ['nullable', 'date'],
+            'wants_offers' => ['nullable', 'boolean'],
+            'brought_by' => ['nullable', 'string', 'max:40'],
         ]), ['phone.regex' => 'Write a phone number, such as 0712 345 678.', 'phone2.regex' => 'Write a phone number, such as 0712 345 678.']);
         if ($request->hasFile('photo')) {
             $data['profile_photo'] = Pictures::face($request->file('photo'), 'photos/'.(Tenant::currentId() ?? 'platform'), 'photo');
         }
         unset($data['photo']);
+        if (array_key_exists('brought_by', $data)) {
+            $data['brought_by'] = $this->whoBrought($data['brought_by'], $client);
+        }
+        if (array_key_exists('wants_offers', $data)) {
+            $wants = (bool) $data['wants_offers'];
+            $data = ['wants_offers' => $wants] + ($wants === (bool) $client?->wants_offers ? [] : ['offers_agreed_at' => $wants ? now() : null, 'offers_agreed_how' => $wants ? 'On the form' : null]) + $data;
+        }
         // An amount left empty is nothing, and the table keeps it as 0.
         foreach (['dependents', 'monthly_income', 'monthly_expenses', 'estimated_assets', 'is_pep', 'consent_shared'] as $field) {
             if (array_key_exists($field, $data)) {
@@ -242,6 +252,19 @@ class ClientController extends Controller
         }
 
         return $data;
+    }
+
+    private function whoBrought(?string $text, ?Client $client): ?int
+    {
+        if (blank($text)) {
+            return null;
+        }
+        $found = Client::where('client_no', trim($text))->first() ?? Identity::clientWithPhone($text);
+        if (! $found || $found->is($client)) {
+            throw ValidationException::withMessages(['brought_by' => $found ? 'Nobody brings themselves.' : 'No client has this number.']);
+        }
+
+        return $found->id;
     }
 
     private function applyConsent(array $data): array

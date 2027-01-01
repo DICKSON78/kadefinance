@@ -22,9 +22,9 @@ class ClientRefunds
     }
 
     /**
-     * Loans on which we owe the borrower, largest first, then deposits of loans that are over.
+     * Loans on which we owe the borrower, largest first, then deposits and unused insurance of loans that are over.
      *
-     * @return Collection<int, array{loan: Loan, owed: float, deposit: bool}>
+     * @return Collection<int, array{loan: Loan, owed: float, kind: string}>
      */
     public function waiting(): Collection
     {
@@ -33,8 +33,10 @@ class ClientRefunds
             ->merge(CollateralSale::whereNull('reversed_at')->where('surplus', '>', 0)->pluck('loan_id'))->unique()->values();
         $owed = collect($this->owedOn($ids->all()))->filter(fn (float $amount) => $amount > 0);
 
-        return Loan::with('client')->whereKey($owed->keys())->get()->map(fn (Loan $loan): array => ['loan' => $loan, 'owed' => $owed[$loan->id], 'deposit' => false])->sortByDesc('owed')->values()->toBase()
-            ->concat(Loan::with('client')->where('status', 'Paid')->where('security_deposit', '>', 0)->get()->map(fn (Loan $loan): array => ['loan' => $loan, 'owed' => $this->depositDue($loan), 'deposit' => true])->filter(fn (array $row) => $row['owed'] > 0))->values();
+        return Loan::with('client')->whereKey($owed->keys())->get()->map(fn (Loan $loan): array => ['loan' => $loan, 'owed' => $owed[$loan->id], 'kind' => ''])->sortByDesc('owed')->values()->toBase()
+            ->concat(Loan::with('client')->where('status', 'Paid')->where('security_deposit', '>', 0)->get()->map(fn (Loan $loan): array => ['loan' => $loan, 'owed' => $this->depositDue($loan), 'kind' => 'deposit'])->filter(fn (array $row) => $row['owed'] > 0))
+            ->concat(Loan::with('client')->where('status', 'Paid')->where('insurance_choice', LoanCover::OURS)->where('insurance_fee', '>', 0)->whereColumn('closed_date', '<', 'maturity_date')->get()
+                ->map(fn (Loan $loan): array => ['loan' => $loan, 'owed' => app(LoanCover::class)->unused($loan), 'kind' => 'insurance'])->filter(fn (array $row) => $row['owed'] > 0))->values();
     }
 
     /** The deposit goes back once the loan is over. */
@@ -53,7 +55,7 @@ class ClientRefunds
         // Less than a shilling is only the rounding of the last payment.
         $paid = LoanRepayment::withoutGlobalScopes()->whereIn('loan_id', $loanIds)->whereNull('reversed_at')->whereRaw("{$over} >= 1")->groupBy('loan_id')->selectRaw("loan_id, SUM({$over}) as total")->pluck('total', 'loan_id');
         $sold = CollateralSale::withoutGlobalScopes()->whereIn('loan_id', $loanIds)->whereNull('reversed_at')->groupBy('loan_id')->selectRaw('loan_id, SUM(surplus) as total')->pluck('total', 'loan_id');
-        $back = ClientRefund::withoutGlobalScopes()->where('from_deposit', false)->whereIn('loan_id', $loanIds)->whereNull('reversed_at')->groupBy('loan_id')->selectRaw('loan_id, SUM(amount) as total')->pluck('total', 'loan_id');
+        $back = ClientRefund::withoutGlobalScopes()->where('from_deposit', false)->where('from_insurance', false)->whereIn('loan_id', $loanIds)->whereNull('reversed_at')->groupBy('loan_id')->selectRaw('loan_id, SUM(amount) as total')->pluck('total', 'loan_id');
 
         return collect($loanIds)->mapWithKeys(fn (int $id) => [$id => round((float) ($paid[$id] ?? 0) + (float) ($sold[$id] ?? 0) - (float) ($back[$id] ?? 0), 2)])->all();
     }
@@ -65,16 +67,23 @@ class ClientRefunds
             Loan::whereKey($loan->id)->lockForUpdate()->first();
             $amount = round((float) $data['amount'], 2);
             $fromDeposit = (bool) ($data['from_deposit'] ?? false);
-            if ($amount > $owed = $fromDeposit ? $this->depositDue($loan) : max(0, $this->owed($loan))) {
+            $fromInsurance = ! $fromDeposit && ($data['from_insurance'] ?? false);
+            $owed = match (true) {
+                $fromDeposit => $this->depositDue($loan), $fromInsurance => app(LoanCover::class)->unused($loan->refresh()), default => max(0, $this->owed($loan)),
+            };
+            if ($amount > $owed) {
                 throw new \DomainException('Only TZS '.number_format($owed, 2).' belongs to the borrower.');
             }
             $savings = null;
             if ($data['payment_method'] === JournalPoster::FROM_SAVINGS) {
                 $account = SavingsAccount::where('client_id', $loan->client_id)->where('status', 'Active')->find($data['savings_account_id'] ?? null) ?? throw new \DomainException('Choose a savings account of the borrower.');
-                $savings = app(SavingsService::class)->addRefund($account, $amount, ($fromDeposit ? 'Deposit of loan ' : 'Paid above loan ').$loan->loan_no, $userId);
+                $savings = app(SavingsService::class)->addRefund($account, $amount, ($fromDeposit ? 'Deposit of loan ' : ($fromInsurance ? 'Unused insurance of loan ' : 'Paid above loan ')).$loan->loan_no, $userId);
             }
             $refund = ClientRefund::create([
-                'institution_id' => $loan->institution_id, 'loan_id' => $loan->id, 'amount' => $amount, 'from_deposit' => $fromDeposit, 'paid_on' => $data['paid_on'], 'payment_method' => $data['payment_method'], 'reference' => $data['reference'] ?? null,
+                'institution_id' => $loan->institution_id, 'loan_id' => $loan->id, 'amount' => $amount, 'from_deposit' => $fromDeposit, 'from_insurance' => $fromInsurance,
+                // The insurer gives up the same share of its premium.
+                'premium_part' => $fromInsurance ? round($amount * (float) $loan->insurance_premium / (float) $loan->insurance_fee, 2) : 0,
+                'paid_on' => $data['paid_on'], 'payment_method' => $data['payment_method'], 'reference' => $data['reference'] ?? null,
                 'savings_transaction_id' => $savings?->id, 'created_by' => $userId,
             ]);
             $journal = $this->journals->post($this->journals->clientRefund($loan, $refund));

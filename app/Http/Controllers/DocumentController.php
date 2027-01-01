@@ -5,12 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\Client;
 use App\Models\Collateral;
+use App\Models\ComplianceDutyRecord;
 use App\Models\Document;
 use App\Models\Expense;
 use App\Models\Guarantor;
 use App\Models\Insurance\Claim;
 use App\Models\Insurance\Customer;
 use App\Models\Insurance\Policy;
+use App\Models\InsuranceClaim;
 use App\Models\JobApplicant;
 use App\Models\Loan;
 use App\Models\OfficeFile;
@@ -45,6 +47,7 @@ class DocumentController extends Controller
             'insured' => Customer::findOrFail($id),
             'policy' => Policy::findOrFail($id),
             'claim' => Claim::findOrFail($id),
+            'loan-claim' => InsuranceClaim::findOrFail($id),
             'expense' => Expense::findOrFail($id),
             'bill' => SupplierBill::findOrFail($id),
             'supplier' => Vendor::findOrFail($id),
@@ -137,6 +140,12 @@ class DocumentController extends Controller
         if ($owner instanceof Expense || $owner instanceof SupplierBill || $owner instanceof Vendor) {
             Gate::authorize('accounting.manage');
         }
+        if ($owner instanceof InsuranceClaim) {
+            Gate::authorize('insurance.view');
+        }
+        if ($owner instanceof ComplianceDutyRecord) {
+            Gate::authorize('compliance.manage');
+        }
         if (($owner instanceof StaffClaim && $owner->employee?->user_id !== $request->user()->id) || $owner instanceof JobApplicant) {
             Gate::authorize('hr.manage');
         }
@@ -181,6 +190,7 @@ class DocumentController extends Controller
         $owner = $document->documentable ?? abort(404);
         // What is attached to a paper is taken off while it is written, on its own page.
         abort_if($owner instanceof OfficePaper, 404);
+        abort_if($owner instanceof ComplianceDutyRecord, 403, 'This paper proves that a duty was done, so it stays.');
         if ($owner instanceof OfficeFile || $owner instanceof OnlineMeeting) {
             return $this->destroyOfOffice($request, $document, $owner);
         }
@@ -191,6 +201,7 @@ class DocumentController extends Controller
 
         // Whoever takes money in may not make the signed form disappear.
         $owner instanceof SavingsAccount && Gate::authorize('savings.hold');
+        abort_if($owner instanceof InsuranceClaim && ($owner->sent_on || $owner->status !== 'Submitted'), 403, 'This paper already went with the claim, so it stays.');
         abort_if($owner instanceof Claim && ! $owner->isOpen(), 403, 'The papers of a decided claim are kept.');
 
         $document->delete();
@@ -216,7 +227,7 @@ class DocumentController extends Controller
         return back()->with('success', 'Document deleted.');
     }
 
-    private function ability(Loan|Client|SavingsAccount|Guarantor|Collateral|PayrollEmployee|Customer|Policy|Claim|Expense|SupplierBill|Vendor|StaffClaim|JobApplicant $owner): string
+    private function ability(Loan|Client|SavingsAccount|Guarantor|Collateral|PayrollEmployee|Customer|Policy|Claim|Expense|SupplierBill|Vendor|StaffClaim|JobApplicant|InsuranceClaim $owner): string
     {
         return match (true) {
             $owner instanceof Loan, $owner instanceof Collateral => 'loans.apply',
@@ -224,6 +235,7 @@ class DocumentController extends Controller
             $owner instanceof SavingsAccount => 'savings.transact',
             $owner instanceof Customer, $owner instanceof Policy => 'ins.underwrite',
             $owner instanceof Claim => 'ins.claims',
+            $owner instanceof InsuranceClaim => 'insurance.view',
             $owner instanceof Expense, $owner instanceof SupplierBill, $owner instanceof Vendor => 'accounting.manage',
             default => 'hr.manage',
         };

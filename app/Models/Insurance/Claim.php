@@ -25,13 +25,39 @@ class Claim extends Model
     /** Days the insured has to report a loss in writing. */
     public const REPORT_DAYS = 7;
 
+    /** Why a claim is refused, as it stands in the letter: English and Swahili. */
+    public const REFUSALS = [
+        'not_covered' => ['The policy does not cover this kind of loss', 'Bima yako haihusishi hasara ya aina hii'],
+        'no_cover' => ['There was no cover on the day of the loss', 'Siku ya tukio hakukuwa na bima inayotumika'],
+        'premium' => ['The premium was not paid as agreed', 'Malipo ya bima hayakulipwa kama mlivyokubaliana'],
+        'late' => ['The loss was reported too late', 'Hasara ilitolewa taarifa kwa kuchelewa'],
+        'papers' => ['The papers we asked for were not brought', 'Nyaraka tulizoomba hazikuletwa'],
+        'untrue' => ['What we were told does not agree with what we found', 'Maelezo tuliyopewa hayalingani na tulichokikuta'],
+        'below_excess' => ['The loss is below the part you carry yourself', 'Hasara ni ndogo kuliko kiasi unachobeba mwenyewe'],
+        'other' => ['Another reason', 'Sababu nyingine'],
+    ];
+
+    /** What the customer reads on their own page for each status. */
+    public const SEEN_AS = ['Registered' => 'We got it', 'Assessment' => 'Being checked', 'Approved' => 'Accepted', 'Settled' => 'Paid in full', 'Rejected' => 'Refused'];
+
+    /** Days to tell the claimant in writing that a claim was refused. */
+    public const TELL_DAYS = 7;
+
+    public const TOLD_HOW = ['Letter given by hand', 'Letter sent by post', 'Email', 'WhatsApp'];
+
+    /** Days from the last paper to the voucher when no assessor is sent. */
+    public const FAST_DAYS = 7;
+
+    /** The setting with the largest loss that is settled without an assessor. Nothing or 0 is off. */
+    public const FAST_LIMIT = 'ins_fast_limit';
+
     protected $table = 'ins_claims';
 
     protected $guarded = ['id'];
 
     protected $casts = [
         'loss_on' => 'date', 'notified_on' => 'date', 'acknowledged_on' => 'date', 'documents_on' => 'date', 'assessor_on' => 'date', 'report_on' => 'date',
-        'decided_on' => 'date', 'voucher_on' => 'date', 'signed_on' => 'date', 'closed_on' => 'date',
+        'decided_on' => 'date', 'voucher_on' => 'date', 'signed_on' => 'date', 'closed_on' => 'date', 'refused_on' => 'date', 'refusal_told_on' => 'date', 'without_assessor' => 'boolean',
         'estimate' => 'decimal:2', 'assessed_amount' => 'decimal:2', 'excess' => 'decimal:2', 'approved_amount' => 'decimal:2',
         'screening' => 'array', 'screened_at' => 'datetime',
     ];
@@ -125,20 +151,31 @@ class Claim extends Model
         $after = fn (?CarbonInterface $date, int $days): ?CarbonInterface => $date?->copy()->addDays($days);
         $paidOn = $this->status === 'Settled' ? $this->movements->where('type', 'Payment')->max('moved_on') : null;
 
+        $voucherDue = $this->without_assessor ? $after($this->documents_on, self::FAST_DAYS) : $after($this->report_on, 7);
+
         $steps = [
             ['key' => 'acknowledged_on', 'label' => 'Claim acknowledged and claim form sent', 'by' => 'Company', 'done' => $this->acknowledged_on, 'due' => $after($this->notified_on, 2)],
             ['key' => 'documents_on', 'label' => 'All documents received', 'by' => 'Claimant', 'done' => $this->documents_on, 'due' => $after($this->acknowledged_on, 7)],
-            ['key' => 'assessor_on', 'label' => 'Assessor appointed', 'by' => 'Company', 'done' => $this->assessor_on, 'due' => $after($this->documents_on, 2)],
-            ['key' => 'report_on', 'label' => 'Assessor report received', 'by' => 'Assessor', 'done' => $this->report_on, 'due' => $after($this->assessor_on, 30)],
-            ['key' => 'decided_on', 'label' => 'Decision made', 'by' => 'Company', 'done' => $this->decided_on, 'due' => $after($this->report_on, 7)],
+            ...($this->without_assessor ? [
+                ['key' => 'report_on', 'label' => 'Loss worked out without an assessor', 'by' => 'Company', 'done' => $this->report_on, 'due' => $after($this->documents_on, self::FAST_DAYS)],
+            ] : [
+                ['key' => 'assessor_on', 'label' => 'Assessor appointed', 'by' => 'Company', 'done' => $this->assessor_on, 'due' => $after($this->documents_on, 2)],
+                ['key' => 'report_on', 'label' => 'Assessor report received', 'by' => 'Assessor', 'done' => $this->report_on, 'due' => $after($this->assessor_on, 30)],
+            ]),
+            ['key' => 'decided_on', 'label' => 'Decision made', 'by' => 'Company', 'done' => $this->decided_on, 'due' => $voucherDue],
         ];
         if ($this->status !== 'Rejected') {
-            $steps[] = ['key' => 'voucher_on', 'label' => 'Discharge voucher sent', 'by' => 'Company', 'done' => $this->voucher_on, 'due' => $after($this->report_on, 7)];
+            $steps[] = ['key' => 'voucher_on', 'label' => 'Discharge voucher sent', 'by' => 'Company', 'done' => $this->voucher_on, 'due' => $voucherDue];
             $steps[] = ['key' => 'signed_on', 'label' => 'Discharge voucher signed', 'by' => 'Claimant', 'done' => $this->signed_on, 'due' => $after($this->voucher_on, 7)];
             $steps[] = ['key' => 'paid', 'label' => 'Claim paid', 'by' => 'Company', 'done' => $paidOn, 'due' => $after($this->signed_on, 45)];
         }
 
-        return $steps;
+        if ($this->refused_on) {
+            $steps[] = ['key' => 'refusal_told_on', 'label' => 'Claimant told why in writing', 'by' => 'Company', 'done' => $this->refusal_told_on, 'due' => $after($this->refused_on, self::TELL_DAYS)];
+        }
+
+        // What was not done before a refusal will not be done any more.
+        return $this->status === 'Rejected' ? array_values(array_filter($steps, fn (array $step): bool => $step['done'] !== null || $step['key'] === 'refusal_told_on')) : $steps;
     }
 
     /** @return array{key: string, label: string, by: string, done: CarbonInterface|null, due: CarbonInterface|null}|null The step that has to happen now. */
@@ -149,6 +186,12 @@ class Claim extends Model
         }
 
         return collect($this->steps())->first(fn (array $step) => $step['done'] === null);
+    }
+
+    /** Refused, and the claimant has no letter yet. */
+    public function isUntold(): bool
+    {
+        return $this->status === 'Rejected' && $this->refused_on !== null && $this->refusal_told_on === null;
     }
 
     public function isLate(): bool

@@ -7,13 +7,17 @@ use App\Models\AuditLog;
 use App\Models\Insurance\Claim;
 use App\Models\Insurance\ClaimMovement;
 use App\Models\Insurance\ClaimRule;
+use App\Models\Insurance\LossReport;
 use App\Models\Insurance\Policy;
 use App\Services\Alerts;
 use App\Services\Insurance\Claims;
 use App\Services\Insurance\ClaimScreening;
+use App\Services\PdfPaper;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -45,10 +49,12 @@ class ClaimController extends Controller
     public function create(Request $request): View
     {
         $search = trim((string) $request->query('search'));
+        $report = $request->filled('report') ? LossReport::where('status', LossReport::NEW)->findOrFail($request->integer('report')) : null;
+        $request->mergeIfMissing(array_filter(['policy' => $report?->policy_id]));
         $policy = $request->filled('policy') ? Policy::whereNotNull('policy_no')->with('customer', 'product', 'items', 'instalmentPlan', 'receipts', 'transactions')->findOrFail($request->integer('policy')) : null;
 
         return view('insurer.claims.create', [
-            'policy' => $policy, 'search' => $search,
+            'policy' => $policy, 'search' => $search, 'report' => $report?->policy_id === $policy?->id ? $report : null,
             'found' => $policy || $search === '' ? collect() : Policy::whereNotNull('policy_no')->with('customer', 'product')
                 ->where(fn ($any) => $any->whereLike('policy_no', "%{$search}%")->orWhereHas('customer', fn ($customer) => $customer->whereLike('name', "%{$search}%")->orWhereLike('phone', "%{$search}%"))->orWhereHas('items', fn ($item) => $item->whereLike('identifier', "%{$search}%")))
                 ->latest('id')->limit(15)->get(),
@@ -62,8 +68,16 @@ class ClaimController extends Controller
             'loss_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:notified_on'], 'notified_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'cause' => ['required', 'string', 'max:255'], 'place' => ['nullable', 'string', 'max:255'], 'description' => ['nullable', 'string', 'max:3000'],
             'claimant_name' => ['required', 'string', 'max:255'], 'claimant_phone' => ['nullable', 'string', 'max:40'], 'estimate' => ['required', 'numeric', 'gt:0'],
-        ], [], ['loss_on' => 'date of loss', 'notified_on' => 'date reported']);
-        $claim = $this->claims->register($policy, $data);
+            'report_id' => ['nullable', 'integer', Rule::exists('ins_loss_reports', 'id')->where('policy_id', $policy->id)->where('status', LossReport::NEW)],
+        ], ['report_id.exists' => 'This report was already answered.'], ['loss_on' => 'date of loss', 'notified_on' => 'date reported']);
+        $claim = DB::transaction(function () use ($policy, $data, $request): Claim {
+            $claim = $this->claims->register($policy, collect($data)->except('report_id')->all());
+            if ($data['report_id'] ?? null) {
+                LossReport::whereKey($data['report_id'])->update(['status' => LossReport::REGISTERED, 'claim_id' => $claim->id, 'answered_by' => $request->user()->id, 'answered_at' => now()]);
+            }
+
+            return $claim;
+        });
         AuditLog::record('CREATE', $claim, $claim->claim_no, "Claim on {$policy->policy_no}, TZS ".number_format((float) $claim->estimate));
         app(Alerts::class)->claimRegistered($claim);
 
@@ -74,7 +88,7 @@ class ClaimController extends Controller
     {
         $claim->load('policy.customer', 'policy.product', 'policy.items', 'policy.instalmentPlan', 'policy.receipts', 'item', 'movements.author', 'shares.reinsurer', 'shares.treaty', 'cessions', 'decider', 'documents');
 
-        return view('insurer.claims.show', ['claim' => $claim, 'payable' => $this->claims->payable($claim), 'overdueAtLoss' => $claim->policy->overdueOn($claim->loss_on->toDateString()), 'hasChecks' => ClaimRule::where('is_active', true)->exists()]);
+        return view('insurer.claims.show', ['claim' => $claim, 'payable' => $this->claims->payable($claim), 'overdueAtLoss' => $claim->policy->overdueOn($claim->loss_on->toDateString()), 'hasChecks' => ClaimRule::where('is_active', true)->exists(), 'fastLimit' => Claims::fastLimit($claim->institution_id)]);
     }
 
     /** Ask the company's questions again, for instance after a document came in. */
@@ -107,6 +121,41 @@ class ClaimController extends Controller
         return back()->with('success', 'Step saved.');
     }
 
+    /** A small loss, worked out from the papers alone. */
+    public function settleFast(Request $request, Claim $claim): RedirectResponse
+    {
+        $data = $request->validate([
+            'date' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'], 'assessed_amount' => ['required', 'numeric', 'gt:0'], 'report_note' => ['required', 'string', 'max:1000'],
+        ], [], ['assessed_amount' => 'loss', 'report_note' => 'explanation']);
+        $this->claims->settleFast($claim, $data['date'], (float) $data['assessed_amount'], $data['report_note']);
+        AuditLog::record('UPDATE', $claim, $claim->claim_no, 'Loss worked out without an assessor: TZS '.number_format((float) $data['assessed_amount']));
+        app(Alerts::class)->claimWaits($claim);
+
+        return back()->with('success', 'Saved. The claim now waits for a decision.');
+    }
+
+    /** The letter that tells the claimant why, in Swahili unless English is asked for. */
+    public function refusalLetter(Request $request, Claim $claim): Response
+    {
+        abort_unless($claim->status === 'Rejected', 404);
+
+        return PdfPaper::show('insurer.claims.refusal_pdf', [
+            'claim' => $claim->load('policy.customer', 'policy.product', 'item'), 'institution' => Tenant::institution(), 'sw' => $request->query('lang') !== 'en',
+        ], 'Refusal_'.$claim->claim_no.'.pdf');
+    }
+
+    public function refusalTold(Request $request, Claim $claim): RedirectResponse
+    {
+        abort_unless($claim->isUntold(), 409, 'The claimant was already told.');
+        $data = $request->validate([
+            'told_on' => ['required', 'date', 'before_or_equal:today', 'after_or_equal:'.$claim->refused_on->toDateString()], 'told_how' => ['required', Rule::in(Claim::TOLD_HOW)],
+        ]);
+        $claim->update(['refusal_told_on' => $data['told_on'], 'refusal_told_how' => $data['told_how']]);
+        AuditLog::record('UPDATE', $claim, $claim->claim_no, 'The claimant was told why the claim was refused: '.$data['told_how']);
+
+        return back()->with('success', 'Written down. The claimant knows why.');
+    }
+
     public function reserve(Request $request, Claim $claim): RedirectResponse
     {
         $data = $request->validate(['amount' => ['required', 'numeric', 'min:0'], 'note' => ['required', 'string', 'max:500']]);
@@ -120,17 +169,17 @@ class ClaimController extends Controller
     {
         $data = $request->validate([
             'decision' => ['required', Rule::in(['approve', 'reject'])], 'amount' => ['nullable', 'required_if:decision,approve', 'numeric', 'gt:0'],
-            'note' => ['nullable', 'required_if:decision,reject', 'string', 'max:1000'],
+            'reason' => ['nullable', Rule::in(array_keys(Claim::REFUSALS))], 'note' => ['nullable', 'required_if:decision,reject', 'string', 'max:1000'],
         ]);
         if ($data['decision'] === 'approve') {
             $this->claims->approve($claim, (float) $data['amount'], $data['note'] ?? null);
         } else {
-            $this->claims->reject($claim, $data['note']);
+            $this->claims->reject($claim, $data['note'], $data['reason'] ?? null);
         }
         AuditLog::record(strtoupper($data['decision']), $claim, $claim->claim_no, $data['decision'] === 'approve' ? 'Claim approved for TZS '.number_format((float) $data['amount']) : "Claim rejected: {$data['note']}");
         app(Alerts::class)->claimDecided($claim->fresh());
 
-        return back()->with('success', $data['decision'] === 'approve' ? 'Claim approved. Send the discharge voucher next.' : 'Claim rejected. Tell the claimant in writing.');
+        return back()->with('success', $data['decision'] === 'approve' ? 'Claim approved. Send the discharge voucher next.' : 'Claim rejected. Give the claimant the letter within '.Claim::TELL_DAYS.' days.');
     }
 
     public function reopen(Request $request, Claim $claim): RedirectResponse

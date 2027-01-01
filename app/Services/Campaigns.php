@@ -25,7 +25,7 @@ class Campaigns
         }
         $campaigns = Campaign::withoutGlobalScopes()->where('institution_id', $client->institution_id)->where('event', $event)->where('status', 'Active')->get();
         foreach ($campaigns as $campaign) {
-            if ($this->suits($campaign, $client, $loan)) {
+            if (($campaign->kind !== Campaign::OFFER || $client->wants_offers) && $this->suits($campaign, $client, $loan)) {
                 // A message that cannot be written never stops the payment it tells of.
                 rescue(fn () => $this->write($campaign, $client, $loan, $amount === null ? [] : ['amount' => 'TZS '.number_format($amount)]));
             }
@@ -124,6 +124,7 @@ class Campaigns
         $has = fn (Builder $query, callable $which) => $query->whereHas('loans', fn (Builder $loan) => $which($loans($loan)));
 
         $query = Client::withoutGlobalScopes()->whereNull('deleted_at')->where('institution_id', $campaign->institution_id)->where('is_active', true)->where('no_campaigns', false)
+            ->when($campaign->kind === Campaign::OFFER, fn (Builder $query) => $query->where('wants_offers', true))
             ->when($filters['branch_id'] ?? null, fn (Builder $query, $branch) => $query->where('branch_id', $branch))
             ->when($filters['gender'] ?? null, fn (Builder $query, $gender) => $query->where('gender', $gender))
             ->when($filters['group_id'] ?? null, fn (Builder $query, $group) => $query->whereHas('groups', fn (Builder $groups) => $groups->where('groups.id', $group)));

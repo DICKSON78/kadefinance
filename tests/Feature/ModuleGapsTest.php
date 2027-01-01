@@ -69,7 +69,7 @@ class ModuleGapsTest extends TestCase
         ]);
         $this->post(route('loans.store'), [
             'client_id' => $this->createClient($this->institution)->id, 'product_id' => $product->id, 'applied_amount' => 300000, 'tenor' => 3,
-            'application_date' => '2026-06-20', 'payout_method' => 'Cash', 'purpose' => 'Stock',
+            'application_date' => '2026-06-20', 'payout_method' => 'Cash', 'purpose' => 'Stock', 'agrees_to_cover' => 1,
         ])->assertSessionHasNoErrors();
         $loan = Loan::latest('id')->first();
         $this->post(route('loans.approve', $loan))->assertSessionHasNoErrors();
@@ -205,6 +205,7 @@ class ModuleGapsTest extends TestCase
         $this->post(route('insurance.claims.store'), ['loan_id' => $loan->id, 'event' => 'Fire', 'event_date' => '2026-06-20'])->assertSessionHasErrors('loan_id');
 
         $this->post(route('insurance.claims.settle', $claim), ['amount_paid' => 300000, 'payment_method' => 'Bank'])->assertStatus(409);
+        $claim->update(['sent_on' => '2026-06-20']);
         $this->post(route('insurance.claims.decide', $claim), ['status' => 'Approved'])->assertSessionHasNoErrors();
         $this->get(route('insurance.claims'))->assertOk()->assertSee('Pay the loan');
         $this->post(route('insurance.claims.settle', $claim), ['amount_paid' => (float) $claim->amount_claimed, 'payment_method' => 'Bank'])->assertSessionHasNoErrors();

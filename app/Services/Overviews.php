@@ -8,6 +8,7 @@ use App\Models\BillingInvoice;
 use App\Models\Branch;
 use App\Models\Client;
 use App\Models\Complaint;
+use App\Models\ComplianceDuty;
 use App\Models\CreditScore;
 use App\Models\CrmTask;
 use App\Models\FixedDeposit;
@@ -197,9 +198,11 @@ class Overviews
             ['ph-chats', 'Open complaints', number_format((clone $open)->count()), 'Not answered yet', 'compliance.complaints'],
         ], $isInsurer ? [
             ['ph-calendar-check', 'Received', number_format(Complaint::where('received_at', '>=', now()->startOfMonth())->count()), 'Complaints this month', 'compliance.complaints'],
+            ['ph-clock-countdown', 'Past the time', number_format((clone $open)->where('answer_by', '<', now())->count()), 'Complaints without an answer', 'compliance.complaints'],
+            ['ph-graduation-cap', 'Duties', number_format(ComplianceDuty::where('next_on', '<=', today()->addDays(30))->count()), 'Due within 30 days', 'compliance.duties'],
         ] : [
             ['ph-warning', 'Bad loans', number_format($this->book()->where('days', '>', 90)->count()), 'More than 90 days late', 'compliance.classification'],
-            ['ph-eye', 'Suspicious', number_format(StrLog::count()), 'Transactions reported', 'compliance.str'],
+            ['ph-money-wavy', 'To tell the FIU', number_format(app(FiuReports::class)->waitingCount() + StrLog::where('status', '!=', 'Filed')->count()), 'Large money and suspicions', 'compliance.fiu'],
             ['ph-identification-card', 'Without an ID', number_format(Client::where(fn ($any) => $any->whereNull('id_number')->orWhere('id_number', ''))->count()), 'Clients to complete', 'compliance.index'],
         ]);
     }

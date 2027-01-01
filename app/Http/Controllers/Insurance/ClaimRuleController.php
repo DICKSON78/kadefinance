@@ -4,8 +4,11 @@ namespace App\Http\Controllers\Insurance;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\InstitutionSetting;
+use App\Models\Insurance\Claim;
 use App\Models\Insurance\ClaimRule;
 use App\Models\Insurance\Product;
+use App\Services\Insurance\Claims;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,7 +20,17 @@ class ClaimRuleController extends Controller
 {
     public function index(): View
     {
-        return view('insurer.claims.rules', ['rules' => ClaimRule::with('product')->orderByDesc('is_active')->orderBy('id')->get(), 'products' => Product::orderBy('name')->pluck('name', 'id')]);
+        return view('insurer.claims.rules', ['rules' => ClaimRule::with('product')->orderByDesc('is_active')->orderBy('id')->get(), 'products' => Product::orderBy('name')->pluck('name', 'id'), 'fastLimit' => Claims::fastLimit(Tenant::require())]);
+    }
+
+    /** Up to how much a loss is settled without sending an assessor. */
+    public function fastLimit(Request $request): RedirectResponse
+    {
+        $limit = round((float) $request->validate(['limit' => ['required', 'numeric', 'min:0', 'max:999999999999']])['limit'], 2);
+        InstitutionSetting::setValue(Tenant::require(), Claim::FAST_LIMIT, (string) $limit);
+        AuditLog::record('UPDATE', Tenant::institution(), Tenant::institution()->code, 'Claims without an assessor: '.($limit > 0 ? 'up to TZS '.number_format($limit) : 'off'));
+
+        return back()->with('success', $limit > 0 ? 'Losses up to TZS '.number_format($limit).' can be settled without an assessor.' : 'Every claim needs an assessor again.');
     }
 
     public function store(Request $request): RedirectResponse

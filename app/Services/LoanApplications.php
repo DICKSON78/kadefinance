@@ -69,12 +69,12 @@ class LoanApplications
         ];
     }
 
-    /** @return array{processing_fee: float, insurance_fee: float, other_fees: float, security_deposit: float} */
-    public function fees(?LoanProduct $product, float $amount): array
+    /** @param  string|null  $cover  Ours, or Own when the borrower brings a policy. @return array{processing_fee: float, insurance_fee: float, other_fees: float, security_deposit: float} */
+    public function fees(?LoanProduct $product, float $amount, ?string $cover = null): array
     {
         return [
             'processing_fee' => round($amount * ($product?->processing_fee_pct ?? 0) / 100),
-            'insurance_fee' => round($amount * ($product?->insurance_pct ?? 0) / 100),
+            'insurance_fee' => $cover === LoanCover::OWN ? 0.0 : round($amount * ($product?->insurance_pct ?? 0) / 100),
             'other_fees' => (float) $this->payoutCharges($product)->sum(fn (Charge $charge) => $charge->amountOn($amount)),
             'security_deposit' => round($amount * ($product?->deposit_pct ?? 0) / 100),
         ];

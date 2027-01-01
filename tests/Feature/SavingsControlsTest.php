@@ -184,7 +184,7 @@ class SavingsControlsTest extends TestCase
         $recurring = RecurringDeposit::create(['deposit_no' => 'RD-1', 'client_id' => $client->id, 'installment_amount' => 5000000, 'interest_rate' => 5, 'installment_frequency' => 'monthly', 'total_installments' => 6, 'paid_installments' => 1, 'balance' => 5000000, 'start_date' => '2026-07-01', 'maturity_date' => '2027-01-01', 'status' => 'Active', 'institution_id' => $this->institution->id]);
         $recurring->installments()->create(['installment_no' => 1, 'amount' => 5000000, 'due_date' => '2026-07-01', 'paid_date' => '2026-07-01', 'status' => 'Paid', 'payment_method' => 'Cash']);
 
-        $rows = collect($this->get(route('compliance.ctr', ['from' => '2026-07-01', 'to' => '2026-07-01']))->assertOk()->viewData('rows'));
+        $rows = $this->get(route('compliance.ctr', ['from' => '2026-07-01', 'to' => '2026-07-01']))->assertOk()->viewData('rows');
 
         // 30,000,000 in, 30,540,000 paid back and a contribution of 5,000,000.
         $this->assertCount(1, $rows);

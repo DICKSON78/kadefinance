@@ -35,17 +35,17 @@
             <tbody>
                 @forelse($claims as $claim)
                     <tr>
-                        <td class="font-medium">{{ $claim->claim_no }}</td>
+                        <td class="font-medium"><a href="{{ route('insurance.claims.show', $claim) }}" class="hover:underline">{{ $claim->claim_no }}</a></td>
                         <td><x-person :of="$claim->loan?->client" :sub="$claim->loan?->loan_no" :href="$claim->loan ? route('loans.show', $claim->loan) : null" /></td>
                         <td>{{ $claim->event }}<span class="block text-xs text-gray-600">{{ $claim->event_date?->format('d M Y') }}</span></td>
                         <td>{{ $claim->insurer?->name ?? 'Own cover' }}</td>
                         <td class="text-right tabular-nums">{{ number_format($claim->amount_claimed) }}</td>
                         <td class="text-right tabular-nums font-semibold">{{ $claim->status === 'Paid' ? number_format($claim->amount_paid) : '' }}</td>
-                        <td><span class="badge badge-{{ $badges[$claim->status] ?? 'gray' }}">{{ $claim->status === 'Submitted' ? 'Waiting' : $claim->status }}</span>
+                        <td><span class="badge badge-{{ $badges[$claim->status] ?? 'gray' }}">{{ $claim->step() }}</span>@if($claim->status === 'Submitted' && $claim->missing())<span class="block text-xs text-gray-600 mt-1">{{ count($claim->missing()) }} {{ Str::plural('paper', count($claim->missing())) }} missing</span>@elseif($claim->isQuiet())<span class="block text-xs text-red-700 mt-1">No word since {{ $claim->lastWord()->format('d M') }}</span>@endif
                             @if($claim->decision_note)<span class="block text-xs text-gray-600 !whitespace-normal max-w-48 mt-1">{{ $claim->decision_note }}</span>@endif</td>
                         <td>
-                            <div class="flex justify-end gap-2">
-                                @if($canManage && $claim->status === 'Submitted')
+                            <div class="flex justify-end gap-2"><a href="{{ route('insurance.claims.show', $claim) }}" class="kade-btn kade-btn-outline kade-btn-xs">Open</a>
+                                @if($canManage && $claim->status === 'Submitted' && (! $claim->insurer_id || $claim->sent_on))
                                     <button type="button" class="kade-btn kade-btn-primary kade-btn-xs" onclick="openModal('decide{{ $claim->id }}')">Answer</button>
                                 @elseif($canManage && $claim->status === 'Approved')
                                     <button type="button" class="kade-btn kade-btn-primary kade-btn-xs" onclick="openModal('settle{{ $claim->id }}')">Pay the loan</button>
@@ -100,11 +100,11 @@
             <div><label class="form-label" for="event">What happened <span class="req">*</span></label><x-form.select id="event" name="event" required>@foreach(\App\Models\InsuranceClaim::EVENTS as $event)<option value="{{ $event }}" @selected(old('event') === $event)>{{ $event }}</option>@endforeach</x-form.select></div>
             <div><label class="form-label" for="event_date">When <span class="req">*</span></label><x-form.input type="date" id="event_date" name="event_date" max="{{ today()->toDateString() }}" value="{{ old('event_date') }}" required /></div>
         </div>
-        <div><label class="form-label" for="details">Details and documents seen</label><x-form.textarea id="details" name="details" rows="3">{{ old('details') }}</x-form.textarea></div>
-        <div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('newClaim')">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">Submit claim</button></div>
+        <div><label class="form-label" for="details">Details</label><x-form.textarea id="details" name="details" rows="3">{{ old('details') }}</x-form.textarea></div>
+        <div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('newClaim')">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">Start the claim</button></div>
     </form>
 </x-modal>
 @if($wanted || $errors->hasAny(['loan_id', 'event', 'event_date']))
-    @push('scripts')<script>openModal('newClaim')</script>@endpush
+    @push('scripts')<script>document.addEventListener('DOMContentLoaded', () => openModal('newClaim'));</script>@endpush
 @endif
 @endsection

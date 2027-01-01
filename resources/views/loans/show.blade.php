@@ -77,6 +77,18 @@
         @if($toReturn > 0)
             <div class="notice notice-warning mb-4 flex-wrap justify-between"><span><strong>TZS {{ number_format($toReturn, 2) }} belongs to the borrower.</strong> It was paid above what was owed.</span>@can('loans.repay')<button type="button" class="kade-btn kade-btn-outline kade-btn-sm" onclick="openModal('refundModal')">Give it back</button>@endcan</div>
         @endif
+        @if($unusedCover > 0)
+            <div class="notice notice-warning mb-4 flex-wrap justify-between"><span><strong>TZS {{ number_format($unusedCover) }} of the insurance was not used.</strong> The loan ended before its time.</span>@can('loans.repay')<button type="button" class="kade-btn kade-btn-outline kade-btn-sm" onclick="openModal('coverBackModal')">Give it back</button>@endcan</div>
+        @endif
+        @if($loan->status === 'Rejected')
+            <div class="notice notice-{{ $loan->refused_on && ! $loan->refusal_told_on ? 'warning' : 'info' }} mb-4 flex-wrap justify-between"><span><strong>{{ \App\Models\Loan::REFUSALS[$loan->refusal_reason] ?? 'The application was refused' }}.</strong>
+                @if($loan->refusal_told_on)The applicant was told on {{ $loan->refusal_told_on->format('d M Y') }}: {{ mb_strtolower($loan->refusal_told_how) === 'sms' ? 'SMS' : mb_strtolower($loan->refusal_told_how) }}.@elseif($loan->refused_on)Tell the applicant by {{ $loan->refused_on->addDays(\App\Models\Loan::TELL_DAYS)->format('d M Y') }}.@endif</span>
+                @can('loans.apply', $loan)<span class="flex flex-wrap gap-2">@foreach(['sw' => 'Barua', 'en' => 'Letter'] as $lang => $label)<button type="button" class="kade-btn kade-btn-outline kade-btn-sm" data-look="page" data-look-url="{{ route('loans.refusal', [$loan, 'lang' => $lang]) }}" data-look-name="{{ $label }} {{ $loan->loan_no }}"><i class="ph ph-file-pdf"></i> {{ $label }}</button>@endforeach
+                    @if($loan->refused_on && ! $loan->refusal_told_on)<button type="button" class="kade-btn kade-btn-primary kade-btn-sm" onclick="openModal('toldModal')">Tell them</button>@endif</span>@endcan</div>
+        @endif
+        @if($choosesCover && ! $loan->insurance_choice)
+            <div class="notice notice-warning mb-4 flex-wrap justify-between"><span><strong>Ask the borrower about the insurance.</strong> They agree to ours, or bring their own policy. The loan is not paid out before that.</span><button type="button" class="kade-btn kade-btn-primary kade-btn-sm" onclick="openModal('coverModal')">Write their choice</button></div>
+        @endif
         @if($loan->frozen_on)
             <div class="notice notice-warning mb-4 flex-wrap justify-between"><span><strong>Frozen since {{ $loan->frozen_on->format('d M Y') }}.</strong> {{ $loan->freeze_reason }}. No interest and no late charges are added.</span>@can('loans.restructure')<form method="POST" action="{{ route('loans.unfreeze', $loan) }}" data-confirm="Let the loan run again? The coming installments move on by the days it was frozen.">@csrf<button type="submit" class="kade-btn kade-btn-outline kade-btn-sm">Run again</button></form>@endcan</div>
         @endif
@@ -160,7 +172,9 @@
                     @foreach($loan->charges as $charge)
                         <x-show-row icon="ph-receipt" tone="amber" label="{{ $charge->charge?->name ?? 'Charge' }}" value="TZS {{ number_format($charge->amount) }}{{ $charge->status === 'Collected' ? '' : ', at payout' }}" />
                     @endforeach
-                    @if($loan->insurance_fee > 0)
+                    @if($loan->insurance_choice === 'Own')
+                        <x-show-row icon="ph-umbrella" tone="blue" label="Borrower's own insurance" :value="e($loan->own_insurer).', '.e($loan->own_policy_no).', until '.$loan->own_policy_until?->format('d M Y')" />
+                    @elseif($loan->insurance_fee > 0)
                         <x-show-row icon="ph-umbrella" tone="blue" label="Covered by" value="{{ $loan->insurer?->name ?? 'Own cover' }}" />
                     @endif
                     <x-show-row icon="ph-hand-deposit" tone="green" label="{{ $loan->givesGoods() ? ($loan->disbursement_date ? 'Paid to the seller' : 'To be paid to the seller') : ($loan->disbursement_date ? 'Handed to the borrower' : 'To be handed over') }}" value="TZS {{ number_format(($loan->disbursed_amount ?? $loan->approved_amount ?? $loan->applied_amount) - $loan->deductions()) }}" />
@@ -171,6 +185,7 @@
                     @if($loan->fundingPartner)
                         <x-show-row icon="ph-handshake" tone="blue" :label="$loan->transfers->contains(fn ($transfer) => $transfer->sale_adjustment_id && ! $transfer->return_adjustment_id) ? 'Sold to' : 'Lent together with'" :value="e($loan->fundingPartner->name).', '.(float) $loan->partner_share.'%'" />
                     @endif
+                    @if($choosesCover && $loan->insurance_choice)<div class="pt-3 no-print"><button type="button" onclick="openModal('coverModal')" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-umbrella"></i> Change the insurance</button></div>@endif
                     @if($isOpen)
                         <div class="flex flex-wrap gap-2 pt-3 no-print">
                             @if($extraCharges->isNotEmpty() && auth()->user()->can('loans.repay'))
@@ -200,7 +215,7 @@
             <p class="card p-4 mt-4 text-sm"><i class="ph ph-seal-check"></i> {{ $decision->outcome }} by {{ $decision->decided_by_name }} on {{ $decision->decided_at->format('d M Y') }}. <a class="font-medium underline" href="{{ route('loans.decision', [$loan, $decision]) }}">See what it was based on</a></p>
         @endforeach
         @foreach($loan->claims as $claim)
-            <p class="card p-4 mt-4 text-sm"><i class="ph ph-umbrella"></i> Insurance claim {{ $claim->claim_no }} for {{ Str::lower($claim->event) }} on {{ $claim->event_date?->format('d M Y') }}: <strong>{{ $claim->status === 'Submitted' ? 'waiting for an answer' : Str::lower($claim->status) }}</strong>{{ $claim->status === 'Paid' ? ', TZS '.number_format($claim->amount_paid) : '' }}.</p>
+            <p class="card p-4 mt-4 text-sm"><i class="ph ph-umbrella"></i> Insurance claim <a class="font-medium underline" href="{{ route('insurance.claims.show', $claim) }}">{{ $claim->claim_no }}</a> for {{ Str::lower($claim->event) }} on {{ $claim->event_date?->format('d M Y') }}: <strong>{{ $claim->status === 'Submitted' ? 'waiting for an answer' : Str::lower($claim->status) }}</strong>{{ $claim->status === 'Paid' ? ', TZS '.number_format($claim->amount_paid) : '' }}.</p>
         @endforeach
         @if($loan->notes)
             <section class="card p-5 mt-4">
@@ -574,5 +589,12 @@
 @endcan
 @include('loans._security_modals')
 @include('loans._more_modals')
+@if($unusedCover > 0 && auth()->user()->can('loans.repay'))<x-modal id="coverBackModal" icon="ph-umbrella" title="Give unused insurance back" subtitle="{{ $loan->client?->full_name }}"><form method="POST" action="{{ route('loans.refunds.store', $loan) }}" class="space-y-4">@csrf<input type="hidden" name="from_insurance" value="1">@include('loans._refund_fields', ['owed' => $unusedCover, 'accounts' => $ownSavings])@include('insurer._buttons', ['modal' => 'coverBackModal', 'label' => 'Give back'])</form></x-modal>@endif
+@includeWhen($choosesCover, 'loans._cover_modal')
+@if($loan->status === 'Rejected' && $loan->refused_on && ! $loan->refusal_told_on)<x-modal id="toldModal" icon="ph-chat-text" title="Tell the applicant why" subtitle="{{ $loan->client?->full_name }}"><form method="POST" action="{{ route('loans.refusal.told', $loan) }}" class="space-y-4" x-data="{ how: 'SMS' }">@csrf
+    <x-field label="How" name="told_how" required><x-form.select id="told_how" name="told_how" x-model="how">@foreach(\App\Models\Loan::TOLD_HOW as $how)<option>{{ $how }}</option>@endforeach</x-form.select></x-field>
+    <p class="text-sm" x-show="how === 'SMS'">The SMS leaves now, in Swahili, with the reason.</p>
+    <div x-show="how !== 'SMS'" x-cloak><x-field label="Day" name="told_on" required><x-form.input type="date" id="told_on" name="told_on" value="{{ today()->toDateString() }}" max="{{ today()->toDateString() }}" required /></x-field></div>
+    @include('insurer._buttons', ['modal' => 'toldModal', 'label' => 'Save'])</form></x-modal>@endif
 @if($depositDue > 0 && auth()->user()->can('loans.repay'))<x-modal id="depositBackModal" icon="ph-vault" title="Give the deposit back" subtitle="{{ $loan->client?->full_name }}"><form method="POST" action="{{ route('loans.refunds.store', $loan) }}" class="space-y-4">@csrf<input type="hidden" name="from_deposit" value="1">@include('loans._refund_fields', ['owed' => $depositDue, 'accounts' => $ownSavings])@include('insurer._buttons', ['modal' => 'depositBackModal', 'label' => 'Give back'])</form></x-modal>@endif
 @endsection

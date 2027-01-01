@@ -1,0 +1,2 @@
+@if($complaint->isOpen())<span class="badge badge-{{ $complaint->isLate() ? 'red' : ($complaint->status === 'Open' ? 'amber' : 'blue') }}">{{ $complaint->status === 'Open' ? 'New' : 'Being looked into' }}</span><span class="block text-xs mt-1 {{ $complaint->isLate() ? 'text-red-700' : 'text-gray-600' }}">Answer by {{ $complaint->answerBy()->format('d M, H:i') }}</span>
+@else<span class="badge badge-green">{{ $complaint->outcome ?? 'Answered' }}</span><span class="block text-xs text-gray-600 mt-1">{{ $complaint->resolved_at?->format('d M Y') }}</span>@endif

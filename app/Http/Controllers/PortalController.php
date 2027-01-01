@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Http\Middleware\ClientPages;
 use App\Models\AuditLog;
 use App\Models\Client;
+use App\Models\Complaint;
 use App\Models\Institution;
+use App\Models\Insurance\Customer;
 use App\Models\Lead;
 use App\Models\Loan;
 use App\Models\LoanProduct;
@@ -16,17 +18,20 @@ use App\Services\Alerts;
 use App\Services\ClickpesaService;
 use App\Services\ClientSignIn;
 use App\Services\ClientStatement;
+use App\Services\ComplaintDesk;
 use App\Services\GatewayPayments;
 use App\Services\LoanOffers;
 use App\Services\RepaymentService;
 use App\Services\SkipRequests;
 use App\Services\VicobaPassbook;
+use App\Support\Person;
 use App\Support\Tenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -41,8 +46,8 @@ class PortalController extends Controller
     public function form(Request $request): View|RedirectResponse
     {
         $institution = $this->institution($request);
-        if (($request->session()->get(ClientPages::SESSION)['institution'] ?? null) === $institution->id) {
-            return redirect()->route('portal.home', $institution->code);
+        if (($request->session()->get($this->kept($institution))['institution'] ?? null) === $institution->id) {
+            return redirect()->route($this->pages($institution).'.home', $institution->code);
         }
 
         return view('portal.sign_in', ['waiting' => $this->signIn->isWaiting($institution) && ! $request->boolean('again'), 'choose' => $this->choices($request)]);
@@ -55,7 +60,7 @@ class PortalController extends Controller
             throw ValidationException::withMessages(['phone' => __('Too many codes were asked for. Try again later.')]);
         }
 
-        return redirect()->route('portal.sign_in', $this->institution($request)->code)->with('success', __('If this phone is on file with us, a code is on its way.'));
+        return redirect()->route($this->pages($this->institution($request)).'.sign_in', $this->institution($request)->code)->with('success', __('If this phone is on file with us, a code is on its way.'));
     }
 
     public function enter(Request $request): RedirectResponse
@@ -78,15 +83,16 @@ class PortalController extends Controller
         // One phone for a whole family: ask who it is.
         $request->session()->put('client_page_choice', ['institution' => $institution->id, 'clients' => $people->modelKeys(), 'until' => now()->addMinutes(5)->timestamp]);
 
-        return redirect()->route('portal.sign_in', $institution->code);
+        return redirect()->route($this->pages($institution).'.sign_in', $institution->code);
     }
 
     public function leave(Request $request): RedirectResponse
     {
-        $request->session()->forget([ClientPages::SESSION, 'client_page_choice']);
+        $institution = $this->institution($request);
+        $request->session()->forget([$this->kept($institution), 'client_page_choice']);
         $request->session()->regenerate();
 
-        return redirect()->route('portal.sign_in', $request->route('code'));
+        return redirect()->route($this->pages($institution).'.sign_in', $institution->code);
     }
 
     public function language(Request $request, string $code, string $language): RedirectResponse
@@ -226,22 +232,57 @@ class PortalController extends Controller
         return redirect()->route('portal.home', $request->route('code'))->with('success', __('We have received it. We will call you.'));
     }
 
-    private function open(Request $request, Client $client): RedirectResponse
+    /** The client says yes or no to offers themselves. */
+    public function offers(Request $request): RedirectResponse
+    {
+        $client = $this->client($request);
+        $wants = (bool) $request->validate(['wants_offers' => ['required', 'boolean']])['wants_offers'];
+        $client->update(['wants_offers' => $wants, 'offers_agreed_at' => $wants ? now() : null, 'offers_agreed_how' => $wants ? 'On their own page' : null] + ($wants ? ['no_campaigns' => false] : []));
+
+        return back()->with('success', __($wants ? 'You will hear of our offers.' : 'You get no offers any more.'));
+    }
+
+    public function complaints(Request $request): View
+    {
+        return view('portal.complain', ['complaints' => Complaint::where('client_id', $this->client($request)->id)->latest('received_at')->latest('id')->limit(20)->get()]);
+    }
+
+    public function complain(Request $request, ComplaintDesk $desk): RedirectResponse
+    {
+        $client = $this->client($request);
+        $data = $request->validate(['category' => ['required', Rule::in(array_keys(Complaint::LENDER_TIMES))], 'amount' => ['nullable', 'numeric', 'min:0', 'max:1000000000000'], 'description' => ['required', 'string', 'max:3000']]);
+        $complaint = $desk->receive($data + ['institution_id' => $client->institution_id, 'client_id' => $client->id, 'complainant_name' => $client->full_name, 'contact' => $client->phone, 'channel' => 'Client page', 'priority' => 'Normal', 'received_at' => now()]);
+
+        return back()->with('success', __('We have received it. Your number is :number.', ['number' => $complaint->number]));
+    }
+
+    private function open(Request $request, Client|Customer $client): RedirectResponse
     {
         $request->session()->forget('client_page_choice');
         $request->session()->regenerate();
-        $request->session()->put(ClientPages::SESSION, ['institution' => $client->institution_id, 'client' => $client->id, 'at' => now()->timestamp]);
-        AuditLog::record('SIGN_IN', $client, $client->client_no, $client->full_name.' opened the client page');
+        $request->session()->put($this->kept($this->institution($request)), ['institution' => $client->institution_id, 'client' => $client->id, 'at' => now()->timestamp]);
+        AuditLog::record('SIGN_IN', $client, $client->client_no ?? $client->customer_no, Person::name($client).' opened the client page');
 
-        return redirect()->route('portal.home', $request->route('code'));
+        return redirect()->route($this->pages($this->institution($request)).'.home', $request->route('code'));
     }
 
-    /** @return Collection<int, Client> Those who share the phone that was just proved. */
+    /** @return Collection<int, Client|Customer> Those who share the phone that was just proved. */
     private function choices(Request $request): Collection
     {
         $choice = $request->session()->get('client_page_choice');
 
-        return $choice && $choice['institution'] === $this->institution($request)->id && $choice['until'] > now()->timestamp ? Client::whereKey($choice['clients'])->where('is_active', true)->get() : collect();
+        return $choice && $choice['institution'] === $this->institution($request)->id && $choice['until'] > now()->timestamp ? ClientSignIn::people($this->institution($request), $choice['clients']) : collect();
+    }
+
+    /** The customers of an insurance company have pages of their own behind the same door. */
+    private function pages(Institution $institution): string
+    {
+        return $institution->isInsurer() ? 'insured' : 'portal';
+    }
+
+    private function kept(Institution $institution): string
+    {
+        return $institution->isInsurer() ? ClientPages::INSURED_SESSION : ClientPages::SESSION;
     }
 
     private function institution(Request $request): Institution

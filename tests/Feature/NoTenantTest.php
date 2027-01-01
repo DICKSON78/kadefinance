@@ -50,8 +50,8 @@ class NoTenantTest extends TestCase
 
         $this->assertSame([], $open->filter(fn (int $status) => $status === 404 || $status >= 500)->all());
         $this->assertEqualsCanonicalizing([
-            'home', 'dashboard', 'alerts.index', 'alerts.feed', 'settings.index', 'users.index', 'users.create', 'users.profile',
-            'saas.dashboard', 'saas.institutions', 'saas.payments', 'saas.plans', 'saas.apps', 'saas.lists',
+            'find', 'home', 'dashboard', 'alerts.index', 'alerts.feed', 'settings.index', 'users.index', 'users.create', 'users.profile',
+            'saas.dashboard', 'saas.institutions', 'saas.support', 'saas.payments', 'saas.plans', 'saas.apps', 'saas.lists',
         ], $open->reject(403)->keys()->all());
     }
 

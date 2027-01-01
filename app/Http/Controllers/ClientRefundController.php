@@ -31,7 +31,7 @@ class ClientRefundController extends Controller
     {
         $data = $request->validate([
             'amount' => ['required', 'numeric', 'min:1'], 'paid_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'], 'payment_method' => ['required', 'in:Cash,Bank,Mobile_Money,Savings'],
-            'from_deposit' => ['nullable', 'boolean'], 'reference' => ['nullable', 'string', 'max:100'], 'savings_account_id' => ['nullable', 'required_if:payment_method,Savings', Tenant::exists('savings_accounts')],
+            'from_deposit' => ['nullable', 'boolean'], 'from_insurance' => ['nullable', 'boolean'], 'reference' => ['nullable', 'string', 'max:100'], 'savings_account_id' => ['nullable', 'required_if:payment_method,Savings', Tenant::exists('savings_accounts')],
         ]);
         try {
             $this->refunds->pay($loan, $data, $request->user()->id);

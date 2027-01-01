@@ -27,6 +27,7 @@ class Till
         'loan_recovery_reversal' => ['loan_recovery'],
         'collateral_sale_reversal' => ['collateral_sale'],
         'client_refund_reversal' => ['client_refund'],
+        'referral_reward_reversal' => ['referral_reward'],
         'loan_disbursement_reversal' => ['loan_disbursement'],
         'loan_adjustment_reversal' => ['loan_adjustment'],
         'originator_payment_reversal' => ['originator_payment'],

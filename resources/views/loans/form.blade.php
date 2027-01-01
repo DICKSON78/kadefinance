@@ -10,7 +10,7 @@
         ->mapWithKeys(fn ($field) => [$field => (string) old($field, $loan->$field)])->put('amount', (string) old('applied_amount', $loan->applied_amount ? (float) $loan->applied_amount : ''));
     $productFacts = $products->mapWithKeys(fn ($product) => [$product->id => [
         'min' => (float) $product->min_amount, 'max' => (float) $product->max_amount, 'shortest' => max(1, (int) $product->min_duration), 'longest' => (int) $product->max_duration,
-        'unit' => $product->duration_unit ?? 'months', 'guarantors' => (int) $product->requires_guarantors, 'collateral' => (bool) $product->requires_collateral, 'gives' => $product->gives ?? 'Any', 'currency' => $product->currency ?? 'TZS', 'fx' => (float) ($rates[$product->currency] ?? 1), 'sales' => $product->is_from_sales ? (float) $product->sales_share : 0,
+        'insurance' => (float) $product->insurance_pct, 'unit' => $product->duration_unit ?? 'months', 'guarantors' => (int) $product->requires_guarantors, 'collateral' => (bool) $product->requires_collateral, 'gives' => $product->gives ?? 'Any', 'currency' => $product->currency ?? 'TZS', 'fx' => (float) ($rates[$product->currency] ?? 1), 'sales' => $product->is_from_sales ? (float) $product->sales_share : 0,
     ]]);
 @endphp
 <x-page-head :title="$isNew ? 'Apply for loan' : 'Edit application'" :subtitle="$isNew ? null : e($loan->loan_no.', '.$loan->client?->full_name)" :backUrl="$isNew ? route('loans.index') : route('loans.show', $loan)" />
@@ -84,6 +84,7 @@
                         <label class="reg-option"><input type="radio" name="gives" value="Goods" x-model="form.gives" :disabled="product.gives === 'Money'"> <i class="ph ph-package"></i> <span>Goods, and we pay the seller</span></label>
                     </div>@error('gives')<p class="form-error">{{ $message }}</p>@enderror
                 </div>
+                @if($isNew)<template x-if="product.insurance > 0"><label class="sm:col-span-2 flex items-start gap-3 rounded-xl bg-[#EEF0FA] p-4 text-sm"><input type="checkbox" name="agrees_to_cover" value="1" class="mt-0.5" @checked(old('agrees_to_cover'))><span><b class="font-semibold">The borrower agrees to our insurance, <span x-text="product.insurance"></span>% of the loan.</b> Leave it empty if they have a policy of their own, or still have to say.</span></label></template>@endif
                 <template x-if="form.gives === 'Goods'"><div class="sm:col-span-2 space-y-3 rounded-lg border border-gray-200 p-4">
                     <div><label class="form-label" for="vendor_id">Seller <span class="req">*</span></label><select id="vendor_id" name="vendor_id" class="kade-input" x-model="form.vendor_id" required><option value="">Choose a seller</option>@foreach($vendors as $vendor)<option value="{{ $vendor->id }}">{{ $vendor->name }}{{ $vendor->sells ? ', '.$vendor->sells : '' }}</option>@endforeach</select>
                         @error('vendor_id')<p class="form-error">{{ $message }}</p>@enderror

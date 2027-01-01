@@ -37,7 +37,7 @@
     <div class="overflow-x-auto"><table data-plain class="invoice-lines">
         <thead><tr><th>{{ $names[0] }}</th><th>{{ $names[1] }}</th><th class="num">Rate</th><th class="num">Sum insured (TZS)</th></tr></thead>
         <tbody>
-            @foreach($policy->items->whereNull('removed_on') as $item)<tr><td class="wrap">{{ $item->description }}</td><td>{{ $item->identifier ?? '—' }}</td><td class="num">{{ Rating::percent($item->rate) }}</td><td class="num">{{ number_format($item->sum_insured) }}</td></tr>@endforeach
+            @foreach($policy->items->whereNull('removed_on') as $item)<tr><td class="wrap">{{ $item->description }}</td><td>{{ $item->identifier ?? '—' }}@foreach(array_filter([$item->vehicle(), $item->chassis ? 'Chassis '.$item->chassis : null, $item->sticker_no ? 'Sticker '.$item->sticker_no : null, $item->cover_note_no ? 'Cover note '.$item->cover_note_no : null]) as $line)<br><small>{{ $line }}</small>@endforeach</td><td class="num">{{ Rating::percent($item->rate) }}</td><td class="num">{{ number_format($item->sum_insured) }}</td></tr>@endforeach
             <tr class="is-total"><td colspan="3">Total sum insured</td><td class="num">{{ number_format($policy->sum_insured) }}</td></tr>
         </tbody>
     </table></div>

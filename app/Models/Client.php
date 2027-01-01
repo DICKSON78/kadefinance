@@ -6,8 +6,10 @@ use App\Models\Concerns\HasLocation;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -16,7 +18,7 @@ class Client extends Model
     use HasFactory, HasLocation, SoftDeletes;
 
     protected $fillable = [
-        'is_tax_exempt', 'no_campaigns', 'registered_by',
+        'is_tax_exempt', 'no_campaigns', 'registered_by', 'wants_offers', 'offers_agreed_at', 'offers_agreed_how', 'brought_by', 'left_on', 'left_reason', 'left_note',
         'client_no', 'first_name', 'middle_name', 'last_name', 'gender',
         'phone', 'phone2', 'email', 'date_of_birth',
         'id_type', 'id_number', 'address',
@@ -33,7 +35,7 @@ class Client extends Model
 
     protected $casts = [
         'is_tax_exempt' => 'boolean',
-        'no_campaigns' => 'boolean',
+        'no_campaigns' => 'boolean', 'wants_offers' => 'boolean', 'offers_agreed_at' => 'datetime', 'left_on' => 'date',
         'date_of_birth' => 'date',
         'died_on' => 'date',
         'is_active' => 'boolean',
@@ -91,6 +93,27 @@ class Client extends Model
     public function sector()
     {
         return $this->belongsTo(Sector::class);
+    }
+
+    /** Why a client left, in words that can be counted. */
+    public const LEFT_FOR = ['price' => 'The interest or fees are too high', 'service' => 'Was not served well', 'slow' => 'It took too long', 'amount' => 'The loan was too small', 'other' => 'Went to another lender', 'moved' => 'Moved away', 'closed' => 'The business closed', 'no_need' => 'Needs no loan now', 'refused' => 'We refused them', 'unknown' => 'They did not say'];
+
+    /** The client who told this one about us. */
+    public function broughtBy(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'brought_by');
+    }
+
+    /** @return HasMany<Client, $this> */
+    public function brought(): HasMany
+    {
+        return $this->hasMany(self::class, 'brought_by');
+    }
+
+    /** @return HasOne<CreditScore, $this> */
+    public function latestScore(): HasOne
+    {
+        return $this->hasOne(CreditScore::class)->latestOfMany();
     }
 
     public function loans()

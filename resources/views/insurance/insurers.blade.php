@@ -5,7 +5,7 @@
 @section('content')
 @php
     use App\Support\Money;
-    $owed = $insurers->mapWithKeys(fn ($insurer) => [$insurer->id => round((float) $insurer->loans_sum_insurance_premium - (float) $insurer->payments_sum_amount, 2)]);
+    $owed = $insurers->mapWithKeys(fn ($insurer) => [$insurer->id => round((float) $insurer->loans_sum_insurance_premium - (float) $insurer->returned_sum_premium_part - (float) $insurer->payments_sum_amount, 2)]);
     $blank = ['url' => route('insurance.insurers.store'), 'id' => '', 'name' => '', 'policy_no' => '', 'covers' => '', 'commission_pct' => '0', 'contact_person' => '', 'phone' => '', 'email' => '', 'is_active' => '1'];
 @endphp
 @include('partials.module-tabs', ['module' => 'insurance'])

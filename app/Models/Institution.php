@@ -98,7 +98,10 @@ class Institution extends Model
 
     public function limit(string $key): int
     {
-        return $this->plan()?->limit($key) ?? PHP_INT_MAX;
+        $most = $this->plan()?->limit($key) ?? PHP_INT_MAX;
+
+        // Room that was bought or given on top of the plan.
+        return $key === 'branches_limit' && $most < PHP_INT_MAX ? $most + (int) $this->extra_branches : $most;
     }
 
     public function branches()

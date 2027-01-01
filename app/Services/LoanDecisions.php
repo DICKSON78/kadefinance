@@ -34,7 +34,7 @@ class LoanDecisions
         DB::transaction(function () use ($loan, $amount, $note, $user): void {
             if ($amount !== (float) $loan->approved_amount) {
                 $this->applications->ensureWithinProduct($loan->product, $amount, (int) $loan->tenor);
-                $loan->update(['approved_amount' => $amount, ...$this->applications->fees($loan->product, $amount)]);
+                $loan->update(['approved_amount' => $amount, ...$this->applications->fees($loan->product, $amount, $loan->insurance_choice)]);
                 $this->applications->noteCharges($loan, $user->id);
                 app(LoanSchedules::class)->build($loan, $amount);
                 $loan->load('schedules');

@@ -6,7 +6,7 @@
             $id = ($prefix ?? '').$name;
             $stored = $record->getAttribute($name) ?? $field['value'] ?? null;
             $value = old($name, match (true) {
-                $stored instanceof \DateTimeInterface => $stored->format($type === 'month' ? 'Y-m' : 'Y-m-d'),
+                $stored instanceof \DateTimeInterface => $stored->format(['month' => 'Y-m', 'datetime-local' => 'Y-m-d\TH:i'][$type] ?? 'Y-m-d'),
                 $type === 'number' && $stored !== null => (string) (float) $stored,
                 $type === 'time' => substr((string) $stored, 0, 5),
                 default => $stored,

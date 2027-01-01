@@ -49,7 +49,7 @@ class OutreachTest extends TestCase
     /** @param  array<string, mixed>  $values */
     private function campaign(array $values = []): Campaign
     {
-        return Campaign::create($values + ['institution_id' => $this->institution->id, 'name' => 'News', 'channel' => 'email', 'subject' => 'News', 'message' => 'Dear {name}', 'audience' => 'all', 'repeats' => 'once', 'status' => 'Active', 'next_at' => now()->subMinute()]);
+        return Campaign::create($values + ['institution_id' => $this->institution->id, 'name' => 'News', 'kind' => 'Service', 'channel' => 'email', 'subject' => 'News', 'message' => 'Dear {name}', 'audience' => 'all', 'repeats' => 'once', 'status' => 'Active', 'next_at' => now()->subMinute()]);
     }
 
     private function member(string $email, array $values = []): Client
@@ -118,7 +118,7 @@ class OutreachTest extends TestCase
 
     public function test_a_campaign_is_written_started_and_stopped_by_the_director_only(): void
     {
-        $data = ['name' => 'Holiday', 'channel' => 'sms', 'message' => 'Dear {name}, we are closed.', 'when' => 'time', 'audience' => 'all', 'repeats' => 'once'];
+        $data = ['name' => 'Holiday', 'kind' => 'Service', 'channel' => 'sms', 'message' => 'Dear {name}, we are closed.', 'when' => 'time', 'audience' => 'all', 'repeats' => 'once'];
         $this->actingAs($this->createStaff($this->institution, 'Loan Officer'))->post(route('campaigns.store'), $data)->assertForbidden();
         $this->actingAs($this->director)->post(route('campaigns.store'), ['message' => 'Dear {nobody}'] + $data)->assertSessionHasErrors('message');
         $this->post(route('campaigns.store'), $data)->assertSessionHasNoErrors();
@@ -131,7 +131,7 @@ class OutreachTest extends TestCase
         $this->assertSame('Paused', $campaign->fresh()->status);
         $this->put(route('campaigns.update', $campaign), $data)->assertSessionHasNoErrors();
         $this->assertSame('Draft', $campaign->fresh()->status);
-        $this->getJson(route('campaigns.reach', ['audience' => 'all']))->assertOk()->assertExactJson(['clients' => 0]);
+        $this->getJson(route('campaigns.reach', ['audience' => 'all']))->assertOk()->assertExactJson(['clients' => 0, 'silent' => 0]);
     }
 
     public function test_a_report_and_statements_leave_on_their_day_with_the_file_attached(): void

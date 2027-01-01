@@ -147,7 +147,6 @@ class SavingsRulesTest extends TestCase
         $rows = $this->get(route('compliance.ctr', ['from' => '2026-06-01', 'to' => '2026-06-30']))->assertOk()->viewData('rows');
 
         $this->assertCount(1, $rows);
-        $this->assertSame(['01/06/2026', 'Cash', '11,000,000.00'], [$rows[0][0], $rows[0][3], $rows[0][4]]);
-        $this->assertStringContainsString('2 transactions', $rows[0][2]);
+        $this->assertSame(['01/06/2026', 'Cash', 11000000.0, 2], [$rows[0]['date']->format('d/m/Y'), $rows[0]['method'], $rows[0]['amount'], $rows[0]['count']]);
     }
 }

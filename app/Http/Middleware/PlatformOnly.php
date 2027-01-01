@@ -14,11 +14,11 @@ use Symfony\Component\HttpFoundation\Response;
 class PlatformOnly
 {
     private const OPEN = [
-        'saas.*', 'billing.invoice.paid', 'settings.index', 'settings.save', 'settings.sms', 'settings.mail.check',
+        'saas.*', 'support.leave', 'support.look', 'support.file', 'billing.invoice.paid', 'settings.index', 'settings.save', 'settings.sms', 'settings.mail.check',
         // The people who run the platform; UserController keeps those of institutions out.
         'users.index', 'users.create', 'users.store', 'users.edit', 'users.update', 'users.destroy', 'users.two_factor.reset',
         // Their own account.
-        'home', 'dashboard', 'logout', 'login.*', 'alerts.*', 'locations', 'drafts.*',
+        'home', 'dashboard', 'logout', 'login.*', 'alerts.*', 'find', 'locations', 'drafts.*',
         'users.profile', 'users.details', 'users.password', 'users.photo', 'users.photo.*', 'users.two_factor.start', 'users.two_factor.confirm', 'users.two_factor.destroy', 'users.work_accounts.*',
     ];
 

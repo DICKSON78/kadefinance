@@ -3,6 +3,10 @@
 @section('title', 'Branches - FedhaDesk')
 
 @section('content')
+@php
+    $isFree = $room >= PHP_INT_MAX;
+    $full = ! $isFree && $branches->count() >= $room && ! $asked;
+@endphp
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
@@ -13,11 +17,23 @@
             <p class="subtitle">Office branches and their contact details</p>
         </div>
     </div>
-    <button type="button" class="kade-btn kade-btn-primary" onclick="openBranchModal()">
+    <button type="button" class="kade-btn kade-btn-primary" onclick="{{ $full ? "openModal('askBranches')" : 'openBranchModal()' }}">
         <i class="ph ph-plus"></i>
-        <span>Add Branch</span>
+        <span>{{ $full ? 'More branches' : 'Add Branch' }}</span>
     </button>
 </div>
+
+@if(! $isFree)
+<section class="card p-5 mb-4 flex flex-wrap items-center gap-x-6 gap-y-4">
+    <div class="donut !w-20 !h-20 branch-room" style="--p:{{ min(100, round($branches->count() / max(1, $room) * 100)) }}"><span class="!text-base">{{ $branches->count() }}/{{ $room }}</span></div>
+    <div class="flex-1 min-w-[14rem]"><h2 class="font-semibold">{{ $full ? 'Every place for a branch is used' : 'Room for '.($room - $branches->count()).' more' }}</h2>
+        <p class="text-sm text-gray-600 mt-1">@if($asked)You asked for {{ $asked->branches_asked }} more in {{ $asked->number }}. @if($asked->status === 'Answered')FedhaDesk answered.@else It is with FedhaDesk.@endif @else Ask FedhaDesk for more, or choose a larger plan.@endif</p></div>
+    <div class="flex flex-wrap gap-2">@if($asked)<a href="{{ route('support.show', $asked) }}" class="kade-btn kade-btn-primary"><i class="ph ph-chat-circle-text"></i> Open the request</a>@else<button type="button" class="kade-btn kade-btn-primary" onclick="openModal('askBranches')"><i class="ph ph-buildings"></i> Ask for more branches</button>@endif
+        @can('billing.manage')<a href="{{ route('billing.index') }}" class="kade-btn kade-btn-outline">See plans</a>@endcan</div>
+</section>
+@unless($asked)@include('support._branches')@endunless
+@if($errors->has('branches') || old('kind') === 'branches')<script>document.addEventListener('DOMContentLoaded', () => openModal('askBranches'));</script>@endif
+@endif
 
 <div class="card">
     <div class="overflow-x-auto">
@@ -124,7 +140,7 @@
                     <x-form.select name="institution_id" required>
                         <option value="">Select institution</option>
                         @foreach($institutions as $inst)
-                            <option value="{{ $inst->id }}">{{ $inst->name }}</option>
+                            <option value="{{ $inst->id }}" selected>{{ $inst->name }}</option>
                         @endforeach
                     </x-form.select>
                 </div>

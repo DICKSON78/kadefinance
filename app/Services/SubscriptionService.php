@@ -100,6 +100,8 @@ class SubscriptionService
 
             $subscription = Subscription::withoutGlobalScopes()->find($invoice->subscription_id);
             if (! $subscription) {
+                app(SupportDesk::class)->paid($invoice);
+
                 return;
             }
 
@@ -129,6 +131,12 @@ class SubscriptionService
             $subscription->end_date->copy()->max(today()),
             "Renewal, {$subscription->billing_months} month(s) from ".$subscription->end_date->format('d M Y'),
         );
+    }
+
+    /** Something outside the plan, paid once. */
+    public function extraInvoice(Institution $institution, float $amount, string $notes): BillingInvoice
+    {
+        return $this->bill(['institution_id' => $institution->id, 'billing_period' => today()->format('Y-m'), 'due_date' => today()->addDays(config('saas.grace_days'))], $amount, $notes);
     }
 
     /** @return array{issued: int, overdue: int} */
@@ -175,7 +183,8 @@ class SubscriptionService
     private function ensureFits(Institution $institution, Plan $plan): void
     {
         foreach ($this->usage($institution) as $limit => $used) {
-            if ($used > $plan->limit($limit)) {
+            $extra = $limit === 'branches_limit' ? (int) $institution->extra_branches : 0;
+            if ($used - $extra > $plan->limit($limit)) {
                 $what = str_replace('_limit', '', $limit);
 
                 throw ValidationException::withMessages([
@@ -215,15 +224,22 @@ class SubscriptionService
 
     private function invoice(Subscription $subscription, float $amount, \DateTimeInterface $due, string $notes): BillingInvoice
     {
-        return BillingInvoice::create([
+        return $this->bill([
             'institution_id' => $subscription->institution_id,
             'subscription_id' => $subscription->id,
-            'invoice_no' => 'INV-'.date('Y').'-'.str_pad((BillingInvoice::withoutGlobalScopes()->max('id') ?? 0) + 1, 4, '0', STR_PAD_LEFT),
             'billing_period' => ($subscription->end_date ?? today())->format('Y-m'),
+            'due_date' => $due,
+        ], $amount, $notes);
+    }
+
+    /** @param  array<string, mixed>  $for */
+    private function bill(array $for, float $amount, string $notes): BillingInvoice
+    {
+        return BillingInvoice::create($for + [
+            'invoice_no' => 'INV-'.date('Y').'-'.str_pad((BillingInvoice::withoutGlobalScopes()->max('id') ?? 0) + 1, 4, '0', STR_PAD_LEFT),
             'amount' => round($amount, 2),
             'status' => 'Pending',
             'issued_at' => today(),
-            'due_date' => $due,
             'notes' => $notes,
         ]);
     }

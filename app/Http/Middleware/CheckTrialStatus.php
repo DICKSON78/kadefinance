@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\InstitutionSetting;
+use App\Models\SupportVisitor;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -28,7 +29,7 @@ class CheckTrialStatus
             return $this->signOut($request, 'Your account has been disabled. Contact the administrator.');
         }
 
-        if ($user->isSuperAdmin()) {
+        if ($user->isSuperAdmin() || $user instanceof SupportVisitor) {
             return $next($request);
         }
 

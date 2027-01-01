@@ -201,6 +201,10 @@ class LoanProductController extends Controller
             $data = ['interest_method' => 'flat', 'day_count' => 'periods', 'base_rate_id' => null, 'rate_margin' => 0] + $data;
             $data['interest_rate'] ?? throw ValidationException::withMessages(['interest_rate' => 'Write the rate for the whole loan.']);
         }
+        $old = $request->route('product');
+        if ($data['interest_method'] === 'flat' && $old?->interest_method !== 'flat') {
+            throw ValidationException::withMessages(['interest_method' => 'The law asks lenders to count interest on the balance that is left, so a new product cannot be flat. Regulation 11(4), GN 884 of 2019 as changed by GN 298 of 2025.']);
+        }
         $data['broken_interest'] = $request->boolean('broken_interest', true);
         $data['pays_oldest_first'] = $request->boolean('pays_oldest_first');
         $data['is_only_loan'] = $request->boolean('is_only_loan');

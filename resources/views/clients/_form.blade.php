@@ -187,5 +187,7 @@
     <div class="mt-4 max-w-sm">
         <x-form.input icon="ph-calendar-dots" type="date" name="consent_date" id="consent_date" value="{{ old('consent_date', $client->consent_date?->format('Y-m-d')) }}" />
     </div>
+    <label class="flex items-start gap-3 mt-5 cursor-pointer"><input type="hidden" name="wants_offers" value="0"><input type="checkbox" name="wants_offers" value="1" class="mt-1" @checked(old('wants_offers', $client->wants_offers))><span class="text-sm font-semibold text-gray-800">I agree to get messages about offers and news.<span class="block font-normal text-gray-600 mt-1">Messages about their own loan or savings come anyway.</span></span></label>
+    <div class="mt-5 max-w-sm"><x-field label="Brought by a client" name="brought_by" hint="Their client number or phone. Leave empty if nobody" :error="$errors->first('brought_by')"><x-form.input icon="ph-user-plus" id="brought_by" name="brought_by" maxlength="40" value="{{ old('brought_by', $client->broughtBy?->client_no) }}" /></x-field></div>
 </x-section>
 @php \Illuminate\Support\Facades\View::share('clientFields', []); @endphp

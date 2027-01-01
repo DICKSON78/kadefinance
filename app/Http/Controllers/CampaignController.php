@@ -23,6 +23,9 @@ use Illuminate\View\View;
 /** Messages to many clients. */
 class CampaignController extends Controller
 {
+    /** How a client said yes. */
+    public const AGREED_HOW = ['On paper', 'By word at the office', 'By phone'];
+
     public function __construct(private readonly Campaigns $campaigns) {}
 
     public function index(): View
@@ -38,7 +41,7 @@ class CampaignController extends Controller
 
     public function create(): View
     {
-        return $this->form(new Campaign(['channel' => 'sms', 'audience' => 'borrowers', 'repeats' => 'once', 'message' => 'Dear {name}, ']));
+        return $this->form(new Campaign(['kind' => Campaign::SERVICE, 'channel' => 'sms', 'audience' => 'borrowers', 'repeats' => 'once', 'message' => 'Dear {name}, ']));
     }
 
     public function edit(Campaign $campaign): View
@@ -130,11 +133,18 @@ class CampaignController extends Controller
     /** How many clients a choice reaches, while the form is being filled in. */
     public function reach(Request $request): JsonResponse
     {
-        $data = $request->validate(['audience' => ['required', Rule::in(array_keys(Campaign::AUDIENCES))], ...$this->filterRules()]);
-        $campaign = new Campaign(['audience' => $data['audience'], 'filters' => array_filter($data['filters'] ?? [])]);
+        $data = $request->validate(['kind' => ['nullable', Rule::in(array_keys(Campaign::KINDS))], 'audience' => ['required', Rule::in(array_keys(Campaign::AUDIENCES))], ...$this->filterRules()]);
+        $campaign = new Campaign(['kind' => $data['kind'] ?? Campaign::SERVICE, 'audience' => $data['audience'], 'filters' => array_filter($data['filters'] ?? [])]);
         $campaign->institution_id = Tenant::currentId();
 
-        return response()->json(['clients' => $this->campaigns->count($campaign)]);
+        $clients = $this->campaigns->count($campaign);
+        $all = $clients;
+        if ($campaign->kind === Campaign::OFFER) {
+            $campaign->kind = Campaign::SERVICE;
+            $all = $this->campaigns->count($campaign);
+        }
+
+        return response()->json(['clients' => $clients, 'silent' => $all - $clients]);
     }
 
     /** A client who does not want these messages. Reminders about their own loan still come. */
@@ -144,6 +154,17 @@ class CampaignController extends Controller
         AuditLog::record('UPDATE', $client, $client->client_no, $client->no_campaigns ? 'Wants no campaign messages' : 'Gets campaign messages again');
 
         return back()->with('success', $client->no_campaigns ? $client->full_name.' gets no campaign messages any more.' : $client->full_name.' gets campaign messages again.');
+    }
+
+    /** Whether a client agreed to hear of offers. They can take it back any day. */
+    public function offers(Request $request, Client $client): RedirectResponse
+    {
+        $data = $request->validate(['wants_offers' => ['required', 'boolean'], 'how' => ['nullable', 'required_if:wants_offers,1', Rule::in(self::AGREED_HOW)]]);
+        $wants = (bool) $data['wants_offers'];
+        $client->update(['wants_offers' => $wants, 'offers_agreed_at' => $wants ? now() : null, 'offers_agreed_how' => $wants ? $data['how'] : null]);
+        AuditLog::record('UPDATE', $client, $client->client_no, $wants ? 'Agreed to hear of offers: '.$data['how'] : 'Wants no offers any more');
+
+        return back()->with('success', $client->full_name.($wants ? ' gets offers from now on.' : ' gets no offers any more.'));
     }
 
     private function form(Campaign $campaign): View
@@ -165,6 +186,7 @@ class CampaignController extends Controller
                     $fail('We do not know {'.implode('}, {', $unknown).'}. Choose from the list.');
                 }
             }],
+            'kind' => ['required', Rule::in(array_keys(Campaign::KINDS))],
             'when' => ['required', 'in:time,event'],
             'event' => ['nullable', 'required_if:when,event', Rule::in(array_keys(Campaign::EVENTS))],
             'audience' => ['required', Rule::in(array_keys(Campaign::AUDIENCES))],
@@ -175,7 +197,7 @@ class CampaignController extends Controller
         $event = $data['when'] === 'event';
 
         return [
-            'name' => $data['name'], 'channel' => $data['channel'], 'subject' => $data['subject'] ?? null, 'message' => $data['message'], 'audience' => $data['audience'], 'filters' => array_filter($data['filters'] ?? []),
+            'kind' => $data['kind'], 'name' => $data['name'], 'channel' => $data['channel'], 'subject' => $data['subject'] ?? null, 'message' => $data['message'], 'audience' => $data['audience'], 'filters' => array_filter($data['filters'] ?? []),
             'event' => $event ? $data['event'] : null, 'repeats' => $event ? 'once' : $data['repeats'], 'next_at' => $event || blank($data['next_at'] ?? null) ? null : Carbon::createFromFormat('Y-m-d\TH:i', $data['next_at']),
         ];
     }

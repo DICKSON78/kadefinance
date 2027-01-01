@@ -73,6 +73,7 @@ class LoanPayouts
             $this->ensureSeller($loan, $method);
             app(Signings::class)->ensureMayPay($loan, $userId);
             app(LoanOffers::class)->ensureAgreed($loan);
+            app(LoanCover::class)->ensureChosen($loan);
             if ($firstDue?->lte($date)) {
                 throw new \DomainException('The first installment must be due after the loan is paid out.');
             }

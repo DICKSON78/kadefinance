@@ -1,0 +1,11 @@
+@php
+    $t = fn (string $swahili, string $english): string => $sw ? $swahili : $english; $date = fn ($day): string => $day?->format($sw ? 'd/m/Y' : 'd M Y') ?? '';
+    $known = $claim->refusal_reason !== 'other' ? ($claim::REFUSALS[$claim->refusal_reason][$sw ? 1 : 0] ?? null) : null;
+@endphp
+<x-pdf.page :title="$t('Majibu ya madai ya bima', 'Answer to an insurance claim')" :number="$claim->claim_no" :institution="$institution" :lang="$sw ? 'sw' : 'en'" :meta="[$t('Taarifa ilipofika', 'Reported') => $date($claim->notified_on), $t('Majibu', 'Answered') => $date($claim->refused_on ?? $claim->decided_on)]">
+<div class="lb">{{ $t('Kwa', 'To') }}</div><div class="big">{{ $claim->claimant_name }}</div>{{ $claim->claimant_phone }}
+<p class="txt" style="margin:4mm 0">{{ $t('Tumepitia madai yako ya hasara ya tarehe ', 'We looked at your claim for the loss of ') }}<b>{{ $date($claim->loss_on) }}</b> ({{ $claim->cause }}{{ $claim->item ? ', '.trim($claim->item->description.' '.$claim->item->identifier) : '' }}), {{ $t('chini ya bima namba ', 'under policy ') }}<b>{{ $claim->policy->policy_no }}</b>, {{ $claim->policy->product->name }}. {{ $t('Hatukuweza kuyakubali.', 'We cannot accept it.') }}</p>
+<h3>{{ $t('Sababu', 'Why') }}</h3><p class="txt"><b>{{ $known ?? $claim->decision_note }}</b>@if($known && $claim->decision_note)<br>{{ $claim->decision_note }}@endif</p>
+<h3>{{ $t('Kama huridhiki', 'If you do not agree') }}</h3><p class="txt">{{ $t('1. Leta lalamiko lako kwetu kwa maandishi, pamoja na nyaraka zozote mpya. Tutayapitia madai upya.', '1. Bring us your complaint in writing, with any new papers. We will look at the claim again.') }}<br>{{ $t('2. Tusipokujibu, au usiporidhika na majibu yetu, peleka lalamiko kwa Ombudsman wa Bima (Tanzania Insurance Ombudsman) au kwa Mamlaka ya Usimamizi wa Bima Tanzania (TIRA).', '2. If we do not answer, or our answer does not satisfy you, take the complaint to the Tanzania Insurance Ombudsman or to the Tanzania Insurance Regulatory Authority (TIRA).') }}<br>{{ $t('Chukua barua hii ukienda.', 'Take this letter with you.') }}</p>
+<x-pdf.signs :people="[[$t('Jina na sahihi', 'Name and signature'), $t('Kwa niaba ya ', 'For ').$institution->name, true]]" :stamp="\App\Services\Stamp::onPaper($institution)" />
+</x-pdf.page>

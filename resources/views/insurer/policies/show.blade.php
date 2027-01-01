@@ -11,6 +11,7 @@
     $balance = $quote ? 0 : $policy->balance();
     $overdue = $quote ? 0 : $policy->overdueOn(today()->toDateString());
     $live = $policy->status === 'Active' && $policy->ends_on->gte(today());
+    $isMotor = $policy->product->isMotor();
     $activeItems = $policy->items->whereNull('removed_on');
     $itemNames = Product::ITEMS[$policy->product->class] ?? ['Item', 'Number or address'];
 @endphp
@@ -77,11 +78,15 @@
         <section class="card">
             <div class="card-header"><h2 class="font-semibold">What is insured</h2></div>
             <div class="overflow-x-auto"><table class="kade-table">
-                <thead><tr><th>{{ $itemNames[0] }}</th><th>{{ $itemNames[1] }}</th><th class="text-right">Sum insured</th><th class="text-right">Rate</th></tr></thead>
+                <thead><tr><th>{{ $itemNames[0] }}</th><th>{{ $itemNames[1] }}</th><th class="text-right">Sum insured</th><th class="text-right">Rate</th>@if($isMotor)<th></th>@endif</tr></thead>
                 <tbody>@foreach($policy->items as $item)
                     <tr class="{{ $item->removed_on ? 'text-gray-500' : '' }}">
                         <td>{{ $item->description }}@if($item->removed_on)<span class="block text-xs">Covered until {{ $item->removed_on->copy()->subDay()->format('d M Y') }}</span>@elseif($item->added_on?->gt($policy->starts_on))<span class="block text-xs text-gray-600">From {{ $item->added_on->format('d M Y') }}</span>@endif</td>
-                        <td>{{ $item->identifier ?? '—' }}</td><td class="text-right tabular-nums">{{ number_format($item->sum_insured) }}</td><td class="text-right tabular-nums">{{ Rating::percent($item->rate) }}</td>
+                        <td>{{ $item->identifier ?? '—' }}@if($isMotor)@foreach(array_filter([$item->vehicle(), $item->chassis ? 'Chassis '.$item->chassis : null, $item->sticker_no ? 'Sticker '.$item->sticker_no : null, $item->cover_note_no ? 'Cover note '.$item->cover_note_no : null]) as $line)<span class="block text-xs text-gray-600">{{ $line }}</span>@endforeach @endif</td><td class="text-right tabular-nums">{{ number_format($item->sum_insured) }}</td><td class="text-right tabular-nums">{{ Rating::percent($item->rate) }}</td>
+                        @if($isMotor)<td class="text-right whitespace-nowrap">@if(! $item->removed_on)
+                            @if($policy->status === 'Active')<button type="button" class="kade-icon-btn kade-icon-btn-brand" aria-label="Certificate of {{ $item->identifier ?? $item->description }}" title="Certificate" data-look="page" data-look-url="{{ route('ins.policies.certificate', [$policy, $item]) }}" data-look-name="Certificate {{ $item->identifier }}"><i class="ph ph-certificate"></i></button>@endif
+                            @can('ins.underwrite')<button type="button" class="kade-icon-btn kade-icon-btn-brand" aria-label="Vehicle papers of {{ $item->identifier ?? $item->description }}" title="Vehicle papers" onclick="openModal('vehicle{{ $item->id }}')"><i class="ph ph-pencil-simple"></i></button>@endcan
+                        @endif</td>@endif
                     </tr>
                 @endforeach</tbody>
             </table></div>
@@ -190,6 +195,7 @@
                         <div x-show="action !== 'add'" class="sm:col-span-2"><x-field label="Item" name="e_item" required><x-form.select id="e_item" name="item_id" x-model="item" @change="pick()" ::disabled="action === 'add'" ::required="action !== 'add'"><option value="">Choose</option>@foreach($activeItems as $item)<option value="{{ $item->id }}">{{ $item->description }} {{ $item->identifier }}, TZS {{ number_format($item->sum_insured) }}</option>@endforeach</x-form.select></x-field></div>
                         <div x-show="action === 'add'"><x-field :label="$itemNames[0]" name="e_description" required><x-form.input id="e_description" name="description" maxlength="255" ::disabled="action !== 'add'" ::required="action === 'add'" /></x-field></div>
                         <div x-show="action === 'add'"><x-field :label="$itemNames[1]" name="e_identifier"><x-form.input id="e_identifier" name="identifier" maxlength="120" ::disabled="action !== 'add'" /></x-field></div>
+                        @if($isMotor)@foreach(['chassis' => ['Chassis number', 40], 'make' => ['Make', 60], 'model' => ['Model', 60], 'made_in' => ['Year made', 4]] as $field => [$label, $most])<div x-show="action === 'add'"><x-field :label="$label" name="e_{{ $field }}"><x-form.input id="e_{{ $field }}" name="{{ $field }}" maxlength="{{ $most }}" ::disabled="action !== 'add'" /></x-field></div>@endforeach @endif
                         <div x-show="action !== 'remove'"><x-field label="Sum insured (TZS)" name="e_sum" required><x-form.input type="number" id="e_sum" name="sum_insured" min="1" step="0.01" x-model="sum" ::disabled="action === 'remove'" ::required="action !== 'remove'" /></x-field></div>
                         <div x-show="action !== 'remove'"><x-field label="Rate (%)" name="e_rate" required><x-form.input type="number" id="e_rate" name="rate" min="0.0001" max="100" step="0.0001" x-model="rate" ::disabled="action === 'remove'" ::required="action !== 'remove'" /></x-field></div>
                         <div class="sm:col-span-2"><x-field label="Note" name="e_note"><x-form.input id="e_note" name="note" maxlength="300" /></x-field></div>
@@ -206,4 +212,11 @@
         @endcan
     @endif
 @endunless
+@if($isMotor)@can('ins.underwrite')
+    @foreach($activeItems as $item)
+        <x-modal id="vehicle{{ $item->id }}" icon="ph-car" title="Vehicle papers" subtitle="{{ $item->identifier ?? $item->description }}"><form method="POST" action="{{ route('ins.policies.vehicle', [$policy, $item]) }}" class="space-y-4">@csrf @method('PUT')
+            <div class="grid sm:grid-cols-2 gap-4">@foreach(['chassis' => ['Chassis number', 40], 'make' => ['Make', 60], 'model' => ['Model', 60], 'made_in' => ['Year made', 4], 'sticker_no' => ['Sticker number', 60], 'cover_note_no' => ['Cover note number', 60]] as $field => [$label, $most])<x-field :label="$label" name="v{{ $item->id }}_{{ $field }}"><x-form.input id="v{{ $item->id }}_{{ $field }}" name="{{ $field }}" maxlength="{{ $most }}" value="{{ $item->{$field} }}" /></x-field>@endforeach</div>
+            @include('insurer._buttons', ['modal' => 'vehicle'.$item->id, 'label' => 'Save'])</form></x-modal>
+    @endforeach
+@endcan @endif
 @endsection

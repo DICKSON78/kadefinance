@@ -42,6 +42,9 @@ use App\Models\CollateralValuation;
 use App\Models\Collection;
 use App\Models\CollectionCase;
 use App\Models\Complaint;
+use App\Models\ComplianceDuty;
+use App\Models\ComplianceDutyRecord;
+use App\Models\ComplianceFiling;
 use App\Models\CreditLine;
 use App\Models\CreditScore;
 use App\Models\CrmContact;
@@ -144,6 +147,7 @@ use App\Models\PrepaidRelease;
 use App\Models\ProvisioningRule;
 use App\Models\RecurringDeposit;
 use App\Models\RecurringEntry;
+use App\Models\ReferralReward;
 use App\Models\RepaymentSchedule;
 use App\Models\SavedReport;
 use App\Models\SavingsAccount;
@@ -174,6 +178,7 @@ use App\Models\StrLog;
 use App\Models\Subscription;
 use App\Models\SupplierBill;
 use App\Models\SupplierPayment;
+use App\Models\SupportVisitor;
 use App\Models\Survey;
 use App\Models\SurveyReply;
 use App\Models\SystemLog;
@@ -213,6 +218,7 @@ use App\Support\AppAccess;
 use App\Support\AppRegistry;
 use App\Support\ListPage;
 use App\Support\Lists;
+use App\Support\SupportVisit;
 use App\Support\Tenant;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Builder;
@@ -283,6 +289,7 @@ class AppServiceProvider extends ServiceProvider
     ];
 
     protected static array $tenantModels = [
+        ReferralReward::class,
         AppRule::class,
         VicobaCertificate::class,
         OnlineMeeting::class,
@@ -335,6 +342,9 @@ class AppServiceProvider extends ServiceProvider
         DecisionRule::class,
         BureauReport::class,
         ClientCheck::class,
+        ComplianceFiling::class,
+        ComplianceDuty::class,
+        ComplianceDutyRecord::class,
         Lead::class,
         Originator::class,
         Vendor::class,
@@ -488,6 +498,7 @@ class AppServiceProvider extends ServiceProvider
         Insurance\Receipt::class,
         Insurance\Claim::class,
         Insurance\ClaimRule::class,
+        Insurance\LossReport::class,
         Insurance\ClaimShare::class,
         Insurance\ClaimMovement::class,
         Insurance\ClaimCession::class,
@@ -538,6 +549,8 @@ class AppServiceProvider extends ServiceProvider
 
         // Before the key is checked, so that guessing keys is slowed down too.
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->bearerToken() ? sha1($request->bearerToken()).'|'.$request->ip() : $request->ip()));
+
+        RateLimiter::for('find', fn (Request $request) => Limit::perMinute(90)->by('find:'.$request->user()?->id));
 
         // Pages open to everybody.
         RateLimiter::for('apply', fn (Request $request) => [Limit::perMinute(5)->by('apply:'.$request->ip()), Limit::perDay(40)->by('apply-day:'.$request->ip())]);
@@ -595,6 +608,7 @@ class AppServiceProvider extends ServiceProvider
                 'currentApp' => $apps[$current] ?? null,
                 'currentAppKey' => isset($apps[$current]) ? $current : null,
                 'tenant' => Tenant::institution(),
+                'visitRoles' => $user instanceof SupportVisitor ? SupportVisit::roles($user->institution) : collect(),
                 'moneyAccounts' => $user && Tenant::currentId() ? app(MoneyAccounts::class)->choices(Tenant::currentId(), $user) : collect(),
             ]);
         });

@@ -10,7 +10,9 @@
     $pages = $lender ? [
         'apply_on' => ['Anybody can ask for a loan on the web', 'It becomes a lead for your staff to call.', route('apply', $institution->code)],
         'portal_on' => ['Clients can see their own loans and savings', 'They sign in with a code sent by SMS, so an SMS account must be set up first.', route('portal.sign_in', $institution->code)],
-    ] : [];
+    ] : ($institution ? [
+        'portal_on' => ['Customers can see their own policies and claims', 'They can report a loss there too. They sign in with a code sent by SMS, so an SMS account must be set up first.', route('insured.sign_in', $institution->code)],
+    ] : []);
     $openPages = count(array_filter(array_keys($pages), $on));
 @endphp
 <x-page-head title="Settings" subtitle="Save on any step. Everything you changed is kept." />
@@ -133,8 +135,10 @@
                 </x-section>
             </div>
 
-            <div data-step="Pages for clients" data-icon="ph-browser" data-note="{{ $openPages ? $openPages.' open' : 'Closed' }}" @if($openPages) data-done @endif>
-                <x-section icon="ph-browser" title="Pages for clients" subtitle="What people outside the office can open">
+        @endif
+        @if($institution)
+            <div data-step="{{ $lender ? 'Pages for clients' : 'Pages for customers' }}" data-icon="ph-browser" data-note="{{ $openPages ? $openPages.' open' : 'Closed' }}" @if($openPages) data-done @endif>
+                <x-section icon="ph-browser" :title="$lender ? 'Pages for clients' : 'Pages for customers'" subtitle="What people outside the office can open">
                     <div class="space-y-4">
                         @foreach($pages as $key => [$label, $about, $link])
                             <div>
@@ -142,7 +146,7 @@
                                 @if($on($key))<p class="text-sm mt-2 ml-1 break-all"><i class="ph ph-link"></i> <a href="{{ $link }}" target="_blank" rel="noopener" class="font-medium hover:underline">{{ $link }}</a></p>@endif
                             </div>
                         @endforeach
-                        <label class="reg-option"><input type="hidden" name="offer_needed" value="0"><input type="checkbox" name="offer_needed" value="1" @checked($now('offer_needed', '0') === '1') class="rounded border-gray-300"><span><b>A loan is paid out only after the borrower agreed to its terms there</b><span class="block text-sm text-gray-600 mt-0.5">They get an SMS when the loan is approved. It works while clients can see their own loans.</span></span></label>
+                        @if($lender)<label class="reg-option"><input type="hidden" name="offer_needed" value="0"><input type="checkbox" name="offer_needed" value="1" @checked($now('offer_needed', '0') === '1') class="rounded border-gray-300"><span><b>A loan is paid out only after the borrower agreed to its terms there</b><span class="block text-sm text-gray-600 mt-0.5">They get an SMS when the loan is approved. It works while clients can see their own loans.</span></span></label>@endif
                         <fieldset><legend class="form-label">Colour of these pages</legend><div class="flex flex-wrap gap-2">@foreach(\App\Http\Middleware\ClientPages::COLOURS as $value => $name)<label class="kade-chip cursor-pointer"><input type="radio" name="portal_colour" value="{{ $value }}" @checked($now('portal_colour', '#2F5D5B') === $value)><span class="inline-block w-4 h-4 rounded-full" style="background:{{ $value }}"></span> {{ $name }}</label>@endforeach</div>
                             <p class="text-sm text-gray-600 mt-2">Your logo is taken from the letterhead, under <a href="{{ route('letters.letterhead') }}" class="font-medium hover:underline">Letters</a>.</p></fieldset>
                     </div>

@@ -184,7 +184,7 @@ class RepaymentService
             }
             $later = $events->reject(fn ($event) => $event->is($repayment));
             $this->countAgain($loan, $later, $userId);
-            if (app(ClientRefunds::class)->owed($loan) < 0 || ClientRefund::withoutGlobalScopes()->whereNull('reversed_at')->where('loan_id', $loan->id)->where('from_deposit', true)->exists()) {
+            if (app(ClientRefunds::class)->owed($loan) < 0 || ClientRefund::withoutGlobalScopes()->whereNull('reversed_at')->where('loan_id', $loan->id)->where(fn ($query) => $query->where('from_deposit', true)->orWhere('from_insurance', true))->exists()) {
                 throw new \DomainException('Money was already given back to the borrower of this loan. Reverse that first.');
             }
 

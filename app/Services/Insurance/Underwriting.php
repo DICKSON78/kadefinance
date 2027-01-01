@@ -49,7 +49,7 @@ class Underwriting
 
             $policy->items()->delete();
             foreach ($data['items'] as $item) {
-                $policy->items()->create(['institution_id' => $institutionId, 'description' => $item['description'], 'identifier' => $item['identifier'] ?? null, 'sum_insured' => $item['sum_insured'], 'rate' => $item['rate']]);
+                $policy->items()->create(['institution_id' => $institutionId, 'description' => $item['description'], 'identifier' => $item['identifier'] ?? null, 'sum_insured' => $item['sum_insured'], 'rate' => $item['rate']] + $this->vehicle($product, $item));
             }
             $policy->beneficiaries()->delete();
             foreach ($product->isLife() ? $data['beneficiaries'] ?? [] : [] as $person) {
@@ -88,6 +88,8 @@ class Underwriting
                 return $policy;
             }
 
+            $policy->items->each(fn (PolicyItem $item) => $this->onlyOnce($policy, $item->identifier, $item->chassis, $policy->starts_on->toDateString()));
+
             $policy->update([
                 'status' => 'Active', 'policy_no' => Numbers::next('ins_policies', 'policy_no', 'POL', $policy->institution_id), 'issued_by' => Auth::id(), 'issued_at' => now(),
             ]);
@@ -123,7 +125,10 @@ class Underwriting
             $new = $action === 'remove' ? null : [
                 'description' => $item?->description ?? $data['description'], 'identifier' => $item ? $item->identifier : $data['identifier'] ?? null,
                 'sum_insured' => $data['sum_insured'], 'rate' => $data['rate'],
-            ];
+            ] + ($item ? $item->only([...PolicyItem::VEHICLE, ...PolicyItem::PAPERS]) : $this->vehicle($policy->product, $data));
+            if ($action === 'add') {
+                $this->onlyOnce($policy, $new['identifier'], $new['chassis'] ?? null, $date->toDateString());
+            }
             $after = $active->reject(fn (PolicyItem $row) => $row->is($item))->map->only(['sum_insured', 'rate'])->when($new, fn ($rows) => $rows->push($new));
             $sumChange = round((float) $after->sum('sum_insured') - (float) $policy->sum_insured, 2);
             $premiumChange = $this->rating->premium($policy->product, $after, $policy->months) - $this->rating->premium($policy->product, $active, $policy->months);
@@ -189,9 +194,48 @@ class Underwriting
         return $this->quote([
             ...$policy->only(['product_id', 'customer_id', 'intermediary_id', 'branch_id', 'instalments', 'fac_reinsurer_id', 'fac_rate', 'fac_commission_rate']),
             'months' => $policy->months, 'starts_on' => max($start, today())->toDateString(), 'renewed_from_id' => $policy->id,
-            'items' => $policy->items->whereNull('removed_on')->map->only(['description', 'identifier', 'sum_insured', 'rate'])->values()->all(),
+            'items' => $policy->items->whereNull('removed_on')->map->only(['description', 'identifier', 'sum_insured', 'rate', ...PolicyItem::VEHICLE])->values()->all(),
             'beneficiaries' => $policy->beneficiaries->map->only(['name', 'relationship', 'phone', 'share'])->all(),
         ]);
+    }
+
+    /**
+     * Write what identifies a vehicle, and the numbers the authority's system gave. Nothing here changes the premium.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function vehiclePapers(Policy $policy, PolicyItem $item, array $data): void
+    {
+        DB::transaction(function () use ($policy, $item, $data) {
+            $policy = Policy::lockForUpdate()->with('product')->findOrFail($policy->id);
+            $this->must($policy->product->isMotor() && $item->removed_on === null, 'Only a vehicle that is covered has these papers.');
+            if ($policy->status === 'Active') {
+                $this->onlyOnce($policy, null, $data['chassis'] ?? null, max($policy->starts_on, today())->toDateString());
+            }
+            $item->update(collect($data)->only([...PolicyItem::VEHICLE, ...PolicyItem::PAPERS])->all());
+        });
+    }
+
+    /** @param  array<string, mixed>  $item
+     * @return array<string, mixed> */
+    private function vehicle(Product $product, array $item): array
+    {
+        return $product->isMotor() ? collect(PolicyItem::VEHICLE)->mapWithKeys(fn (string $field) => [$field => filled($item[$field] ?? null) ? $item[$field] : null])->all() : [];
+    }
+
+    /** One vehicle is not covered twice at the same time, here or under another customer. */
+    private function onlyOnce(Policy $policy, ?string $plate, ?string $chassis, string $from): void
+    {
+        [$plate, $chassis] = [PolicyItem::plain($plate), PolicyItem::plain($chassis)];
+        if (! $policy->product->isMotor() || ($plate === '' && $chassis === '')) {
+            return;
+        }
+        $same = fn (string $column): string => "REPLACE(REPLACE(UPPER({$column}), ' ', ''), '-', '') = ?";
+        $other = PolicyItem::where('institution_id', $policy->institution_id)->whereNot('policy_id', $policy->id)->whereNull('removed_on')
+            ->whereHas('policy', fn ($query) => $query->where('status', 'Active')->whereDate('ends_on', '>=', $from)->whereDate('starts_on', '<=', $policy->ends_on)->whereHas('product', fn ($product) => $product->where('class', 'Motor')))
+            ->where(fn ($query) => $query->when($plate !== '', fn ($any) => $any->orWhereRaw($same('identifier'), [$plate]))->when($chassis !== '', fn ($any) => $any->orWhereRaw($same('chassis'), [$chassis])))
+            ->with('policy')->first();
+        $this->must($other === null, ($other && $plate !== '' && PolicyItem::plain($other->identifier) === $plate ? $other->identifier : 'This chassis number')." is already covered by {$other?->policy->policy_no} until {$other?->policy->ends_on->format('d M Y')}.");
     }
 
     private function charge(Policy $policy, string $type, float $premium, string $from, float $sumChange, string $text, float $unearned = 0, bool $stamp = false): Transaction

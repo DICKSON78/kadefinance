@@ -10,11 +10,13 @@ import { keptMeetings, takeAway } from './meeting/taking';
 import room from './room';
 import photo from './photo';
 import { paperDrop } from './shrink';
+import search from './search';
 import steps from './steps';
 import wait from './wait';
 import wheels from './wheel';
 
 window.Alpine = Alpine;
+Alpine.data('siteSearch', search);
 
 // Region, district, ward and street: a choice fetches the list of the next one.
 Alpine.data('locationFields', (options, values, url) => ({
@@ -88,7 +90,7 @@ Alpine.data('quoteForm', (catalogue, productId, items, people, months, instalmen
     },
     money: (amount) => Math.round(amount).toLocaleString('en-US'),
     addItem() {
-        this.items.push({ description: '', identifier: '', sum_insured: '', rate: this.product?.rate ?? '' });
+        this.items.push({ description: '', identifier: '', sum_insured: '', rate: this.product?.rate ?? '', chassis: '', make: '', model: '', made_in: '' });
     },
     useRate() {
         this.items.forEach((item) => (item.rate = this.product?.rate ?? ''));

@@ -45,6 +45,11 @@ class Product extends Model
     }
 
     /** Cover on a person instead of a thing: it names beneficiaries. */
+    public function isMotor(): bool
+    {
+        return $this->getAttribute('class') === 'Motor';
+    }
+
     public function isLife(): bool
     {
         return in_array($this->getAttribute('class'), ['Life', 'Group life'], true);

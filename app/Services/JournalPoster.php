@@ -40,6 +40,7 @@ use App\Models\PayrollSalary;
 use App\Models\PrepaidRelease;
 use App\Models\RecurringDeposit;
 use App\Models\RecurringDepositInstallment;
+use App\Models\ReferralReward;
 use App\Models\SavingsAccount;
 use App\Models\SavingsProduct;
 use App\Models\SavingsTransaction;
@@ -139,6 +140,8 @@ class JournalPoster
     public const PROCESSING_FEE_INCOME = '4200';
 
     public const INSURANCE_FEE_INCOME = '4300';
+
+    public const MARKETING = '5700';
 
     public const INTEREST_ON_DEPOSITS = '5000';
 
@@ -240,7 +243,7 @@ class JournalPoster
     /** Journals that mirror a movement. They are corrected through that movement, never by hand. */
     public const AUTOMATIC_TYPES = [
         'loan_disbursement', 'loan_disbursement_reversal', 'loan_adjustment', 'loan_adjustment_reversal', 'loan_restated', 'loan_restated_reversal', 'account_revalued', 'loan_repayment', 'loan_repayment_reversal', 'loan_repayment_adjustment', 'loan_write_off', 'loan_write_off_reversal', 'loan_restructure',
-        'provision', 'loan_recovery', 'loan_recovery_reversal', 'collateral_sale', 'collateral_sale_reversal', 'client_refund', 'client_refund_reversal', 'partner_payment', 'partner_payment_reversal',
+        'provision', 'loan_recovery', 'loan_recovery_reversal', 'collateral_sale', 'collateral_sale_reversal', 'client_refund', 'client_refund_reversal', 'referral_reward', 'referral_reward_reversal', 'partner_payment', 'partner_payment_reversal',
         'loan_sold', 'loan_bought_back', 'partner_claim', 'partner_claim_used', 'partner_claim_used_reversal', 'partner_claim_returned',
         'year_close', 'year_close_reversal',
         'originator_commission', 'originator_commission_reversal', 'originator_payment', 'originator_payment_reversal',
@@ -597,10 +600,25 @@ class JournalPoster
     public function clientRefund(Loan $loan, ClientRefund $refund): array
     {
         return $this->loanDraft($loan, 'client_refund', $refund->id, $refund->paid_on->toDateString(), 'Given back to the borrower of '.$loan->loan_no, $refund->created_by, [
-            $refund->from_deposit ? $this->debit(self::SECURITY_DEPOSITS, (float) $refund->amount, 'Deposit of the borrower') : $this->debit(self::ACCOUNTS_PAYABLE, (float) $refund->amount, 'Paid above what was owed'),
+            ...match (true) {
+                (bool) $refund->from_deposit => [$this->debit(self::SECURITY_DEPOSITS, (float) $refund->amount, 'Deposit of the borrower')],
+                (bool) $refund->from_insurance => [
+                    $this->debit(self::PREMIUMS_PAYABLE, (float) $refund->premium_part, 'Premium the insurer no longer earns'),
+                    $this->debit(self::INSURANCE_FEE_INCOME, (float) $refund->amount - (float) $refund->premium_part, 'Unused insurance fee'),
+                ],
+                default => [$this->debit(self::ACCOUNTS_PAYABLE, (float) $refund->amount, 'Paid above what was owed')],
+            },
             $refund->payment_method === self::FROM_SAVINGS
                 ? $this->credit(self::CLIENT_SAVINGS, (float) $refund->amount, 'Put into savings', $refund->savingsTransaction?->account?->product?->coa_liability)
                 : $this->credit($this->cashAccount($refund->payment_method), (float) $refund->amount, 'Given back', $this->ownCash($refund->payment_method, $loan->product?->coa_cash_account)),
+        ]);
+    }
+
+    /** @return Draft */
+    public function referralReward(ReferralReward $reward): array
+    {
+        return $this->draft('referral_reward', $reward->id, $reward->institution_id, $reward->client->branch_id, $reward->paid_on->toDateString(), 'Reward of '.$reward->client->full_name.' for bringing '.$reward->brought->full_name, $reward->created_by, [
+            $this->debit(self::MARKETING, (float) $reward->amount, 'Reward for bringing a client'), $this->credit($this->cashAccount($reward->payment_method), (float) $reward->amount, 'Reward paid'),
         ]);
     }
 

@@ -55,6 +55,7 @@ return [
     'loans.originators.reverse' => ['label' => 'Reverse a commission payment', 'for' => 'lenders'],
     'loans.payment_files.store' => ['label' => 'Record payments from a file', 'for' => 'lenders'],
     'loans.guarantees.take' => ['label' => 'Take held savings to pay a loan', 'amount' => 'amount', 'for' => 'lenders'],
+    'crm.referrals.pay' => ['label' => 'Pay a client who brought another', 'amount' => 'amount', 'for' => 'lenders'],
     'loans.refunds.store' => ['label' => 'Give money back to a borrower', 'amount' => 'amount', 'for' => 'lenders'],
     'loans.refunds.reverse' => ['label' => 'Reverse money given back to a borrower', 'for' => 'lenders'],
     'accounting.partners.claim' => ['label' => 'Claim loss cover from a lending partner', 'for' => 'lenders'],

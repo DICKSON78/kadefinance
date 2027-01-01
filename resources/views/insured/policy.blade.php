@@ -1,0 +1,17 @@
+@extends('portal.layout')
+@section('title', $policy->policy_no)
+@section('content')
+@php $owed = $policy->balance(); $runs = $policy->status === 'Active'; @endphp
+<div class="flex justify-between items-start gap-3 mb-4"><div class="min-w-0"><h1 class="text-2xl font-semibold">{{ $policy->product->name }}</h1><p class="text-gray-600">{{ $policy->policy_no }}</p></div><span class="badge badge-{{ $policy->tone() }} shrink-0">{{ __($policy->stage()) }}</span></div>
+<section class="card p-4 mb-4"><dl class="grid grid-cols-2 gap-4 text-sm">
+    @foreach([__('Cover starts') => $policy->starts_on->format('d/m/Y'), __('Cover ends') => ($policy->cancelled_on?->copy()->subDay() ?? $policy->ends_on)->format('d/m/Y'), __('Premium') => 'TZS '.number_format($policy->billed()), __('Paid so far') => 'TZS '.number_format($policy->received())] as $label => $value)<div><dt class="text-gray-600">{{ $label }}</dt><dd class="font-semibold">{{ $value }}</dd></div>@endforeach
+</dl>@if($owed > 0)<p class="mt-4 text-sm text-amber-800">{{ __('You owe :amount', ['amount' => 'TZS '.number_format($owed)]) }}</p>@endif</section>
+<a href="{{ route('insured.report', [$institution->code, 'policy' => $policy->id]) }}" class="kade-btn kade-btn-primary w-full justify-center py-3 mb-6">{{ __('Report a loss') }}</a>
+<h2 class="font-semibold mb-3">{{ __('What is insured') }}</h2>
+<div class="space-y-3 mb-6">@foreach($policy->items->whereNull('removed_on') as $item)<div class="card p-4"><div class="flex justify-between gap-3"><div class="min-w-0"><p class="font-semibold">{{ $item->description }}</p><p class="text-sm text-gray-600">{{ implode(', ', array_filter([$item->identifier, $item->vehicle(), $item->chassis])) }}</p>@if($item->sticker_no)<p class="text-sm text-gray-600">{{ __('Sticker') }} {{ $item->sticker_no }}</p>@endif</div><p class="font-semibold tabular-nums whitespace-nowrap">TZS {{ number_format($item->sum_insured) }}</p></div>
+    @if($runs && $policy->product->isMotor())<a href="{{ route('insured.certificate', [$institution->code, $policy->id, $item->id]) }}" class="kade-btn kade-btn-outline kade-btn-sm mt-3"><i class="ph ph-certificate"></i> {{ __('Certificate') }}</a>@endif</div>@endforeach</div>
+@if($policy->beneficiaries->isNotEmpty())<h2 class="font-semibold mb-3">{{ __('Who is paid') }}</h2><div class="card p-4 mb-6 space-y-2 text-sm">@foreach($policy->beneficiaries as $person)<div class="flex justify-between gap-3"><span>{{ $person->name }}, {{ $person->relationship }}</span><b class="font-semibold">{{ (float) $person->share }}%</b></div>@endforeach</div>@endif
+@if($policy->instalmentPlan->count() > 1)<h2 class="font-semibold mb-3">{{ __('Payment plan') }}</h2><div class="card p-4 mb-6 space-y-2 text-sm">@foreach($policy->instalmentPlan as $row)<div class="flex justify-between gap-3"><span>{{ $row->due_on->format('d/m/Y') }}</span><b class="font-semibold tabular-nums">TZS {{ number_format($row->amount) }}</b></div>@endforeach</div>@endif
+<h2 class="font-semibold mb-3">{{ __('Payments') }}</h2>
+<div class="card p-4 space-y-2 text-sm">@forelse($policy->receipts->whereNull('reversed_at')->sortByDesc('received_on') as $row)<div class="flex justify-between gap-3"><span>{{ $row->received_on->format('d/m/Y') }}<span class="block text-gray-600">{{ $row->receipt_no }}</span></span><b class="font-semibold tabular-nums">TZS {{ number_format($row->signedAmount()) }}</b></div>@empty<p class="text-gray-600">{{ __('No payment yet.') }}</p>@endforelse</div>
+@endsection

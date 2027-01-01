@@ -6,6 +6,7 @@ use App\Http\Middleware\ClientPages;
 use App\Http\Middleware\EnsureAppInstalled;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\ForgetSavedDraft;
+use App\Http\Middleware\InsideForSupport;
 use App\Http\Middleware\LogActivity;
 use App\Http\Middleware\NeedsSecondPerson;
 use App\Http\Middleware\PlatformOnly;
@@ -18,6 +19,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -45,12 +47,16 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->authenticateSessions();
 
         $middleware->appendToGroup('web', [
+            InsideForSupport::class,
             TenantMiddleware::class,
             PlatformOnly::class,
             AuditorsOnlyLook::class,
             SaveFormOnce::class,
             ForgetSavedDraft::class,
         ]);
+
+        // Before any record is looked up by its address, and inside what keeps the session of the real person.
+        $middleware->prependToPriorityList(SubstituteBindings::class, InsideForSupport::class);
 
         // Clickpesa sends unsigned webhook POSTs from its servers.
         $middleware->validateCsrfTokens(except: [

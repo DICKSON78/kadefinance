@@ -122,9 +122,11 @@ class BooksInOrderTest extends TestCase
     public function test_an_account_switched_off_takes_nothing_and_the_ones_of_the_system_stay_on(): void
     {
         $this->put(route('accounting.coa.update', $this->id('1500')), ['name' => 'Loans', 'is_active' => 0])->assertSessionHasErrors('general');
-        $this->put(route('accounting.coa.update', $this->id('5700')), ['name' => 'Marketing', 'is_active' => 0])->assertSessionHasNoErrors();
-        $this->write('5700', '1100', 500)->assertSessionHasErrors('general');
-        $this->assertNull(Coa::find($this->id('5700'))->by_hand);
+        // Rewards for clients who bring others are written there.
+        $this->put(route('accounting.coa.update', $this->id('5700')), ['name' => 'Marketing', 'is_active' => 0])->assertSessionHasErrors('general');
+        $this->put(route('accounting.coa.update', $this->id('5800')), ['name' => 'Professional Fees', 'is_active' => 0])->assertSessionHasNoErrors();
+        $this->write('5800', '1100', 500)->assertSessionHasErrors('general');
+        $this->assertNull(Coa::find($this->id('5800'))->by_hand);
     }
 
     public function test_voiding_checks_the_money_and_keeps_who_did_it(): void

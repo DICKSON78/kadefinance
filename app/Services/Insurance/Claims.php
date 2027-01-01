@@ -2,6 +2,7 @@
 
 namespace App\Services\Insurance;
 
+use App\Models\InstitutionSetting;
 use App\Models\Insurance\Claim;
 use App\Models\Insurance\ClaimMovement;
 use App\Models\Insurance\ClaimRule;
@@ -68,6 +69,31 @@ class Claims
         });
     }
 
+    /** The largest loss the director lets be settled without an assessor; 0 when it is off. */
+    public static function fastLimit(int $institutionId): float
+    {
+        return round((float) InstitutionSetting::getValue($institutionId, Claim::FAST_LIMIT), 2);
+    }
+
+    /** A small loss is worked out from the papers alone. Somebody else still approves it. */
+    public function settleFast(Claim $claim, string $date, float $loss, string $why): void
+    {
+        DB::transaction(function () use ($claim, $date, $loss, $why) {
+            $claim = $this->lock($claim);
+            $limit = self::fastLimit($claim->institution_id);
+            $this->must($claim->isOpen() && $claim->status !== 'Approved', 'The claim has already been decided.');
+            $this->must($limit > 0, 'Settling without an assessor is not switched on.');
+            $this->must($claim->documents_on !== null, 'All documents have to be here first.');
+            $this->must($claim->assessor_on === null && $claim->report_on === null, 'An assessor already has this claim.');
+            $this->must($loss <= $limit, 'Without an assessor a loss can be TZS '.number_format($limit).' at most.', 'assessed_amount');
+            $this->must($claim->documents_on->toDateString() <= $date, 'This cannot be before '.$claim->documents_on->format('d M Y').'.', 'date');
+
+            $claim->update(['report_on' => $date, 'assessed_amount' => $loss, 'report_note' => $why, 'without_assessor' => true, 'status' => 'Assessment', 'excess' => $claim->policy->product->excessOn($loss)]);
+            $this->reserveTo($claim, max(0, $loss - (float) $claim->excess - $claim->total('Payment')), 'Worked out without an assessor');
+            $this->screening->run($claim);
+        });
+    }
+
     /** Change the money set aside when the picture changes. */
     public function reserve(Claim $claim, float $amount, ?string $note): void
     {
@@ -101,13 +127,15 @@ class Claims
         });
     }
 
-    public function reject(Claim $claim, string $reason): void
+    /** @param  string|null  $why  One of Claim::REFUSALS, for the letter. */
+    public function reject(Claim $claim, string $reason, ?string $why = null): void
     {
-        DB::transaction(function () use ($claim, $reason) {
+        DB::transaction(function () use ($claim, $reason, $why) {
             $claim = $this->lock($claim);
             $this->must($claim->isOpen(), 'This claim is closed.');
             $this->must($claim->total('Payment') == 0, 'Part of this claim is already paid.');
-            $claim->update(['status' => 'Rejected', 'decided_on' => today(), 'decided_by' => Auth::id(), 'decision_note' => $reason, 'closed_on' => today()]);
+            $claim->update(['status' => 'Rejected', 'decided_on' => today(), 'decided_by' => Auth::id(), 'decision_note' => $reason, 'closed_on' => today(),
+                'refusal_reason' => $why, 'refused_on' => today(), 'refusal_told_on' => null, 'refusal_told_how' => null]);
             $this->reserveTo($claim, 0, 'Claim rejected');
         });
     }
@@ -121,6 +149,7 @@ class Claims
             $claim->update([
                 'status' => 'Assessment', 'closed_on' => null, 'decided_on' => null, 'decided_by' => null, 'decision_note' => $reason, 'approved_amount' => null,
                 'voucher_on' => null, 'signed_on' => null, 'assessor_on' => null, 'report_on' => null, 'assessed_amount' => null,
+                'without_assessor' => false, 'refusal_reason' => null, 'refused_on' => null, 'refusal_told_on' => null, 'refusal_told_how' => null,
             ]);
             $this->reserveTo($claim, $amount, 'Opened again');
         });

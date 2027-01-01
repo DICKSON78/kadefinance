@@ -9,9 +9,9 @@
     $value = fn (string $field) => old($field, $policy->{$field});
     $catalogue = $products->mapWithKeys(fn ($product) => [$product->id => [
         'rate' => (float) $product->rate, 'min' => (float) $product->min_premium, 'months' => $product->period_months, 'vat' => (float) $product->vat_rate, 'levy' => (float) $product->levy_rate, 'stamp' => (float) $product->stamp_duty,
-        'limit' => $product->authority_limit === null ? null : (float) $product->authority_limit, 'life' => $product->isLife(), 'item' => Product::ITEMS[$product->class] ?? ['Property or item', 'Address, serial or registration number'],
+        'limit' => $product->authority_limit === null ? null : (float) $product->authority_limit, 'life' => $product->isLife(), 'motor' => $product->isMotor(), 'item' => Product::ITEMS[$product->class] ?? ['Property or item', 'Address, serial or registration number'],
     ]]);
-    $items = old('items', $policy->exists ? $policy->items->map(fn ($item) => ['description' => $item->description, 'identifier' => $item->identifier, 'sum_insured' => (float) $item->sum_insured, 'rate' => (float) $item->rate])->all() : [['description' => '', 'identifier' => '', 'sum_insured' => '', 'rate' => '']]);
+    $items = old('items', $policy->exists ? $policy->items->map(fn ($item) => ['description' => $item->description, 'identifier' => $item->identifier, 'sum_insured' => (float) $item->sum_insured, 'rate' => (float) $item->rate, 'chassis' => $item->chassis, 'make' => $item->make, 'model' => $item->model, 'made_in' => $item->made_in])->all() : [['description' => '', 'identifier' => '', 'sum_insured' => '', 'rate' => '', 'chassis' => '', 'make' => '', 'model' => '', 'made_in' => '']]);
     $people = old('beneficiaries', $policy->exists ? $policy->beneficiaries->map(fn ($person) => ['name' => $person->name, 'relationship' => $person->relationship, 'phone' => $person->phone, 'share' => (float) $person->share])->all() : []);
 @endphp
 <x-page-head :title="$policy->exists ? 'Edit '.$policy->quote_no : 'New quotation'" :backUrl="$back" />
@@ -40,13 +40,19 @@
             <x-slot:actions><button type="button" class="kade-btn kade-btn-outline kade-btn-sm" @click="addItem()"><i class="ph ph-plus"></i> Add another</button></x-slot:actions>
             <div class="space-y-4">
                 <template x-for="(item, index) in items" :key="index">
-                    <div class="grid sm:grid-cols-2 lg:grid-cols-[1.4fr_1.2fr_1fr_.7fr_auto] gap-3 items-end">
+                    <div :class="product?.motor && index > 0 && 'border-t border-gray-100 pt-4'"><div class="grid sm:grid-cols-2 lg:grid-cols-[1.4fr_1.2fr_1fr_.7fr_auto] gap-3 items-end">
                         <label class="block"><span class="form-label" x-text="product?.item[0] ?? 'Item'"></span><x-form.input ::name="`items[${index}][description]`" x-model="item.description" maxlength="255" required /></label>
                         <label class="block"><span class="form-label" x-text="product?.item[1] ?? 'Number'"></span><x-form.input ::name="`items[${index}][identifier]`" x-model="item.identifier" maxlength="120" /></label>
                         <label class="block"><span class="form-label">Sum insured (TZS)</span><x-form.input type="number" ::name="`items[${index}][sum_insured]`" x-model="item.sum_insured" min="1" step="0.01" required /></label>
                         <label class="block"><span class="form-label">Rate (%)</span><x-form.input type="number" ::name="`items[${index}][rate]`" x-model="item.rate" min="0.0001" max="100" step="0.0001" required /></label>
                         <button type="button" class="kade-icon-btn kade-icon-btn-red mb-0.5" aria-label="Remove this item" x-show="items.length > 1" @click="items.splice(index, 1)"><i class="ph ph-trash"></i></button>
                     </div>
+                    <template x-if="product?.motor"><div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-3">
+                        <label class="block"><span class="form-label">Chassis number</span><x-form.input ::name="`items[${index}][chassis]`" x-model="item.chassis" maxlength="40" /></label>
+                        <label class="block"><span class="form-label">Make</span><x-form.input ::name="`items[${index}][make]`" x-model="item.make" maxlength="60" placeholder="Toyota" /></label>
+                        <label class="block"><span class="form-label">Model</span><x-form.input ::name="`items[${index}][model]`" x-model="item.model" maxlength="60" placeholder="Hilux" /></label>
+                        <label class="block"><span class="form-label">Year made</span><x-form.input type="number" ::name="`items[${index}][made_in]`" x-model="item.made_in" min="1950" max="{{ today()->year + 1 }}" /></label>
+                    </div></template></div>
                 </template>
             </div>
         </x-section>

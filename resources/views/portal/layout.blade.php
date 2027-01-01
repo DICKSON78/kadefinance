@@ -14,7 +14,7 @@
 <body class="bg-[#F6F7FB] min-h-screen flex flex-col">
     <header class="client-head">
         <div class="max-w-3xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
-            <a href="{{ $client ? route('portal.home', $institution->code) : url()->current() }}" class="font-semibold text-lg min-w-0 break-words flex items-center gap-3">@if($logo)<img src="{{ $logo }}" alt="" class="h-11 w-auto max-w-32 object-contain bg-white rounded-lg p-1 shrink-0">@endif<span class="min-w-0">{{ $institution->name }}</span></a>
+            <a href="{{ $client || isset($insured) ? route($pages.'.home', $institution->code) : url()->current() }}" class="font-semibold text-lg min-w-0 break-words flex items-center gap-3">@if($logo)<img src="{{ $logo }}" alt="" class="h-11 w-auto max-w-32 object-contain bg-white rounded-lg p-1 shrink-0">@endif<span class="min-w-0">{{ $institution->name }}</span></a>
             <a href="{{ route('portal.language', [$institution->code, app()->getLocale() === 'sw' ? 'en' : 'sw']) }}" class="text-sm underline shrink-0 py-2">{{ app()->getLocale() === 'sw' ? 'English' : 'Kiswahili' }}</a>
         </div>
     </header>
@@ -23,9 +23,17 @@
             <a href="{{ route('portal.home', $institution->code) }}" class="kade-chip shrink-0 {{ request()->routeIs('portal.home', 'portal.loan') ? 'active' : '' }}">{{ __('My accounts') }}</a>
             <a href="{{ route('portal.ask', $institution->code) }}" class="kade-chip shrink-0 {{ request()->routeIs('portal.ask') ? 'active' : '' }}">{{ __('Ask for a loan') }}</a>
             <a href="{{ route('portal.statement', $institution->code) }}" class="kade-chip shrink-0">{{ __('Statement') }}</a>
+            <a href="{{ route('portal.complain', $institution->code) }}" class="kade-chip shrink-0 {{ request()->routeIs('portal.complain') ? 'active' : '' }}">{{ __('Complaints') }}</a>
             <form method="POST" action="{{ route('portal.leave', $institution->code) }}" class="shrink-0">@csrf<button type="submit" class="kade-chip">{{ __('Sign out') }}</button></form>
         </div></nav>
     @endif
+    @isset($insured)
+        <nav class="bg-white border-b border-gray-200"><div class="max-w-3xl mx-auto px-4 py-2 flex flex-wrap items-center gap-2">
+            <a href="{{ route('insured.home', $institution->code) }}" class="kade-chip shrink-0 {{ request()->routeIs('insured.home', 'insured.policy', 'insured.claim') ? 'active' : '' }}">{{ __('My insurance') }}</a>
+            <a href="{{ route('insured.report', $institution->code) }}" class="kade-chip shrink-0 {{ request()->routeIs('insured.report') ? 'active' : '' }}">{{ __('Report a loss') }}</a>
+            <form method="POST" action="{{ route('insured.leave', $institution->code) }}" class="shrink-0">@csrf<button type="submit" class="kade-chip">{{ __('Sign out') }}</button></form>
+        </div></nav>
+    @endisset
     <main class="@yield('width', 'max-w-3xl') w-full mx-auto px-4 py-6 flex-1">
         @yield('content')
     </main>

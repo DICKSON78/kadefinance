@@ -1,0 +1,11 @@
+@php $n = fn ($amount): string => number_format((float) $amount); $report = $client->bureauReports->first(); @endphp
+<x-pdf.page title="Credit file" :number="$client->client_no" :institution="$institution" :meta="['Date' => now()->format('d M Y')]">
+<div class="lb">About</div><div class="big">{{ $client->full_name }}</div>{{ implode(', ', array_filter([trim($client->id_type.' '.$client->id_number), $client->phone])) }}
+<table class="itm" style="margin-top:4mm"><thead><tr><th>Score {{ $result['score'] }} of 100, {{ str_replace('_', ' ', $result['rating']) }}</th><th>How it was seen</th><th class="r">Points</th></tr></thead><tbody>@foreach($result['factors'] as $factor)<tr><td>{{ $factor['label'] }}</td><td>{{ $factor['detail'] }}</td><td class="r">{{ $factor['points'] === null ? 'Not known' : $factor['points'].' of '.$factor['max'] }}</td></tr>@endforeach</tbody></table>
+@if($result['flags'])<h3>To look at</h3><ul class="txt">@foreach($result['flags'] as $flag)<li>{{ $flag }}</li>@endforeach</ul>@endif
+<h3>Loans with us</h3>
+@if($loans->isEmpty())<p class="txt">None.</p>@else<table class="itm"><thead><tr><th>Loan</th><th>Paid out</th><th>Status</th><th class="r">Amount, TZS</th><th class="r">Owed, TZS</th><th class="r">Days late</th></tr></thead><tbody>@foreach($loans as $loan)<tr><td>{{ $loan->loan_no }}</td><td>{{ $loan->disbursement_date?->format('d M Y') ?? '-' }}</td><td>{{ str_replace('_', ' ', $loan->status) }}</td><td class="r">{{ $n($loan->disbursed_amount ?: $loan->applied_amount) }}</td><td class="r">{{ $running->contains($loan) ? $n($loan->schedules->sum(fn ($row) => $row->unpaid())) : '-' }}</td><td class="r">{{ $running->contains($loan) ? $loan->daysOverdue() : '-' }}</td></tr>@endforeach</tbody></table>@endif
+<h3>Credit bureau</h3>
+@if($report)<table class="itm"><tbody><tr><th style="width:40%">Report</th><td>{{ $report->bureau }}, {{ $report->reported_on->format('d M Y') }} {{ $report->reference }}</td></tr>@foreach(\App\Models\BureauReport::FIGURES as $field => $label)@if($report->$field !== null)<tr><th>{{ $label }}</th><td>{{ $n($report->$field) }}</td></tr>@endif @endforeach</tbody></table>@else<p class="txt">No report on file.</p>@endif
+<p class="note">The client may see this file and ask for a mistake in it to be put right.</p>
+</x-pdf.page>

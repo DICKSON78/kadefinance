@@ -43,12 +43,14 @@ use App\Services\LendingLimits;
 use App\Services\ListCards;
 use App\Services\LoanApplications;
 use App\Services\LoanCare;
+use App\Services\LoanCover;
 use App\Services\LoanDecisions;
 use App\Services\LoanOffers;
 use App\Services\LoanPapers;
 use App\Services\LoanPayouts;
 use App\Services\LoanScheduleCalculator;
 use App\Services\LoanSchedules;
+use App\Services\Messenger;
 use App\Services\MoneySendings;
 use App\Services\NewTerms;
 use App\Services\PdfPaper;
@@ -408,6 +410,7 @@ class LoanController extends Controller
             'collaterals.*.value' => ['required', 'numeric', 'min:1'],
             'collaterals.*.files' => ['nullable', 'array', 'max:5'],
             'collaterals.*.files.*' => Document::fileRules(),
+            'agrees_to_cover' => ['nullable', 'boolean'],
             'photo' => ['nullable', ...Pictures::rules()],
             'documents' => ['nullable', 'array', 'max:10'],
             'documents.*.type' => ['required', 'string', 'max:80'],
@@ -432,10 +435,12 @@ class LoanController extends Controller
         DB::beginTransaction();
         try {
             $loan = $this->applications->open($product, $client, (float) $data['applied_amount'], (int) $data['tenor'], [
-                ...$this->applicationColumns(Arr::except($data, ['collaterals', 'documents', 'photo', 'client_papers']), $client),
+                ...$this->applicationColumns(Arr::except($data, ['collaterals', 'documents', 'photo', 'client_papers', 'agrees_to_cover']), $client),
                 'client_type' => $data['client_type'] ?? 'individual',
                 'application_date' => $data['application_date'] ?? now()->toDateString(),
                 'branch_id' => $data['branch_id'] ?? Auth::user()->branch_id,
+                // Ticked when the borrower said so while applying; otherwise it is asked before the payout.
+                ...($request->boolean('agrees_to_cover') && $product->insurance_pct > 0 ? ['insurance_choice' => LoanCover::OURS, 'insurance_chosen_at' => now(), 'insurance_chosen_by' => Auth::id()] : []),
             ], Auth::id());
 
             app(GoodsLoans::class)->write($loan, $goods);
@@ -602,7 +607,7 @@ class LoanController extends Controller
             'securities' => $isRunning || $isWaiting ? Security::with('latestPrice')->where('is_active', true)->has('latestPrice')->orderBy('name')->get() : collect(),
             'heldDeposits' => $isRunning || $isWaiting ? FixedDeposit::with('client')->whereIn('status', ['Active', 'Matured'])->orderByRaw('client_id = ? desc', [$loan->client_id])->orderBy('deposit_no')->limit(500)->get() : collect(),
             'savers' => $isRunning || $isWaiting ? SavingsAccount::with('client')->where('status', 'Active')->where('balance', '>', 0)->orderByRaw('client_id = ? desc', [$loan->client_id])->orderBy('account_no')->limit(500)->get() : collect(),
-            'toReturn' => app(ClientRefunds::class)->owed($loan), 'depositDue' => app(ClientRefunds::class)->depositDue($loan), 'deposit' => app(LoanCare::class)->deposit($loan), 'mayUseDeposit' => app(LoanCare::class)->mayUse($loan),
+            'toReturn' => app(ClientRefunds::class)->owed($loan), 'depositDue' => app(ClientRefunds::class)->depositDue($loan), 'unusedCover' => app(LoanCover::class)->unused($loan), 'choosesCover' => app(LoanCover::class)->mayChoose($loan) && Auth::user()->can('loans.apply'), 'deposit' => app(LoanCare::class)->deposit($loan), 'mayUseDeposit' => app(LoanCare::class)->mayUse($loan),
             'people' => $isWaiting ? Client::where('is_active', true)->whereKeyNot($loan->client_id)->orderBy('first_name')->get(['id', 'first_name', 'middle_name', 'last_name', 'client_no']) : collect(),
             'signing' => $this->signings->state('loan', $loan, Auth::user()),
             'letterTemplates' => LetterTemplate::where('is_active', true)->where('about', 'loan')->orderBy('name')->get(['id', 'name']), 'maySkip' => $isRunning && app(SkipRequests::class)->whyNot($loan) === null,
@@ -624,6 +629,8 @@ class LoanController extends Controller
             $loan->update([
                 'status' => 'Rejected',
                 'refusal_reason' => $request->refusal_reason,
+                // Somebody who took the application back knows why.
+                'refused_on' => $request->refusal_reason === 'withdrawn' ? null : today(),
                 'notes' => trim($loan->notes.' | Rejected: '.$reason, ' |'),
             ]);
         });
@@ -644,6 +651,40 @@ class LoanController extends Controller
         app(Alerts::class)->loanRejected($loan);
 
         return back()->with('info', 'Loan rejected.');
+    }
+
+    /** The letter that tells an applicant why, in Swahili unless English is asked for. */
+    public function refusalLetter(Request $request, Loan $loan): Response
+    {
+        abort_unless($loan->status === 'Rejected', 404);
+        $decision = LoanDecision::where('loan_id', $loan->id)->where('outcome', LoanDecision::REFUSED)->latest('id')->first();
+
+        return PdfPaper::show('loans.refusal_pdf', [
+            'loan' => $loan->load(['client', 'product']), 'decision' => $decision, 'institution' => $loan->institution, 'sw' => $request->query('lang') !== 'en',
+            // What a bureau said has to be told as coming from it, so that a mistake can be put right there.
+            'bureau' => in_array($loan->refusal_reason, ['debts', 'late'], true) ? $loan->client?->bureauReports()->first() : null,
+        ], 'Refusal_'.$loan->loan_no.'.pdf');
+    }
+
+    public function refusalTold(Request $request, Loan $loan): RedirectResponse
+    {
+        abort_unless($loan->status === 'Rejected' && ! $loan->refusal_told_on, 409, 'The applicant was already told.');
+        $data = $request->validate([
+            'told_on' => ['required', 'date', 'before_or_equal:today', ...($loan->refused_on ? ['after_or_equal:'.$loan->refused_on->toDateString()] : [])],
+            'told_how' => ['required', Rule::in(Loan::TOLD_HOW)],
+        ]);
+        if ($data['told_how'] === 'SMS') {
+            $reason = $loan->refusal_reason === 'other' || ! $loan->refusal_reason ? 'Fika ofisini tukueleze sababu' : 'Sababu: '.mb_strtolower(Loan::REFUSALS_SW[$loan->refusal_reason]);
+            $text = "Habari {$loan->client?->first_name}. Ombi lako la mkopo {$loan->loan_no} halikukubaliwa. {$reason}. Una haki ya kupata barua ya maelezo. ".$loan->institution?->name;
+            if (! $loan->client || app(Messenger::class)->toClient($loan->client, 'sms', 'Maombi ya mkopo', $text, $loan) === 0) {
+                throw new \DomainException('The SMS did not leave. Tell the applicant another way, then write it here.');
+            }
+            $data['told_on'] = today()->toDateString();
+        }
+        $loan->update(['refusal_told_on' => $data['told_on'], 'refusal_told_how' => $data['told_how']]);
+        AuditLog::record('UPDATE', $loan, $loan->loan_no, 'The applicant was told why the loan was refused: '.$data['told_how']);
+
+        return back()->with('success', 'Written down. '.$loan->client?->full_name.' knows why.');
     }
 
     public function disburse(Request $request, Loan $loan)
@@ -887,7 +928,7 @@ class LoanController extends Controller
                 ...$this->applicationColumns($data, $loan->client),
                 // Disbursement pays out these figures, so they must follow the edited amount.
                 'approved_amount' => $data['applied_amount'],
-                ...$this->applications->fees($product, (float) $data['applied_amount']),
+                ...$this->applications->fees($product, (float) $data['applied_amount'], $loan->insurance_choice),
             ]);
             app(GoodsLoans::class)->write($loan, $goods);
             $this->applications->noteCharges($loan, Auth::id());

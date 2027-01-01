@@ -6,7 +6,9 @@ use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\Institution;
 use App\Services\SubscriptionService;
+use App\Services\SupportDesk;
 use App\Support\Locations;
+use App\Support\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -16,6 +18,8 @@ class BranchController extends Controller
     {
         return view('admin.branches', [
             'branches' => Branch::with(['institution', 'region', 'district'])->latest('id')->get(),
+            'room' => Tenant::institution()?->limit('branches_limit') ?? PHP_INT_MAX,
+            'asked' => ($institution = Tenant::institution()) ? app(SupportDesk::class)->branchesAsked($institution) : null,
             'institutions' => Institution::orderBy('name')
                 ->whereKey(Auth::user()->institution_id)
                 ->get(),

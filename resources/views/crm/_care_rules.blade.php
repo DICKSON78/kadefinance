@@ -1,0 +1,5 @@
+@can('crm.manage')<x-modal id="careRules" icon="ph-sliders-horizontal" title="Rules for next loans and rewards"><form method="POST" action="{{ route('crm.care') }}" class="space-y-4">@csrf
+    <x-field label="Offer more to who pays on time (%)" name="growth" required hint="On top of their last loan"><x-form.input type="number" id="growth" name="growth" min="0" max="100" value="{{ $rules['growth'] }}" required /></x-field>
+    <x-field label="Reward for bringing a client (TZS)" name="reward" hint="0 when you give none"><x-form.input type="number" id="reward" name="reward" min="0" step="500" value="{{ (float) $rules['reward'] }}" /></x-field>
+    <x-field label="The reward is paid when" name="when" required><x-form.select id="when" name="when">@foreach(\App\Services\ClientCare::WHEN as $value => $label)<option value="{{ $value }}" @selected($rules['when'] === $value)>{{ $label }}</option>@endforeach</x-form.select></x-field>
+    @include('insurer._buttons', ['modal' => 'careRules', 'label' => 'Save'])</form></x-modal>@endcan

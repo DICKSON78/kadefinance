@@ -10,7 +10,7 @@ class ClientRefund extends Model
 {
     protected $guarded = ['id'];
 
-    protected $casts = ['paid_on' => 'date', 'amount' => 'decimal:2', 'reversed_at' => 'datetime'];
+    protected $casts = ['paid_on' => 'date', 'amount' => 'decimal:2', 'reversed_at' => 'datetime', 'from_insurance' => 'boolean', 'premium_part' => 'decimal:2'];
 
     public function loan(): BelongsTo
     {
