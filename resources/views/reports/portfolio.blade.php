@@ -28,11 +28,8 @@
             <h2 class="text-lg font-semibold text-gray-900">Portfolio Mix</h2>
             <span class="text-xs text-gray-400">Principal owed by product</span>
         </div>
-        <div class="card-body">
-            <div class="relative" style="height:250px;">
-                <canvas id="productChart"></canvas>
-            </div>
-        </div>
+        @php $mix = ['#8FC1E3', '#F69872', '#FCC077', '#6E72A8', '#1B7F52', '#B4532F', '#2F6F9F', '#A8476A', '#8A5A0B', '#5C6478']; @endphp
+        <x-ring-chart class="is-wide" title="Portfolio mix" :parts="$byProduct->values()->map(fn ($product, $at) => [$product['name'], (float) $product['outstanding'], $mix[$at % count($mix)]])->all()" :middle="$byProduct->count()" :under="Str::plural('product', $byProduct->count())" empty="No loans in these dates" />
     </div>
 
     <div class="card">
@@ -40,11 +37,12 @@
             <h2 class="text-lg font-semibold text-gray-900">Officer Portfolio</h2>
             <span class="text-xs text-gray-400">Principal owed by loan officer</span>
         </div>
-        <div class="card-body">
-            <div class="relative" style="height:250px;">
-                <canvas id="officerChart"></canvas>
-            </div>
-        </div>
+        @php $officers = $byOfficer->sortByDesc('outstanding')->take(8); $top = max(1, (float) $officers->max('outstanding')); @endphp
+        <ul class="bar-list">
+            @forelse($officers as $officer)
+                <li><div class="bar-who"><x-person :of="$officer['officer']" :empty="$officer['name']" /><b>{{ number_format($officer['outstanding']) }}</b></div><div class="bar-line"><i style="width:{{ round($officer['outstanding'] / $top * 100, 1) }}%"></i></div></li>
+            @empty<li class="text-gray-500">No loans in these dates</li>@endforelse
+        </ul>
     </div>
 </div>
 
@@ -167,65 +165,4 @@
     </div>
 </div>
 
-@push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4" crossorigin="anonymous"></script>
-<script>
-    const productData = @json($byProduct);
-    const officerData = @json($byOfficer->map(fn (array $row) => collect($row)->except('officer')));
-    const tzs = v => 'TZS ' + Number(v || 0).toLocaleString();
-
-    const palette = ['#8FC1E3', '#F69872', '#FCC077', '#6E72A8', '#16a34a', '#ef4444', '#8b5cf6', '#f97316', '#14b8a6'];
-
-    if (productData.length) {
-        new Chart(document.getElementById('productChart'), {
-            type: 'doughnut',
-            data: {
-                labels: productData.map(p => p.name),
-                datasets: [{
-                    label: 'Outstanding',
-                    data: productData.map(p => p.outstanding),
-                    backgroundColor: palette.slice(0, productData.length),
-                    borderWidth: 2,
-                }]
-            },
-            options: {
-                responsive: true,
-                cutout: '62%',
-                plugins: {
-                    legend: { position: 'bottom', labels: { boxWidth: 12, padding: 14 } },
-                    tooltip: { callbacks: { label: ctx => ' ' + ctx.label + ': ' + tzs(ctx.parsed) } }
-                }
-            }
-        });
-    }
-
-    if (officerData.length) {
-        new Chart(document.getElementById('officerChart'), {
-            type: 'bar',
-            data: {
-                labels: officerData.map(o => o.name),
-                datasets: [{
-                    label: 'Outstanding',
-                    data: officerData.map(o => o.outstanding),
-                    backgroundColor: '#6E72A8',
-                    borderColor: '#6E72A8',
-                    borderWidth: 1,
-                    borderRadius: 5,
-                }]
-            },
-            options: {
-                responsive: true,
-                indexAxis: 'y',
-                plugins: {
-                    legend: { display: false },
-                    tooltip: { callbacks: { label: ctx => ' ' + tzs(ctx.parsed.x) } }
-                },
-                scales: {
-                    x: { beginAtZero: true, ticks: { callback: v => 'TZS ' + Number(v).toLocaleString() } }
-                }
-            }
-        });
-    }
-</script>
-@endpush
 @endsection

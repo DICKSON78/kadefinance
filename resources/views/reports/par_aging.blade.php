@@ -3,6 +3,8 @@
 @section('title', 'PAR Aging - FedhaDesk')
 
 @section('content')
+{{-- From good to worst, the same colours in the table and in the ring. --}}
+@php $tones = ['#1B7F52', '#FCC077', '#F69872', '#DE6A3F', '#C8432B', '#7A2418']; @endphp
 <div class="page-header">
     <div class="page-header-left">
         <div class="page-header-icon">
@@ -43,14 +45,14 @@
                 </thead>
                 <tbody>
                     @foreach($buckets as $bucket)
-                    <tr class="{{ $bucket['label'] !== 'Current' ? 'bg-red-50/40' : '' }}">
-                        <td class="font-semibold {{ $bucket['label'] === 'Current' ? 'text-gray-900' : 'text-red-700' }}">
-                            {{ $bucket['label'] }}
+                    <tr>
+                        <td class="font-semibold">
+                            <span class="inline-flex items-center gap-2.5"><i class="w-3 h-3 rounded" style="background:{{ $tones[$loop->index] }}"></i>{{ $bucket['label'] }}</span>
                         </td>
                         <td class="text-right text-gray-600">{{ number_format($bucket['count']) }}</td>
                         <td class="text-right font-semibold text-gray-900">TZS {{ number_format($bucket['amount']) }}</td>
                         <td class="text-right">
-                            <span class="font-medium {{ $bucket['label'] === 'Current' ? 'text-green-600' : 'text-red-600' }}">{{ number_format($bucket['pct'], 2) }}%</span>
+                            {{ number_format($bucket['pct'], 2) }}%
                         </td>
                     </tr>
                     @endforeach
@@ -66,47 +68,12 @@
     </div>
 
     <!-- Chart -->
-    <div class="card">
-        <div class="card-header">
-            <h3 class="text-lg font-semibold text-gray-900">PAR Distribution</h3>
-        </div>
-        <div class="card-body">
-            <canvas id="parDoughnut" height="250"></canvas>
-        </div>
-    </div>
+    <section class="card">
+        <div class="card-header"><div><h3 class="text-lg font-semibold text-gray-900">PAR Distribution</h3><p class="text-sm text-gray-600">Outstanding principal in TZS</p></div></div>
+        <x-ring-chart title="PAR distribution" :parts="$buckets->values()->map(fn ($bucket, $at) => [$bucket['label'], (float) $bucket['amount'], $tones[$at]])->all()" :middle="number_format($parRatio, 1).'%'" under="late by a day or more">
+            @php $deep = (float) $buckets->slice(2)->sum('pct'); @endphp
+            <p class="soft-row"><span>PAR 30, late more than 30 days</span><span class="tabular-nums">{{ number_format($deep, 1) }}%</span></p>
+        </x-ring-chart>
+    </section>
 </div>
-
-@push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4" crossorigin="anonymous"></script>
-<script>
-    const labels = @json($buckets->pluck('label'));
-    const amounts = @json($buckets->pluck('amount')->map(fn ($v) => (float) $v));
-    const colors = ['#22c55e', '#facc15', '#f97316', '#ef4444', '#dc2626', '#7f1d1d'];
-
-    new Chart(document.getElementById('parDoughnut'), {
-        type: 'doughnut',
-        data: {
-            labels: labels,
-            datasets: [{
-                data: amounts,
-                backgroundColor: colors,
-                borderWidth: 2,
-                borderColor: '#fff',
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: { position: 'bottom', labels: { boxWidth: 12, padding: 14 } },
-                tooltip: {
-                    callbacks: {
-                        label: ctx => ` ${ctx.label}: TZS ${Number(ctx.raw).toLocaleString()}`
-                    }
-                }
-            }
-        }
-    });
-</script>
-@endpush
 @endsection

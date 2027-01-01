@@ -620,6 +620,7 @@ class LoanController extends Controller
         return [
             'notes' => $isWaiting ? app(DecisionRules::class)->about($loan, $amount)['note'] : [],
             'problems' => $isWaiting ? app(LendingLimits::class)->problems($loan, $amount) : [],
+            'profile' => $loan->client && ! $loan->client->died_on ? app(ClientProfile::class)->of($loan->client) : null,
             'stops' => $loan->status === 'Pending' && $loan->client ? array_filter([app(ClientProfile::class)->whyNot($loan->client), app(LoanLadder::class)->whyNot($loan, $amount)]) : [],
             'held' => $cover->items($loan), 'cover' => $cover, 'covered' => $cover->cover($loan), 'coverNeeded' => $isRunning || $isWaiting ? $cover->required($loan, $amount) : 0.0,
             'shortfall' => CollateralShortfall::where('loan_id', $loan->id)->whereNull('cured_on')->first(),

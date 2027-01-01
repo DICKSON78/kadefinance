@@ -66,7 +66,7 @@
         </div>
 
         <x-hero :of="$loan->client" level="1" :title="$loan->client?->full_name ?? $loan->loan_no" :over="$loan->product?->name" :status="str_replace('_', ' ', $loan->status)" :tone="$badges[$loan->status] ?? 'gray'"
-            :facts="[['ph-hash', $loan->loan_no], ['ph-identification-card', $loan->client?->client_no], ['ph-phone', $loan->client?->phone], ['ph-calendar-blank', 'Applied '.$loan->application_date?->format('d M Y')]]" />
+            :facts="[['ph-hash', $loan->loan_no], ['ph-identification-card', $loan->client?->client_no], ['ph-phone', $loan->client?->phone], ['ph-calendar-blank', 'Applied '.$loan->application_date?->format('d M Y')]]" :profile="$profile" />
 
         @if($needsStamp)
             <div class="notice notice-warning mb-4 flex-wrap justify-between"><span><strong>The company stamp is not uploaded.</strong> This loan cannot be approved or paid out until it is.</span>@can('settings.manage')<a href="{{ route('letters.letterhead') }}" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-seal-check"></i> Upload the stamp</a>@endcan</div>

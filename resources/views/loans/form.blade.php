@@ -211,14 +211,14 @@
         @if($isNew)
         <section class="card" x-show="form.client_id" x-cloak>
             <div class="card-header"><h2 class="font-semibold">Profile of the borrower</h2></div>
-            <div class="card-body profile-gap is-side" :class="profileEnough && 'is-enough'">
-                <div><p><b x-text="profilePercent + '%'"></b> <span x-text="profileEnough ? 'Complete enough for a loan' : 'A loan needs ' + profileNeeded + '%'"></span></p>
-                    <div class="profile-line" role="progressbar" aria-label="Profile of the borrower" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="profilePercent"><i :style="`width:${profilePercent}%`"></i></div></div>
-                <ul><template x-for="part in profile" :key="part.key"><li x-show="! part.done"><i class="ph ph-circle-dashed" aria-hidden="true"></i> <span x-text="part.label"></span></li></template></ul>
-                <div class="rounded-lg bg-[#F4F5FB] px-3 py-2.5 text-sm" x-show="most !== null"><p class="flex flex-wrap justify-between gap-x-3"><span class="text-gray-600">May get up to</span><strong class="tabular-nums" x-text="'TZS ' + money(most)"></strong></p><p class="form-help" x-text="stepWords"></p></div>
+            <div class="card-body space-y-4">
+                <div class="side-ring"><div class="donut" role="img" :aria-label="'Profile ' + profilePercent + '%'" :style="`--p:${profilePercent};--ring:${profileEnough ? '#1B7F52' : '#F69872'}`"><span x-text="profilePercent + '%'"></span></div>
+                    <div><p class="font-semibold" x-text="profileEnough ? 'Enough for a loan' : 'A loan needs ' + profileNeeded + '%'"></p>
+                        <p class="text-gray-600" x-show="profileLeft" x-text="profileLeft + (profileLeft === 1 ? ' thing is missing' : ' things are missing')"></p>
+                        <p class="text-gray-600" x-show="most !== null">Up to <strong class="text-[#1A2233] tabular-nums" x-text="'TZS ' + money(most)"></strong></p>
+                        @can('clients.manage')<a :href="client.editUrl" target="_blank" class="kade-btn kade-btn-outline kade-btn-sm mt-2" x-show="profileLeft"><i class="ph ph-pencil-simple"></i> Complete it</a>@endcan</div></div>
                 <p class="rounded-lg px-3 py-2 text-sm bg-red-50 text-red-800" x-show="profileEnough && stopped" x-text="stopped"></p>
                 <p class="rounded-lg px-3 py-2 text-sm bg-amber-50 text-amber-900" x-show="! stopped && most !== null && ! product.steps && Number(form.amount) > most">Above the step. Only a director can approve it, with a reason.</p>
-                @can('clients.manage')<a :href="client.editUrl" target="_blank" class="kade-btn kade-btn-outline kade-btn-sm" x-show="profilePercent < 100"><i class="ph ph-pencil-simple"></i> Complete the profile</a>@endcan
             </div>
         </section>
         @endif
@@ -251,14 +251,8 @@
                 <div class="text-gray-600" x-show="scoring"><p class="flex items-center gap-2"><span class="wheel" aria-hidden="true"></span> Working it out…</p></div>
                 <p class="text-gray-600" x-show="! scoring && ! score">No score for this client.</p>
                 <template x-if="! scoring && score">
-                    <div class="space-y-3">
-                        <div class="flex items-baseline justify-between"><span class="text-2xl font-semibold tabular-nums" x-text="score.score + ' / 100'"></span><span class="badge" :class="/high/i.test(score.rating) ? 'badge-red' : (/medium/i.test(score.rating) ? 'badge-amber' : 'badge-green')" x-text="score.rating.replace(/_/g, ' ')"></span></div>
-                        <p x-text="score.recommendation"></p>
-                        <template x-for="flag in score.flags ?? []" :key="flag"><p class="rounded-lg px-3 py-2 bg-red-50 text-red-800" x-text="flag"></p></template>
-                        <template x-for="factor in score.factors" :key="factor.key">
-                            <div><div class="flex justify-between gap-3"><span x-text="factor.label"></span><span class="tabular-nums text-gray-600" x-text="factor.points === null ? 'Not known' : factor.points + '/' + factor.max"></span></div><div class="progress mt-1"><div class="progress-fill" :style="`width:${factor.max ? factor.points / factor.max * 100 : 0}%;background:#6E72A8`"></div></div></div>
-                        </template>
-                    </div>
+                    <div class="side-ring"><div class="donut" role="img" :aria-label="'Credit score ' + score.score + ' out of 100'" :style="`--p:${score.score};--ring:${scoreLook.ring}`"><span x-text="score.score"></span></div>
+                        <div><p><span class="badge" :class="scoreLook.badge" x-text="score.rating.replace(/_/g, ' ')"></span></p><p class="text-gray-600 mt-1.5" x-text="score.recommendation"></p></div></div>
                 </template>
             </div>
         </section>
@@ -289,13 +283,6 @@
                 const most = this.isComplete ? step.raised : step.steady;
                 return most === null ? null : Number(step.new ? Math.max(most, this.product.min || 0) : most);
             },
-            get stepWords() {
-                const step = this.client.step;
-                if (! step || this.most === null) { return ''; }
-                if (step.new) { return this.isComplete ? 'A new borrower starts here and climbs by paying on time.' : 'A new borrower starts here. A complete profile raises it.'; }
-                if (! this.isComplete) { return 'The same as before. A larger loan needs a profile of ' + this.ladder.complete + '%.'; }
-                return step.paysWell ? 'One step up, because the last loan was repaid on time.' : 'The same as before, until a loan is repaid on time.';
-            },
             // Why it cannot be given at all; anything else is for the director to decide.
             get stopped() {
                 const step = this.client.step;
@@ -312,6 +299,8 @@
                 return Object.entries(this.client.profile ?? {}).map(([key, part]) => ({ key, label: part.label, done: part.done || Boolean(given[key]) }));
             },
             get profilePercent() { return this.profile.length ? Math.floor(this.profile.filter(part => part.done).length / this.profile.length * 100) : 0; },
+            get profileLeft() { return this.profile.filter(part => ! part.done).length; },
+            get scoreLook() { return { High_Risk: { ring: '#C8432B', badge: 'badge-red' }, Watch: { ring: '#FCC077', badge: 'badge-amber' } }[this.score.rating] ?? { ring: '#1B7F52', badge: 'badge-green' }; },
             get profileEnough() { return this.profilePercent >= this.profileNeeded; },
             readGiven() {
                 const has = name => Boolean(this.$root.querySelector(`input[type=file][name="${name}"]`)?.files.length);
