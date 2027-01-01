@@ -139,7 +139,7 @@ class AppRegistry
     public static function reaches(string $url, User $user): bool
     {
         try {
-            $route = Route::getRoutes()->match(Request::create($url))->getName();
+            $route = Route::getRoutes()->match(Request::create(url($url)))->getName();
         } catch (HttpExceptionInterface) {
             return true;
         }

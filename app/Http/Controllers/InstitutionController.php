@@ -9,7 +9,6 @@ use App\Support\Locations;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
 
 /** The institutions on the platform, as its owner opens, corrects and stops them. */
 class InstitutionController extends Controller
@@ -19,17 +18,7 @@ class InstitutionController extends Controller
         if ($request->filled('id')) {
             return $this->update($request, Institution::findOrFail($request->integer('id')));
         }
-        $data = $request->validate([
-            'institution_name' => ['required', 'string', 'max:255'],
-            'institution_type' => ['required', 'string', Rule::exists('institution_types', 'name')->where('is_active', true)],
-            'institution_phone' => ['nullable', 'string', 'max:40'],
-            'institution_email' => ['nullable', 'email', 'max:255'],
-            ...Locations::rules($request),
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'phone' => ['nullable', 'string', 'max:40'],
-            'password' => ['required', 'string', Password::defaults()],
-        ], [], ['name' => 'name of the director', 'email' => 'email of the director']);
+        $data = $request->validate(NewInstitution::rules($request), [], ['name' => 'name of the director', 'email' => 'email of the director']);
         $institution = $new->open($data)['institution'];
         AuditLog::record('CREATE', $institution, $institution->code, 'Opened institution '.$institution->name);
 

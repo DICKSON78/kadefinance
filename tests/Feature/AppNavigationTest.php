@@ -9,8 +9,10 @@ use App\Models\PayrollPayhead;
 use App\Support\AppSetup;
 use App\Support\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\URL;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\CreatesLendingData;
 use Tests\TestCase;
@@ -58,6 +60,22 @@ class AppNavigationTest extends TestCase
         $this->createLoan($institution, ['status' => 'Pending']);
 
         $this->get(route('home'))->assertSeeInOrder(['Waiting for you', '1', 'Application', 'Waiting for a decision'])->assertDontSee('You are up to date');
+    }
+
+    public function test_work_that_waits_shows_where_only_the_sites_own_name_is_trusted(): void
+    {
+        $institution = $this->createInstitution();
+        $this->actingAs($this->createStaff($institution, 'Director'));
+        $this->createLoan($institution, ['status' => 'Pending']);
+        config(['app.url' => 'https://desk.example']);
+        URL::forceRootUrl('https://desk.example');
+        Request::setTrustedHosts(['^desk\.example$']);
+
+        try {
+            $this->get('https://desk.example/home')->assertOk()->assertSee('Waiting for a decision');
+        } finally {
+            Request::setTrustedHosts([]);
+        }
     }
 
     public function test_home_of_the_platform_owner_is_the_console(): void

@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\Alerts;
 use App\Services\ListCards;
 use App\Services\Mail\MailCheck;
+use App\Services\NewInstitution;
 use App\Services\SubscriptionService;
 use App\Support\AppRegistry;
 use Illuminate\Database\Eloquent\Builder;
@@ -73,7 +74,7 @@ class SaasController extends Controller
         return view('saas.institutions', [
             'institutions' => Institution::with(['currentSubscription.plan', 'region'])->withCount('users')->orderBy('name')->listing(),
             'cards' => $cards->institutions(),
-            'kinds' => InstitutionType::active()->orderBy('sort_order')->pluck('name'),
+            ...NewInstitution::choices(),
         ]);
     }
 

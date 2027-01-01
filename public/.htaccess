@@ -13,6 +13,16 @@
     <Files "sw.js">
         Header set Cache-Control "no-cache"
     </Files>
+    <FilesMatch "\.wasm\.gz$">
+        ForceType application/wasm
+        Header set Content-Encoding gzip
+        Header append Vary Accept-Encoding
+    </FilesMatch>
+    <FilesMatch "\.txt\.gz$">
+        ForceType text/plain
+        Header set Content-Encoding gzip
+        Header append Vary Accept-Encoding
+    </FilesMatch>
 </IfModule>
 
 <IfModule mod_rewrite.c>
@@ -34,6 +44,11 @@
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteCond %{REQUEST_URI} (.+)/$
     RewriteRule ^ %1 [L,R=301]
+
+    # The server does not pack the grammar checker by itself, so a packed copy lies beside it.
+    RewriteCond %{HTTP:Accept-Encoding} gzip
+    RewriteCond %{REQUEST_FILENAME}.gz -f
+    RewriteRule ^(build/assets/.+\.(?:wasm|txt))$ $1.gz [L,E=no-gzip:1]
 
     # Send Requests To Front Controller...
     RewriteCond %{REQUEST_FILENAME} !-d

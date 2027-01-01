@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\BotSupervision;
 use App\Models\Branch;
 use App\Models\Institution;
 use App\Models\InstitutionType;
@@ -11,7 +12,10 @@ use App\Support\AppRegistry;
 use App\Support\AppSetup;
 use App\Support\Locations;
 use App\Support\VicobaRules;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 
 /** Opens an institution with its first branch, its director and a trial, as when somebody registers on the web. */
 class NewInstitution
@@ -99,6 +103,44 @@ class NewInstitution
     public static function optionalApps(): array
     {
         return array_filter(AppRegistry::forInstitutions(), fn (string $key) => ! AppRegistry::isCore($key), ARRAY_FILTER_USE_KEY);
+    }
+
+    /** @return array<string, mixed> What the form of the five steps (auth/_registration) offers. */
+    public static function choices(): array
+    {
+        return [
+            'institutionTypes' => InstitutionType::active()->orderBy('sort_order')->get(),
+            'botSupervisions' => BotSupervision::active()->orderBy('sort_order')->get(),
+            'optionalApps' => self::optionalApps(),
+        ];
+    }
+
+    /** @return array<string, mixed> The same whether somebody registers alone or the platform opens it for them. */
+    public static function rules(Request $request): array
+    {
+        return [
+            'institution_name' => ['required', 'string', 'max:255'],
+            'institution_type' => ['required', 'string', Rule::exists('institution_types', 'name')->where('is_active', true)],
+            'institution_phone' => ['nullable', 'string', 'max:40'],
+            'institution_email' => ['nullable', 'email', 'max:255'],
+            ...Locations::rules($request, required: ['region', 'district']),
+            'institution_address' => ['nullable', 'string', 'max:255'],
+            'tin_no' => ['nullable', 'string', 'max:30'],
+            'bot_license_no' => ['nullable', 'string', 'max:40'],
+            'bot_supervision' => ['nullable', 'exists:bot_supervisions,name'],
+            'bot_registration_date' => ['nullable', 'date'],
+            'branch_name' => ['nullable', 'string', 'max:255'],
+            'branch_address' => ['nullable', 'string', 'max:255'],
+            'branch_phone' => ['nullable', 'string', 'max:40'],
+            'branch_email' => ['nullable', 'email', 'max:255'],
+            'apps' => ['nullable', 'array'],
+            'apps.*' => ['nullable', Rule::in(array_keys(self::optionalApps()))],
+            'name' => ['required', 'string', 'max:255'],
+            'username' => ['nullable', 'string', 'max:30', 'unique:users,username'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'phone' => ['nullable', 'string', 'max:40'],
+            'password' => ['required', 'string', 'confirmed', Password::defaults()],
+        ];
     }
 
     private function uniqueCode(string $name): string

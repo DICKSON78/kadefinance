@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\AuditLog;
 use App\Models\BillingInvoice;
+use App\Models\District;
 use App\Models\Institution;
 use App\Models\InstitutionType;
+use App\Models\Region;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route as RouteItem;
@@ -92,14 +94,20 @@ class NoTenantTest extends TestCase
     public function test_the_platform_opens_an_institution_with_its_director_and_can_stop_it(): void
     {
         InstitutionType::firstOrCreate(['name' => 'Tier 3'], ['code' => 'T3', 'is_active' => true, 'sort_order' => 1]);
-        $data = ['institution_name' => 'Umoja Saccos', 'institution_type' => 'Tier 3', 'name' => 'Asha Juma', 'email' => 'asha@umoja.test', 'password' => 'Karibu-Umoja-27'];
+        $data = ['institution_name' => 'Umoja Saccos', 'institution_type' => 'Tier 3', 'name' => 'Asha Juma', 'email' => 'asha@umoja.test', 'password' => 'Karibu-Umoja-27', 'password_confirmation' => 'Karibu-Umoja-27',
+            'region_id' => ($region = Region::firstOrCreate(['name' => 'Mbeya']))->id, 'district_id' => District::firstOrCreate(['name' => 'Rungwe', 'region_id' => $region->id])->id,
+            'tin_no' => '123-456-789', 'branch_name' => 'Tukuyu', 'apps' => ['', 'savings']];
         $this->actingAs($this->owner());
 
-        $this->post(route('saas.institutions.store'), ['email' => 'bad'] + $data)->assertSessionHasErrors('email');
+        // The same steps as on the page where people register themselves.
+        $this->get(route('saas.institutions'))->assertOk()->assertSeeInOrder(['Registration', 'Main office', 'Apps', 'Director', 'tin_no', 'branch_name', 'password_confirmation'])->assertDontSee('id="terms"', false);
+        $this->post(route('saas.institutions.store'), ['email' => 'bad', 'district_id' => null] + $data)->assertSessionHasErrors(['email', 'district_id']);
         $this->post(route('saas.institutions.store'), $data)->assertSessionHasNoErrors();
         $institution = Institution::where('name', 'Umoja Saccos')->sole();
         $director = User::where('email', 'asha@umoja.test')->sole();
         $this->assertSame([$institution->id, 'Trial', true], [$director->institution_id, $institution->currentSubscription->status, $director->can('loans.approve')]);
+
+        $this->assertSame(['123-456-789', 'Tukuyu', true, false], [$institution->tin_no, $director->branch->name, $institution->appInstalled('savings'), $institution->appInstalled('vicoba')]);
 
         $this->post(route('saas.institutions.store'), ['id' => $institution->id, 'name' => 'Umoja', 'code' => $institution->code])->assertSessionHasNoErrors();
         $this->post(route('saas.institutions.toggle', $institution))->assertSessionHasNoErrors();
