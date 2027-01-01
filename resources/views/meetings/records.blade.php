@@ -7,12 +7,12 @@
     <a href="{{ $paper }}" data-look="pdf" data-look-url="{{ $paper }}" data-look-name="Register of meetings" class="kade-btn kade-btn-outline"><i class="ph ph-file-pdf"></i> Register</a>
     <button type="button" class="kade-btn kade-btn-primary" onclick="openModal('keepMeeting')"><i class="ph ph-note-pencil"></i> Record a meeting</button></x-slot:actions></x-page-head>
 <x-stat-cards :cards="$cards" />
-<form method="GET" class="filters card filter-card">
-    <div class="record-kind">@foreach(['held' => 'Held', 'off' => 'Not held'] as $key => $name)<label class="kade-chip {{ $filter['show'] === $key ? 'active' : '' }}"><input type="radio" name="show" value="{{ $key }}" class="sr-only" @checked($filter['show'] === $key)>{{ $name }}</label>@endforeach</div>
-    <x-range :from="$filter['from'] ?? null" :to="$filter['to'] ?? null" />
+<div class="flex flex-wrap gap-2 mb-4">@foreach(['held' => ['ph-check-circle', 'Held'], 'off' => ['ph-calendar-x', 'Not held']] as $key => [$icon, $name])<a href="{{ route('meet.records', ['show' => $key] + $asked) }}" class="kade-chip shrink-0 !px-4 !py-2 !text-sm {{ $filter['show'] === $key ? 'active' : '' }}"><i class="ph {{ $icon }}"></i> {{ $name }}</a>@endforeach</div>
+<x-date-filter route="meet.records" :from="$filter['from'] ?? null" :to="$filter['to'] ?? null" :keep="['show', 'how', 'group']">
+    <input type="hidden" name="show" value="{{ $filter['show'] }}">
     <div><label class="form-label" for="how">How</label><x-form.select id="how" name="how"><option value="">All</option><option value="online" @selected(($filter['how'] ?? '') === 'online')>Online</option><option value="room" @selected(($filter['how'] ?? '') === 'room')>Face to face</option></x-form.select></div>
     @if($groups->isNotEmpty())<div><label class="form-label" for="group">Group</label><x-form.select id="group" name="group"><option value="">All</option>@foreach($groups as $id => $name)<option value="{{ $id }}" @selected((int) ($filter['group'] ?? 0) === $id)>{{ $name }}</option>@endforeach</x-form.select></div>@endif
-    @if($narrow)<a href="{{ route('meet.records', ['show' => $filter['show']]) }}" class="kade-btn kade-btn-outline">Clear</a>@endif<noscript><button class="kade-btn kade-btn-primary">Show</button></noscript></form>
+</x-date-filter>
 <section class="card"><x-list-tools :rows="$meetings" placeholder="What it was about, who held it, a word in the minutes" /><div class="overflow-x-auto"><table class="kade-table">
     <thead><tr><th>When</th><th>What it was about</th><th>Held by</th><th>Came</th><th>{{ $filter['show'] === 'off' ? 'Why not' : 'What came of it' }}</th><th></th></tr></thead>
     <tbody>@forelse($meetings as $meeting)<tr>

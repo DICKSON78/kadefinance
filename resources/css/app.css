@@ -1463,7 +1463,6 @@ body.bg-canvas .mark-success{color:var(--color-brand-700)}
 @media (max-width:1279px){.cabinets{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:479px){.cabinets{gap:.75rem}.cabinet{padding:.875rem}.cabinet-words small{font-size:.75rem}}
 @media (prefers-reduced-motion:reduce){.cabinet{transition:none}.cabinet:hover{transform:none}}
-.record-kind{display:flex;gap:.5rem;align-self:center}
 
 /* Writing papers (resources/views/files/written, resources/js/writer). */
 /* The whole window is the desk: only the paper scrolls. */
@@ -1597,13 +1596,16 @@ input[data-face]:disabled{cursor:not-allowed;opacity:.6}
 .filters>div{flex:1 1 10rem;max-width:16rem;min-width:0}
 .filters>.filter-range{flex:0 1 19rem;max-width:none}
 .filters>.filter-words{flex:2 1 14rem;max-width:24rem}
-.filters>:is(.filter-end,.record-kind){flex:none;max-width:none;display:flex;gap:.5rem}
+.filters>.filter-end{flex:none;max-width:none;display:flex;gap:.5rem}
 .filters>.filter-day{flex:0 1 12rem}
 .filters>a.kade-btn{flex:none}
 .filters :is(input:not([type=checkbox],[type=radio]),select){min-height:2.5rem}.filters .range{min-height:2.5rem}.filters .range input{min-height:0}
 .filter-chips{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-top:.875rem;padding-top:.875rem;border-top:1px solid #EDF0F9}
 @media (min-width:1280px){.filter-card:has(.filter-chips):not(:has(.filters>div~div)){display:flex;align-items:flex-end;gap:1.25rem}.filter-card:not(:has(.filters>div~div)) .filters{flex:none;width:19rem}.filter-card:not(:has(.filters>div~div)) .filter-chips{margin:0;padding:0 0 .125rem;border:0}}
-@media (max-width:640px){.filters>div,.filters>.filter-words,.filters>.filter-day{flex:1 1 calc(50% - .375rem);max-width:none}.filters>:is(.filter-range,.filter-words,.record-kind){flex-basis:100%}.filter-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-1rem;padding-inline:1rem}.filter-chips .kade-chip{flex:none}}
+/* Two or three fields and the quick choices share one line where there is room. */
+@media (min-width:1600px){.filter-card:has(.filter-chips):has(.filters>div~div):not(:has(.filters>div~div~div)){display:flex;align-items:flex-end;justify-content:space-between;gap:1.25rem}.filter-card:has(.filter-chips):has(.filters>div~div):not(:has(.filters>div~div~div)) .filters{flex:1 1 0}.filter-card:has(.filter-chips):has(.filters>div~div):not(:has(.filters>div~div~div)) .filter-chips{flex:none;max-width:50%;justify-content:flex-end;margin:0;padding:0 0 .125rem;border:0}}
+@media (min-width:1800px){.filter-card:has(.filter-chips):has(.filters>div~div~div):not(:has(.filters>div~div~div~div)){display:flex;align-items:flex-end;justify-content:space-between;gap:1.25rem}.filter-card:has(.filter-chips):has(.filters>div~div~div):not(:has(.filters>div~div~div~div)) .filters{flex:1 1 0}.filter-card:has(.filter-chips):has(.filters>div~div~div):not(:has(.filters>div~div~div~div)) .filter-chips{flex:none;max-width:50%;justify-content:flex-end;margin:0;padding:0 0 .125rem;border:0}}
+@media (max-width:640px){.filters>div,.filters>.filter-words,.filters>.filter-day{flex:1 1 calc(50% - .375rem);max-width:none}.filters>:is(.filter-range,.filter-words){flex-basis:100%}.filter-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-1rem;padding-inline:1rem}.filter-chips .kade-chip{flex:none}}
 
 .days{position:fixed;inset:auto;z-index:10001;margin:0;padding:0;border:0;overflow:visible;background:none;color:var(--ink)}
 .days-box{width:19.5rem;padding:.875rem;background:#fff;border:1px solid #E2E5F1;border-radius:1rem;box-shadow:0 20px 44px -12px #1B3A3952,0 2px 6px #1B3A3914;font-size:.875rem;text-align:left;animation:daysOpen .16s ease-out}
