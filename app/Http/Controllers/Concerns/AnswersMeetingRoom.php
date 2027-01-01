@@ -37,6 +37,11 @@ trait AnswersMeetingRoom
     private function writeMinutes(Request $request, OnlineMeeting $meeting, OnlineMeetingPerson $me): void
     {
         $this->mustWrite($meeting, $me);
+        $this->saveMinutes($request, $meeting);
+    }
+
+    private function saveMinutes(Request $request, OnlineMeeting $meeting): void
+    {
         app(MeetingRoom::class)->write($meeting, $request->validate(['minutes' => ['nullable', 'string', 'max:50000']])['minutes'] ?? null);
     }
 

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\Alerts;
 use App\Services\OpenedJobs;
+use App\Services\SupportChat;
 use App\Services\SupportDesk;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -24,9 +25,12 @@ class AlertController extends Controller
         ]);
     }
 
-    public function feed(Request $request, Alerts $alerts, SupportDesk $desk, OpenedJobs $jobs): JsonResponse
+    public function feed(Request $request, Alerts $alerts, SupportDesk $desk, OpenedJobs $jobs, SupportChat $chat): JsonResponse
     {
         $user = $request->user();
+        if ($request->boolean('here') && $user->isSuperAdmin()) {
+            $chat->here();
+        }
         $waiting = $alerts->waitingFor($user);
         // Sent once when a page opens, not by the rounds that follow.
         $page = $request->string('at')->limit(500, '')->value();

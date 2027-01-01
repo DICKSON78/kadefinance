@@ -1,3 +1,5 @@
+import pen from './pen';
+
 // The room of an online meeting. Each browser sends picture and sound straight to every other one (WebRTC), locked on the
 // way. The server only hands over the first letters with which two browsers find each other.
 const FINDERS = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
@@ -17,6 +19,7 @@ export default (about) => {
     let letters = [];
     let timers = [];
     let lock = null;
+    let ear = null;
 
     // The words of the page, in the language of whoever reads it.
     const say = (text, fill = {}) => Object.entries(fill).reduce((words, [key, value]) => words.replace(`:${key}`, value), about.words[text] ?? text);
@@ -26,22 +29,69 @@ export default (about) => {
     });
 
     return {
+        cameras: [], microphones: [], cameraId: '', microphoneId: '', level: 0, wasHeard: false, isOnline: navigator.onLine,
         step: 'door', problem: '', why: '', seat: null, others: [], mic: true, cam: true, share: false, hand: false, busy: false,
         tab: 'notes', chat: [], words: '', unread: 0, notes: about.book.minutes, tasks: about.book.tasks, writerId: about.writerId, saved: '', task: { what: '', person: '', due_on: '' }, isAdding: false, note: '', isFull: false, clock: '00:00',
-        faces: FACES, isFeeling: false, myFace: '', flying: [],
+        faces: FACES, isPlanning: false, isSaving: false, names: about.names, isFeeling: false, myFace: '', flying: [],
 
         async init() {
             window.addEventListener('pagehide', () => this.goOut());
             document.addEventListener('fullscreenchange', () => { this.isFull = Boolean(document.fullscreenElement); });
+            ['online', 'offline'].forEach((name) => window.addEventListener(name, () => { this.isOnline = navigator.onLine; }));
+            const looks = setInterval(() => (this.step === 'door' ? this.lookInside() : clearInterval(looks)), 10000);
             await this.openMic();
             await this.openCamera();
+            await this.findDevices();
         },
+        /** Who is inside, read again while somebody stands at the door. */
+        async lookInside() {
+            if (document.hidden) { return; }
+            const page = await fetch(location.href, { headers: { Accept: 'text/html' } }).then((answer) => (answer.ok && ! answer.redirected ? answer.text() : '')).catch(() => '');
+            const now = page && new DOMParser().parseFromString(page, 'text/html').getElementById('meetInside');
+            if (now) { document.getElementById('meetInside').replaceChildren(...now.childNodes); }
+        },
+
+        // ---- what this device has ----
+        async findDevices() {
+            const all = await navigator.mediaDevices?.enumerateDevices().catch(() => []) ?? [];
+            const of = (kind) => all.filter((one) => one.kind === kind && one.deviceId && one.label).map((one) => ({ id: one.deviceId, name: one.label.replace(/\s*\([\da-f]{4}:[\da-f]{4}\)$/i, '') }));
+            this.cameras = of('videoinput');
+            this.microphones = of('audioinput');
+            this.cameraId = picture?.getSettings().deviceId ?? this.cameras[0]?.id ?? '';
+            this.microphoneId = sound?.getSettings().deviceId ?? this.microphones[0]?.id ?? '';
+        },
+        async choose(thing) {
+            this.problem = '';
+            if (thing === 'camera') { await this.openCamera(); } else { sound?.stop(); this.mic = true; await this.openMic(); }
+        },
+        /** Bars that move with the voice, so that nobody finds out inside that they are not heard. */
+        hearMyself() {
+            this.hush();
+            const Context = window.AudioContext ?? window.webkitAudioContext;
+            if (this.step !== 'door' || ! sound || ! Context) { return; }
+            const context = new Context();
+            const meter = context.createAnalyser();
+            meter.fftSize = 512;
+            context.createMediaStreamSource(new MediaStream([sound])).connect(meter);
+            const waves = new Uint8Array(meter.fftSize);
+            const timer = setInterval(() => {
+                if (context.state === 'suspended') { context.resume().catch(() => {}); }
+                meter.getByteTimeDomainData(waves);
+                const loud = Math.sqrt(waves.reduce((sum, wave) => sum + ((wave - 128) / 128) ** 2, 0) / waves.length);
+                this.level = this.mic ? Math.min(1, loud * 7) : 0;
+                if (this.level > 0.15) { this.wasHeard = true; }
+            }, 90);
+            ear = () => { clearInterval(timer); context.close().catch(() => {}); };
+        },
+        hush() { ear?.(); ear = null; this.level = 0; },
 
         // ---- camera, sound and screen ----
         async openMic() {
             try {
-                sound = (await navigator.mediaDevices.getUserMedia({ audio: SOUND })).getAudioTracks()[0];
+                sound = (await navigator.mediaDevices.getUserMedia({ audio: { ...SOUND, ...(this.microphoneId && { deviceId: this.microphoneId }) } })).getAudioTracks()[0];
                 sound.enabled = this.mic;
+                this.wasHeard = false;
+                this.hearMyself();
                 this.problem = '';
             } catch (error) {
                 this.mic = false;
@@ -50,7 +100,7 @@ export default (about) => {
         },
         async openCamera() {
             try {
-                this.usePicture((await navigator.mediaDevices.getUserMedia({ video: CAMERA })).getVideoTracks()[0]);
+                this.usePicture((await navigator.mediaDevices.getUserMedia({ video: { ...CAMERA, ...(this.cameraId && { deviceId: this.cameraId }) } })).getVideoTracks()[0]);
                 this.cam = true;
             } catch (error) {
                 this.cam = false;
@@ -176,9 +226,14 @@ export default (about) => {
             [...links.keys()].forEach((seat) => this.cut(seat));
             this.others = [];
             sound?.stop();
+            this.hush();
             this.usePicture(null);
             lock?.release?.().catch(() => {});
             if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); }
+        },
+        async copyLink() {
+            const isCopied = await navigator.clipboard?.writeText(about.link).then(() => true).catch(() => false);
+            this.note = isCopied ? say('The link is copied.') : about.link;
         },
         leave() {
             this.goOut();
@@ -381,8 +436,10 @@ export default (about) => {
         async save() {
             clearTimeout(this.later);
             this.saved = say('Saving…');
+            this.isSaving = true;
             const sent = this.notes;
             const answer = await post(about.notes, { minutes: sent }, 'PUT').catch(() => null);
+            this.isSaving = false;
             if (answer?.ok) {
                 this.saved = this.notes === sent ? say('Saved. Everybody inside sees it.') : this.saved;
             } else if (answer?.status === 403) {
@@ -391,6 +448,20 @@ export default (about) => {
                 this.saved = say('Not saved yet. Trying again…');
                 this.later = setTimeout(() => this.save(), 5000);
             }
+        },
+        // What is pressed above the minutes; each change is saved a moment later.
+        ...pen(say, function (words) {
+            this.notes = words;
+            clearTimeout(this.later);
+            this.later = setTimeout(() => this.save(), 900);
+        }),
+        /** The minutes line by line for those who read, each told by what it begins with. */
+        lines() {
+            return this.notes.split('\n').map((text) => {
+                const kind = Object.keys(about.marks).find((key) => about.marks[key].some((word) => text.startsWith(`${word}:`)));
+                if (kind) { const end = text.indexOf(':'); return { is: kind, mark: text.slice(0, end), text: text.slice(end + 1).trim() }; }
+                return text.startsWith('- ') ? { is: 'list', mark: '', text: text.slice(2) } : { is: '', mark: '', text };
+            });
         },
         /** Everybody reads the minutes while they are written. Whoever writes keeps their own words. */
         follow(news) {
@@ -428,6 +499,7 @@ export default (about) => {
             const who = this.$refs.who.selectedOptions[0].text;
             this.tasks.push({ what: this.task.what, who, due: this.task.due_on.split('-').reverse().join('/') });
             this.task = { what: '', person: '', due_on: '' };
+            this.isPlanning = false;
         },
     };
 };

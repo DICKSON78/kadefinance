@@ -8,6 +8,6 @@
     <x-stat-card icon="ph-buildings" label="More branches" :value="number_format($branches)" hint2="Open requests to grow" />
     <x-stat-card icon="ph-check-circle" label="Closed" :value="number_format($many['Closed'] ?? 0)" hint2="Since the start" />
 </div>
-<div class="flex flex-wrap gap-2 mb-4">@foreach(['waiting' => ['Waiting', 'ph-hourglass-medium'], 'answered' => ['Answered', 'ph-chat-circle-text'], 'branches' => ['More branches', 'ph-buildings'], 'closed' => ['Closed', 'ph-check-circle']] as $key => [$name, $icon])<a href="{{ route('saas.support', ['show' => $key]) }}" class="kade-chip {{ $show === $key ? 'active' : '' }}" @if($show === $key) aria-current="page" @endif><i class="ph {{ $icon }}"></i> {{ $name }}</a>@endforeach</div>
+<div class="flex flex-wrap gap-2 mb-4">@foreach(['waiting' => ['Waiting', 'ph-hourglass-medium'], 'answered' => ['Answered', 'ph-chat-circle-text'], 'chats' => ['Live chats', 'ph-chats-circle'], 'branches' => ['More branches', 'ph-buildings'], 'closed' => ['Closed', 'ph-check-circle']] as $key => [$name, $icon])<a href="{{ route('saas.support', ['show' => $key]) }}" class="kade-chip shrink-0 !px-4 !py-2 !text-sm {{ $show === $key ? 'active' : '' }}" @if($show === $key) aria-current="page" @endif><i class="ph {{ $icon }}"></i> {{ $name }}@if($key === 'chats' && $chats) <span class="badge badge-red">{{ $chats }}</span>@endif</a>@endforeach</div>
 <section class="card"><x-list-tools :rows="$requests" placeholder="Number, words or institution" />@include('support._table', ['isPlatform' => true])</section>
 @endsection

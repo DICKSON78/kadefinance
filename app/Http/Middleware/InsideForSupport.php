@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\SupportChat;
 use App\Support\ErrorAlert;
 use App\Support\SupportVisit;
 use App\Support\Tenant;
@@ -60,6 +61,9 @@ class InsideForSupport
         } finally {
             DB::rollBack($level);
             Auth::setUser($owner);
+            if ($request->routeIs('alerts.feed') && $request->boolean('here')) {
+                app(SupportChat::class)->here();
+            }
             if ($folder) {
                 File::deleteDirectory($folder);
             }

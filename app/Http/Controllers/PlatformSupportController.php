@@ -7,8 +7,10 @@ use App\Models\Institution;
 use App\Models\Role;
 use App\Models\SupportRequest;
 use App\Models\SupportVisitor;
+use App\Services\SupportChat;
 use App\Services\SupportDesk;
 use App\Support\SupportVisit;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -16,19 +18,20 @@ use Illuminate\View\View;
 /** The platform answers institutions, and looks inside one to find what is wrong there. */
 class PlatformSupportController extends Controller
 {
-    public function __construct(private readonly SupportDesk $desk) {}
+    public function __construct(private readonly SupportDesk $desk, private readonly SupportChat $chat) {}
 
     public function index(Request $request): View
     {
-        $show = in_array($request->query('show'), ['answered', 'closed', 'branches'], true) ? $request->query('show') : 'waiting';
+        $show = in_array($request->query('show'), ['answered', 'closed', 'branches', 'chats'], true) ? $request->query('show') : 'waiting';
         $many = SupportRequest::selectRaw('status, COUNT(*) as many')->groupBy('status')->pluck('many', 'status');
 
         return view('saas.support', [
             'show' => $show,
             'many' => $many,
+            'chats' => SupportRequest::open()->where('kind', SupportRequest::CHAT)->count(),
             'branches' => SupportRequest::open()->where('kind', SupportRequest::BRANCHES)->count(),
             'requests' => SupportRequest::with(['institution', 'author'])
-                ->when($show === 'branches', fn ($query) => $query->open()->where('kind', SupportRequest::BRANCHES), fn ($query) => $query->where('status', ucfirst($show)))
+                ->when(in_array($show, ['branches', 'chats'], true), fn ($query) => $query->open()->where('kind', $show === 'chats' ? SupportRequest::CHAT : SupportRequest::BRANCHES), fn ($query) => $query->where('status', ucfirst($show)))
                 ->latest('updated_at')->listing(),
         ]);
     }
@@ -37,15 +40,21 @@ class PlatformSupportController extends Controller
     {
         $this->desk->read($supportRequest, $request->user());
 
-        return view('support.show', ['request' => $supportRequest->load(['messages.user', 'invoice', 'author', 'institution']), 'isPlatform' => true]);
+        return view('support.show', ['request' => $supportRequest->load(['messages.user', 'invoice', 'author', 'institution']), 'isPlatform' => true, 'isHere' => SupportChat::looks($supportRequest, false)]);
     }
 
-    public function answer(Request $request, SupportRequest $supportRequest): RedirectResponse
+    public function news(Request $request, SupportRequest $supportRequest): JsonResponse
     {
-        $data = $request->validate(['body' => ['required', 'string', 'max:4000'], 'file' => SupportController::FILE], [], ['body' => 'message']);
-        $this->desk->answer($supportRequest, $request->user(), $data['body'], true, $request->file('file'));
+        $this->chat->here();
 
-        return back()->with('success', 'Sent to '.$supportRequest->institution->name.'.');
+        return response()->json($this->chat->news($supportRequest, $request->user(), true, $request));
+    }
+
+    public function answer(Request $request, SupportRequest $supportRequest): RedirectResponse|JsonResponse
+    {
+        $this->desk->answer($supportRequest, $request->user(), SupportChat::words($request)['body'], true, $request->file('file'));
+
+        return $request->expectsJson() ? response()->json($this->chat->news($supportRequest, $request->user(), true, $request)) : back()->with('success', 'Sent to '.$supportRequest->institution->name.'.');
     }
 
     public function close(SupportRequest $supportRequest): RedirectResponse

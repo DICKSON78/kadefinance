@@ -1,0 +1,3 @@
+{{-- What a line of the minutes may begin with, one press each (resources/js/pen.js). --}}
+@php $t ??= fn (string $words): string => $words; @endphp
+<div class="meet-marks">@foreach(['point' => ['ph-text-h', 'Point'], 'decision' => ['ph-gavel', 'Decision'], 'note' => ['ph-push-pin', 'Note'], 'list' => ['ph-list-bullets', 'List'], 'time' => ['ph-clock', 'Time']] as $key => [$icon, $name])<button type="button" class="is-{{ $key }}" @click="put('{{ $key }}')" aria-label="{{ $t($name) }}" title="{{ $t($name) }}"><i class="ph ph-fill {{ $icon }}"></i>@if(! in_array($key, ['list', 'time']))<span>{{ $t($name) }}</span>@endif</button>@endforeach</div>

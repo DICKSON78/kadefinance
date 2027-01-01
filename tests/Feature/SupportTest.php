@@ -175,6 +175,73 @@ class SupportTest extends TestCase
         $this->assertSame('Waiting', $asked->fresh()->status);
     }
 
+    public function test_an_office_and_the_platform_speak_in_the_live_chat(): void
+    {
+        Storage::fake('local');
+        $cashier = $this->createStaff($this->institution, 'Cashier');
+        $this->actingAs($cashier)->get(route('support.index'))->assertOk()->assertSee('Chat with FedhaDesk');
+        $this->getJson(route('support.chat'))->assertExactJson(['here' => false]);
+        $this->actingAs($this->owner)->getJson(route('alerts.feed', ['here' => 1]))->assertOk();
+
+        $this->actingAs($cashier)->postJson(route('support.chat.send'), ['body' => ''])->assertUnprocessable();
+        $this->postJson(route('support.chat.send'), ['body' => 'The till does not open', 'page' => '/tills', 'open' => 1])->assertOk()->assertJsonPath('here', true)->assertJsonPath('messages.0.mine', true);
+        $this->postJson(route('support.chat.send'), ['file' => UploadedFile::fake()->image('till.jpg'), 'open' => 1])->assertOk();
+        $talk = SupportRequest::sole();
+        $this->assertSame(['chat', '/tills', 2, 1], [$talk->kind, $talk->page, $talk->messages()->count(), $this->owner->notifications()->count()]);
+
+        // The platform reads along, and the cashier sees that it was seen and that somebody writes.
+        $this->actingAs($this->owner)->get(route('saas.support', ['show' => 'chats']))->assertOk()->assertSee('The till does not open');
+        $this->getJson(route('saas.support.news', [$talk, 'open' => 1, 'types' => 1]))->assertOk()->assertJsonCount(2, 'messages')->assertJsonPath('messages.0.mine', false);
+        $last = $talk->messages()->max('id');
+        $this->actingAs($cashier)->getJson(route('support.chat', ['after' => $last, 'open' => 1]))->assertJsonPath('types', true)->assertJsonPath('seen', $last)->assertJsonCount(0, 'messages');
+
+        // The answer stands behind the support icon until the chat is open, and words in a row ring once.
+        $this->actingAs($this->owner)->postJson(route('saas.support.answer', $talk), ['body' => 'Which till?', 'open' => 1])->assertOk();
+        $this->actingAs($cashier)->getJson(route('alerts.feed'))->assertJsonPath('support.badge', 1)->assertJsonPath('support.rows.0.words', 'Which till?')->assertJsonPath('badge', 0);
+        $this->actingAs($this->owner);
+        $this->postJson(route('saas.support.answer', $talk), ['body' => 'Are you there?', 'open' => 1]);
+        $this->postJson(route('saas.support.answer', $talk), ['body' => 'We wait for you.', 'open' => 1]);
+        $this->assertSame(1, $cashier->notifications()->count());
+        $this->actingAs($cashier)->getJson(route('support.chat', ['after' => $last]))->assertJsonPath('unread', 3)->assertJsonCount(3, 'messages');
+        $this->getJson(route('support.chat', ['after' => $last, 'open' => 1]))->assertJsonPath('unread', 0);
+        $this->getJson(route('alerts.feed'))->assertJsonPath('support.badge', 0);
+        $this->assertSame(0, $cashier->unreadNotifications()->count());
+    }
+
+    public function test_a_chat_stays_between_its_writer_and_the_platform(): void
+    {
+        $this->actingAs($this->createStaff($this->institution, 'Cashier'))->postJson(route('support.chat.send'), ['body' => 'A secret of ours'])->assertOk();
+        $talk = SupportRequest::sole();
+
+        foreach ([$this->createStaff($this->institution, 'Loan Officer'), $this->createStaff($this->createInstitution('OTH'), 'Director')] as $user) {
+            $this->actingAs($user)->getJson(route('support.chat'))->assertJsonMissingPath('messages');
+            $this->getJson(route('support.news', $talk))->assertNotFound();
+            $this->getJson(route('saas.support.news', $talk))->assertForbidden();
+        }
+    }
+
+    public function test_a_closed_chat_opens_again_the_same_day_and_a_new_one_begins_later(): void
+    {
+        $this->actingAs($this->createStaff($this->institution, 'Cashier'))->postJson(route('support.chat.send'), ['body' => 'Hello']);
+        $talk = SupportRequest::sole();
+        $this->post(route('support.close', $talk));
+        $this->getJson(route('support.chat'))->assertJsonPath('isClosed', true);
+        $this->postJson(route('support.chat.send'), ['body' => 'One thing more'])->assertJsonPath('id', $talk->id)->assertJsonPath('isClosed', false);
+
+        $this->post(route('support.close', $talk));
+        $this->travel(13)->hours();
+        $this->postJson(route('support.chat.send'), ['body' => 'Good morning']);
+        $this->assertSame(2, SupportRequest::count());
+    }
+
+    public function test_words_written_in_a_visit_are_refused_and_not_lost_in_silence(): void
+    {
+        $this->goIn();
+        $this->get(route('support.index'))->assertOk()->assertSee('Open the chats');
+        $this->postJson(route('support.chat.send'), ['body' => 'Hello'])->assertUnprocessable();
+        $this->assertSame(0, SupportRequest::count());
+    }
+
     public function test_more_branches_open_when_given_or_when_the_invoice_is_paid(): void
     {
         app(SubscriptionService::class)->startTrial($this->institution);

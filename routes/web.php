@@ -589,6 +589,7 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::post('/{meeting}/people', 'ask')->name('people');
         Route::delete('/{meeting}/people/{person}', 'leaveOut')->name('people.destroy');
         Route::put('/{meeting}/minutes', 'minutes')->name('minutes');
+        Route::delete('/{meeting}', 'destroy')->name('destroy');
         Route::post('/{meeting}/tasks', 'promise')->name('promise');
         Route::put('/{meeting}/writer/{person}', 'writer')->name('writer');
         Route::put('/{meeting}/present/{person}', 'present')->name('present');
@@ -1522,6 +1523,9 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store')->middleware('throttle:10,1');
         Route::get('/files/{supportMessage}', 'file')->name('file')->whereNumber('supportMessage');
+        Route::get('/chat', 'chat')->name('chat')->withoutMiddleware('log.activity');
+        Route::post('/chat', 'say')->name('chat.send')->middleware('throttle:30,1');
+        Route::get('/{supportRequest}/news', 'news')->name('news')->whereNumber('supportRequest')->withoutMiddleware('log.activity');
         Route::get('/{supportRequest}', 'show')->name('show')->whereNumber('supportRequest');
         Route::post('/{supportRequest}', 'answer')->name('answer')->whereNumber('supportRequest')->middleware('throttle:20,1');
         Route::post('/{supportRequest}/close', 'close')->name('close')->whereNumber('supportRequest');
@@ -1544,6 +1548,7 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::post('/institutions/{institution}/enter', [PlatformSupportController::class, 'enter'])->name('institutions.enter');
         Route::get('/support', [PlatformSupportController::class, 'index'])->name('support');
         Route::get('/support/{supportRequest}', [PlatformSupportController::class, 'show'])->name('support.show');
+        Route::get('/support/{supportRequest}/news', [PlatformSupportController::class, 'news'])->name('support.news')->withoutMiddleware('log.activity');
         Route::post('/support/{supportRequest}', [PlatformSupportController::class, 'answer'])->name('support.answer');
         Route::post('/support/{supportRequest}/close', [PlatformSupportController::class, 'close'])->name('support.close');
         Route::post('/support/{supportRequest}/branches', [PlatformSupportController::class, 'give'])->name('support.give');

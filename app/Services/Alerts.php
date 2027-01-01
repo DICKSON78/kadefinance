@@ -466,8 +466,14 @@ class Alerts
 
     public function supportAsked(SupportRequest $request): void
     {
-        $owners = User::where('is_active', true)->with('roles')->get()->filter(fn (User $user) => $user->isSuperAdmin());
-        $this->send($owners->toBase(), new Alert($request->institution->name.' asks for support', $request->number.': '.$request->subject, $this->path('saas.support.show', $request), self::SUPPORT));
+        $isChat = $request->kind === SupportRequest::CHAT;
+        $owners = User::where('is_active', true)->with('roles')->get()->filter(fn (User $user) => $user->isSuperAdmin() && ! ($isChat && $this->wasTold($user, 'saas.support.show', $request)));
+        $this->send($owners->toBase(), new Alert($request->institution->name.($isChat ? ' writes in the live chat' : ' asks for support'), $request->number.': '.$request->subject, $this->path('saas.support.show', $request), self::SUPPORT));
+    }
+
+    private function wasTold(User $user, string $route, SupportRequest $request): bool
+    {
+        return $user->unreadNotifications()->where('data->url', $this->path($route, $request))->exists();
     }
 
     /** Words with the platform stand behind their own icon in the header, not behind the bell. */
@@ -480,6 +486,13 @@ class Alerts
     public function supportAnswered(SupportRequest $request): void
     {
         $author = User::whereKey($request->created_by)->where('is_active', true)->get()->toBase();
+        if ($request->kind === SupportRequest::CHAT) {
+            // Words that come one after the other ring once. An open chat reads the alert at once (SupportChat::news).
+            $author = $author->reject(fn (User $user) => $this->wasTold($user, 'support.show', $request));
+            $this->send($author, new Alert('FedhaDesk answered', $request->number.': '.$request->subject, $this->path('support.show', $request), self::SUPPORT));
+
+            return;
+        }
         $this->send($author->merge($this->staff($request->institution_id, 'settings.manage')), new Alert('FedhaDesk answered', $request->number.': '.$request->subject, $this->path('support.show', $request), self::SUPPORT));
     }
 

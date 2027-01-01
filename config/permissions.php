@@ -69,6 +69,8 @@ return [
     'meetings.use' => ['director', 'loan_officer', 'cashier', 'accountant', 'auditor', 'underwriter', 'claims_officer'],
     // Records of meetings they were not at. A meeting that runs stays closed to them like to everybody else.
     'meetings.records' => ['director', 'auditor'],
+    // Corrects the minutes of any meeting that was held, and deletes a record. What was there stays in the audit trail.
+    'meetings.correct' => ['director'],
     // Each cabinet says itself which roles open it.
     'files.use' => ['director', 'loan_officer', 'cashier', 'accountant', 'auditor', 'underwriter', 'claims_officer'],
     'files.manage' => ['director'],

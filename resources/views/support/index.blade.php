@@ -8,7 +8,8 @@
     <x-stat-card icon="ph-check-circle" label="Closed" :value="number_format($closed)" hint2="Settled" />
     <x-stat-card icon="ph-buildings" label="Branches" :value="number_format($branches)" :hint2="$room >= PHP_INT_MAX ? 'No limit in the plan' : 'Room for '.number_format($room)" />
 </div>
-<section class="card"><x-list-tools :rows="$requests" placeholder="Number or words" />@include('support._table', ['isPlatform' => false])</section>
+<section class="card mb-20"><x-list-tools :rows="$requests" placeholder="Number or words" />@include('support._table', ['isPlatform' => false])</section>
 @include('support._ask')
+@include('support._chat')
 @if($errors->any() || request()->boolean('new'))<script>document.addEventListener('DOMContentLoaded', () => openModal('askSupport'));</script>@endif
 @endsection

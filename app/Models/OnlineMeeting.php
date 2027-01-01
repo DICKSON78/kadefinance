@@ -81,7 +81,31 @@ class OnlineMeeting extends Model
     /** Those who were asked; and when it is over, whoever looks after the records of all meetings. */
     public function mayRead(User $user): bool
     {
-        return $this->people()->where('user_id', $user->id)->exists() || ((! $this->isOpen() || $this->wasMissed()) && $user->can('meetings.records'));
+        return $this->people()->where('user_id', $user->id)->exists() || ($this->isRecord() && $user->can('meetings.records'));
+    }
+
+    /** Over, called off, or its time went by: it is in the records and no longer among what is to come. */
+    public function isRecord(): bool
+    {
+        return ! $this->isOpen() || $this->wasMissed();
+    }
+
+    /** Minutes of a meeting that was held: whoever wrote them, its host, and a director. */
+    public function mayCorrect(User $user): bool
+    {
+        return $this->status === 'Ended' && ($this->mayDelete($user) || $this->people->contains(fn (OnlineMeetingPerson $person): bool => $person->writes && $person->user_id === $user->id));
+    }
+
+    /** The whole record: its host, and a director. */
+    public function mayDelete(User $user): bool
+    {
+        return $this->isRecord() && ($this->host_id === $user->id || $user->can('meetings.correct'));
+    }
+
+    /** A signed paper is proof, so the record stays as long as it is there. */
+    public function isSigned(): bool
+    {
+        return $this->documents->contains('type', self::PAPERS[0]);
     }
 
     /** @param  Builder<self>  $query Records this person may read. */

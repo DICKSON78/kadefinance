@@ -15,7 +15,7 @@
 <section class="card p-5"><h2 class="font-semibold mb-3">{{ __('Will you come?') }}</h2><form method="POST" action="{{ route('portal.meeting.answer', $at) }}" class="grid grid-cols-2 gap-2">@csrf<button type="submit" name="answer" value="yes" class="kade-btn justify-center {{ $me->answer === 'yes' ? 'kade-btn-primary' : 'kade-btn-outline' }}">{{ __('Yes') }}</button><button type="submit" name="answer" value="no" class="kade-btn justify-center {{ $me->answer === 'no' ? 'kade-btn-primary' : 'kade-btn-outline' }}">{{ __('No') }}</button></form><p class="text-sm text-gray-600 mt-4">{{ __('The door opens on this page when the meeting starts.') }}</p></section>
 @if($meeting->starts_at->lt(now()->addMinutes(20)))<script>setTimeout(() => location.reload(), 30000);</script>@endif
 @elseif($meeting->status === 'Ended')
-<section class="card p-5 mb-4"><h2 class="font-semibold mb-2">{{ __('Minutes') }}</h2><p class="text-sm whitespace-pre-line">{{ $meeting->minutes ?: __('Nothing was written.') }}</p></section>
+<section class="card p-5 mb-4"><h2 class="font-semibold mb-2">{{ __('Minutes') }}</h2><p class="text-sm">{!! $meeting->minutes ? \App\Support\MinuteText::html($meeting->minutes) : e(__('Nothing was written.')) !!}</p></section>
 @if($meeting->tasks->isNotEmpty())<section class="card p-5"><h2 class="font-semibold mb-2">{{ __('Who does what') }}</h2><ul class="divide-y divide-gray-100 text-sm">@foreach($meeting->tasks as $task)<li class="py-2.5 flex justify-between gap-3"><span><b class="font-medium block">{{ $task->what }}</b><span class="text-gray-600">{{ $task->who }}</span></span><span class="whitespace-nowrap">{{ $task->due_on?->format('d/m/Y') }}</span></li>@endforeach</ul></section>@endif
 @endif
 @endif

@@ -15,14 +15,17 @@
     @if($request->isOpen())<form method="POST" action="{{ $to('close') }}">@csrf<button type="submit" class="kade-btn kade-btn-outline"><i class="ph ph-check"></i> Close</button></form>@endif
 </x-hero>
 <div class="grid lg:grid-cols-[minmax(0,1fr)_20rem] gap-4 items-start">
-    <section class="card p-5">
+    <section class="card p-5" x-data="supportTalk(@js(['news' => $to('news'), 'send' => $to('answer'), 'after' => (int) $request->messages->max('id'), 'isCorner' => false, 'here' => $isHere, 'idle' => (int) config('session.lifetime')]))">
+        <p class="chat-now" :class="here && 'is-here'" x-text="here ? '{{ $isPlatform ? 'They read along now' : 'FedhaDesk is here now' }}' : '{{ $isPlatform ? 'They are not on this talk now' : 'FedhaDesk is away now and answers here' }}'"></p>
         <ul class="talk">@foreach($request->messages as $one)
             <li @class(['is-mine' => $one->from_platform === $isPlatform])><p class="talk-who">{{ $one->from_platform ? 'FedhaDesk' : ($one->user?->name ?? 'Somebody who left') }} <time>{{ $one->created_at->format('d M, H:i') }}</time></p>
                 <div>{!! nl2br(e($one->body)) !!}@if($one->file_path)<a href="{{ route('support.file', $one) }}" target="_blank" rel="noopener"><i class="ph ph-paperclip"></i> {{ $one->file_name }}</a>@endif</div></li>
         @endforeach</ul>
-        <form method="POST" action="{{ $to('answer') }}" enctype="multipart/form-data" class="space-y-3 border-t border-[#E1E5F0] pt-4 mt-5">@csrf
-            <x-field :label="$request->isOpen() ? 'Write' : 'Write, and it opens again'" name="body" required><x-form.textarea id="body" name="body" rows="3" maxlength="4000" required>{{ old('body') }}</x-form.textarea></x-field>
-            <div class="flex flex-wrap items-center justify-between gap-3"><input type="file" name="file" accept="image/*,application/pdf" aria-label="Picture or PDF" class="kade-input !w-auto max-w-full"><button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-paper-plane-tilt"></i> Send</button></div>
+        @include('support._said')
+        <p class="chat-wrong" x-show="problem" x-text="problem" role="alert" x-cloak></p>
+        <form method="POST" action="{{ $to('answer') }}" enctype="multipart/form-data" @submit.prevent.stop="send()" class="space-y-3 border-t border-[#E1E5F0] pt-4 mt-5">@csrf
+            <x-field :label="$request->isOpen() ? 'Write' : 'Write, and it opens again'" name="body" required><x-form.textarea id="body" name="body" rows="3" maxlength="4000" x-ref="words" x-model="words" @input="typed = Date.now()" required>{{ old('body') }}</x-form.textarea></x-field>
+            <div class="flex flex-wrap items-center justify-between gap-3"><input type="file" name="file" x-ref="file" accept="image/*,application/pdf" aria-label="Picture or PDF" class="kade-input !w-auto max-w-full"><button type="submit" class="kade-btn kade-btn-primary" :disabled="isSending"><i class="ph ph-paper-plane-tilt"></i> Send</button></div>
         </form>
     </section>
     <div class="space-y-4">

@@ -5,10 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\Institution;
 use App\Models\SupportMessage;
 use App\Models\SupportRequest;
+use App\Models\SupportVisitor;
+use App\Services\SupportChat;
 use App\Services\SupportDesk;
 use App\Support\Tenant;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -20,7 +24,7 @@ class SupportController extends Controller
 {
     public const FILE = ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'];
 
-    public function __construct(private readonly SupportDesk $desk) {}
+    public function __construct(private readonly SupportDesk $desk, private readonly SupportChat $chat) {}
 
     public function index(Request $request): View
     {
@@ -31,14 +35,14 @@ class SupportController extends Controller
             'requests' => $mine()->with('author')->orderByRaw("status = 'Closed'")->latest('updated_at')->listing(),
             'answered' => $mine()->where('status', SupportRequest::ANSWERED)->count(), 'waiting' => $mine()->where('status', SupportRequest::WAITING)->count(), 'closed' => $mine()->where('status', SupportRequest::CLOSED)->count(),
             'branches' => $tenant->branches()->count(), 'room' => $tenant->limit('branches_limit'),
-            'from' => $this->pageBefore(),
+            'from' => $this->pageBefore(), 'isHere' => $this->chat->isHere(),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'kind' => ['required', Rule::in(array_keys(SupportRequest::KINDS))],
+            'kind' => ['required', Rule::in(array_keys(Arr::except(SupportRequest::KINDS, SupportRequest::CHAT)))],
             'subject' => ['required_unless:kind,branches', 'nullable', 'string', 'max:160'],
             'body' => ['required', 'string', 'max:4000'],
             'page' => ['nullable', 'string', 'max:255'],
@@ -59,15 +63,37 @@ class SupportController extends Controller
         $asked = $this->find($request, $supportRequest);
         $this->desk->read($asked, $request->user());
 
-        return view('support.show', ['request' => $asked->load(['messages.user', 'invoice', 'author', 'institution']), 'isPlatform' => false]);
+        return view('support.show', ['request' => $asked->load(['messages.user', 'invoice', 'author', 'institution']), 'isPlatform' => false, 'isHere' => $this->chat->isHere()]);
     }
 
-    public function answer(Request $request, int $supportRequest): RedirectResponse
+    /** The corner of the support page asks for what is new in the chat of this person. */
+    public function chat(Request $request): JsonResponse
     {
-        $data = $request->validate(['body' => ['required', 'string', 'max:4000'], 'file' => self::FILE], [], ['body' => 'message']);
-        $this->desk->answer($this->find($request, $supportRequest), $request->user(), $data['body'], false, $request->file('file'));
+        $talk = $this->chat->of($request->user());
 
-        return back()->with('success', 'Sent to FedhaDesk.');
+        return response()->json($talk ? $this->chat->news($talk, $request->user(), false, $request) : ['here' => $this->chat->isHere()]);
+    }
+
+    public function say(Request $request): JsonResponse
+    {
+        if ($request->user() instanceof SupportVisitor) {
+            throw new \DomainException('You are looking inside, so the office would not get this. Answer them from your own Support page.');
+        }
+
+        return response()->json($this->chat->news($this->chat->write($request->user(), $request), $request->user(), false, $request));
+    }
+
+    public function news(Request $request, int $supportRequest): JsonResponse
+    {
+        return response()->json($this->chat->news($this->find($request, $supportRequest), $request->user(), false, $request));
+    }
+
+    public function answer(Request $request, int $supportRequest): RedirectResponse|JsonResponse
+    {
+        $asked = $this->find($request, $supportRequest);
+        $this->desk->answer($asked, $request->user(), SupportChat::words($request)['body'], false, $request->file('file'));
+
+        return $request->expectsJson() ? response()->json($this->chat->news($asked, $request->user(), false, $request)) : back()->with('success', 'Sent to FedhaDesk.');
     }
 
     public function close(Request $request, int $supportRequest): RedirectResponse

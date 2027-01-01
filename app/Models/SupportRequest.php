@@ -21,6 +21,9 @@ class SupportRequest extends Model
 
     public const BRANCHES = 'branches';
 
+    /** Begun in the corner of the support page; both sides follow it while it goes on. */
+    public const CHAT = 'chat';
+
     /** @var array<string, array{string, string}> What it can be about: icon and name. */
     public const KINDS = [
         'help' => ['ph-lifebuoy', 'Something does not work'],
@@ -28,6 +31,7 @@ class SupportRequest extends Model
         'billing' => ['ph-receipt', 'Plan and payment'],
         'idea' => ['ph-lightbulb', 'Something we miss'],
         self::BRANCHES => ['ph-buildings', 'More branches'],
+        self::CHAT => ['ph-chats-circle', 'Live chat'],
     ];
 
     protected $guarded = ['id'];

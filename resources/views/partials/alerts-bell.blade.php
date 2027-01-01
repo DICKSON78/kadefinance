@@ -1,4 +1,4 @@
-<div class="relative" x-data="alertsBell" @open-alerts.window="open = true" @keydown.escape="open = false">
+<div class="relative" x-data="alertsBell" @support-news.window="load()" @open-alerts.window="open = true" @keydown.escape="open = false">
     <button type="button" class="header-link" title="Notifications" @click="open = !open"
             :aria-label="badge ? 'Notifications, ' + badge + ' need you' : 'Notifications'" :aria-expanded="open">
         <span class="header-icon-btn header-icon-amber relative"><i class="ph ph-bell"></i><span class="alert-count" x-show="badge" x-text="badge > 99 ? '99+' : badge" x-cloak></span></span>
@@ -60,7 +60,7 @@
         // Opening a page that a notification leads to is reading it, so the first round says where we are.
         async load(isNewPage = false) {
             try {
-                const response = await fetch('{{ route('alerts.feed') }}' + (isNewPage ? '?at=' + encodeURIComponent(location.pathname + location.search) : ''), { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+                const response = await fetch('{{ route('alerts.feed') }}?here=' + Number(Date.now() - this.active < 300000) + (isNewPage ? '&at=' + encodeURIComponent(location.pathname + location.search) : ''), { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
                 if (!response.ok) return;
                 const feed = await response.json();
                 this.badge = feed.badge;

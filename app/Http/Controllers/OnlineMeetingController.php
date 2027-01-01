@@ -101,7 +101,7 @@ class OnlineMeetingController extends Controller
     }
 
     /** The room. The browser of each colleague is told here who else is inside; picture and sound never pass this server. */
-    public function room(Request $request, OnlineMeeting $meeting): View|RedirectResponse
+    public function room(Request $request, OnlineMeeting $meeting, MeetingWhatsApp $whatsApp): View|RedirectResponse
     {
         $me = $this->mustBeAsked($request, $meeting);
         if ($meeting->status !== 'Live') {
@@ -109,7 +109,7 @@ class OnlineMeetingController extends Controller
         }
         $request->attributes->set('video', true);
 
-        return view('meetings.room', ['meeting' => $meeting->load(['people.user', 'people.client', 'host']), 'me' => $me, 'leads' => $this->leads($request, $meeting)]);
+        return view('meetings.room', ['meeting' => $meeting->load(['people.user', 'people.client', 'host']), 'me' => $me, 'leads' => $this->leads($request, $meeting), 'shareAll' => $this->leads($request, $meeting) ? $whatsApp->share($meeting) : null]);
     }
 
     public function enter(Request $request, OnlineMeeting $meeting): JsonResponse
@@ -191,9 +191,31 @@ class OnlineMeetingController extends Controller
 
     public function minutes(Request $request, OnlineMeeting $meeting): RedirectResponse|JsonResponse
     {
-        $this->writeMinutes($request, $meeting, $this->mustBeAsked($request, $meeting));
+        $this->mustRead($request, $meeting);
+        if ($meeting->mayCorrect($request->user())) {
+            $this->saveMinutes($request, $meeting);
+        } else {
+            $this->writeMinutes($request, $meeting, $this->mustBeAsked($request, $meeting));
+        }
 
         return $request->expectsJson() ? response()->json(['saved' => true]) : back()->with('success', 'The minutes are saved.');
+    }
+
+    /** Takes away the minutes, or the whole record. What it held, and why it went, stays in the audit trail. */
+    public function destroy(Request $request, OnlineMeeting $meeting): RedirectResponse
+    {
+        $this->mustRead($request, $meeting);
+        $data = $request->validate(['what' => ['required', Rule::in(['minutes', 'record'])], 'reason' => ['required', 'string', 'min:3', 'max:255']]);
+        if ($data['what'] === 'minutes') {
+            abort_unless($meeting->mayCorrect($request->user()), 403, 'Only its host, whoever wrote them or a director deletes the minutes.');
+            $this->meetings->clearMinutes($meeting, $data['reason']);
+
+            return back()->with('success', 'The minutes are deleted.');
+        }
+        abort_unless($meeting->mayDelete($request->user()), 403, 'Only its host or a director deletes the record of a meeting.');
+        $this->meetings->delete($meeting, $data['reason']);
+
+        return redirect()->route('meet.records', $meeting->status === 'Ended' ? [] : ['show' => 'off'])->with('success', 'The record is deleted.');
     }
 
     public function promise(Request $request, OnlineMeeting $meeting): RedirectResponse|JsonResponse

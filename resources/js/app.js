@@ -10,14 +10,17 @@ import look from './look';
 import { keptMeetings, takeAway } from './meeting/taking';
 import room from './room';
 import photo from './photo';
+import pen from './pen';
 import { paperDrop } from './shrink';
 import search from './search';
 import steps from './steps';
+import talk from './talk';
 import wait from './wait';
 import wheels from './wheel';
 
 window.Alpine = Alpine;
 Alpine.data('siteSearch', search);
+Alpine.data('minutes', (words = '') => ({ words, ...pen(word => word, function (now) { this.words = now; }) }));
 
 // Region, district, ward and street: a choice fetches the list of the next one.
 Alpine.data('locationFields', (options, values, url) => ({
@@ -138,6 +141,7 @@ Alpine.data('mailbox', mailbox);
 Alpine.data('takeAway', takeAway);
 Alpine.data('keptMeetings', keptMeetings);
 Alpine.data('meetingRoom', room);
+Alpine.data('supportTalk', talk);
 Alpine.data('photoField', photo);
 Alpine.data('paperDrop', paperDrop);
 Alpine.data('letterEditor', letterEditor);

@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Institution;
 use App\Models\OnlineMeeting;
 use App\Models\OnlineMeetingPerson;
+use App\Models\OnlineMeetingTask;
 use App\Models\User;
 use App\Models\VicobaMember;
 use App\Support\Tenant;
@@ -60,14 +61,44 @@ class OnlineMeetings
         });
     }
 
-    /** Under a lock, so that two meetings never get the same number. */
+    public function clearMinutes(OnlineMeeting $meeting, string $reason): void
+    {
+        DB::transaction(function () use ($meeting, $reason) {
+            AuditLog::record('UPDATE', $meeting, $meeting->number, "Deleted the minutes of {$meeting->title}: {$reason}", ['minutes' => $meeting->minutes], ['minutes' => null]);
+            $meeting->update(['minutes' => null]);
+        });
+    }
+
+    /** The record goes with its people, follow-ups and papers; signed minutes have to be taken off first. */
+    public function delete(OnlineMeeting $meeting, string $reason): void
+    {
+        DB::transaction(function () use ($meeting, $reason) {
+            $meeting = OnlineMeeting::whereKey($meeting->id)->lockForUpdate()->firstOrFail();
+            if (! $meeting->isRecord()) {
+                throw new \DomainException('Only a meeting that is over can be deleted. Cancel this one instead.');
+            }
+            if ($meeting->isSigned()) {
+                throw new \DomainException('Signed minutes are kept with this meeting. Its host removes them first, and then the record can be deleted.');
+            }
+            AuditLog::record('DELETE', $meeting, $meeting->number, "Deleted the record of {$meeting->title}: {$reason}", [
+                ...$meeting->only(['title', 'place', 'agenda', 'status', 'minutes']), 'starts_at' => $meeting->starts_at->format('Y-m-d H:i'), 'people' => $meeting->people->pluck('name')->implode(', '),
+                'follow_ups' => $meeting->tasks->map(fn (OnlineMeetingTask $task): string => trim($task->what.', '.$task->who, ', '))->implode('; '), 'papers' => $meeting->documents->pluck('name')->implode(', '),
+            ]);
+            $meeting->documents->each->delete();
+            $meeting->delete();
+        });
+    }
+
+    /** Under a lock, so that two meetings never get the same number, nor one that was deleted. */
     private function nextNumber(int $institutionId): string
     {
         Institution::whereKey($institutionId)->lockForUpdate()->first();
         $year = CarbonImmutable::now()->format('Y');
         $last = (int) Str::afterLast((string) OnlineMeeting::withoutGlobalScopes()->where('institution_id', $institutionId)->where('number', 'like', "MT-{$year}-%")->orderByDesc('id')->value('number'), '-');
 
-        return sprintf('MT-%s-%04d', $year, $last + 1);
+        $gone = (int) Str::afterLast((string) AuditLog::where('institution_id', $institutionId)->where('entity_type', 'OnlineMeeting')->where('action', 'DELETE')->where('entity_code', 'like', "MT-{$year}-%")->max('entity_code'), '-');
+
+        return sprintf('MT-%s-%04d', $year, max($last, $gone) + 1);
     }
 
     /**
