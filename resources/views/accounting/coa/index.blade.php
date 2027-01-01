@@ -36,6 +36,7 @@
                             <tr x-show="! search || @js(Str::lower($account->code.' '.$account->name)).includes(search.toLowerCase())">
                                 <td>{{ $account->code }}</td>
                                 <td><a href="{{ route('accounting.ledger', ['coa_id' => $account->id]) }}" class="font-medium text-[#4E5186] hover:underline">{{ $account->name }}</a>
+                                    @if($account->is_kept)<i class="ph ph-lock-simple text-gray-500 ml-1" title="Follows its own records. No journals by hand."></i>@endif
                                     @unless($account->is_active)<span class="badge badge-gray ml-1">Not in use</span>@endunless</td>
                                 <td class="text-gray-600">{{ $label }}</td>
                                 <td class="text-gray-600">{{ $account->normal_balance }}</td>
@@ -44,7 +45,7 @@
                                 <td>
                                     <div class="flex justify-end gap-1.5">
                                         <button type="button" class="kade-icon-btn kade-icon-btn-brand" title="Edit" aria-label="Edit {{ $account->name }}"
-                                                @click="open(@js(['url' => route('accounting.coa.update', $account), 'code' => $account->code, 'name' => $account->name, 'description' => $account->description, 'active' => $account->is_active ? '1' : '0']))"><i class="ph ph-pencil-simple"></i></button>
+                                                @click="open(@js(['url' => route('accounting.coa.update', $account), 'code' => $account->code, 'name' => $account->name, 'description' => $account->description, 'type' => $account->type, 'section' => $account->section ?? '', 'active' => $account->is_active ? '1' : '0', 'hand' => $account->is_kept ? '0' : '1']))"><i class="ph ph-pencil-simple"></i></button>
                                         @if($account->journal_lines_count === 0)
                                             <form method="POST" action="{{ route('accounting.coa.destroy', $account) }}">
                                                 @csrf @method('DELETE')
@@ -67,7 +68,10 @@
             <p class="text-sm text-gray-600">Account <strong x-text="edit.code"></strong></p>
             <div><label class="form-label" for="edit_name">Name <span class="req">*</span></label><x-form.input id="edit_name" name="name" x-model="edit.name" required /></div>
             <div><label class="form-label" for="edit_description">Description</label><x-form.textarea id="edit_description" name="description" rows="2" x-model="edit.description"></x-form.textarea></div>
+            <div x-show="['Income', 'Expense'].includes(edit.type)"><label class="form-label" for="edit_section">Place in the profit and loss</label><x-form.select id="edit_section" name="section" x-model="edit.section"><option value="">Let the system decide</option>@foreach($sections as $key => $label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</x-form.select></div>
             <div><label class="form-label" for="edit_active">In use?</label><x-form.select id="edit_active" name="is_active" x-model="edit.active"><option value="1">Yes</option><option value="0">No, hide it from new entries</option></x-form.select></div>
+            <div><label class="form-label" for="edit_hand">Journals by hand</label><x-form.select id="edit_hand" name="by_hand" x-model="edit.hand"><option value="1">Allowed</option><option value="0">Not allowed, it follows its own records</option></x-form.select>
+                <p class="text-sm text-gray-600 mt-1">Accounts of loans, savings, bills and salaries move with the work itself. An entry by hand there would make the books say something else than the records.</p></div>
             <div class="flex justify-end gap-3 pt-2"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('editAccount')">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">Save</button></div>
         </form>
     </x-modal>
@@ -86,6 +90,7 @@
             <div><label class="form-label" for="normal_balance">Grows with <span class="req">*</span></label>
                 <x-form.select id="normal_balance" name="normal_balance" x-bind:value="['Asset', 'Expense'].includes(type) ? 'Debit' : 'Credit'" required><option value="Debit">Debit</option><option value="Credit">Credit</option></x-form.select></div>
         </div>
+        <div x-show="['Income', 'Expense'].includes(type)"><label class="form-label" for="section">Place in the profit and loss</label><x-form.select id="section" name="section" ><option value="">Let the system decide</option>@foreach($sections as $key => $label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</x-form.select></div>
         <div><label class="form-label" for="description">Description</label><x-form.textarea id="description" name="description" rows="2">{{ old('description') }}</x-form.textarea></div>
         <div class="flex justify-end gap-3 pt-2"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('addAccount')">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">Add account</button></div>
     </form>

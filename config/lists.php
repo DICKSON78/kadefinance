@@ -75,6 +75,7 @@ return [
     // Staff
     M\PayrollEmployee::class => ['search' => [...$staff, 'designation', 'department'], 'sorts' => ['Name' => 'first_name', 'Joined' => '@joining_date', 'Department' => 'department', 'Post' => 'designation']],
     M\PayrollLeave::class => ['search' => [...array_map(fn (string $name) => "employee.{$name}", $staff), 'reason', 'leave_type'], 'sorts' => ['Starts' => '@leave_from', 'Name' => 'employee.first_name', 'Days' => '#total_days', 'Kind' => 'leave_type']],
+    M\StaffClaim::class => ['search' => [...array_map(fn (string $name) => "employee.{$name}", $staff), 'description'], 'sorts' => ['Spent on' => '@spent_on', 'Name' => 'employee.first_name', 'Amount' => '#amount', 'Status' => 'status']],
     M\StaffAdvance::class => ['search' => [...array_map(fn (string $name) => "employee.{$name}", $staff), 'reason'], 'sorts' => ['Asked' => '@created_at', 'Name' => 'employee.first_name', 'Amount' => '#amount', 'Status' => 'status']],
 
     // Insurance company

@@ -286,7 +286,7 @@ class LoanController extends Controller
 
         return view('loans.form', [
             'loan' => $loan, 'lead' => $lead, 'rates' => $institution ? Currencies::rates($institution) : [],
-            'vendors' => Vendor::where('is_active', true)->when($loan->exists, fn ($query) => $query->orWhere('id', $loan->vendor_id))->orderBy('name')->get(),
+            'vendors' => Vendor::where('for_loans', true)->where('is_active', true)->when($loan->exists, fn ($query) => $query->orWhere('id', $loan->vendor_id))->orderBy('name')->get(),
             'originators' => Originator::where('is_active', true)->when($loan->exists, fn ($query) => $query->orWhere('id', $loan->originator_id))->orderBy('name')->get(['id', 'name']),
             'borrowers' => $this->borrowerFacts(Client::whereKey(old('client_id', $loan->client_id))->get()),
             'groups' => Group::where('is_active', true)->orderBy('name')->get(['id', 'name']),
@@ -808,6 +808,9 @@ class LoanController extends Controller
         $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
 
         try {
+            if ($repayment->payment_method === JournalPoster::FROM_SALARY) {
+                throw new \DomainException('This was kept back from a salary. Take the approval of that salary back instead, under Payroll.');
+            }
             app(RepaymentService::class)->reverse($repayment, $data['reason'], Auth::id());
         } catch (\DomainException $e) {
             return back()->withErrors(['general' => $e->getMessage()]);

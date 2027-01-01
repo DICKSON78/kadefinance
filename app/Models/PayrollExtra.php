@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\Payroll;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Validation\ValidationException;
@@ -17,8 +18,9 @@ class PayrollExtra extends Model
      * tax: with the month's pay, spread over the year (lump sums), spread over the years of service (terminal), or none.
      * pension: NSSF counts pay for normal work, living allowances and pay in place of notice (Cap. 50, "wages").
      * levies: SDL and WCF.
+     * quarter: for loss or damage, at most one quarter of the pay may be taken (s. 28(2)(e)).
      *
-     * @var array<string, array{type: string, times?: float, tax: string, pension: bool, levies: bool}>
+     * @var array<string, array{type: string, times?: float, tax: string, pension: bool, levies: bool, quarter?: bool}>
      */
     public const KINDS = [
         'Overtime' => ['type' => 'Earning', 'times' => 1.5, 'tax' => 'month', 'pension' => false, 'levies' => true],
@@ -28,9 +30,11 @@ class PayrollExtra extends Model
         'Bonus' => ['type' => 'Earning', 'tax' => 'year', 'pension' => false, 'levies' => true],
         'Commission' => ['type' => 'Earning', 'tax' => 'year', 'pension' => true, 'levies' => true],
         'Allowance' => ['type' => 'Earning', 'tax' => 'month', 'pension' => true, 'levies' => true],
+        'Leave travel allowance' => ['type' => 'Earning', 'tax' => 'year', 'pension' => false, 'levies' => true],
         'Salary arrears' => ['type' => 'Earning', 'tax' => 'year', 'pension' => true, 'levies' => true],
         'Refund of expenses' => ['type' => 'Earning', 'tax' => 'none', 'pension' => false, 'levies' => false],
-        'Deduction for overpayment or loss' => ['type' => 'Deduction', 'tax' => 'none', 'pension' => false, 'levies' => false],
+        'Deduction for overpayment or loss' => ['type' => 'Deduction', 'tax' => 'none', 'pension' => false, 'levies' => false, 'quarter' => true],
+        'Pay given too much before' => ['type' => 'Deduction', 'tax' => 'none', 'pension' => false, 'levies' => false],
     ];
 
     /** @var array<string, array{type: string, tax: string, pension: bool, levies: bool}> Worked out when an employee leaves. */
@@ -71,6 +75,11 @@ class PayrollExtra extends Model
         return self::KINDS[$this->kind] ?? self::LEAVING[$this->kind];
     }
 
+    public static function takes(string $kind): bool
+    {
+        return (self::KINDS[$kind]['type'] ?? null) === 'Deduction';
+    }
+
     public static function byTheHour(string $kind): bool
     {
         return isset(self::KINDS[$kind]['times']);
@@ -88,8 +97,8 @@ class PayrollExtra extends Model
         }
     }
 
-    public static function price(PayrollEmployee $employee, string $kind, float $hours): float
+    public static function price(PayrollEmployee $employee, string $month, string $kind, float $hours): float
     {
-        return round((float) $employee->basic_salary / (self::WEEKS * ($employee->weekly_hours ?: 45)) * self::KINDS[$kind]['times'] * $hours, 2);
+        return round($employee->basicOn(CarbonImmutable::parse($month.'-01')->endOfMonth()) / (self::WEEKS * ($employee->weekly_hours ?: 45)) * self::KINDS[$kind]['times'] * $hours, 2);
     }
 }

@@ -18,6 +18,8 @@ use App\Models\Guarantor;
 use App\Models\Institution;
 use App\Models\Insurance;
 use App\Models\Insurer;
+use App\Models\JobApplicant;
+use App\Models\JobOpening;
 use App\Models\JournalEntry;
 use App\Models\Loan;
 use App\Models\LoanFundAccount;
@@ -25,12 +27,17 @@ use App\Models\LoanProduct;
 use App\Models\PayrollExtra;
 use App\Models\PayrollLeave;
 use App\Models\PayrollPayhead;
+use App\Models\PayrollSalary;
 use App\Models\Plan;
 use App\Models\RecurringDeposit;
 use App\Models\SavingsProduct;
 use App\Models\Sector;
 use App\Models\StaffAdvance;
+use App\Models\StaffAppraisal;
+use App\Models\StaffBenefit;
+use App\Models\StaffClaim;
 use App\Models\StaffLoan;
+use App\Models\StaffPay;
 use App\Models\StaffRecord;
 use App\Models\StrLog;
 use App\Models\SupplierBill;
@@ -43,6 +50,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * How each kind of record may be changed and deleted. One place, so that no screen
@@ -241,7 +249,7 @@ class Records
             'account' => [
                 'model' => Coa::class, 'name' => 'account', 'ability' => 'accounting.manage', 'app' => 'accounting', 'title' => fn (Coa $coa) => "{$coa->code} {$coa->name}",
                 'used' => [
-                    'journal_entry_lines.coa_id' => 'journal entries', 'coas.parent_id' => 'accounts under it', 'budgets.coa_id' => 'a budget', 'expenses.coa_id' => 'expenses', 'supplier_bills.coa_id' => 'supplier bills',
+                    'journal_entry_lines.coa_id' => 'journal entries', 'coas.parent_id' => 'accounts under it', 'budgets.coa_id' => 'a budget', 'expenses.coa_id' => 'expenses', 'supplier_bills.coa_id' => 'supplier bills', 'prepaid_costs.coa_id' => 'costs paid ahead', 'fixed_assets.coa_id' => 'office assets', 'fixed_assets.accumulated_coa_id' => 'office assets',
                     'bank_reconciliations.coa_id' => 'reconciliations', 'payroll_payheads.coa_id' => 'payheads', 'charges.income_account_id' => 'charges', 'charges.receivable_account_id' => 'charges',
                     'loan_products.coa_loan_receivable' => 'loan products', 'loan_products.coa_interest_income' => 'loan products', 'loan_products.coa_fee_income' => 'loan products',
                     'loan_products.coa_penalty_income' => 'loan products', 'loan_products.coa_cash_account' => 'loan products',
@@ -251,7 +259,7 @@ class Records
                 'kept' => fn (Coa $coa) => in_array((string) $coa->code, ChartOfAccounts::codes(), true) ? "{$coa->name} is one of the accounts the system posts to, so it is kept." : null, 'back' => fn () => route('accounting.coa'),
             ],
             'vendor' => [
-                'model' => Vendor::class, 'name' => 'seller', 'ability' => 'vendors.manage', 'title' => fn (Vendor $vendor) => $vendor->name, 'used' => ['loans.vendor_id' => 'loans', 'supplier_bills.vendor_id' => 'bills'],
+                'model' => Vendor::class, 'name' => 'seller', 'ability' => 'vendors.manage', 'title' => fn (Vendor $vendor) => $vendor->name, 'used' => ['loans.vendor_id' => 'loans', 'supplier_bills.vendor_id' => 'bills', 'expenses.vendor_id' => 'expenses'],
                 'instead' => 'Switch it off instead.', 'back' => fn () => route('loans.vendors'),
             ],
             'supplier-bill' => [
@@ -299,6 +307,7 @@ class Records
                     'leave_type' => ['label' => 'Type', 'options' => self::options(array_keys(LeaveRules::TYPES)), 'rules' => StaffRequests::leaveRules()['leave_type']],
                     'leave_from' => ['label' => 'First day', 'type' => 'date', 'rules' => StaffRequests::leaveRules()['leave_from']],
                     'leave_to' => ['label' => 'Last day', 'type' => 'date', 'rules' => StaffRequests::leaveRules()['leave_to']],
+                    'expected_on' => ['label' => 'Day the birth was expected, for a premature birth', 'type' => 'date', 'rules' => StaffRequests::leaveRules()['expected_on']],
                     'reason' => ['label' => 'Reason', 'type' => 'textarea', 'rules' => StaffRequests::leaveRules()['reason']],
                 ],
                 'saving' => function (PayrollLeave $leave, array $data): array {
@@ -322,6 +331,39 @@ class Records
                 'saving' => fn (StaffAdvance $advance, array $data) => array_diff_key($data, ['agreed' => true]),
                 'back' => $home('hr.advances'),
             ],
+            'staff-pay' => [
+                'model' => StaffPay::class, 'name' => 'change of salary', 'ability' => 'hr.manage', 'title' => fn (StaffPay $pay) => 'TZS '.number_format($pay->basic_salary)." of {$pay->employee?->full_name} from {$pay->effective_from->format('d M Y')}", 'used' => [],
+                // What already counted stays as it was; only a raise still to come can be dropped.
+                'locked' => fn (StaffPay $pay) => 'Write a new salary instead.', 'kept' => fn (StaffPay $pay) => $pay->effective_from->isFuture() ? null : 'This salary has already begun. Write a new one instead.',
+                'fields' => fn () => [], 'back' => fn (StaffPay $pay) => route('hr.staff.show', $pay->employee_id).'#pay',
+            ],
+            'staff-benefit' => [
+                'model' => StaffBenefit::class, 'name' => 'benefit', 'ability' => 'hr.manage', 'title' => fn (StaffBenefit $benefit) => "{$benefit->label()} of {$benefit->employee?->full_name}", 'used' => [],
+                'kept' => fn (StaffBenefit $benefit) => PayrollSalary::where('employee_id', $benefit->employee_id)->where('payroll_month', '>=', $benefit->first_month)->whereIn('status', ['Approved', 'Paid'])->exists() ? 'It was taxed in approved salaries. Write its last month instead.' : null,
+                'fields' => fn () => ['last_month' => ['label' => 'Last month it is given', 'type' => 'month', 'rules' => ['required', 'date_format:Y-m']]],
+                'back' => fn (StaffBenefit $benefit) => route('hr.staff.show', $benefit->employee_id).'#pay',
+            ],
+            'staff-claim' => [
+                'model' => StaffClaim::class, 'name' => 'expense claim', 'ability' => 'hr.manage', 'own' => $own, 'used' => [], 'kept' => $decided, 'locked' => $decided, 'title' => fn (StaffClaim $claim) => 'TZS '.number_format($claim->amount)." of {$claim->employee?->full_name}",
+                'fields' => fn () => [
+                    'description' => ['label' => 'What it was for', 'rules' => ['required', 'string', 'max:255']],
+                    'spent_on' => ['label' => 'Date', 'type' => 'date', 'rules' => ['required', 'date', 'before_or_equal:today']],
+                    'amount' => ['label' => 'Amount (TZS)', 'type' => 'number', 'rules' => ['required', 'numeric', 'min:1']],
+                ],
+                'back' => $home('hr.claims'),
+            ],
+            'appraisal' => [
+                'model' => StaffAppraisal::class, 'name' => 'appraisal', 'ability' => 'hr.manage', 'used' => [], 'title' => fn (StaffAppraisal $one) => "{$one->title} of {$one->employee?->full_name}", 'locked' => fn (StaffAppraisal $one) => 'Open it instead.',
+                'kept' => fn (StaffAppraisal $one) => $one->reviewed_at ? 'A finished review is kept.' : null, 'fields' => fn () => [], 'back' => fn () => route('hr.appraisals'),
+            ],
+            'job' => [
+                'model' => JobOpening::class, 'name' => 'vacancy', 'ability' => 'hr.manage', 'used' => ['job_applicants.job_opening_id' => 'applicants'], 'instead' => 'Close it instead.', 'title' => fn (JobOpening $job) => $job->title,
+                'fields' => fn () => HiringRules::opening(), 'back' => fn () => route('hr.jobs'),
+            ],
+            'applicant' => [
+                'model' => JobApplicant::class, 'name' => 'applicant', 'ability' => 'hr.manage', 'used' => [], 'title' => fn (JobApplicant $one) => $one->full_name, 'kept' => fn (JobApplicant $one) => $one->employee_id ? 'This person was hired.' : null,
+                'fields' => fn () => HiringRules::applicant(), 'back' => fn (JobApplicant $one) => route('hr.jobs.show', $one->job_opening_id),
+            ],
             'staff-record' => [
                 'model' => StaffRecord::class, 'name' => 'staff record', 'ability' => 'hr.manage', 'title' => fn (StaffRecord $record) => "{$record->type}: {$record->title}", 'used' => [],
                 'fields' => fn () => [
@@ -340,12 +382,17 @@ class Records
                     ...(PayrollExtra::byTheHour($extra->kind)
                         ? ['hours' => ['label' => 'Hours', 'type' => 'number', 'rules' => ['required', 'numeric', 'min:0.25', 'max:200']]]
                         : ['amount' => ['label' => 'Amount (TZS)', 'type' => 'number', 'rules' => ['required', 'numeric', 'min:1']]]),
-                    'note' => ['label' => 'Note', 'rules' => ['nullable', 'string', 'max:255']],
+                    'note' => ['label' => 'Note', 'rules' => [PayrollExtra::takes($extra->kind) ? 'required' : 'nullable', 'string', 'max:255']],
                 ],
                 'saving' => function (PayrollExtra $extra, array $data): array {
+                    StaffRequests::ensureMayTouchPayOf(Auth::user(), $extra->employee);
+                    if (isset($extra->rule()['quarter'])) {
+                        $most = Payroll::mostForLoss(app(Payroll::class)->gross($extra->employee, $extra->payroll_month)) - (float) PayrollExtra::where('employee_id', $extra->employee_id)->where('payroll_month', $extra->payroll_month)->where('kind', $extra->kind)->whereKeyNot($extra->id)->sum('amount');
+                        throw_if((float) $data['amount'] > $most, ValidationException::withMessages(['amount' => 'At most one quarter of the pay may be taken for a loss: TZS '.number_format(max(0, $most)).'.']));
+                    }
                     if (isset($data['hours'])) {
                         PayrollExtra::ensureHoursAllowed($extra->employee, $extra->payroll_month, $extra->kind, (float) $data['hours'], $extra->id);
-                        $data['amount'] = PayrollExtra::price($extra->employee, $extra->kind, (float) $data['hours']);
+                        $data['amount'] = PayrollExtra::price($extra->employee, $extra->payroll_month, $extra->kind, (float) $data['hours']);
                     }
 
                     return $data;
@@ -355,7 +402,10 @@ class Records
             'staff-loan' => [
                 'model' => StaffLoan::class, 'name' => 'staff loan', 'ability' => 'payroll.manage', 'app' => 'payroll', 'title' => fn (StaffLoan $loan) => "{$loan->lender} loan of {$loan->employee?->full_name}",
                 'used' => ['payroll_salary_breakdowns.staff_loan_id' => 'money taken from salaries'], 'instead' => 'Edit it and stop it.',
-                'fields' => fn () => [
+                'fields' => fn (StaffLoan $loan) => $loan->loan_id !== null ? [
+                    'first_month' => ['label' => 'First salary to take from', 'type' => 'month', 'rules' => StaffLoan::rules()['first_month']],
+                    'status' => ['label' => 'Status', 'options' => ['Active' => 'Taken from the salary', 'Stopped' => 'Stopped'], 'rules' => ['required']],
+                ] : [
                     'lender' => ['label' => 'Lender', 'rules' => StaffLoan::rules()['lender']],
                     'reference_no' => ['label' => 'Reference number', 'rules' => StaffLoan::rules()['reference_no']],
                     'percent_of_basic' => ['label' => 'Taken each month, % of basic salary', 'type' => 'number', 'rules' => StaffLoan::rules()['percent_of_basic']],

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\Payroll;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -16,7 +17,7 @@ class StaffLoan extends Model
     public const HESLB_PERCENT = 15;
 
     protected $fillable = [
-        'institution_id', 'employee_id', 'lender', 'reference_no', 'opening_balance', 'percent_of_basic', 'monthly_amount', 'first_month', 'status', 'created_by',
+        'institution_id', 'employee_id', 'lender', 'reference_no', 'opening_balance', 'percent_of_basic', 'monthly_amount', 'first_month', 'status', 'created_by', 'loan_id',
     ];
 
     protected $casts = ['opening_balance' => 'float', 'percent_of_basic' => 'float', 'monthly_amount' => 'float'];
@@ -46,14 +47,36 @@ class StaffLoan extends Model
         return $this->belongsTo(PayrollEmployee::class, 'employee_id');
     }
 
+    /** A loan of this institution itself, when the employee borrowed here. */
+    public function loan(): BelongsTo
+    {
+        return $this->belongsTo(Loan::class);
+    }
+
     public function deductions(): HasMany
     {
         return $this->hasMany(PayrollSalaryBreakdown::class, 'staff_loan_id');
     }
 
+    public function isRunning(): bool
+    {
+        return in_array($this->loan?->status, ['Disbursed', 'Active'], true);
+    }
+
+    /** Kept back in salaries that are not approved yet. */
+    private function inDrafts(): float
+    {
+        return (float) $this->deductions()->whereHas('salary', fn ($salary) => $salary->where('status', 'Draft'))->sum('amount');
+    }
+
     /** What is left, or null when the lender's balance was not written down. */
     public function balance(bool $withDrafts = false): ?float
     {
+        if ($this->loan_id !== null) {
+            $left = $this->isRunning() ? (float) $this->loan->outstandingBalance : 0.0;
+
+            return max(0, round($left - ($withDrafts ? $this->inDrafts() : 0), 2));
+        }
         if ($this->opening_balance === null) {
             return null;
         }
@@ -63,8 +86,13 @@ class StaffLoan extends Model
     }
 
     /** What to take from a month in which this much basic salary was earned. */
-    public function due(float $basic): float
+    public function due(float $basic, string $month): float
     {
+        if ($this->loan_id !== null) {
+            $fallen = $this->isRunning() ? (float) $this->loan->schedules()->whereDate('due_date', '<=', CarbonImmutable::parse($month.'-01')->endOfMonth())->sum('balance') : 0.0;
+
+            return floor(max(0, $fallen - $this->inDrafts()));
+        }
         $amount = $this->percent_of_basic !== null ? $basic * $this->percent_of_basic / 100 : (float) $this->monthly_amount;
 
         return round(min($amount, $this->balance(true) ?? $amount), 2);

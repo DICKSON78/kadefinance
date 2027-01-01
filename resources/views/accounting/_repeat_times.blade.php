@@ -1,0 +1,3 @@
+<x-field label="Comes back" name="every_months" required><x-form.select id="every_months" name="every_months">@foreach(\App\Models\RecurringEntry::EVERY as $months => $label)<option value="{{ $months }}" @selected(old('every_months') == $months)>{{ $label }}</option>@endforeach</x-form.select></x-field>
+<x-field label="First day" name="starts_on" required :error="$errors->first('starts_on')"><x-form.input type="date" id="starts_on" name="starts_on" value="{{ old('starts_on', $first ?? today()->toDateString()) }}" required /></x-field>
+<x-field label="Last day" name="ends_on" hint="Empty when it has no end"><x-form.input type="date" id="ends_on" name="ends_on" value="{{ old('ends_on') }}" /></x-field>

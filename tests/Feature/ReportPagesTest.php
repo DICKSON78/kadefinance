@@ -71,7 +71,8 @@ class ReportPagesTest extends TestCase
 
         $this->assertEquals(260000, $cash([])->debits);
         $this->assertEquals(130000, $cash(['from' => '2026-06-10'])->debits);
-        $this->get(route('accounting.trial_balance', ['from' => '2026-06-10']))->assertSee('130,000.00')->assertDontSee('260,000.00');
+        $this->get(route('accounting.trial_balance', ['from' => '2026-06-10']))->assertSee('130,000.00')
+            ->assertViewHas('accounts', fn ($accounts) => $accounts->firstWhere('code', '1000')->opening == 130000 && $accounts->firstWhere('code', '1000')->closing == 260000);
     }
 
     public function test_income_statement_takes_back_the_income_of_a_reversed_payment(): void

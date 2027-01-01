@@ -6,7 +6,7 @@
 @php use App\Support\Money; @endphp
 @include('partials.module-tabs', ['module' => 'accounting'])
 
-<x-page-head title="Expenses" subtitle="Rent, salaries, tax and everything else that is paid out">
+<x-page-head title="Expenses" subtitle="Rent, transport, supplies and everything else that is paid out">
     <x-slot:actions><button type="button" class="kade-btn kade-btn-primary" onclick="openModal('addExpense')"><i class="ph ph-plus"></i> Record expense</button></x-slot:actions>
 </x-page-head>
 
@@ -20,7 +20,7 @@
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-receipt" label="Spent" :value="Money::short($total)" :hint2="number_format($count).' '.Str::plural('payment', $count)" />
     <x-stat-card icon="ph-chart-pie-slice" label="Most went to" :value="$byAccount->isEmpty() ? 'Nothing yet' : Money::short((float) $byAccount->first())" :hint2="$byAccount->keys()->first()" />
-    <x-stat-card icon="ph-calculator" label="Average payment" :value="Money::short($count > 0 ? $total / $count : 0)" hint2="What one payment costs" />
+    <x-stat-card icon="ph-receipt-x" label="Without EFD receipt" :value="number_format($noReceipt)" hint2="TRA may refuse these costs" />
     <x-stat-card icon="ph-arrow-counter-clockwise" label="Taken back" :value="number_format($reversed)" hint2="Not counted here" />
 </div>
 <div class="grid xl:grid-cols-[minmax(0,1fr)_20rem] gap-4 items-start">
@@ -32,15 +32,15 @@
                     @forelse($expenses as $expense)
                         <tr class="{{ $expense->reversed_at ? 'opacity-60' : '' }}">
                             <td>{{ $expense->expense_date?->format('d M Y') }}</td>
-                            <td class="!whitespace-normal min-w-48"><span class="font-medium">{{ $expense->description }}</span>
+                            <td class="!whitespace-normal min-w-48"><a href="{{ route('accounting.expenses.show', $expense) }}" class="font-medium hover:underline">{{ $expense->description }}</a>@if($expense->documents_count) <i class="ph ph-paperclip text-gray-500" title="{{ $expense->documents_count }} papers"></i>@endif @if($expense->spread_months > 1)<span class="badge badge-gray">{{ $expense->spread_months }} months</span>@endif
                                 <span class="block text-xs text-gray-600">{{ implode(', ', array_filter([$expense->payee, $expense->reference_no, $expense->branch?->name])) }}</span></td>
                             <td>{{ $expense->account?->name }}<span class="block text-xs text-gray-600">From {{ Str::lower(str_replace('_', ' ', $expense->payment_method)) }}</span></td>
-                            <td class="text-right tabular-nums font-semibold">{{ number_format($expense->amount) }}</td>
+                            <td class="text-right tabular-nums font-semibold">{{ number_format($expense->amount) }}@if($expense->tax_withheld + $expense->vat_withheld > 0)<span class="block text-xs font-normal text-gray-600">Tax kept back {{ number_format($expense->tax_withheld + $expense->vat_withheld) }}</span>@endif</td>
                             <td class="text-right">
                                 @if($expense->reversed_at)
                                     <span class="badge badge-gray" title="{{ $expense->reversal_reason }}">Reversed</span>
                                 @else
-                                    <button type="button" class="kade-btn kade-btn-outline kade-btn-xs" onclick="reverseExpense(@js(route('accounting.expenses.reverse', $expense)), @js($expense->description))">Reverse</button>
+                                    <button type="button" class="kade-btn kade-btn-outline kade-btn-xs" onclick="askReason('reverseExpense', @js(route('accounting.expenses.reverse', $expense)), @js($expense->description))">Reverse</button>
                                 @endif
                             </td>
                         </tr>
@@ -58,48 +58,28 @@
 </div>
 
 <x-modal id="addExpense" icon="ph-receipt" title="Record expense" size="lg">
-    <form method="POST" action="{{ route('accounting.expenses.store') }}" class="space-y-4">
-        @csrf
-        <div><label class="form-label" for="description">What for <span class="req">*</span></label><x-form.input id="description" name="description" value="{{ old('description') }}" required placeholder="Office rent for December" /></div>
-        <div class="grid sm:grid-cols-2 gap-4">
-            <div><label class="form-label" for="amount">Amount (TZS) <span class="req">*</span></label><x-form.input type="number" id="amount" name="amount" min="1" step="0.01" value="{{ old('amount') }}" required /></div>
-            <div><label class="form-label" for="expense_date">Date <span class="req">*</span></label><x-form.input type="date" id="expense_date" name="expense_date" max="{{ today()->toDateString() }}" value="{{ old('expense_date', today()->toDateString()) }}" required /></div>
-            <div><label class="form-label" for="expense_account">Account <span class="req">*</span></label>
-                <x-form.select id="expense_account" name="coa_id" required>
-                    <option value="">Choose an account</option>
-                    @foreach(['Expense' => 'Running costs', 'Liability' => 'Paying a debt (tax, salaries, loans)'] as $type => $label)
-                        <optgroup label="{{ $label }}">@foreach($accounts->get($type, []) as $account)<option value="{{ $account->id }}" @selected(old('coa_id') == $account->id)>{{ $account->name }}</option>@endforeach</optgroup>
-                    @endforeach
-                </x-form.select></div>
-            <div><label class="form-label" for="payment_method">Paid from <span class="req">*</span></label>
-                <x-form.select id="payment_method" name="payment_method" required>@foreach(['Cash', 'Bank', 'Mobile_Money'] as $method)<option value="{{ $method }}" @selected(old('payment_method') === $method)>{{ str_replace('_', ' ', $method) }}</option>@endforeach</x-form.select></div>
-            <div><label class="form-label" for="payee">Paid to</label><x-form.input id="payee" name="payee" value="{{ old('payee') }}" /></div>
-            <div><label class="form-label" for="reference_no">Receipt number</label><x-form.input id="reference_no" name="reference_no" value="{{ old('reference_no') }}" /></div>
-            @if($branches->isNotEmpty())
-                <div class="sm:col-span-2"><label class="form-label" for="branch_id">Branch</label>
-                    <x-form.select id="branch_id" name="branch_id"><option value="">Head office</option>@foreach($branches as $branch)<option value="{{ $branch->id }}" @selected(old('branch_id') == $branch->id)>{{ $branch->name }}</option>@endforeach</x-form.select></div>
-            @endif
-        </div>
-        <div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('addExpense')">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">Record expense</button></div>
-    </form>
+    <x-cost-form :action="route('accounting.expenses.store')" :rules="$rules" :vendors="$vendors" modal="addExpense" label="Record expense">
+        <div class="sm:col-span-2"><x-field label="What for" name="description" required><x-form.input id="description" name="description" value="{{ old('description') }}" maxlength="255" required placeholder="Office rent for December" /></x-field></div>
+        <x-field label="Amount (TZS)" name="amount" required><x-form.input type="number" id="amount" name="amount" min="1" step="0.01" x-model="amount" required /></x-field>
+        <x-field label="Date" name="expense_date" required><x-form.input type="date" id="expense_date" name="expense_date" max="{{ today()->toDateString() }}" value="{{ old('expense_date', today()->toDateString()) }}" required /></x-field>
+        <x-field label="Account" name="coa_id" required>
+            <x-form.select id="expense_account" name="coa_id" required>
+                <option value="">Choose an account</option>
+                @foreach(['Expense' => 'Running costs', 'Liability' => 'Paying a debt'] as $type => $label)
+                    <optgroup label="{{ $label }}">@foreach($accounts->get($type, []) as $account)<option value="{{ $account->id }}" @selected(old('coa_id') == $account->id)>{{ $account->name }}</option>@endforeach</optgroup>
+                @endforeach
+            </x-form.select></x-field>
+        <x-field label="Paid from" name="payment_method" required><x-form.select id="payment_method" name="payment_method" required>@foreach(['Cash', 'Bank', 'Mobile_Money'] as $method)<option value="{{ $method }}" @selected(old('payment_method') === $method)>{{ str_replace('_', ' ', $method) }}</option>@endforeach</x-form.select></x-field>
+        <x-field label="Paid to" name="payee" :error="$errors->first('payee')"><x-form.input id="payee" name="payee" list="addExpenseKnown" maxlength="255" x-model="who" @change="meet()" /></x-field>
+        <x-field label="Bank or phone reference" name="reference_no" :error="$errors->first('reference_no')"><x-form.input id="reference_no" name="reference_no" maxlength="100" value="{{ old('reference_no') }}" /></x-field>
+        @error('reference_no')<label class="flex items-center gap-3 text-sm sm:col-span-2"><input type="checkbox" name="same_reference" value="1"> One payment covers both</label>@enderror
+        @if($branches->isNotEmpty())<div class="sm:col-span-2"><x-field label="Branch" name="branch_id"><x-form.select id="branch_id" name="branch_id"><option value="">Head office</option>@foreach($branches as $branch)<option value="{{ $branch->id }}" @selected(old('branch_id') == $branch->id)>{{ $branch->name }}</option>@endforeach</x-form.select></x-field></div>@endif
+    </x-cost-form>
 </x-modal>
 
-<x-modal id="reverseExpense" icon="ph-arrow-counter-clockwise" title="Reverse expense" subtitle="A correcting journal is posted with today's date">
-    <form method="POST" class="space-y-4">
-        @csrf
-        <p class="text-sm font-medium" data-name></p>
-        <div><label class="form-label" for="reason">Reason <span class="req">*</span></label><x-form.textarea id="reason" name="reason" rows="2" required></x-form.textarea></div>
-        <div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('reverseExpense')">Cancel</button><button type="submit" class="kade-btn kade-btn-danger">Reverse</button></div>
-    </form>
-</x-modal>
+<x-reason-form id="reverseExpense" title="Reverse expense" />
 @push('scripts')
 <script>
-    function reverseExpense(url, name) {
-        const form = document.querySelector('#reverseExpense form');
-        form.action = url;
-        form.querySelector('[data-name]').textContent = name;
-        openModal('reverseExpense');
-    }
     @if($errors->any() && old('coa_id')) openModal('addExpense'); @endif
 </script>
 @endpush

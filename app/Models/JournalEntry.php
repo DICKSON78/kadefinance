@@ -7,6 +7,7 @@ use App\Support\Tenant;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class JournalEntry extends Model
 {
@@ -16,17 +17,27 @@ class JournalEntry extends Model
         'journal_no', 'entry_date', 'description',
         'reference_type', 'reference_id', 'status',
         'created_by', 'approved_by', 'approved_at',
-        'institution_id', 'branch_id',
+        'institution_id', 'branch_id', 'voided_by', 'voided_at', 'void_reason',
     ];
 
     protected $casts = [
         'entry_date' => 'date',
         'approved_at' => 'datetime',
+        'voided_at' => 'datetime',
     ];
 
     /** Nothing may enter, leave or move within a closed period, whoever writes the journal. */
     protected static function booted(): void
     {
+        // The number comes from the row itself, so two people posting at one moment never get the same.
+        static::creating(function (self $entry): void {
+            $entry->journal_no ??= 'NEW-'.Str::uuid();
+        });
+        static::created(function (self $entry): void {
+            if (str_starts_with($entry->journal_no, 'NEW-')) {
+                $entry->forceFill(['journal_no' => 'JE-'.$entry->entry_date->format('Y').'-'.str_pad((string) $entry->id, 5, '0', STR_PAD_LEFT)])->saveQuietly();
+            }
+        });
         static::saving(function (self $entry): void {
             if ($entry->exists && ! $entry->isDirty(['status', 'entry_date'])) {
                 return;
@@ -69,6 +80,11 @@ class JournalEntry extends Model
     public function approvedBy()
     {
         return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public function voidedBy()
+    {
+        return $this->belongsTo(User::class, 'voided_by');
     }
 
     public function institution()

@@ -29,7 +29,7 @@
             <tbody>
                 @forelse($leaves as $leave)
                     <tr>
-                        <td><a href="{{ route('hr.staff.show', $leave->employee_id) }}#time" class="font-medium hover:underline" style="color:#4E5186;">{{ $leave->employee?->full_name }}</a></td>
+                        <td><x-person :of="$leave->employee" :href="route('hr.staff.show', $leave->employee_id).'#time'" /></td>
                         <td>{{ $leave->leave_type }}</td>
                         <td>{{ $leave->leave_from->format('d M') }} to {{ $leave->leave_to->format('d M Y') }}</td>
                         <td class="text-right tabular-nums">{{ $leave->total_days }}</td>
@@ -69,7 +69,7 @@
     <form method="POST" action="{{ route('hr.leaves.store') }}" class="space-y-4">
         @csrf
         <div><label class="form-label" for="l_employee">Employee <span class="req">*</span></label><x-form.select id="l_employee" name="employee_id" required><option value="">Choose</option>@foreach($employees as $employee)<option value="{{ $employee->id }}" @selected(old('employee_id') == $employee->id)>{{ $employee->full_name }}</option>@endforeach</x-form.select></div>
-        @include('hr._leave_fields', ['prefix' => 'l', 'employee' => null])
+        @include('hr._leave_fields', ['prefix' => 'l', 'employee' => null, 'office' => true])
         <div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('leaveForm')">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">Save</button></div>
     </form>
 </x-modal>

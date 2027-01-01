@@ -19,11 +19,15 @@
 ]" />
 <section class="card mb-4"><div class="card-header"><h2 class="font-semibold">Accounts</h2></div><div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
     <thead><tr><th data-mark="ph-vault">Account</th><th data-mark="ph-bank">Bank or network</th><th data-mark="ph-hash">Number</th><th>Branch</th><th class="text-right">Holds (TZS)</th><th>Checked up to</th><th></th></tr></thead><tbody>
-    @foreach($accounts as $account)<tr><td><span class="font-medium">{{ $account->name }}</span> @if($account->is_main)<span class="badge badge-brand">Main</span>@endif @unless($account->isOpen())<span class="badge badge-gray">Closed</span>@endunless<span class="block text-xs text-gray-600">{{ $account->coa?->code }}</span></td>
+    @foreach($accounts as $account)<tr><td><span class="font-medium">{{ $account->name }}</span> @if($account->is_main)<span class="badge badge-brand">Main</span>@endif @unless($account->isOpen())<span class="badge badge-gray">Closed</span>@endunless<span class="block text-xs text-gray-600">{{ $account->coa?->code }}{{ $account->float_limit ? ', petty cash of '.$account->keeper?->name.' up to '.number_format($account->float_limit) : '' }}</span></td>
         <td>{{ $account->place() }}</td><td>{{ $account->account_number ?: '—' }}</td><td>{{ $account->branch?->name ?? 'All branches' }}</td>
         <td class="text-right tabular-nums font-semibold {{ ($held[$account->coa_id] ?? 0) < 0 ? 'text-red-700' : '' }}">{{ number_format($held[$account->coa_id] ?? 0) }}@if($account->isForeign())<span class="flex items-center justify-end gap-1.5 text-xs font-normal text-gray-600"><x-flag :currency="$account->currency" class="flag-sm" />{{ $account->currency }} {{ number_format($foreign[$account->coa_id] ?? 0, 2) }}</span>@endif</td>
         <td>{{ ($checked[$account->coa_id] ?? null)?->ended_at->format('d M Y') ?? 'Never' }}</td>
         <td><div class="flex justify-end gap-2"><a class="kade-btn kade-btn-outline kade-btn-xs" href="{{ route('accounting.ledger', ['coa_id' => $account->coa_id]) }}">Statement</a>
+            @if($account->isOpen() && $account->kind === 'Cash' && ! $account->is_main && ! $account->isForeign())
+                @if($account->float_limit > ($held[$account->coa_id] ?? 0))<button type="button" class="kade-btn kade-btn-primary kade-btn-xs" onclick="pettyForm('fillPetty', @js(route('accounting.money.fill', $account)), {{ $account->float_limit - ($held[$account->coa_id] ?? 0) }})">Fill up</button>@endif
+                <button type="button" class="kade-btn kade-btn-outline kade-btn-xs" onclick="pettyForm('pettyCash', @js(route('accounting.money.petty', $account)), {{ $account->float_limit ?? 'null' }}, {{ $account->keeper_id ?? 'null' }})">Petty cash</button>
+            @endif
             @if($account->isOpen() && ! $account->is_main && ! $account->isForeign() && $account->kind !== 'Cash')<form method="POST" action="{{ route('accounting.money.main', $account) }}">@csrf<button class="kade-btn kade-btn-outline kade-btn-xs">Make main</button></form>@endif
             @if(! $account->is_main)<form method="POST" action="{{ route('accounting.money.state', $account) }}" @if($account->isOpen()) data-confirm="Close {{ $account->name }}? Nothing can be paid from it any more." @endif>@csrf<button class="kade-btn kade-btn-outline kade-btn-xs">{{ $account->isOpen() ? 'Close' : 'Open again' }}</button></form>@endif</div></td></tr>@endforeach
 </tbody></table></div></section>
@@ -60,5 +64,25 @@
     <x-field label="Note" name="note"><x-form.input :id="$id.'note'" name="note" maxlength="255" /></x-field>
 </div>@include('insurer._buttons', ['modal' => $id, 'label' => 'Save'])</form></x-modal>
 @endforeach
+<x-modal id="pettyCash" icon="ph-coins" title="Petty cash" subtitle="Small costs are paid from this box, and it is filled up to its limit"><form method="POST" action="" class="space-y-4">@csrf
+    <x-field label="Who keeps it" name="keeper_id" :error="$errors->first('keeper_id')"><x-form.select id="keeper_id" name="keeper_id"><option value="">Choose</option>@foreach($staff as $person)<option value="{{ $person->id }}">{{ $person->name }}</option>@endforeach</x-form.select></x-field>
+    <x-field label="The most it may hold (TZS)" name="float_limit" hint="Leave empty when it is no longer petty cash"><x-form.input type="number" id="float_limit" name="float_limit" min="1" step="any" /></x-field>
+    @include('insurer._buttons', ['modal' => 'pettyCash', 'label' => 'Save'])</form></x-modal>
+<x-modal id="fillPetty" icon="ph-arrow-line-down" title="Fill up petty cash" subtitle="It is brought back to its limit"><form method="POST" action="" class="space-y-4">@csrf
+    <p class="text-sm">What was spent and is put back: <strong data-amount></strong></p>
+    <x-field label="From" name="from_coa_id" required><x-form.select id="fill_from" name="from_coa_id" required><option value="">Choose</option>@foreach($open->reject->isForeign() as $account)<option value="{{ $account->coa_id }}">{{ $account->name }} ({{ number_format($held[$account->coa_id] ?? 0) }})</option>@endforeach</x-form.select></x-field>
+    <div class="grid sm:grid-cols-2 gap-4"><x-field label="Date" name="moved_on" required><x-form.input type="date" id="fill_on" name="moved_on" max="{{ today()->toDateString() }}" value="{{ today()->toDateString() }}" required /></x-field><x-field label="Reference" name="reference"><x-form.input id="fill_ref" name="reference" maxlength="100" /></x-field></div>
+    @include('insurer._buttons', ['modal' => 'fillPetty', 'label' => 'Fill it up'])</form></x-modal>
+@push('scripts')
+<script>
+    function pettyForm(id, url, amount, keeper) {
+        const form = document.querySelector('#' + id + ' form');
+        form.action = url;
+        if (id === 'pettyCash') { form.float_limit.value = amount ?? ''; form.keeper_id.value = keeper ?? ''; }
+        else { form.querySelector('[data-amount]').textContent = 'TZS ' + Number(amount).toLocaleString(); }
+        openModal(id);
+    }
+</script>
+@endpush
 <x-modal id="undoMove" icon="ph-arrow-counter-clockwise" title="Reverse it" subtitle="A correcting journal is written today"><form method="POST" action="" class="space-y-4">@csrf<x-field label="Reason" name="u_reason" required><x-form.input id="u_reason" name="reason" maxlength="255" required /></x-field>@include('insurer._buttons', ['modal' => 'undoMove', 'label' => 'Reverse'])</form></x-modal>
 @endsection

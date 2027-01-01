@@ -71,7 +71,7 @@ class BooksAndDepositsTest extends TestCase
         $this->post(route('accounting.periods.close', $june))->assertSessionHasErrors('general');
         $this->post(route('accounting.periods.close', $may))->assertSessionHasNoErrors();
         $this->post(route('accounting.periods.close', $june))->assertSessionHasNoErrors();
-        $this->post(route('accounting.periods.open', $may))->assertSessionHasErrors('general');
+        $this->post(route('accounting.periods.open', $may), ['reason' => 'A bill was missing'])->assertSessionHasErrors('general');
 
         $this->assertSame(['Closed', 'Closed'], [$may->fresh()->status, $june->fresh()->status]);
     }

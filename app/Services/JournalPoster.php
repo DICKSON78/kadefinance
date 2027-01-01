@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AccountingPeriod;
 use App\Models\AssetDepreciation;
 use App\Models\BankAccount;
 use App\Models\BankStatementLine;
@@ -36,6 +37,7 @@ use App\Models\PartnerClaim;
 use App\Models\PartnerPayment;
 use App\Models\PayrollPayhead;
 use App\Models\PayrollSalary;
+use App\Models\PrepaidRelease;
 use App\Models\RecurringDeposit;
 use App\Models\RecurringDepositInstallment;
 use App\Models\SavingsAccount;
@@ -48,11 +50,14 @@ use App\Models\StaffAdvancePayment;
 use App\Models\StatutoryPayment;
 use App\Models\SupplierBill;
 use App\Models\SupplierPayment;
+use App\Models\TaxPayment;
 use App\Models\TillSession;
 use App\Models\VicobaFundLedger;
 use App\Models\VicobaMeeting;
+use App\Models\WithheldTax;
 use App\Models\YearClosing;
 use App\Support\ChartOfAccounts;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -154,6 +159,8 @@ class JournalPoster
 
     public const EXCHANGE_LOSS = '6820';
 
+    public const PROVISION_EXPENSE = '5500';
+
     public const DEPRECIATION = '5600';
 
     public const BANK_CHARGES = '6300';
@@ -177,6 +184,22 @@ class JournalPoster
     public const BETWEEN_BRANCHES = '1990';
 
     public const INTEREST_TAX = '2510';
+
+    public const WITHHOLDING_TAX = '2520';
+
+    public const WITHHELD_VAT = '2530';
+
+    public const EXCISE_PAYABLE = '2540';
+
+    public const VAT_PAYABLE = '2550';
+
+    public const INCOME_TAX_PAYABLE = '2560';
+
+    public const VAT_RECEIVABLE = '1970';
+
+    public const PREPAID = '1900';
+
+    public const INCOME_TAX = '6400';
 
     public const ACCRUED_INTEREST = '2400';
 
@@ -206,10 +229,13 @@ class JournalPoster
     /** Payment method of a loan cleared by a new loan of the same client. */
     public const TOP_UP = 'Top_Up';
 
+    /** Payment method of an installment kept back from the salary of an employee who borrowed here. */
+    public const FROM_SALARY = 'Salary';
+
     /** Journals that mirror a movement. They are corrected through that movement, never by hand. */
     public const AUTOMATIC_TYPES = [
         'loan_disbursement', 'loan_disbursement_reversal', 'loan_adjustment', 'loan_adjustment_reversal', 'loan_restated', 'loan_restated_reversal', 'account_revalued', 'loan_repayment', 'loan_repayment_reversal', 'loan_repayment_adjustment', 'loan_write_off', 'loan_write_off_reversal', 'loan_restructure',
-        'loan_recovery', 'loan_recovery_reversal', 'collateral_sale', 'collateral_sale_reversal', 'client_refund', 'client_refund_reversal', 'partner_payment', 'partner_payment_reversal',
+        'provision', 'loan_recovery', 'loan_recovery_reversal', 'collateral_sale', 'collateral_sale_reversal', 'client_refund', 'client_refund_reversal', 'partner_payment', 'partner_payment_reversal',
         'loan_sold', 'loan_bought_back', 'partner_claim', 'partner_claim_used', 'partner_claim_used_reversal', 'partner_claim_returned',
         'year_close', 'year_close_reversal',
         'originator_commission', 'originator_commission_reversal', 'originator_payment', 'originator_payment_reversal',
@@ -217,11 +243,11 @@ class JournalPoster
         'savings_interest_correction', 'savings_tax_correction', 'savings_interest_reversal', 'savings_tax_reversal', 'savings_overdraft_interest_reversal', 'savings_accrual', 'charge_reversal',
         'fixed_deposit_open_reversal', 'recurring_deposit_payment_reversal', 'fixed_deposit_interest', 'fixed_deposit_open', 'fixed_deposit_close', 'fixed_deposit_renewal',
         'recurring_deposit_payment', 'recurring_deposit_close',
-        'payroll_salary', 'payroll_payment', 'loan_fund',
+        'payroll_salary', 'payroll_salary_reversal', 'payroll_payment', 'payroll_payment_reversal', 'statutory_payment_reversal', 'loan_fund',
         'share_movement', 'share_movement_reversal', 'dividend', 'dividend_payment',
         'bank_line', 'gateway_fee', 'money_move', 'money_move_reversal', 'expense', 'expense_reversal', 'charge', 'insurer_payment',
-        'interest_accrual', 'staff_advance', 'staff_advance_payment', 'asset_purchase', 'asset_depreciation', 'asset_disposal', 'till_difference', 'statutory_payment', 'client_move', 'branch_transfer_out', 'branch_transfer_in', 'branch_transfer_back',
-        'supplier_bill', 'supplier_bill_reversal', 'supplier_payment', 'opening_loan', 'opening_savings',
+        'interest_accrual', 'staff_advance', 'staff_advance_payment', 'asset_purchase', 'asset_purchase_reversal', 'asset_depreciation', 'asset_depreciation_reversal', 'asset_disposal', 'prepaid_release', 'prepaid_release_reversal', 'tax_payment', 'tax_payment_reversal', 'fee_tax', 'income_tax', 'till_difference', 'statutory_payment', 'client_move', 'branch_transfer_out', 'branch_transfer_in', 'branch_transfer_back',
+        'supplier_bill', 'supplier_bill_reversal', 'supplier_payment', 'supplier_payment_reversal', 'opening_loan', 'opening_savings',
         'vicoba_meeting', 'vicoba_meeting_reversal', 'vicoba_social_payout', 'vicoba_adjustment', 'vicoba_shareout', 'vicoba_opening', 'vicoba_loan_payment', 'vicoba_fine_payment', 'vicoba_share_withdrawal', 'vicoba_shares_used', 'vicoba_loan_write_off', 'vicoba_transfer',
         'ins_premium', 'ins_treaty', 'ins_receipt', 'ins_receipt_reversal', 'ins_claim', 'ins_settlement', 'ins_closing',
     ];
@@ -257,7 +283,6 @@ class JournalPoster
             }
 
             $entry = JournalEntry::create([
-                'journal_no' => 'JE-'.date('Y').'-'.str_pad((JournalEntry::withoutGlobalScopes()->max('id') ?? 0) + 1, 5, '0', STR_PAD_LEFT),
                 'entry_date' => $draft['date'],
                 'description' => $draft['description'],
                 'reference_type' => $draft['type'],
@@ -358,6 +383,7 @@ class JournalPoster
                 self::FROM_DEPOSIT => $this->debit(self::SECURITY_DEPOSITS, (float) $repayment->amount, 'Paid from the deposit'),
                 self::GOODWILL => $this->debit(self::LOAN_CORRECTIONS, (float) $repayment->amount, 'Given to the borrower'),
                 self::TOP_UP => $this->debit(self::ACCOUNTS_PAYABLE, (float) $repayment->amount, 'Cleared by a new loan'),
+                self::FROM_SALARY => $this->debit(self::ACCOUNTS_PAYABLE, (float) $repayment->amount, 'Kept back from the salary'),
                 default => $this->debit($this->cashAccount($repayment->payment_method), (float) $repayment->amount, 'Repayment received', $this->ownCash($repayment->payment_method, $product?->coa_cash_account)),
             },
             $this->credit(self::LOANS_PORTFOLIO, (float) $repayment->principal - (float) $repayment->partner_principal, 'Principal repaid', $product?->coa_loan_receivable),
@@ -683,6 +709,27 @@ class JournalPoster
         ];
     }
 
+    /** @return Draft Brings the allowance of a branch to what it should be. Only the difference is a cost, or a release. */
+    public function provision(int $institutionId, ?int $branchId, float $change, string $date, string $description, ?int $userId): array
+    {
+        return $this->draft('provision', 0, $institutionId, $branchId, $date, $description, $userId, $change >= 0
+            ? [$this->debit(self::PROVISION_EXPENSE, $change, 'Provision expense'), $this->credit(self::LOAN_LOSS_PROVISION, $change, 'Provision allowance')]
+            : [$this->debit(self::LOAN_LOSS_PROVISION, -$change, 'Provision allowance'), $this->credit(self::PROVISION_EXPENSE, -$change, 'Provision released')]);
+    }
+
+    /**
+     * Principal that is lost uses up the allowance first. What the allowance does not hold is a cost at once.
+     *
+     * @return list<Line>
+     */
+    private function lost(int $institutionId, float $amount, string $memo): array
+    {
+        $held = max(0.0, -$this->money->balance($this->accountId($institutionId, self::LOAN_LOSS_PROVISION, null)));
+        $covered = round(min($held, $amount), 2);
+
+        return [$this->debit(self::LOAN_LOSS_PROVISION, $covered, $memo), $this->debit(self::PROVISION_EXPENSE, $amount - $covered, 'Loss above the allowance')];
+    }
+
     /** @return Draft */
     public function writeOff(Loan $loan, float $principal, ?int $createdBy): array
     {
@@ -690,7 +737,7 @@ class JournalPoster
         $principal = round($principal - $loan->partnerPrincipal($principal), 2);
 
         return $this->loanDraft($loan, 'loan_write_off', $loan->id, ($loan->written_off_at ?? now())->toDateString(), 'Write-off '.$loan->loan_no.' - '.$loan->write_off_reason, $createdBy, [
-            $this->debit(self::LOAN_LOSS_PROVISION, $principal, 'Write-off charged to loan loss provision'),
+            ...$this->lost((int) $loan->institution_id, $principal, 'Write-off charged to loan loss provision'),
             $this->credit(self::LOANS_PORTFOLIO, $principal, 'Loans portfolio reduced by write-off', $loan->product?->coa_loan_receivable),
         ]);
     }
@@ -701,7 +748,7 @@ class JournalPoster
         $amount = round((float) $restructure->arrears_forgiven - $loan->partnerPrincipal((float) $restructure->arrears_forgiven), 2);
 
         return $this->loanDraft($loan, 'loan_restructure', $restructure->id, $restructure->approved_at->toDateString(), 'Principal forgiven on restructure '.$loan->loan_no, $restructure->created_by, [
-            $this->debit(self::LOAN_LOSS_PROVISION, $amount, 'Principal forgiven'),
+            ...$this->lost((int) $loan->institution_id, $amount, 'Principal forgiven'),
             $this->credit(self::LOANS_PORTFOLIO, $amount, 'Loans portfolio reduced by forgiveness', $loan->product?->coa_loan_receivable),
         ]);
     }
@@ -972,7 +1019,10 @@ class JournalPoster
             (float) $item->amount, $item->payhead_name, $item->payhead?->coa_id,
         ));
 
-        return $this->salaryDraft($salary, 'payroll_salary', today()->toDateString(), 'Salary for ', $createdBy, [
+        // The cost belongs to the month that was worked, also when it is approved in the next one.
+        $earned = AccountingPeriod::openDay($salary->employee->institution_id, today()->min(Carbon::createFromFormat('!Y-m', $salary->payroll_month)->endOfMonth()->startOfDay()));
+
+        return $this->salaryDraft($salary, 'payroll_salary', $earned, 'Salary for ', $createdBy, [
             $this->debit(self::SALARIES, (float) $salary->gross_pay, 'Gross salary'),
             $this->debit(self::SALARIES, (float) $items->where('type', 'Statutory')->sum('amount'), 'Employer contributions'),
             ...$owed->values()->all(),
@@ -1192,8 +1242,9 @@ class JournalPoster
     public function expense(Expense $expense): array
     {
         return $this->draft('expense', $expense->id, $expense->institution_id, $expense->branch_id, $expense->expense_date->toDateString(), 'Expense: '.$expense->description, $expense->created_by, [
-            $this->debit('', (float) $expense->amount, $expense->description, $expense->coa_id),
-            $this->credit($this->cashAccount($expense->payment_method), (float) $expense->amount, $expense->payee ? 'Paid to '.$expense->payee : 'Paid out'),
+            ...$this->costLines($expense),
+            $this->credit($this->cashAccount($expense->payment_method), (float) $expense->amount - (float) $expense->tax_withheld - (float) $expense->vat_withheld, $expense->payee ? 'Paid to '.$expense->payee : 'Paid out'),
+            ...$this->keptLines($expense, 'the payment'),
         ]);
     }
 
@@ -1205,7 +1256,7 @@ class JournalPoster
     public function supplierBill(SupplierBill $bill): array
     {
         return $this->draft('supplier_bill', $bill->id, $bill->institution_id, $bill->branch_id, $bill->bill_date->toDateString(), "Bill {$bill->bill_no}, {$bill->supplier}: {$bill->description}", $bill->created_by, [
-            $this->debit('', (float) $bill->amount, $bill->description, $bill->coa_id),
+            ...$this->costLines($bill),
             $this->credit(self::SUPPLIERS_PAYABLE, (float) $bill->amount, 'Owed to '.$bill->supplier),
         ]);
     }
@@ -1217,8 +1268,88 @@ class JournalPoster
 
         return $this->draft('supplier_payment', $payment->id, $payment->institution_id, $bill->branch_id, $payment->paid_on->toDateString(), "Bill {$bill->bill_no} paid, {$bill->supplier}", $payment->created_by, [
             $this->debit(self::SUPPLIERS_PAYABLE, (float) $payment->amount, 'Paid to '.$bill->supplier),
-            $this->credit($this->cashAccount($payment->payment_method), (float) $payment->amount, 'Paid to '.$bill->supplier),
+            $this->credit($this->cashAccount($payment->payment_method), (float) $payment->amount - $payment->tax_withheld - $payment->vat_withheld, 'Paid to '.$bill->supplier),
+            ...$this->keptLines($payment, $bill->supplier),
         ]);
+    }
+
+    /**
+     * What was bought: a cost now, or paid ahead for the months to come. VAT that TRA gives back is no cost.
+     *
+     * @return list<Line>
+     */
+    private function costLines(Expense|SupplierBill $of): array
+    {
+        $isAhead = $of->spread_months > 1;
+
+        return [
+            $this->debit($isAhead ? self::PREPAID : '', $of->costAmount(), $of->description, $isAhead ? null : $of->coa_id),
+            $this->debit(self::VAT_RECEIVABLE, (float) $of->amount - $of->costAmount(), 'VAT to claim'),
+        ];
+    }
+
+    /** @return list<Line> */
+    private function keptLines(Expense|SupplierPayment $of, string $from): array
+    {
+        return [
+            $this->credit(self::WITHHOLDING_TAX, (float) $of->tax_withheld, 'Tax kept back from '.$from),
+            $this->credit(self::WITHHELD_VAT, (float) $of->vat_withheld, 'VAT kept back from '.$from),
+        ];
+    }
+
+    /** @return Draft */
+    public function prepaidRelease(PrepaidRelease $release, string $date): array
+    {
+        $cost = $release->cost;
+
+        return $this->draft('prepaid_release', $release->id, $release->institution_id, $cost->branch_id, $date, "Cost of {$release->month}, paid ahead: {$cost->name}", $release->created_by, [
+            $this->debit('', $release->amount, $cost->name, $cost->coa_id),
+            $this->credit(self::PREPAID, $release->amount, 'Paid ahead, used now'),
+        ]);
+    }
+
+    /**
+     * Tax handed to the revenue authority. For VAT, what suppliers charged us is set against what we owe first.
+     *
+     * @return Draft
+     */
+    public function taxPayment(TaxPayment $payment): array
+    {
+        [$account, $name] = match ($payment->tax) {
+            WithheldTax::INCOME => [self::WITHHOLDING_TAX, 'Withholding tax'], WithheldTax::VAT => [self::WITHHELD_VAT, 'Withheld VAT'],
+            'vat' => [self::VAT_PAYABLE, 'VAT'], 'excise' => [self::EXCISE_PAYABLE, 'Excise duty'], default => [self::INCOME_TAX_PAYABLE, 'Income tax'],
+        };
+
+        return $this->draft('tax_payment', $payment->id, $payment->institution_id, null, $payment->paid_on->toDateString(), "{$name} of {$payment->period}", $payment->created_by, [
+            $this->debit($account, $payment->amount + $payment->input_used, $name.' handed over'),
+            $payment->input_used >= 0 ? $this->credit(self::VAT_RECEIVABLE, $payment->input_used, 'VAT charged to us, set against it') : $this->debit(self::VAT_RECEIVABLE, -$payment->input_used, 'VAT given back earlier'),
+            $this->credit($this->cashAccount($payment->payment_method), $payment->amount, 'Paid to the revenue authority'),
+        ]);
+    }
+
+    /**
+     * Fees are charged with the tax in them. Once a month that part leaves income and becomes a debt.
+     *
+     * @param  array<int, float>  $byAccount  Income account => tax in it, below zero when a fee was given back later.
+     * @return Draft
+     */
+    public function feeTax(int $institutionId, string $tax, string $month, array $byAccount, string $date): array
+    {
+        $total = round(array_sum($byAccount), 2);
+        $code = $tax === 'vat' ? self::VAT_PAYABLE : self::EXCISE_PAYABLE;
+
+        return $this->draft('fee_tax', (int) str_replace('-', '', $month), $institutionId, null, $date, ($tax === 'vat' ? 'VAT' : 'Excise duty')." in the fees of {$month}", null, [
+            ...$this->linesOf($byAccount, 'Tax in the fees'),
+            $total >= 0 ? $this->credit($code, $total, 'Owed to the revenue authority') : $this->debit($code, -$total, 'Fees given back'),
+        ]);
+    }
+
+    /** @return Draft */
+    public function incomeTax(int $institutionId, int $year, float $change, string $date, ?int $createdBy): array
+    {
+        return $this->draft('income_tax', $year, $institutionId, null, $date, "Income tax of {$year}", $createdBy, $change >= 0
+            ? [$this->debit(self::INCOME_TAX, $change, 'Income tax'), $this->credit(self::INCOME_TAX_PAYABLE, $change, 'Owed to the revenue authority')]
+            : [$this->debit(self::INCOME_TAX_PAYABLE, -$change, 'Less than expected'), $this->credit(self::INCOME_TAX, -$change, 'Income tax')]);
     }
 
     /** @return Draft */
@@ -1321,7 +1452,7 @@ class JournalPoster
         $cost = $asset->payment_method === null ? 0.0 : (float) $asset->cost;
 
         return $this->assetDraft($asset, 'asset_purchase', $asset->id, $asset->purchased_on->toDateString(), 'Bought ', $asset->created_by, [
-            $this->debit(self::FIXED_ASSETS, $cost, $asset->name),
+            $this->debit(self::FIXED_ASSETS, $cost, $asset->name, $asset->coa_id),
             $this->credit($this->cashAccount($asset->payment_method), $cost, 'Paid for '.$asset->name),
         ]);
     }
@@ -1331,7 +1462,7 @@ class JournalPoster
     {
         return $this->assetDraft($depreciation->asset, 'asset_depreciation', $depreciation->id, $date, "Depreciation {$depreciation->month}: ", $depreciation->created_by, [
             $this->debit(self::DEPRECIATION, (float) $depreciation->amount, 'Depreciation'),
-            $this->credit(self::ACCUMULATED_DEPRECIATION, (float) $depreciation->amount, 'Depreciation'),
+            $this->credit(self::ACCUMULATED_DEPRECIATION, (float) $depreciation->amount, 'Depreciation', $depreciation->asset->accumulated_coa_id),
         ]);
     }
 
@@ -1342,10 +1473,10 @@ class JournalPoster
         $result = round($proceeds - $asset->bookValue(), 2);
 
         return $this->assetDraft($asset, 'asset_disposal', $asset->id, $asset->disposed_on->toDateString(), 'Disposal of ', $createdBy, [
-            $this->debit(self::ACCUMULATED_DEPRECIATION, $asset->accumulated(), 'Depreciation taken off the books'),
+            $this->debit(self::ACCUMULATED_DEPRECIATION, $asset->accumulated(), 'Depreciation taken off the books', $asset->accumulated_coa_id),
             $this->debit($this->cashAccount($asset->disposal_method), $proceeds, 'Received for '.$asset->name),
             $result < 0 ? $this->debit(self::DISPOSAL_LOSS, -$result, 'Loss on disposal') : $this->credit(self::DISPOSAL_GAIN, $result, 'Gain on disposal'),
-            $this->credit(self::FIXED_ASSETS, (float) $asset->cost, $asset->name),
+            $this->credit(self::FIXED_ASSETS, (float) $asset->cost, $asset->name, $asset->coa_id),
         ]);
     }
 

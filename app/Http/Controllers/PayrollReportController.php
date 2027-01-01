@@ -57,7 +57,7 @@ class PayrollReportController extends Controller
     {
         $now = $this->salaries($month)->keyBy('employee_id');
         $before = $this->salaries(CarbonImmutable::parse($month.'-01')->subMonth()->format('Y-m'))->keyBy('employee_id');
-        $lines = fn (?PayrollSalary $salary) => $salary?->breakdowns->where('type', '!=', 'Statutory')->groupBy($this->name(...))->map(fn ($lines) => (float) $lines->sum('amount')) ?? collect();
+        $lines = fn (?PayrollSalary $salary) => $salary?->breakdowns->whereNotIn('type', ['Statutory', 'Benefit'])->groupBy($this->name(...))->map(fn ($lines) => (float) $lines->sum('amount')) ?? collect();
 
         $rows = $now->union($before)->map(function (PayrollSalary $any, int $id) use ($now, $before, $lines): array {
             [$new, $old] = [$now->get($id), $before->get($id)];

@@ -16,7 +16,7 @@
     <x-stat-card icon="ph-users-three" label="Employees" :value="number_format($staff->count())" :href="route('hr.staff.index')" hint2="Working here now" />
     <x-stat-card icon="ph-user-check" label="Present today" :value="number_format($present)" :hint2="$absent ? $absent.' absent' : 'Nobody marked absent'" :href="route('hr.attendance')" />
     <x-stat-card icon="ph-calendar-minus" label="On leave today" :value="number_format($away->count())" :href="route('hr.leaves')" hint2="Their leave is approved" />
-    <x-stat-card icon="ph-hourglass-medium" label="Waiting for you" :value="number_format($leaveRequests->count() + $advanceRequests->count())" hint2="Leave and advances" />
+    <x-stat-card icon="ph-hourglass-medium" label="Waiting for you" :value="number_format($leaveRequests->count() + $advanceRequests->count() + $claimRequests->count())" hint2="Leave, advances and claims" />
 </div>
 
 <div class="grid lg:grid-cols-3 gap-4 items-start">
@@ -36,7 +36,13 @@
                         <span class="font-semibold text-sm tabular-nums">TZS {{ number_format($advance->amount) }}</span>
                     </a>
                 @endforeach
-                @if($leaveRequests->isEmpty() && $advanceRequests->isEmpty())
+                @foreach($claimRequests as $claim)
+                    <a href="{{ route('hr.claims', ['status' => 'Pending']) }}" class="flex items-center justify-between gap-3 px-5 py-3 hover:bg-gray-50">
+                        <span class="min-w-0"><span class="font-medium text-sm">{{ $claim->employee?->full_name }}</span><span class="block text-xs text-gray-600">Spent for the office: {{ $claim->description }}</span></span>
+                        <span class="font-semibold text-sm tabular-nums">TZS {{ number_format($claim->amount) }}</span>
+                    </a>
+                @endforeach
+                @if($leaveRequests->isEmpty() && $advanceRequests->isEmpty() && $claimRequests->isEmpty())
                     <x-empty icon="ph-check-circle" title="Nothing waiting" />
                 @endif
             </div>
@@ -54,6 +60,16 @@
                 @endforelse
             </div>
         </section>
+        @if($travel->isNotEmpty())
+        <section class="card">
+            <div class="card-header"><div><h2 class="font-semibold">Leave travel allowance is due</h2><p class="text-sm text-gray-600">Owed once in every two years of service</p></div>@can('payroll.manage')<a href="{{ route('payroll.index') }}#extras" class="kade-btn kade-btn-outline kade-btn-sm">Add it in Payroll</a>@endcan</div>
+            <div class="divide-y divide-gray-100">
+                @foreach($travel as $item)
+                    <a href="{{ route('hr.staff.show', $item['employee']) }}#pay" class="flex items-center justify-between gap-3 px-5 py-3 hover:bg-gray-50"><x-person :of="$item['employee']" :sub="'Started '.$item['employee']->joining_date->format('d M Y')" /><span class="badge badge-amber">{{ $item['last'] ? 'Last given '.$item['last'] : 'Never given' }}</span></a>
+                @endforeach
+            </div>
+        </section>
+        @endif
     </div>
     <div class="space-y-4">
         <section class="card">

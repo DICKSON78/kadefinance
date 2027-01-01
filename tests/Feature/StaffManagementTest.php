@@ -183,7 +183,9 @@ class StaffManagementTest extends TestCase
 
         $this->post(route('hr.leaves.store'), ['employee_id' => $employee->id, 'leave_type' => 'Compassionate', 'leave_from' => '2026-10-30', 'leave_to' => '2026-10-31'])->assertSessionHasErrors('leave_type');
         $this->assertSame(2, LeaveRules::balances($employee->refresh())['Annual']['left']);
-        $this->assertSame(28, LeaveRules::balances($employee, now()->parse('2027-01-01'))['Annual']['left']);
+        // Two days of the year before may still be taken within six months.
+        $this->assertSame(30, LeaveRules::balances($employee, now()->parse('2027-01-01'))['Annual']['left']);
+        $this->assertSame(28, LeaveRules::balances($employee, now()->parse('2027-07-02'))['Annual']['left']);
     }
 
     public function test_staff_ask_for_leave_themselves_and_somebody_else_decides(): void
@@ -288,7 +290,7 @@ class StaffManagementTest extends TestCase
     {
         $this->post(route('accounting.assets.store'), ['name' => 'Laptop', 'category' => 'Computers', 'cost' => 1300000, 'residual_value' => 100000, 'life_months' => 12, 'purchased_on' => '2026-07-10', 'payment_method' => 'Bank'])->assertSessionHasNoErrors();
         $asset = FixedAsset::sole();
-        $this->assertJournal(['1700' => 1300000, '1100' => -1300000], 'asset_purchase', $asset->id);
+        $this->assertJournal(['1710' => 1300000, '1100' => -1300000], 'asset_purchase', $asset->id);
 
         $this->post(route('accounting.assets.depreciate'), ['month' => '2026-10'])->assertSessionHasErrors('month');
         $this->post(route('accounting.assets.depreciate'), ['month' => '2026-09'])->assertSessionHas('success');
@@ -298,7 +300,7 @@ class StaffManagementTest extends TestCase
         $this->get(route('accounting.assets'))->assertOk()->assertSee('Laptop');
 
         $this->post(route('accounting.assets.dispose', $asset), ['disposed_on' => '2026-09-30', 'disposal_proceeds' => 900000, 'disposal_method' => 'Cash', 'disposal_note' => 'Sold'])->assertSessionHasNoErrors();
-        $this->assertJournal(['1700' => -1300000, '1800' => 300000, '1000' => 900000, '6800' => 100000], 'asset_disposal', $asset->id);
+        $this->assertJournal(['1710' => -1300000, '1810' => 300000, '1000' => 900000, '6800' => 100000], 'asset_disposal', $asset->id);
         $this->post(route('accounting.assets.dispose', $asset), ['disposed_on' => '2026-09-30', 'disposal_proceeds' => 1, 'disposal_method' => 'Cash', 'disposal_note' => 'Again'])->assertConflict();
     }
 
@@ -335,7 +337,8 @@ class StaffManagementTest extends TestCase
         $this->post(route('payroll.statutory.pay'), $pay)->assertSessionHas('error');
         $this->assertDatabaseCount('statutory_payments', 1);
 
-        $this->post(route('payroll.statutory.pay'), ['body' => 'tra'] + $pay)->assertSessionHas('success');
+        $this->post(route('payroll.statutory.pay'), ['body' => 'tra', 'reference_no' => 'cn-1'] + $pay)->assertSessionHasErrors('reference_no');
+        $this->post(route('payroll.statutory.pay'), ['body' => 'tra', 'reference_no' => 'CN-2'] + $pay)->assertSessionHas('success');
         $payable = JournalEntryLine::whereHas('coa', fn ($coa) => $coa->where('code', '2500'))->selectRaw('SUM(credit) - SUM(debit) as owed')->value('owed');
         $this->assertEquals(0, $payable);
         $this->get(route('payroll.statutory', ['month' => '2026-09']))->assertOk()->assertSee('CN-1');

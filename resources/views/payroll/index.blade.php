@@ -36,7 +36,7 @@
             @csrf
             <div class="w-56">
                 <label class="form-label">Payroll Month</label>
-                <x-form.input type="month" name="payroll_month" value="{{ $month }}" required/>
+                <x-form.input type="month" name="payroll_month" value="{{ $month }}" max="{{ today()->addMonthNoOverflow()->format('Y-m') }}" required/>
             </div>
             <button type="submit" class="kade-btn kade-btn-primary" data-confirm="Run payroll for this month? Salary drafts will be created for each active employee.">
                 <i class="ph ph-gear-six"></i> Run Payroll
@@ -46,6 +46,18 @@
     </div>
 </div>
 
+@if($problems->isNotEmpty() && ($salaries->isEmpty() || $salaries->contains('status', 'Draft')))
+<section class="card mb-6">
+    <div class="card-header"><div><h2 class="font-semibold">Look at these before you approve</h2><p class="text-sm text-gray-600">{{ $problems->count() }} of {{ $employees->count() }} employees of {{ $month }} have something missing</p></div></div>
+    <div class="overflow-x-auto"><table class="kade-table">
+        <thead><tr><th>Employee</th><th>What is missing</th><th></th></tr></thead>
+        <tbody>@foreach($problems as $row)
+            <tr><td><x-person :of="$row['employee']" /></td><td><div class="flex flex-wrap gap-1.5">@foreach($row['problems'] as $one)<span class="badge {{ str_contains($one, 'counted') || str_contains($one, 'salary') ? 'badge-red' : 'badge-amber' }} !whitespace-normal">{{ $one }}</span>@endforeach</div></td>
+                <td><div class="flex justify-end gap-1.5">@if($row['statutory'])<form method="POST" action="{{ route('payroll.add_statutory', $row['employee']) }}">@csrf<button type="submit" class="kade-btn kade-btn-primary kade-btn-xs">Count them</button></form>@endif @can('hr.manage')<a href="{{ route('hr.staff.show', $row['employee']) }}#pay" class="kade-btn kade-btn-outline kade-btn-xs">Open the file</a>@endcan</div></td></tr>
+        @endforeach</tbody>
+    </table></div>
+</section>
+@endif
 @includeWhen($signing, 'signings._steps', ['state' => $signing, 'what' => 'Salaries of '.$month.', TZS '.number_format($salaries->where('status', 'Draft')->sum('net_pay')).' net'])
 @include('payroll._extras')
 
@@ -59,11 +71,14 @@
             <x-form.input type="month" name="month" value="{{ request('month', $month) }}" class="w-44"/>
             <button type="submit" class="kade-btn kade-btn-outline kade-btn-sm" title="Filter"><i class="ph ph-arrows-clockwise"></i></button>
             <span class="h-5 w-px bg-gray-200 hidden sm:block"></span>
-            <a href="{{ route('payroll.bank_file', ['month' => request('month', $month), 'format' => 'csv']) }}" class="kade-btn kade-btn-outline kade-btn-sm" title="Download bank bulk-upload CSV (approved/paid salaries)">
+            <a href="{{ route('payroll.bank_file', ['month' => request('month', $month), 'format' => 'csv']) }}" class="kade-btn kade-btn-outline kade-btn-sm" title="Approved salaries not paid yet, for the bank">
                 <i class="ph ph-file-csv"></i> Bank File
             </a>
-            <a href="{{ route('payroll.bank_file', ['month' => request('month', $month), 'format' => 'txt']) }}" class="kade-btn kade-btn-outline kade-btn-sm" title="Download fixed-width bank payment file">
+            <a href="{{ route('payroll.bank_file', ['month' => request('month', $month), 'format' => 'txt']) }}" class="kade-btn kade-btn-outline kade-btn-sm" title="The same list as plain text">
                 <i class="ph ph-file-text"></i> TXT
+            </a>
+            <a href="{{ route('payroll.bank_file', ['month' => request('month', $month), 'format' => 'phone']) }}" class="kade-btn kade-btn-outline kade-btn-sm" title="Approved salaries not paid yet, for a mobile money bulk payment">
+                <i class="ph ph-device-mobile"></i> Phone File
             </a>
             @foreach($papers as $paper)<a href="{{ route('approvals.paper', $paper) }}" data-look="pdf" data-look-url="{{ route('approvals.paper', $paper) }}" data-look-name="Signed salaries" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-signature"></i> Signed PDF{{ $papers->count() > 1 ? ', '.$paper->completed_at->format('d M') : '' }}</a>@endforeach
         </form>
@@ -84,9 +99,10 @@
         @if($toPay->isNotEmpty())
         <form method="POST" action="{{ route('payroll.pay_all') }}" class="flex items-center gap-2" data-confirm="Mark {{ $toPay->count() }} salaries, TZS {{ number_format($toPay->sum('net_pay')) }}, as paid?">
             @csrf <input type="hidden" name="month" value="{{ $month }}">
-            <x-form.select name="payment_mode" class="!py-1.5 !text-xs" aria-label="Pay all from">@foreach(['Bank', 'Cash', 'Mobile Money'] as $mode)<option>{{ $mode }}</option>@endforeach</x-form.select>
+            <x-form.select name="payment_mode" class="!py-1.5 !text-xs" aria-label="Pay all from"><option value="Own">Each their own way</option>@foreach(['Bank', 'Cash', 'Mobile Money'] as $mode)<option value="{{ $mode }}">All by {{ $mode }}</option>@endforeach</x-form.select>
             <button class="kade-btn kade-btn-primary kade-btn-sm"><i class="ph ph-check-circle"></i> Pay all {{ $toPay->count() }} approved</button>
         </form>
+        <p class="text-sm text-gray-600">@foreach($waiting['methods'] as $method => [$people, $sum]){{ \App\Support\MoneyPlaces::METHODS[$method] ?? $method }}: {{ $people }}, TZS {{ number_format($sum) }}{{ $loop->last ? '.' : ';' }} @endforeach @if($waiting['without']->isNotEmpty())<strong style="color:#C8432B">No account or phone number: {{ $waiting['without']->map(fn ($salary) => $salary->employee?->full_name)->join(', ') }}.</strong>@endif</p>
         @endif
     </div>
     @endif
@@ -136,11 +152,14 @@
                                 @csrf
                                 <x-form.select name="payment_mode" class="!py-1 !text-xs" aria-label="Paid from">
                                     @foreach(['Bank', 'Cash', 'Mobile Money'] as $mode)
-                                        <option>{{ $mode }}</option>
+                                        <option @selected(str_replace('_', ' ', (string) $salary->employee?->pay_method) === $mode)>{{ $mode }}</option>
                                     @endforeach
                                 </x-form.select>
                                 <button class="kade-btn kade-btn-primary kade-btn-sm" title="Mark Paid"><i class="ph ph-check-circle"></i> Paid</button>
                             </form>
+                            <button type="button" class="kade-btn kade-btn-outline kade-btn-sm" title="Make it a draft again" aria-label="Make the salary of {{ $salary->employee?->full_name }} a draft again" onclick="askReason('reopenSalary', @js(route('payroll.salary.reopen', $salary)), @js($salary->employee?->full_name.', '.$salary->payroll_month))"><i class="ph ph-arrow-counter-clockwise"></i></button>
+                            @elseif($salary->status === 'Paid')
+                            <button type="button" class="kade-btn kade-btn-outline kade-btn-sm" title="Take the payment back" aria-label="Take back the payment to {{ $salary->employee?->full_name }}" onclick="askReason('unpaySalary', @js(route('payroll.salary.unpay', $salary)), @js($salary->employee?->full_name.', TZS '.number_format($salary->net_pay)))"><i class="ph ph-arrow-counter-clockwise"></i></button>
                             @endif
                         </div>
                     </td>
@@ -157,6 +176,9 @@
         </table>
     </div>
 </div>
+
+<x-reason-form id="reopenSalary" title="Make the salary a draft again" subtitle="Its journal is taken out of the books and it can be corrected" label="Make it a draft" />
+<x-reason-form id="unpaySalary" title="Take the payment back" subtitle="The salary is owed again until it is paid" label="Take back" />
 
 <!-- Runs -->
 <div class="card">

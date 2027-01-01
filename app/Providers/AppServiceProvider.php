@@ -65,6 +65,7 @@ use App\Models\GroupMember;
 use App\Models\Guarantor;
 use App\Models\Holiday;
 use App\Models\IdentityLookup;
+use App\Models\IncomeTaxYear;
 use App\Models\Institution;
 use App\Models\InstitutionApps;
 use App\Models\Insurance;
@@ -74,6 +75,8 @@ use App\Models\InsurerPayment;
 use App\Models\InterestPosting;
 use App\Models\InterestTax;
 use App\Models\InterestTaxPayment;
+use App\Models\JobApplicant;
+use App\Models\JobOpening;
 use App\Models\JournalEntry;
 use App\Models\JournalRule;
 use App\Models\Lead;
@@ -124,8 +127,11 @@ use App\Models\PayrollRun;
 use App\Models\PayrollSalary;
 use App\Models\PayrollSalaryBreakdown;
 use App\Models\Plan;
+use App\Models\PrepaidCost;
+use App\Models\PrepaidRelease;
 use App\Models\ProvisioningRule;
 use App\Models\RecurringDeposit;
+use App\Models\RecurringEntry;
 use App\Models\RepaymentSchedule;
 use App\Models\SavedReport;
 use App\Models\SavingsAccount;
@@ -143,8 +149,12 @@ use App\Models\Signing;
 use App\Models\SkipRequest;
 use App\Models\StaffAdvance;
 use App\Models\StaffAdvancePayment;
+use App\Models\StaffAppraisal;
 use App\Models\StaffAttendance;
+use App\Models\StaffBenefit;
+use App\Models\StaffClaim;
 use App\Models\StaffLoan;
+use App\Models\StaffPay;
 use App\Models\StaffRecord;
 use App\Models\StandingOrder;
 use App\Models\StatutoryPayment;
@@ -155,6 +165,7 @@ use App\Models\SupplierPayment;
 use App\Models\Survey;
 use App\Models\SurveyReply;
 use App\Models\SystemLog;
+use App\Models\TaxPayment;
 use App\Models\TillMovement;
 use App\Models\TillSession;
 use App\Models\User;
@@ -175,6 +186,7 @@ use App\Models\VicobaTerm;
 use App\Models\VicobaTransfer;
 use App\Models\WebhookDelivery;
 use App\Models\WebhookEndpoint;
+use App\Models\WithheldTax;
 use App\Models\YearClosing;
 use App\Rules\NotCommonPassword;
 use App\Services\Approvals;
@@ -299,6 +311,12 @@ class AppServiceProvider extends ServiceProvider
         Lead::class,
         Originator::class,
         Vendor::class,
+        TaxPayment::class,
+        WithheldTax::class,
+        IncomeTaxYear::class,
+        PrepaidCost::class,
+        PrepaidRelease::class,
+        RecurringEntry::class,
         LoanGood::class,
         GatewayPayout::class,
         IdentityLookup::class, ExchangeRate::class,
@@ -411,6 +429,12 @@ class AppServiceProvider extends ServiceProvider
         StaffAttendance::class,
         StaffAdvance::class,
         StaffLoan::class,
+        StaffPay::class,
+        StaffBenefit::class,
+        StaffClaim::class,
+        StaffAppraisal::class,
+        JobOpening::class,
+        JobApplicant::class,
         PayrollExtra::class,
         StaffAdvancePayment::class,
         StaffRecord::class,

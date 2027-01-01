@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\AuditLog;
 use App\Models\JournalEntry;
+use App\Models\JournalEntryLine;
 use App\Models\PayeBand;
 use App\Models\PayrollEmployee;
 use App\Models\PayrollEmployeePayhead;
@@ -11,10 +13,16 @@ use App\Models\PayrollPayhead;
 use App\Models\PayrollRun;
 use App\Models\PayrollSalary;
 use App\Models\PayrollSalaryBreakdown;
+use App\Models\StaffAdvance;
+use App\Models\StaffBenefit;
 use App\Models\StaffLoan;
+use App\Models\StaffPay;
 use App\Support\AppSetup;
 use App\Support\PayDays;
+use App\Support\PayRules;
+use App\Support\Tenant;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -54,7 +62,7 @@ class Payroll
     {
         $start = CarbonImmutable::parse($month.'-01');
 
-        return PayrollEmployee::with('leaves')
+        return PayrollEmployee::with(['leaves', 'pays'])
             ->where(fn ($query) => $query->whereNull('joining_date')->orWhereDate('joining_date', '<=', $start->endOfMonth()))
             ->where(fn ($query) => $query
                 ->where(fn ($working) => $working->where('status', 'Active')->where(fn ($exit) => $exit->whereNull('exit_date')->orWhereDate('exit_date', '>=', $start)))
@@ -72,7 +80,7 @@ class Payroll
             // Together and first, so that what one draft took from a loan does not limit the draft before it.
             PayrollSalaryBreakdown::whereIn('salary_id', $drafts->modelKeys())->delete();
             foreach ($drafts as $salary) {
-                $this->fill($salary, PayrollEmployee::with('leaves')->findOrFail($salary->employee_id));
+                $this->fill($salary, PayrollEmployee::with(['leaves', 'pays'])->findOrFail($salary->employee_id));
             }
             PayrollRun::whereIn('id', $drafts->pluck('payroll_run_id')->filter()->unique())->get()->each(fn (PayrollRun $run) => $this->totalUp($run));
 
@@ -99,12 +107,12 @@ class Payroll
 
         $month = CarbonImmutable::parse($salary->payroll_month.'-01');
         $days = PayDays::of($employee, $month);
-        ['lines' => $lines, 'taxable' => $taxable] = $this->compute($employee, $month, $days->working > 0 ? $days->paid() / $days->working : 1);
+        ['lines' => $lines, 'taxable' => $taxable] = $this->compute($employee, $month, $days);
         $gross = round($lines->where('type', 'Earning')->sum('amount'), 2);
         $deducted = round($lines->where('type', 'Deduction')->sum('amount'), 2);
 
         $salary->fill([
-            'basic_salary' => $employee->basic_salary, 'total_earnings' => $gross, 'gross_pay' => $gross, 'taxable_pay' => $taxable,
+            'basic_salary' => $days->basic, 'benefits' => round($lines->where('type', 'Benefit')->sum('amount'), 2), 'total_earnings' => $gross, 'gross_pay' => $gross, 'taxable_pay' => $taxable,
             'total_deductions' => $deducted, 'net_pay' => round($gross - $deducted, 2),
             'working_days' => $days->working, 'present_days' => $days->paid(), 'lop_days' => $days->unpaid, 'paid_leaves' => $days->leave,
         ])->save();
@@ -112,20 +120,22 @@ class Payroll
     }
 
     /**
-     * @param  float  $share  Part of the month that is paid.
      * @return array{lines: Collection<int, array<string, mixed>>, taxable: float}
      */
-    private function compute(PayrollEmployee $employee, CarbonImmutable $month, float $share): array
+    private function compute(PayrollEmployee $employee, CarbonImmutable $month, PayDays $days): array
     {
+        $share = $days->share();
+        $key = $month->format('Y-m');
+        $rules = once(fn () => PayRules::settings($employee->institution_id));
         $assigned = PayrollEmployeePayhead::inForce($employee, $month, $month->endOfMonth())->filter(fn (PayrollEmployeePayhead $one) => $one->payhead->code !== 'BASIC');
         [$statutory, $agreed] = $assigned->partition(fn (PayrollEmployeePayhead $one) => str_starts_with((string) $one->payhead->category, 'stat-'));
-        $extras = PayrollExtra::where('employee_id', $employee->id)->where('payroll_month', $month->format('Y-m'))->oldest('id')->get();
+        $extras = PayrollExtra::where('employee_id', $employee->id)->where('payroll_month', $key)->oldest('id')->get();
         $line = fn (string $type, string $name, float $amount, array $more = []): array => [
             'type' => $type, 'payhead_name' => $name, 'amount' => round($amount, 2), 'payhead_id' => null, 'advance_id' => null, 'staff_loan_id' => null, ...$more,
         ];
 
         // What was earned.
-        $basic = (float) $employee->basic_salary;
+        $basic = $days->basic;
         $basicPayhead = PayrollPayhead::where('code', 'BASIC')->where('type', 'Earning')->first();
         $full = [$basicPayhead?->id => $basic];
         $earned = collect([$line('Earning', 'Basic Salary', $basic * $share, ['payhead_id' => $basicPayhead?->id, 'tax' => 'month', 'pension' => true, 'levies' => true])]);
@@ -141,12 +151,19 @@ class Payroll
         }
         $earned = $earned->filter(fn (array $one) => $one['amount'] > 0)->values();
 
+        // Given in kind: taxed, never paid out. A house depends on the rest of the pay.
+        $benefits = collect();
+        foreach (StaffBenefit::where('employee_id', $employee->id)->inMonth($key)->get()->sortBy(fn (StaffBenefit $benefit) => $benefit->kind === 'House') as $benefit) {
+            $worth = $benefit->worth($key, $earned->where('tax', 'month')->sum('amount') + $benefits->sum('amount'), $basic, $rules['loan_rate']);
+            $worth > 0 && $benefits->push($line('Benefit', $benefit->label(), $worth));
+        }
+
         // Contributions, then tax on what is left.
         $contributions = collect();
         $pension = 0.0;
         foreach ($statutory->reject(fn ($one) => $one->payhead->category === 'stat-paye') as $one) {
             $category = $one->payhead->category;
-            if ($category === 'stat-emp-sdl' && PayrollEmployee::where('status', 'Active')->count() < AppSetup::SDL_MIN_EMPLOYEES) {
+            if ($category === 'stat-emp-sdl' && once(fn () => $this->employees($key)->count()) < AppSetup::SDL_MIN_EMPLOYEES) {
                 continue;
             }
             $base = $earned->where(in_array($category, ['stat-emp-sdl', 'stat-emp-wcf'], true) ? 'levies' : 'pension', true)->sum('amount');
@@ -156,14 +173,20 @@ class Payroll
             $pension += $employer ? 0 : round($amount, 2);
         }
 
-        $regular = max(0, $earned->where('tax', 'month')->sum('amount') - $pension);
+        $regular = max(0, $earned->where('tax', 'month')->sum('amount') + $benefits->sum('amount') - ($employee->is_resident ? $pension : 0));
         $yearly = $earned->where('tax', 'year')->sum('amount');
         $terminal = $earned->where('tax', 'terminal')->sum('amount');
         if ($paye = $statutory->first(fn ($one) => $one->payhead->category === 'stat-paye')) {
             // A lump sum is taxed at the rate of the usual monthly pay, not of a month cut short by leaving.
             $usual = $share > 0 ? $regular / $share : $basic;
             $years = min(6, max(1, $employee->joining_date ? (int) $employee->joining_date->diffInYears($month->endOfMonth()) : 1));
-            $contributions->push($line('Deduction', $paye->payhead->name, $this->paye($regular) + $this->spread($usual, $yearly, 12) + $this->spread($usual, $terminal, 12 * $years), ['payhead_id' => $paye->payhead_id]));
+            $tax = match (true) {
+                // Somebody who does not live here pays one rate on all of it, without the bands or the pension.
+                ! $employee->is_resident => ($regular + $yearly + $terminal) * PayRules::NON_RESIDENT_RATE / 100,
+                $employee->is_secondary => ($regular + $yearly + $terminal) * PayRules::SECONDARY_RATE / 100,
+                default => $this->paye($regular) + $this->spread($usual, $yearly, 12) + $this->spread($usual, $terminal, 12 * $years),
+            };
+            $contributions->push($line('Deduction', $paye->payhead->name, $tax, ['payhead_id' => $paye->payhead_id]));
         }
         $contributions = $contributions->filter(fn (array $one) => $one['amount'] > 0);
 
@@ -177,22 +200,26 @@ class Payroll
                 $net -= $amount;
             }
         };
-        foreach (StaffLoan::where('employee_id', $employee->id)->where('status', 'Active')->where('first_month', '<=', $month->format('Y-m'))->get()->sortBy(fn (StaffLoan $loan) => $loan->lender !== StaffLoan::HESLB) as $loan) {
-            $take($loan->lender.' loan', $loan->due($basic * $share), ['staff_loan_id' => $loan->id]);
+        foreach (StaffLoan::where('employee_id', $employee->id)->where('status', 'Active')->where('first_month', '<=', $key)->with('loan')->get()->sortBy(fn (StaffLoan $loan) => $loan->lender !== StaffLoan::HESLB) as $loan) {
+            $take($loan->lender.' loan', $loan->due($basic * $share, $key), ['staff_loan_id' => $loan->id]);
         }
         foreach ($agreed->filter(fn ($one) => $one->payhead->type === 'Deduction') as $one) {
             $take($one->payhead->name, $this->agreedAmount($one, $basic, $full) * $share, ['payhead_id' => $one->payhead_id]);
         }
+        $lost = 0.0;
         foreach ($extras->filter(fn (PayrollExtra $extra) => $extra->rule()['type'] === 'Deduction') as $extra) {
-            $take($extra->kind, (float) $extra->amount);
+            $mayLose = self::mostForLoss($earned->sum('amount')) - $lost;
+            $amount = isset($extra->rule()['quarter']) ? min((float) $extra->amount, max(0, $mayLose)) : (float) $extra->amount;
+            $lost += isset($extra->rule()['quarter']) ? $amount : 0;
+            $take($extra->kind, $amount);
         }
         // There is no later salary to take the rest from when someone leaves.
         $last = $employee->exit_date && $employee->exit_date->lte($month->endOfMonth());
-        foreach ($employee->advances()->where('status', 'Active')->when(! $last, fn ($query) => $query->where('first_month', '<=', $month->format('Y-m')))->oldest('id')->get() as $advance) {
+        foreach ($employee->advances()->where('status', 'Active')->when(! $last, fn ($query) => $query->where('first_month', '<=', $key))->oldest('id')->get() as $advance) {
             $take('Salary advance', $last ? $advance->notYetTaken() : min($advance->installment(), $advance->notYetTaken()), ['advance_id' => $advance->id]);
         }
 
-        return ['lines' => $earned->concat($contributions)->concat($kept)->values(), 'taxable' => round($regular + $yearly + $terminal, 2)];
+        return ['lines' => $earned->concat($benefits)->concat($contributions)->concat($kept)->values(), 'taxable' => round($regular + $yearly + $terminal, 2)];
     }
 
     /** Extra tax when a sum is added in equal parts to this many months. */
@@ -235,7 +262,7 @@ class Payroll
     public function approve(PayrollSalary $salary, int $userId): ?JournalEntry
     {
         $journals = app(JournalPoster::class);
-        $journal = $journals->post($journals->salaryApproved($salary, $userId));
+        $journal = $journals->post($journals->salaryApproved($salary, $userId), again: $journals->isUndone('payroll_salary', $salary->id));
 
         $salary->update([
             'status' => 'Approved',
@@ -244,7 +271,184 @@ class Payroll
             'journal_id' => $journal?->id,
         ]);
         $salary->breakdowns()->whereNotNull('advance_id')->with('advance')->get()->each(fn ($item) => $item->advance->closeWhenRepaid());
+        $this->payOwnLoans($salary, $userId);
 
         return $journal;
+    }
+
+    /** What was kept back for a loan of this institution becomes a payment on that loan. */
+    private function payOwnLoans(PayrollSalary $salary, int $userId): void
+    {
+        foreach ($salary->breakdowns()->whereNotNull('staff_loan_id')->with('staffLoan.loan')->get()->filter(fn (PayrollSalaryBreakdown $line) => $line->staffLoan->loan_id !== null) as $line) {
+            if (! $line->staffLoan->isRunning()) {
+                throw new \DomainException("The loan {$line->staffLoan->loan?->loan_no} of {$salary->employee->full_name} is no longer running. Work the salaries out again first.");
+            }
+            $payment = app(RepaymentService::class)->record($line->staffLoan->loan, (float) $line->amount, today(), JournalPoster::FROM_SALARY, 'Kept back from the salary of '.$salary->payroll_month, $userId, allowExcess: true);
+            $line->update(['loan_repayment_id' => $payment->id]);
+        }
+    }
+
+    public function pay(PayrollSalary $salary, string $mode, int $userId): void
+    {
+        $salary->update(['status' => 'Paid', 'payment_date' => today(), 'payment_mode' => $mode]);
+
+        // Salaries approved before payables existed already took the money out of the bank.
+        $owes = JournalEntryLine::where('journal_id', $salary->journal_id)
+            ->whereHas('coa', fn ($query) => $query->where('code', JournalPoster::SALARIES_PAYABLE))->exists();
+        if ($owes) {
+            $journals = app(JournalPoster::class);
+            $journals->post($journals->salaryPaid($salary, $userId), again: $journals->isUndone('payroll_payment', $salary->id));
+        }
+    }
+
+    /** The bank sent the money back, or it never left: the salary is owed again. */
+    public function unpay(PayrollSalary $salary, string $reason, int $userId): void
+    {
+        DB::transaction(function () use ($salary, $reason, $userId): void {
+            $salary = $this->locked($salary, 'Paid', 'Only a paid salary has a payment to take back.');
+            app(JournalPoster::class)->undo('payroll_payment', $salary->id, $reason, $userId);
+            $salary->update(['status' => 'Approved', 'payment_date' => null, 'payment_mode' => null]);
+            AuditLog::record('REVERSE', $salary, $salary->employee->emp_no, "Took back the payment of the {$salary->payroll_month} salary of {$salary->employee->full_name}: {$reason}");
+        });
+    }
+
+    /** An approved salary becomes a draft again: the books are turned back, and it follows every change made since. */
+    public function reopen(PayrollSalary $salary, string $reason, int $userId): void
+    {
+        DB::transaction(function () use ($salary, $reason, $userId): void {
+            $salary = $this->locked($salary, 'Approved', 'Only a salary that is approved and not paid can become a draft again. Take its payment back first.');
+            $this->ensureNotHandedOver($salary);
+            $lines = $salary->breakdowns()->with(['loanRepayment', 'advance'])->get();
+            foreach ($lines->pluck('loanRepayment')->filter() as $payment) {
+                app(RepaymentService::class)->reverse($payment, $reason, $userId);
+            }
+            app(JournalPoster::class)->undo('payroll_salary', $salary->id, $reason, $userId);
+            $salary->update(['status' => 'Draft', 'approved_by' => null, 'approved_at' => null, 'journal_id' => null]);
+            $lines->pluck('advance')->filter()->where('status', 'Repaid')->each(fn (StaffAdvance $advance) => $advance->balance() > 0 && $advance->update(['status' => 'Active']));
+            $salary->breakdowns()->whereNotNull('loan_repayment_id')->update(['loan_repayment_id' => null]);
+            $this->refreshDrafts(null, $salary->employee_id);
+            AuditLog::record('REVERSE', $salary, $salary->employee->emp_no, "Took back the approval of the {$salary->payroll_month} salary of {$salary->employee->full_name}: {$reason}");
+        });
+    }
+
+    private function locked(PayrollSalary $salary, string $status, string $problem): PayrollSalary
+    {
+        $salary = PayrollSalary::whereKey($salary->id)->with('employee')->lockForUpdate()->firstOrFail();
+        if ($salary->status !== $status) {
+            throw new \DomainException($problem);
+        }
+
+        return $salary;
+    }
+
+    /** Tax and contributions already handed over cannot be taken out from under their payment. */
+    private function ensureNotHandedOver(PayrollSalary $salary): void
+    {
+        $returns = app(StatutoryReturns::class);
+        $due = $returns->due($salary->payroll_month);
+        foreach ($returns->amounts(collect([$salary->load(['breakdowns.payhead', 'breakdowns.staffLoan'])])) as $category => $amount) {
+            if ($amount > round($due[$category] ?? 0, 2)) {
+                throw new \DomainException(StatutoryReturns::CATEGORIES[$category]." of {$salary->payroll_month} was already handed over. Reverse that payment first, under Statutory returns.");
+            }
+        }
+    }
+
+    public static function mostForLoss(float $gross): float
+    {
+        return round($gross * PayRules::LOSS_SHARE, 2);
+    }
+
+    /** What this employee earns in a month as things stand now, before anything is taken. */
+    public function gross(PayrollEmployee $employee, string $month): float
+    {
+        $start = CarbonImmutable::parse($month.'-01');
+        $employee->loadMissing(['leaves', 'pays']);
+
+        return round($this->compute($employee, $start, PayDays::of($employee, $start))['lines']->where('type', 'Earning')->sum('amount'), 2);
+    }
+
+    /**
+     * A new basic salary from a day on. Months that are already approved stay; a raise for them is paid as arrears.
+     *
+     * @return float The arrears added to the next salary.
+     */
+    public function changePay(PayrollEmployee $employee, float $amount, CarbonImmutable $from, string $reason, int $userId): float
+    {
+        return DB::transaction(function () use ($employee, $amount, $from, $reason, $userId): float {
+            $employee->load(['pays', 'leaves']);
+            $old = $employee->basicOn($from);
+            $closed = PayrollSalary::where('employee_id', $employee->id)->whereIn('status', ['Approved', 'Paid'])->where('payroll_month', '>=', $from->format('Y-m'))->orderBy('payroll_month')->pluck('payroll_month');
+            if ($closed->isNotEmpty() && $amount < $old) {
+                throw ValidationException::withMessages(['effective_from' => "The salary of {$closed->last()} is already approved, so the pay cannot go down before the month after it."]);
+            }
+            $before = $closed->mapWithKeys(fn (string $month) => [$month => $this->gross($employee, $month)]);
+
+            if ($employee->pays->isEmpty()) {
+                StaffPay::create(['institution_id' => $employee->institution_id, 'employee_id' => $employee->id, 'basic_salary' => $employee->basic_salary, 'effective_from' => min($employee->joining_date ?? $from->subDay(), $from->subDay()), 'reason' => 'Before the first change']);
+            }
+            // A change written down later for a later day stays; only what was agreed for this same day is replaced.
+            $pay = StaffPay::where('employee_id', $employee->id)->whereDate('effective_from', $from)->first() ?? new StaffPay(['institution_id' => $employee->institution_id, 'employee_id' => $employee->id, 'effective_from' => $from]);
+            $pay->fill(['basic_salary' => $amount, 'reason' => $reason, 'created_by' => $userId])->save();
+            $employee->load('pays');
+            $employee->update(['basic_salary' => $employee->basicOn(today())]);
+
+            $arrears = round($closed->sum(fn (string $month) => $this->gross($employee, $month) - $before[$month]), 2);
+            if ($arrears > 0) {
+                $month = max(CarbonImmutable::parse($closed->last().'-01')->addMonth(), CarbonImmutable::today()->startOfMonth())->format('Y-m');
+                PayrollExtra::create(['institution_id' => $employee->institution_id, 'employee_id' => $employee->id, 'payroll_month' => $month, 'kind' => 'Salary arrears', 'amount' => $arrears, 'note' => 'New pay from '.$from->format('d M Y'), 'created_by' => $userId]);
+            }
+            $this->refreshDrafts(null, $employee->id);
+            AuditLog::record('UPDATE', $employee, $employee->emp_no, "Basic salary of {$employee->full_name} from TZS ".number_format($old).' to TZS '.number_format($amount).' from '.$from->format('d M Y').": {$reason}");
+
+            return $arrears;
+        });
+    }
+
+    /** Pay agreed for a later day takes effect on that day. Runs every night. */
+    public static function startNewPay(): void
+    {
+        PayrollEmployee::withoutGlobalScopes()->whereIn('id', StaffPay::withoutGlobalScopes()->whereDate('effective_from', '<=', today())->whereDate('effective_from', '>=', today()->subWeek())->select('employee_id'))
+            ->with(['pays' => fn ($query) => $query->withoutGlobalScopes()])->get()->each(fn (PayrollEmployee $employee) => $employee->update(['basic_salary' => $employee->basicOn(today())]));
+    }
+
+    /**
+     * Whose salary of these days is approved already, so that leave or absence written down now no longer changes it.
+     *
+     * @return list<string> Months.
+     */
+    public function closedMonths(int $employeeId, CarbonInterface $from, CarbonInterface $to): array
+    {
+        return PayrollSalary::where('employee_id', $employeeId)->whereIn('status', ['Approved', 'Paid'])->whereBetween('payroll_month', [$from->format('Y-m'), $to->format('Y-m')])->orderBy('payroll_month')->pluck('payroll_month')->all();
+    }
+
+    /**
+     * What is not in order about the people paid in a month. Nothing of it stops the payroll.
+     *
+     * @return Collection<int, array{employee: PayrollEmployee, problems: list<string>, statutory: bool}>
+     */
+    public function problems(string $month): Collection
+    {
+        $start = CarbonImmutable::parse($month.'-01');
+        $employees = $this->employees($month);
+        $sector = PayRules::settings(Tenant::currentId())['sector'];
+        $active = PayrollPayhead::where('category', 'like', 'stat-%')->where('status', 'Active')->pluck('category')->intersect(['stat-paye', 'stat-nssf-emp', 'stat-emp-nssf', 'stat-emp-wcf']);
+        $names = ['stat-paye' => 'PAYE', 'stat-nssf-emp' => 'NSSF of the employee', 'stat-emp-nssf' => 'NSSF of the employer', 'stat-emp-wcf' => 'WCF'];
+        $has = PayrollEmployeePayhead::whereIn('employee_id', $employees->modelKeys())->where('is_active', true)
+            ->where(fn ($query) => $query->whereNull('effective_from')->orWhereDate('effective_from', '<=', $start->endOfMonth()))->where(fn ($query) => $query->whereNull('effective_to')->orWhereDate('effective_to', '>=', $start))
+            ->with('payhead')->get()->groupBy('employee_id')->map(fn (Collection $rows) => $rows->pluck('payhead.category'));
+
+        return $employees->toBase()->map(function (PayrollEmployee $employee) use ($start, $month, $sector, $active, $names, $has): array {
+            $missing = $active->diff($has->get($employee->id, collect()));
+            $basic = $employee->basicOn($start->endOfMonth());
+            $least = PayRules::minimumFor($employee, $month, $sector);
+
+            return ['employee' => $employee, 'statutory' => $missing->isNotEmpty(), 'problems' => array_values(array_filter([
+                $missing->isNotEmpty() ? 'Nothing is counted for '.$missing->map(fn (string $category) => $names[$category])->implode(', ') : null,
+                $basic <= 0 ? 'No basic salary' : ($least !== null && $basic < $least ? 'Basic salary TZS '.number_format($basic).' is below the lowest pay of TZS '.number_format($least) : null),
+                $employee->canBePaidBy((string) $employee->pay_method) ? null : ($employee->pay_method === 'Mobile_Money' ? 'No mobile money number' : 'No bank account'),
+                $employee->nssf_no ? null : 'No NSSF number',
+                $employee->tin ? null : 'No TIN',
+            ]))];
+        })->filter(fn (array $row) => $row['problems'] !== [])->values();
     }
 }

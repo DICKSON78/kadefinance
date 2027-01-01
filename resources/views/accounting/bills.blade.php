@@ -30,17 +30,16 @@
                 <tbody>
                     @forelse($bills as $bill)
                         <tr class="{{ $bill->reversed_at ? 'opacity-60' : '' }}">
-                            <td><span class="font-medium">{{ $bill->supplier }}</span><span class="block text-xs text-gray-600">{{ $bill->bill_no }}, {{ $bill->bill_date->format('d M Y') }}</span></td>
+                            <td><a href="{{ route('accounting.bills.show', $bill) }}" class="font-medium hover:underline">{{ $bill->supplier }}</a><span class="block text-xs text-gray-600">{{ $bill->bill_no }}, {{ $bill->bill_date->format('d M Y') }}</span></td>
                             <td class="!whitespace-normal min-w-40">{{ $bill->description }}<span class="block text-xs text-gray-600">{{ implode(', ', array_filter([$bill->account?->name, $bill->branch?->name])) }}</span></td>
                             <td>{{ $bill->due_date->format('d M Y') }}@if($bill->daysLate())<span class="block text-xs text-red-700">{{ $bill->daysLate() }} {{ Str::plural('day', $bill->daysLate()) }} late</span>@endif</td>
                             <td class="text-right tabular-nums">{{ number_format($bill->amount) }}</td>
                             <td class="text-right tabular-nums font-semibold">{{ number_format($bill->left()) }}</td>
                             <td class="text-right">
                                 @if($bill->reversed_at)<span class="badge badge-gray" title="{{ $bill->reversal_reason }}">Reversed</span>
-                                @elseif($bill->left() <= 0)<span class="badge badge-green">Paid {{ $bill->payments->max('paid_on')?->format('d M') }}</span>
+                                @elseif($bill->left() <= 0)<span class="badge badge-green">Paid {{ $bill->payments->whereNull('reversed_at')->max('paid_on')?->format('d M') }}</span>
                                 @else
-                                    <button type="button" class="kade-btn kade-btn-primary kade-btn-xs" onclick="billForm('payBill', @js(route('accounting.bills.pay', $bill)), @js($bill->supplier.', '.$bill->bill_no), {{ $bill->left() }})">Pay</button>
-                                    @if($bill->paid == 0)<button type="button" class="kade-btn kade-btn-outline kade-btn-xs" onclick="billForm('reverseBill', @js(route('accounting.bills.reverse', $bill)), @js($bill->supplier.', '.$bill->bill_no))">Reverse</button>@endif
+                                    <button type="button" class="kade-btn kade-btn-primary kade-btn-xs" onclick="payBillForm(@js(route('accounting.bills.pay', $bill)), @js($bill->supplier.', '.$bill->bill_no), {{ $bill->left() }}, {{ $bill->withholding_rate }}, {{ $bill->vat_kept_rate }}, {{ $bill->amount > 0 ? $bill->vat / $bill->amount : 0 }})">Pay</button>
                                 @endif
                                 <x-record-actions kind="supplier-bill" :record="$bill" />
                             </td>
@@ -57,54 +56,21 @@
 </div>
 
 <x-modal id="addBill" icon="ph-file-text" title="Record bill" subtitle="It counts as a cost on the date of the bill" size="lg">
-    <form method="POST" action="{{ route('accounting.bills.store') }}" class="space-y-4">
-        @csrf
-        <div class="grid sm:grid-cols-2 gap-4">
-            <x-field label="Supplier" name="supplier" required><x-form.input id="supplier" name="supplier" list="suppliers" maxlength="255" value="{{ old('supplier') }}" required /></x-field>
-            <x-field label="Bill number" name="bill_no" required><x-form.input id="bill_no" name="bill_no" maxlength="100" value="{{ old('bill_no') }}" required /></x-field>
-            <div class="sm:col-span-2"><x-field label="What for" name="description" required><x-form.input id="description" name="description" maxlength="255" value="{{ old('description') }}" required /></x-field></div>
-            <x-field label="Amount (TZS)" name="amount" required><x-form.input type="number" id="amount" name="amount" min="1" step="0.01" value="{{ old('amount') }}" required /></x-field>
-            <x-field label="Account" name="coa_id" required><x-form.select id="coa_id" name="coa_id" required><option value="">Choose an account</option>@foreach($accounts as $account)<option value="{{ $account->id }}" @selected(old('coa_id') == $account->id)>{{ $account->name }}</option>@endforeach</x-form.select></x-field>
-            <x-field label="Bill date" name="bill_date" required><x-form.input type="date" id="bill_date" name="bill_date" max="{{ today()->toDateString() }}" value="{{ old('bill_date', today()->toDateString()) }}" required /></x-field>
-            <x-field label="Pay by" name="due_date" required><x-form.input type="date" id="due_date" name="due_date" value="{{ old('due_date', today()->addDays(30)->toDateString()) }}" required /></x-field>
-            @if($branches->isNotEmpty())<div class="sm:col-span-2"><x-field label="Branch" name="branch_id"><x-form.select id="branch_id" name="branch_id"><option value="">Head office</option>@foreach($branches as $branch)<option value="{{ $branch->id }}" @selected(old('branch_id') == $branch->id)>{{ $branch->name }}</option>@endforeach</x-form.select></x-field></div>@endif
-        </div>
-        <datalist id="suppliers">@foreach($suppliers as $supplier)<option value="{{ $supplier }}"></option>@endforeach</datalist>
-        <div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('addBill')">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">Record bill</button></div>
-    </form>
+    <x-cost-form :action="route('accounting.bills.store')" :rules="$rules" :vendors="$vendors" modal="addBill" label="Record bill">
+        <x-field label="Supplier" name="supplier" required :error="$errors->first('supplier')"><x-form.input id="supplier" name="supplier" list="addBillKnown" maxlength="255" x-model="who" @change="meet()" required /></x-field>
+        <x-field label="Bill number" name="bill_no" required :error="$errors->first('bill_no')"><x-form.input id="bill_no" name="bill_no" maxlength="100" value="{{ old('bill_no') }}" required /></x-field>
+        <div class="sm:col-span-2"><x-field label="What for" name="description" required><x-form.input id="description" name="description" maxlength="255" value="{{ old('description') }}" required /></x-field></div>
+        <x-field label="Amount (TZS)" name="amount" required><x-form.input type="number" id="amount" name="amount" min="1" step="0.01" x-model="amount" required /></x-field>
+        <x-field label="Account" name="coa_id" required><x-form.select id="coa_id" name="coa_id" required><option value="">Choose an account</option>@foreach($accounts as $account)<option value="{{ $account->id }}" @selected(old('coa_id') == $account->id)>{{ $account->name }}</option>@endforeach</x-form.select></x-field>
+        <x-field label="Bill date" name="bill_date" required><x-form.input type="date" id="bill_date" name="bill_date" max="{{ today()->toDateString() }}" value="{{ old('bill_date', today()->toDateString()) }}" required /></x-field>
+        <x-field label="Pay by" name="due_date" required><x-form.input type="date" id="due_date" name="due_date" value="{{ old('due_date', today()->addDays(30)->toDateString()) }}" required /></x-field>
+        @if($branches->isNotEmpty())<div class="sm:col-span-2"><x-field label="Branch" name="branch_id"><x-form.select id="branch_id" name="branch_id"><option value="">Head office</option>@foreach($branches as $branch)<option value="{{ $branch->id }}" @selected(old('branch_id') == $branch->id)>{{ $branch->name }}</option>@endforeach</x-form.select></x-field></div>@endif
+    </x-cost-form>
 </x-modal>
 
-<x-modal id="payBill" icon="ph-hand-coins" title="Pay bill">
-    <form method="POST" class="space-y-4">
-        @csrf
-        <p class="text-sm font-medium" data-name></p>
-        <div class="grid sm:grid-cols-2 gap-4">
-            <x-field label="Amount (TZS)" name="pay_amount" required><x-form.input type="number" id="pay_amount" name="amount" min="1" step="0.01" required /></x-field>
-            <x-field label="Date" name="paid_on" required><x-form.input type="date" id="paid_on" name="paid_on" max="{{ today()->toDateString() }}" value="{{ today()->toDateString() }}" required /></x-field>
-            <x-field label="Paid from" name="payment_method" required><x-form.select id="payment_method" name="payment_method">@foreach(['Bank', 'Mobile_Money', 'Cash'] as $method)<option value="{{ $method }}">{{ str_replace('_', ' ', $method) }}</option>@endforeach</x-form.select></x-field>
-            <x-field label="Receipt number" name="reference_no"><x-form.input id="reference_no" name="reference_no" maxlength="100" /></x-field>
-        </div>
-        <div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('payBill')">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">Record payment</button></div>
-    </form>
-</x-modal>
-
-<x-modal id="reverseBill" icon="ph-arrow-counter-clockwise" title="Reverse bill" subtitle="A correcting journal is posted with today's date">
-    <form method="POST" class="space-y-4">
-        @csrf
-        <p class="text-sm font-medium" data-name></p>
-        <x-field label="Reason" name="reason" required><x-form.textarea id="reason" name="reason" rows="2" required></x-form.textarea></x-field>
-        <div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('reverseBill')">Cancel</button><button type="submit" class="kade-btn kade-btn-danger">Reverse</button></div>
-    </form>
-</x-modal>
+@include('accounting._pay_bill')
 @push('scripts')
 <script>
-    function billForm(id, url, name, left) {
-        const form = document.querySelector('#' + id + ' form');
-        form.action = url;
-        form.querySelector('[data-name]').textContent = name;
-        if (left) { form.amount.value = left; form.amount.max = left; }
-        openModal(id);
-    }
     @if($errors->any() && old('supplier')) openModal('addBill'); @endif
 </script>
 @endpush

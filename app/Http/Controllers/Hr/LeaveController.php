@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\PayrollEmployee;
 use App\Models\PayrollLeave;
 use App\Services\Alerts;
+use App\Services\Payroll;
 use App\Services\StaffRequests;
 use App\Support\LeaveRules;
 use App\Support\Tenant;
@@ -36,7 +37,7 @@ class LeaveController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $request->validate(['employee_id' => ['required', Tenant::exists('payroll_employees')], ...StaffRequests::leaveRules()]);
+        $data = $request->validate(['employee_id' => ['required', Tenant::exists('payroll_employees')], ...StaffRequests::leaveRules(), 'is_granted' => ['nullable', 'boolean']]);
         $leave = $this->requests->leave(PayrollEmployee::with('leaves')->findOrFail($data['employee_id']), $data);
 
         return back()->with('success', "Leave of {$leave->total_days} days recorded. It waits for approval.");
@@ -69,6 +70,9 @@ class LeaveController extends Controller
         AuditLog::record($approve ? 'APPROVE' : 'REJECT', $leave, $employee->emp_no, "{$leave->leave_type} leave of {$leave->total_days} days for {$employee->full_name}");
         $this->alerts->staffRequestDecided($employee, "{$leave->total_days} days of ".strtolower($leave->leave_type).' leave', $approve);
 
-        return back()->with('success', 'Leave '.($approve ? 'approved' : 'rejected')." for {$employee->full_name}.");
+        // Full pay stays full pay; only leave that costs something is too late for a month already approved.
+        $late = $approve && ($leave->leave_type === 'Sick' || ! (LeaveRules::TYPES[$leave->leave_type]['paid'] ?? true)) ? app(Payroll::class)->closedMonths($employee->id, $leave->leave_from, $leave->leave_to) : [];
+
+        return back()->with('success', 'Leave '.($approve ? 'approved' : 'rejected')." for {$employee->full_name}.".($late ? ' The salary of '.implode(', ', $late).' is already approved and does not change. Take its approval back, or take the days from the next salary.' : ''));
     }
 }

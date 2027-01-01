@@ -9,6 +9,7 @@ use App\Models\Coa;
 use App\Models\JournalEntry;
 use App\Models\JournalEntryLine;
 use App\Models\JournalRule;
+use App\Services\ControlAccounts;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -53,11 +54,12 @@ class JournalRuleController extends Controller
     }
 
     /** Writes a draft, which is posted the same way as any other journal. */
-    public function write(Request $request, JournalRule $rule): RedirectResponse
+    public function write(Request $request, JournalRule $rule, ControlAccounts $control): RedirectResponse
     {
         abort_unless($rule->is_active, 403, 'This rule is switched off.');
+        $control->ensureFree(Tenant::require(), [...$request->only('debit_id', 'credit_id')]);
         $data = $request->validate([
-            'entry_date' => ['required', 'date_format:Y-m-d'],
+            'entry_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'amount' => ['required', 'numeric', 'min:0.01'],
             'debit_id' => ['required', Rule::in($rule->debit_accounts)],
             'credit_id' => ['required', 'different:debit_id', Rule::in($rule->credit_accounts)],
@@ -67,12 +69,13 @@ class JournalRuleController extends Controller
 
         $journal = DB::transaction(function () use ($rule, $data, $request): JournalEntry {
             $journal = JournalEntry::create([
-                'journal_no' => 'JE-'.date('Y').'-'.str_pad((string) ((JournalEntry::withoutGlobalScopes()->max('id') ?? 0) + 1), 5, '0', STR_PAD_LEFT),
                 'entry_date' => $data['entry_date'], 'description' => $data['note'] ?? $rule->name, 'status' => 'Draft', 'branch_id' => $data['branch_id'] ?? null, 'created_by' => $request->user()->id,
             ]);
             $amount = round((float) $data['amount'], 2);
             JournalEntryLine::create(['journal_id' => $journal->id, 'coa_id' => $data['debit_id'], 'debit' => $amount, 'credit' => 0, 'memo' => $rule->name]);
             JournalEntryLine::create(['journal_id' => $journal->id, 'coa_id' => $data['credit_id'], 'debit' => 0, 'credit' => $amount, 'memo' => $rule->name]);
+
+            AuditLog::record('CREATE', $journal, $journal->journal_no, 'Journal written with the rule '.$rule->name.', TZS '.number_format($amount, 2));
 
             return $journal;
         });

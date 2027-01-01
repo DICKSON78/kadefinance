@@ -6,13 +6,18 @@ use App\Models\AuditLog;
 use App\Models\Client;
 use App\Models\Collateral;
 use App\Models\Document;
+use App\Models\Expense;
 use App\Models\Guarantor;
 use App\Models\Insurance\Claim;
 use App\Models\Insurance\Customer;
 use App\Models\Insurance\Policy;
+use App\Models\JobApplicant;
 use App\Models\Loan;
 use App\Models\PayrollEmployee;
 use App\Models\SavingsAccount;
+use App\Models\StaffClaim;
+use App\Models\SupplierBill;
+use App\Models\Vendor;
 use App\Support\Pictures;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -36,6 +41,11 @@ class DocumentController extends Controller
             'insured' => Customer::findOrFail($id),
             'policy' => Policy::findOrFail($id),
             'claim' => Claim::findOrFail($id),
+            'expense' => Expense::findOrFail($id),
+            'bill' => SupplierBill::findOrFail($id),
+            'supplier' => Vendor::findOrFail($id),
+            'staff-claim' => StaffClaim::findOrFail($id),
+            'applicant' => JobApplicant::findOrFail($id),
         };
         Gate::authorize($this->ability($owner));
 
@@ -119,6 +129,12 @@ class DocumentController extends Controller
         if ($owner instanceof Customer || $owner instanceof Policy || $owner instanceof Claim) {
             Gate::authorize('ins.view');
         }
+        if ($owner instanceof Expense || $owner instanceof SupplierBill || $owner instanceof Vendor) {
+            Gate::authorize('accounting.manage');
+        }
+        if (($owner instanceof StaffClaim && $owner->employee?->user_id !== $request->user()->id) || $owner instanceof JobApplicant) {
+            Gate::authorize('hr.manage');
+        }
         abort_unless(Storage::disk('local')->exists($document->path), 404);
     }
 
@@ -165,7 +181,7 @@ class DocumentController extends Controller
         return back()->with('success', 'Document deleted.');
     }
 
-    private function ability(Loan|Client|SavingsAccount|Guarantor|Collateral|PayrollEmployee|Customer|Policy|Claim $owner): string
+    private function ability(Loan|Client|SavingsAccount|Guarantor|Collateral|PayrollEmployee|Customer|Policy|Claim|Expense|SupplierBill|Vendor|StaffClaim|JobApplicant $owner): string
     {
         return match (true) {
             $owner instanceof Loan, $owner instanceof Collateral => 'loans.apply',
@@ -173,6 +189,7 @@ class DocumentController extends Controller
             $owner instanceof SavingsAccount => 'savings.transact',
             $owner instanceof Customer, $owner instanceof Policy => 'ins.underwrite',
             $owner instanceof Claim => 'ins.claims',
+            $owner instanceof Expense, $owner instanceof SupplierBill, $owner instanceof Vendor => 'accounting.manage',
             default => 'hr.manage',
         };
     }

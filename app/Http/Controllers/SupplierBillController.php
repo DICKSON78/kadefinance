@@ -2,15 +2,19 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\Coa;
+use App\Models\PrepaidCost;
 use App\Models\SupplierBill;
-use App\Services\JournalPoster;
+use App\Models\SupplierPayment;
+use App\Models\Vendor;
+use App\Services\Budgets;
+use App\Services\ControlAccounts;
+use App\Services\Costs;
+use App\Services\Taxes;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -19,7 +23,9 @@ class SupplierBillController extends Controller
 {
     private const FILTERS = ['unpaid' => 'Unpaid', 'late' => 'Past due', 'paid' => 'Paid', 'all' => 'All'];
 
-    public function index(Request $request): View
+    public function __construct(private readonly Costs $costs, private readonly Taxes $taxes) {}
+
+    public function index(Request $request, ControlAccounts $control): View
     {
         $show = array_key_exists($request->query('show', 'unpaid'), self::FILTERS) ? $request->query('show', 'unpaid') : 'unpaid';
         $unpaid = SupplierBill::unpaid()->get();
@@ -39,13 +45,13 @@ class SupplierBillController extends Controller
             'late' => $unpaid->filter(fn (SupplierBill $bill) => $bill->daysLate() > 0)->sum(fn (SupplierBill $bill) => $bill->left()),
             'soon' => $unpaid->filter(fn (SupplierBill $bill) => $bill->due_date->betweenIncluded(today(), today()->addDays(7)))->sum(fn (SupplierBill $bill) => $bill->left()),
             'ages' => collect($ages)->map(fn (array $range) => $unpaid->filter(fn (SupplierBill $bill) => $bill->daysLate() >= $range[0] && $bill->daysLate() <= $range[1])->sum(fn (SupplierBill $bill) => $bill->left()))->filter(),
-            'suppliers' => SupplierBill::distinct()->orderBy('supplier')->pluck('supplier'),
-            'accounts' => Coa::where('is_active', true)->where('type', 'Expense')->orderBy('code')->get(['id', 'name']),
+            'vendors' => Vendor::where('is_active', true)->orderBy('name')->get(['name', 'tin', 'withholding']), 'rules' => $this->taxes->rules((int) Tenant::currentId()),
+            'accounts' => Coa::where('is_active', true)->where('type', 'Expense')->when(Tenant::currentId(), fn ($query, $id) => $query->whereNotIn('id', $control->ids($id)))->orderBy('code')->get(['id', 'name']),
             'branches' => Branch::where('is_active', true)->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
-    public function store(Request $request, JournalPoster $journals): RedirectResponse
+    public function store(Request $request, Budgets $budgets): RedirectResponse
     {
         $data = $request->validate([
             'supplier' => ['required', 'string', 'max:255'],
@@ -57,60 +63,48 @@ class SupplierBillController extends Controller
             'bill_date' => ['required', 'date', 'before_or_equal:today'],
             'due_date' => ['required', 'date', 'after_or_equal:bill_date'],
             'branch_id' => ['nullable', Tenant::exists('branches')],
+            ...ExpenseController::taxFields(),
         ], ['bill_no.unique' => 'This bill of the supplier is already recorded.']);
 
-        DB::transaction(function () use ($data, $request, $journals): void {
-            $bill = SupplierBill::create([...$data, 'created_by' => $request->user()->id]);
-            $journals->post($journals->supplierBill($bill));
-            AuditLog::record('CREATE', $bill, $bill->bill_no, "Bill from {$bill->supplier}, TZS ".number_format($bill->amount));
-        });
+        $bill = $this->costs->bill((int) Tenant::require(), $data, $request->user()->id);
+        $over = $budgets->overrun($bill->institution_id, $bill->coa_id, $bill->branch_id, $bill->bill_date);
 
-        return back()->with('success', 'Bill of TZS '.number_format((float) $data['amount']).' recorded.');
+        return back()->with('success', trim('Bill of TZS '.number_format($bill->amount).' recorded. '.$over));
     }
 
-    public function pay(Request $request, SupplierBill $bill, JournalPoster $journals): RedirectResponse
+    public function show(SupplierBill $bill): View
+    {
+        return view('accounting.bill', [
+            'bill' => $bill->load(['account', 'branch', 'vendor', 'loan', 'payments', 'documents.checker']),
+            'ahead' => PrepaidCost::where('source', 'supplier_bill')->where('source_id', $bill->id)->withSum('releases', 'amount')->first(),
+        ]);
+    }
+
+    public function pay(Request $request, SupplierBill $bill): RedirectResponse
     {
         $data = $request->validate([
             'amount' => ['required', 'numeric', 'min:1'],
             'paid_on' => ['required', 'date', 'before_or_equal:today', 'after_or_equal:'.$bill->bill_date->toDateString()],
             'payment_method' => ['required', 'in:Cash,Bank,Mobile_Money'],
             'reference_no' => ['nullable', 'string', 'max:100'],
+            'same_reference' => ['nullable', 'boolean'],
         ]);
 
-        try {
-            DB::transaction(function () use ($bill, $data, $request, $journals): void {
-                $bill = SupplierBill::whereKey($bill->id)->lockForUpdate()->firstOrFail();
-                if ($data['amount'] > $bill->left()) {
-                    throw new \DomainException('Only TZS '.number_format($bill->left()).' is still owed on this bill.');
-                }
+        $payment = $this->costs->pay($bill, $data, $request->user()->id);
 
-                $payment = $bill->payments()->create([...$data, 'institution_id' => $bill->institution_id, 'created_by' => $request->user()->id]);
-                $bill->update(['paid' => round($bill->paid + $payment->amount, 2)]);
-                $journals->post($journals->supplierPayment($payment));
-                AuditLog::record('PAY', $bill, $bill->bill_no, "Paid {$bill->supplier} TZS ".number_format($payment->amount));
-            });
-        } catch (\DomainException $problem) {
-            return back()->withErrors(['general' => $problem->getMessage()]);
-        }
-
-        return back()->with('success', 'Payment of TZS '.number_format((float) $data['amount']).' recorded.');
+        return back()->with('success', 'Payment of TZS '.number_format($payment->amount).' recorded.'.($payment->handed() < $payment->amount ? ' TZS '.number_format($payment->handed()).' goes to '.$bill->supplier.', and the rest is tax to hand over.' : ''));
     }
 
-    public function reverse(Request $request, SupplierBill $bill, JournalPoster $journals): RedirectResponse
+    public function reversePayment(Request $request, SupplierPayment $payment): RedirectResponse
     {
-        $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
+        $this->costs->reversePayment($payment, $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'], $request->user()->id);
 
-        DB::transaction(function () use ($bill, $data, $request, $journals): void {
-            $bill = SupplierBill::whereKey($bill->id)->lockForUpdate()->firstOrFail();
-            abort_if($bill->loan_id !== null, 409, 'This bill is for the goods of a loan. Take the payout of the loan back instead.');
-            abort_if($bill->reversed_at !== null || $bill->paid > 0, 409, 'A bill that was paid or already reversed cannot be reversed.');
+        return back()->with('success', 'Payment reversed. The bill is owed again.');
+    }
 
-            if ($journal = $journals->existing('supplier_bill', $bill->id)) {
-                $journals->post($journals->reversal($journal, 'supplier_bill_reversal', $bill->id, $data['reason'], $request->user()->id));
-            }
-            $bill->update(['reversed_at' => now(), 'reversal_reason' => $data['reason']]);
-            AuditLog::record('REVERSE', $bill, $bill->bill_no, "Reversed the bill of {$bill->supplier}: ".$data['reason']);
-        });
+    public function reverse(Request $request, SupplierBill $bill): RedirectResponse
+    {
+        $this->costs->reverseBill($bill, $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'], $request->user()->id);
 
         return back()->with('success', 'Bill reversed.');
     }

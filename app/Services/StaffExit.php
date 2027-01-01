@@ -27,7 +27,7 @@ class StaffExit
     /** @return array{amounts: array<string, float>, notes: array<string, string>} Suggested amounts by kind, and how each was found. */
     public function propose(PayrollEmployee $employee, CarbonImmutable $last, string $kind, string $notice, int $daysAWeek): array
     {
-        $basic = (float) $employee->basic_salary;
+        $basic = $employee->basicOn($last);
         $daily = $basic / (PayrollExtra::WEEKS * $daysAWeek);
         $started = CarbonImmutable::parse($employee->joining_date);
         $years = (int) $started->diffInYears($last->addDay());
@@ -36,9 +36,12 @@ class StaffExit
         // One day for every thirteen days of this leave year, less what was taken.
         [$cycle] = LeaveRules::cycle($employee, 'Annual', $last);
         $earned = intdiv((int) $cycle->diffInDays($last) + 1, 13);
-        $left = max(0, $earned - LeaveRules::used($employee, 'Annual', $last));
+        $left = $earned - LeaveRules::used($employee, 'Annual', $last);
         // Leave of the year before can still be taken for six months, so it is still owed.
         $before = $cycle > $started && $last < $cycle->addMonthsNoOverflow(6) ? max(0, LeaveRules::TYPES['Annual']['days'] - LeaveRules::used($employee, 'Annual', $cycle->subDay())) : 0;
+        // Days taken beyond what this year has earned came out of the year before.
+        $before = max(0, $before + min(0, $left));
+        $left = max(0, $left);
 
         return [
             'amounts' => array_map(fn (float $amount) => round($amount, 2), [

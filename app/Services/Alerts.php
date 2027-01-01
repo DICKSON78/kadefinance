@@ -19,10 +19,12 @@ use App\Models\LoanSalesCheck;
 use App\Models\LoanTransfer;
 use App\Models\PayrollEmployee;
 use App\Models\SkipRequest;
+use App\Models\StaffAppraisal;
 use App\Models\User;
 use App\Notifications\Alert;
 use App\Support\AppRegistry;
 use App\Support\Tenant;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -175,6 +177,31 @@ class Alerts
         $this->send(User::whereKey($employee->user_id)->where('is_active', true)->get(), new Alert(
             $approved ? 'Request approved' : 'Request rejected', "Your request for {$what} was ".($approved ? 'approved.' : 'rejected.'), $this->path('hr.me'), $approved ? 'ph-check-circle' : 'ph-x-circle',
         ));
+    }
+
+    /** So that nobody's salary is turned to another account without the owner knowing. */
+    public function payPlaceChanged(PayrollEmployee $employee): void
+    {
+        $this->send(User::whereKey($employee->user_id)->where('is_active', true)->get(), new Alert('Your salary goes to another place', "From now on it is paid to {$employee->payPlace()}. If you did not ask for this, tell the office today.", $this->path('hr.me'), 'ph-bank'));
+    }
+
+    public function appraisal(StaffAppraisal $appraisal, string $title, string $text): void
+    {
+        $this->send(User::whereKey($appraisal->employee?->user_id)->where('is_active', true)->get(), new Alert($title, $text, $this->path('hr.me').'#appraisals', 'ph-chart-line-up'));
+    }
+
+    /** The employee finished the own marks. */
+    public function appraisalReady(StaffAppraisal $appraisal): void
+    {
+        $reviewers = $appraisal->reviewer ? collect([$appraisal->reviewer]) : $this->staff($appraisal->institution_id, 'hr.manage');
+        $this->send($reviewers, new Alert('A review waits for you', "{$appraisal->employee->full_name}, {$appraisal->title}.", $this->path('hr.appraisals.show', $appraisal), 'ph-chart-line-up'));
+    }
+
+    /** A contract or a probation that runs out while nobody looks goes on by itself, so it is said in time. */
+    public function employmentEnds(PayrollEmployee $employee, string $what, CarbonInterface $on): void
+    {
+        $days = (int) today()->diffInDays($on);
+        $this->send($this->staff($employee->institution_id, 'hr.manage'), new Alert("{$what} ends ".($days === 0 ? 'today' : "in {$days} days"), "{$employee->full_name}, {$on->format('d M Y')}. Decide whether it goes on, and give it in writing.", $this->path('hr.staff.show', $employee), 'ph-calendar-x'));
     }
 
     /** An underwriter may not accept this risk alone. */

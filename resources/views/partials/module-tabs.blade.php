@@ -29,4 +29,5 @@
         <a href="{{ route($tab['route'], $tab['params']) }}" class="kade-chip {{ $tab['route'] === $lit ? 'active' : '' }}">{{ $tab['label'] }}</a>
     @endforeach
 </div>
+<script>(tabs => { const lit = tabs.querySelector('.active'); if (lit) { tabs.scrollLeft = lit.offsetLeft - (tabs.clientWidth - lit.offsetWidth) / 2; } })(document.currentScript.previousElementSibling);</script>
 @endif

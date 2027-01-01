@@ -23,8 +23,14 @@
             ['user_id', 'System login', 'select', $users->pluck('name', 'id')->all()],
         ]],
         ['ph-money', 'Pay', [
-            ['basic_salary', 'Basic salary (TZS a month)', 'number', ['min' => 0, 'step' => '0.01']], ['bank_name', 'Bank'], ['bank_branch', 'Bank branch'],
-            ['bank_account_no', 'Account number'], ['nssf_no', 'NSSF or pension number'], ['tin', 'TIN'],
+            ...($employee->exists ? [] : [
+                ['basic_salary', 'Basic salary (TZS a month)', 'number', ['min' => 0, 'step' => '0.01']], ['pay_method', 'Salary is paid by', 'select', \App\Support\MoneyPlaces::METHODS],
+                ['bank_name', 'Bank', 'select', array_values(\App\Support\MoneyPlaces::of('Bank'))], ['bank_branch', 'Bank branch'], ['bank_account_no', 'Account number'],
+                ['phone_network', 'Mobile money network', 'select', \App\Support\MoneyPlaces::networks()], ['phone_money_no', 'Mobile money number', 'tel'],
+            ]),
+            ['nssf_no', 'NSSF or pension number'], ['tin', 'TIN'],
+            ['is_resident', 'Lives in Tanzania', 'select', [1 => 'Yes', 0 => 'No, taxed 15% on all pay']], ['is_secondary', 'This is a second job', 'select', [0 => 'No', 1 => 'Yes, taxed 30% on all pay']],
+            ['work_days', 'Working week', 'select', [5 => 'Five days', 6 => 'Six days']],
         ]],
     ];
 @endphp
@@ -33,6 +39,7 @@
 <form method="POST" action="{{ $employee->exists ? route('hr.staff.update', $employee) : route('hr.staff.store') }}" class="space-y-4">
     @csrf
     @if($employee->exists) @method('PUT') @endif
+    @if($hired)<input type="hidden" name="applicant" value="{{ $hired->id }}">@endif
     <datalist id="departments">@foreach($departments as $department)<option value="{{ $department }}">@endforeach</datalist>
 
     <x-steps save="Save employee" :drafts="! $employee->exists" :filled="$employee->exists">
@@ -44,7 +51,7 @@
                         [$name, $label] = $field;
                         $type = $field[2] ?? 'text';
                         $extra = $field[3] ?? [];
-                        $value = old($name, $type === 'date' ? $employee->$name?->toDateString() : $employee->$name);
+                        $value = old($name, $type === 'date' ? $employee->$name?->toDateString() : (is_bool($employee->$name) ? (int) $employee->$name : $employee->$name));
                     @endphp
                     <x-field :label="$label" :name="$name" :required="$type !== 'select' && ($extra['required'] ?? false)" :error="$errors->first($name)">
                         @if($type === 'select')
@@ -63,7 +70,7 @@
                 @endif
             </div>
             @if($title === 'Employment')<p class="form-help mt-3">With a system login the employee can ask for leave, clock in and open payslips without coming to the office.</p>@endif
-            @if($title === 'Leaving')<p class="form-help mt-3">The last salary is counted up to this day. Mark the employee as left once it is paid.</p>@endif
+            @if($title === 'Pay')<p class="form-help mt-3">{{ $employee->exists ? 'The salary and where it is paid are changed on the staff file under Pay, and another person agrees.' : 'Leave the working week empty to follow the one of the institution.' }}</p>@endif
         </x-section>
     @endforeach
 

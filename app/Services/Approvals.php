@@ -35,6 +35,8 @@ class Approvals
 
     private bool $running = false;
 
+    private ?User $checker = null;
+
     public function __construct(private readonly Router $router, private readonly Signings $signings) {}
 
     /** @return array<string, array{label: string, amount?: string, for?: string}> */
@@ -57,7 +59,7 @@ class Approvals
         if ($this->running || ! $institution || ! isset(config('approvals')[$action])) {
             return false;
         }
-        if ($this->isAlwaysNeeded($request, config('approvals')[$action])) {
+        if ($this->isAlwaysNeeded($request, config('approvals')[$action], $institution)) {
             return true;
         }
         $from = self::rules($institution->id)[$action] ?? null;
@@ -71,11 +73,27 @@ class Approvals
      *
      * @param  array<string, mixed>  $action
      */
-    private function isAlwaysNeeded(Request $request, array $action): bool
+    private function isAlwaysNeeded(Request $request, array $action, Institution $institution): bool
     {
+        // Where one person does everything there is nobody to ask; what was done stays in the audit trail.
+        if (($action['always'] ?? null) === 'possible') {
+            return $request->user() !== null && $this->someoneElse($request->user(), $institution->id);
+        }
         $account = $request->route('account');
 
         return ($action['always'] ?? false) || (($action['asleep'] ?? false) && $account instanceof SavingsAccount && $account->isWatched());
+    }
+
+    /** Whether the work going on now is one a second person just agreed to. */
+    public function isRunning(): bool
+    {
+        return $this->running;
+    }
+
+    /** Who agreed to the work going on now. */
+    public function checker(): ?User
+    {
+        return $this->checker;
     }
 
     /** @return bool Whether anybody else can agree to what this person does. */
@@ -202,6 +220,7 @@ class Approvals
         $request->setRouteResolver(fn () => $route);
 
         $this->running = true;
+        $this->checker = $checker;
         Auth::setUser($held->maker);
         app()->instance('request', $request);
         try {
@@ -215,6 +234,7 @@ class Approvals
             app()->instance('request', $outer);
             Auth::setUser($checker);
             $this->running = false;
+            $this->checker = null;
         }
 
         $problem = $this->failure($response);

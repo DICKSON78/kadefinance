@@ -25,10 +25,11 @@
         <x-stat-card icon="ph-scales" label="Worth now" :value="Money::short($totals['value'])" :hint2="\App\Support\Money::share($totals['value'], $totals['cost'], 'of the cost')" />
     </div>
 
+    @include('accounting._by_themselves')
     <section class="card">
         <form method="GET" class="p-4 grid sm:grid-cols-[1fr_auto_auto] gap-3 border-b border-gray-100">
             <x-form.input name="search" icon="ph-magnifying-glass" value="{{ request('search') }}" placeholder="Name, number or serial number" aria-label="Search" />
-            <x-form.select name="status" aria-label="Status">@foreach(['In use' => 'In use', 'Disposed' => 'Sold or thrown away', 'all' => 'All'] as $value => $label)<option value="{{ $value }}" @selected($status === $value)>{{ $label }}</option>@endforeach</x-form.select>
+            <x-form.select name="status" aria-label="Status">@foreach(['In use' => 'In use', 'Disposed' => 'Sold or thrown away', 'Cancelled' => 'Registered by mistake', 'all' => 'All'] as $value => $label)<option value="{{ $value }}" @selected($status === $value)>{{ $label }}</option>@endforeach</x-form.select>
             <button type="submit" class="kade-btn kade-btn-outline"><i class="ph ph-funnel"></i> Filter</button>
         </form>
         <x-list-tools :rows="$assets" /><div class="overflow-x-auto [&_td]:whitespace-nowrap">
@@ -48,9 +49,10 @@
                                 <td><div class="flex justify-end gap-1.5">
                                     <button type="button" class="kade-icon-btn kade-icon-btn-brand" aria-label="Edit {{ $asset->name }}" @click="edit(@js(['url' => route('accounting.assets.update', $asset)] + array_map('strval', $asset->only(['id', 'asset_no', 'name', 'category', 'serial_no', 'branch_id', 'employee_id', 'location']))))"><i class="ph ph-pencil-simple"></i></button>
                                     <button type="button" class="kade-btn kade-btn-outline kade-btn-xs" @click="sell(@js(['url' => route('accounting.assets.dispose', $asset), 'name' => $asset->name, 'value' => $asset->bookValue()]))">Dispose</button>
+                                    <button type="button" class="kade-icon-btn kade-icon-btn-red" title="Registered by mistake" aria-label="Take back {{ $asset->name }}" onclick="askReason('cancelAsset', @js(route('accounting.assets.cancel', $asset)), @js($asset->name))"><i class="ph ph-arrow-counter-clockwise"></i></button>
                                 </div></td>
                             @else
-                                <td colspan="2"><span class="badge badge-gray">Out {{ $asset->disposed_on?->format('d M Y') }}</span><span class="block text-xs text-gray-600">{{ $asset->disposal_note }}, TZS {{ number_format($asset->disposal_proceeds) }}</span></td>
+                                <td colspan="2"><span class="badge badge-gray">{{ $asset->status === 'Cancelled' ? 'Taken back' : 'Out' }} {{ $asset->disposed_on?->format('d M Y') }}</span><span class="block text-xs text-gray-600">{{ $asset->disposal_note }}{{ $asset->status === 'Cancelled' ? '' : ', TZS '.number_format($asset->disposal_proceeds) }}</span></td>
                             @endif
                         </tr>
                     @empty
@@ -92,7 +94,7 @@
     <x-modal id="assetDispose" icon="ph-sign-out" title="Dispose of asset">
         <form method="POST" :action="asset.url" class="space-y-4">
             @csrf
-            <p class="text-sm"><strong x-text="asset.name"></strong> stands at TZS <span x-text="Number(asset.value ?? 0).toLocaleString()"></span>. Any difference from the price goes to gain or loss.</p>
+            <p class="text-sm"><strong x-text="asset.name"></strong> stands at TZS <span x-text="Number(asset.value ?? 0).toLocaleString()"></span>. Depreciation of the months before is posted first, and the difference from the price goes to gain or loss.</p>
             <div class="grid sm:grid-cols-2 gap-4">
                 <div><label class="form-label" for="d_date">Date <span class="req">*</span></label><x-form.input type="date" id="d_date" name="disposed_on" max="{{ today()->toDateString() }}" value="{{ today()->toDateString() }}" required /></div>
                 <div><label class="form-label" for="d_amount">Received (TZS) <span class="req">*</span></label><x-form.input type="number" id="d_amount" name="disposal_proceeds" min="0" step="0.01" value="0" required /></div>
@@ -104,6 +106,7 @@
     </x-modal>
 </div>
 
+<x-reason-form id="cancelAsset" title="Registered by mistake" subtitle="The purchase and its depreciation are taken out of the books" label="Take it back" />
 <x-modal id="depreciate" icon="ph-trend-down" title="Post depreciation">
     <form method="POST" action="{{ route('accounting.assets.depreciate') }}" class="space-y-4">
         @csrf

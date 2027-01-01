@@ -31,6 +31,18 @@ class AccountingPeriod extends Model
         }
     }
 
+    /** The day itself while its books are open, else the other one. */
+    public static function openDay(?int $institutionId, \DateTimeInterface $day, ?\DateTimeInterface $else = null): string
+    {
+        try {
+            self::assertOpen($institutionId, $day);
+        } catch (ClosedPeriodException) {
+            $day = $else ?? today();
+        }
+
+        return $day->format('Y-m-d');
+    }
+
     protected $casts = [
         'start_date' => 'date',
         'end_date' => 'date',

@@ -10,9 +10,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** A place where the institution keeps money: a bank account, a mobile money line or a cash box. Its balance is what the books say. */
 class BankAccount extends Model
 {
-    protected $fillable = ['name', 'kind', 'provider', 'account_number', 'bank_name', 'status', 'institution_id', 'branch_id', 'coa_id', 'is_main', 'created_by', 'currency'];
+    protected $fillable = ['name', 'kind', 'provider', 'account_number', 'bank_name', 'status', 'institution_id', 'branch_id', 'coa_id', 'is_main', 'created_by', 'currency', 'float_limit', 'keeper_id'];
 
-    protected $casts = ['is_main' => 'boolean'];
+    protected $casts = ['is_main' => 'boolean', 'float_limit' => 'float'];
+
+    /** @return BelongsTo<User, $this> Who answers for the petty cash in it. */
+    public function keeper(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'keeper_id');
+    }
 
     /** @return BelongsTo<Coa, $this> */
     public function coa(): BelongsTo

@@ -51,14 +51,15 @@ class PayrollExportTest extends TestCase
 
         $response->assertOk();
         $this->assertSame('text/csv; charset=UTF-8', $response->headers->get('Content-Type'));
-        $this->assertStringContainsString('Bank,Account No,Full Name,Net Pay (TZS)', $response->getContent());
-        $this->assertStringContainsString('NMB BANK,123456789,JANE EXPORT,1500000.00', $response->getContent());
+        $content = str_replace('"', '', $response->streamedContent());
+        $this->assertStringContainsString('Bank,Account No,Full Name,Net Pay (TZS)', $content);
+        $this->assertStringContainsString('NMB BANK,123456789,JANE EXPORT,1500000.00', $content);
     }
 
     public function test_bank_file_txt_contains_fixed_width_rows(): void
     {
         $emp = $this->employee();
-        PayrollSalary::create(['employee_id' => $emp->id, 'payroll_month' => '2026-09', 'net_pay' => 1500000, 'status' => 'Paid']);
+        PayrollSalary::create(['employee_id' => $emp->id, 'payroll_month' => '2026-09', 'net_pay' => 1500000, 'status' => 'Approved']);
 
         $response = $this->get(route('payroll.bank_file', ['month' => '2026-09', 'format' => 'txt']));
 

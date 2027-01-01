@@ -2,11 +2,13 @@
 
 use App\Models\MailFile;
 use App\Models\PayrollEmployee;
+use App\Services\Alerts;
 use App\Services\AuditSeals;
 use App\Services\Campaigns;
 use App\Services\GatewayPayouts;
 use App\Services\Mailbox;
 use App\Services\Mailings;
+use App\Services\Payroll;
 use App\Services\RateSource;
 use App\Services\SmsDelivery;
 use App\Services\StaffExit;
@@ -54,6 +56,9 @@ Schedule::command('portfolio:maintenance', ['--quiet'])
     ->dailyAt('01:00')
     ->timezone('Africa/Dar_es_Salaam');
 
+// Depreciation, costs paid ahead, tax in the fees, and bills that come back every month.
+Schedule::command('books:routine', ['--quiet'])->dailyAt('01:30')->timezone('Africa/Dar_es_Salaam')->withoutOverlapping(120);
+
 Schedule::command('notifications:repayment-reminders', ['--quiet'])
     ->dailyAt('07:00')
     ->timezone('Africa/Dar_es_Salaam');
@@ -88,6 +93,19 @@ Schedule::command('saas:renew', ['--quiet'])
 Schedule::command('insurance:reminders', ['--quiet'])
     ->dailyAt('08:00')
     ->timezone('Africa/Dar_es_Salaam');
+
+// A new salary agreed for a later day begins on that day.
+Schedule::call(fn () => Payroll::startNewPay())->name('staff:new-pay')->dailyAt('00:05')->timezone('Africa/Dar_es_Salaam');
+
+// Contracts and probations about to end.
+Schedule::call(function (): void {
+    foreach (['Contract' => 'contract_ends_on', 'Probation' => 'probation_ends_on'] as $what => $column) {
+        foreach ([60, 30, 14, 7, 0] as $days) {
+            PayrollEmployee::withoutGlobalScopes()->where('status', 'Active')->whereNull('exit_date')->whereDate($column, today()->addDays($days))->get()
+                ->each(fn (PayrollEmployee $employee) => app(Alerts::class)->employmentEnds($employee, $what, $employee->$column));
+        }
+    }
+})->name('staff:endings')->dailyAt('07:45')->timezone('Africa/Dar_es_Salaam');
 
 // Someone whose last day was yesterday leaves the active staff and can no longer sign in.
 Schedule::call(function (): void {

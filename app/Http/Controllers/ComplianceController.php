@@ -251,7 +251,7 @@ class ComplianceController extends Controller
         ]);
 
         LoanRepayment::with('loan.client')->whereDate('payment_date', '>=', $from)->whereDate('payment_date', '<=', $to)
-            ->whereNotIn('payment_method', [JournalPoster::FROM_SAVINGS, JournalPoster::OWN_COVER, JournalPoster::TOP_UP])->get()
+            ->whereNotIn('payment_method', [JournalPoster::FROM_SAVINGS, JournalPoster::OWN_COVER, JournalPoster::TOP_UP, JournalPoster::FROM_SALARY])->get()
             ->each(fn ($row) => $add($row->loan?->client, $row->payment_date, 'Loan repayment', $row->payment_method, (float) $row->amount, $row->payment_no));
 
         // What went to borrowers, net of fees. A payout that was undone or came back moved nothing.

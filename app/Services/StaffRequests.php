@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\LeaveRules;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -24,6 +25,7 @@ class StaffRequests
             'leave_type' => ['required', Rule::in(array_keys(LeaveRules::TYPES))],
             'leave_from' => ['required', 'date'],
             'leave_to' => ['required', 'date', 'after_or_equal:leave_from'],
+            'expected_on' => ['nullable', Rule::requiredIf(fn () => request('leave_type') === LeaveRules::UNTIL_TERM), 'date', 'after:leave_from'],
             'reason' => ['nullable', 'string', 'max:500'],
         ];
     }
@@ -48,6 +50,7 @@ class StaffRequests
             'employee_id' => $employee->id, 'leave_type' => $data['leave_type'], 'leave_from' => $data['leave_from'], 'leave_to' => $data['leave_to'],
             'total_days' => (int) CarbonImmutable::parse($data['leave_from'])->diffInDays(CarbonImmutable::parse($data['leave_to'])) + 1,
             'reason' => $data['reason'] ?? null, 'status' => 'Pending', 'created_by' => Auth::id(),
+            'expected_on' => $data['leave_type'] === LeaveRules::UNTIL_TERM ? $data['expected_on'] : null, 'is_granted' => (bool) ($data['is_granted'] ?? false),
         ]);
         $this->ensureLeaveAllowed($employee, $leave);
         $leave->save();
@@ -62,12 +65,21 @@ class StaffRequests
         $limit = LeaveRules::TYPES[$type]['days'] ?? null;
         // Requests still waiting count too, or two of them could pass the limit together.
         $left = $limit === null ? null : $limit - LeaveRules::used($employee, $type, $leave->leave_from, ['Approved', 'Pending'], $leave->id);
+        if ($type === 'Annual') {
+            // What is left of the year before counts only for the days before its last day.
+            $annual = LeaveRules::annual($employee, $leave->leave_from, ['Approved', 'Pending'], $leave->id);
+            $left = $annual['left'] + min($annual['carried'], max(0, (int) CarbonImmutable::parse($leave->leave_from)->startOfDay()->diffInDays($annual['until'], false) + 1));
+            $limit = $left > $limit ? $left : $limit;
+        }
+        $isNew = (LeaveRules::TYPES[$type]['paid'] ?? false) && ! $leave->is_granted && $employee->joining_date && $employee->joining_date->copy()->addMonthsNoOverflow(LeaveRules::MONTHS_BEFORE_LEAVE)->gt($leave->leave_from);
         $clash = $employee->leaves->whereIn('status', ['Pending', 'Approved'])->first(fn (PayrollLeave $other) => $other->id !== $leave->id
             && $other->leave_from <= $leave->leave_to && $other->leave_to >= $leave->leave_from);
 
         $problem = match (true) {
             ! LeaveRules::allows($employee, $type) => "{$type} leave does not apply to {$employee->full_name}.",
             $clash !== null => "{$employee->full_name} already has leave from {$clash->leave_from->format('d M')} to {$clash->leave_to->format('d M Y')}.",
+            $isNew => 'Paid leave is owed after '.LeaveRules::MONTHS_BEFORE_LEAVE." months of service; {$employee->full_name} started on {$employee->joining_date->format('d M Y')}. The office can still give it, or it can be unpaid leave.",
+            $type === LeaveRules::UNTIL_TERM && ($leave->expected_on === null || $leave->leave_to->gt($leave->expected_on)) => 'This leave ends at the latest on the day the birth was expected'.($leave->expected_on ? ', '.$leave->expected_on->format('d M Y') : '').'. Ordinary maternity leave is asked for on its own.',
             $left !== null && $leave->total_days > $left => "Only {$left} of {$limit} days of ".strtolower($type).' leave are left in this cycle. Ask for the rest as unpaid leave.',
             $type === 'Unpaid' && $leave->total_days > LeaveRules::UNPAID_LIMIT => 'Unpaid leave can be at most '.LeaveRules::UNPAID_LIMIT.' days at a time.',
             default => null,
@@ -88,6 +100,27 @@ class StaffRequests
         $this->alerts->staffRequest($employee, 'a salary advance of TZS '.number_format((float) $advance->amount), 'hr.advances');
 
         return $advance;
+    }
+
+    /**
+     * Nobody touches their own pay. The director may, having nobody above, and so may whoever is the only one who can do it.
+     */
+    public static function mayTouchPayOf(User $user, PayrollEmployee $employee): bool
+    {
+        return $employee->user_id !== $user->id || $user->isSuperAdmin() || in_array('director', $user->roleCodes(), true)
+            || ! User::where('institution_id', $employee->institution_id)->where('is_active', true)->whereKeyNot($user->id)->with('roles')->get()->contains(fn (User $other) => ! $other->isAuditor() && Gate::forUser($other)->allows('payroll.manage'));
+    }
+
+    public static function ensureMayTouchPayOf(User $user, PayrollEmployee $employee): void
+    {
+        if (! self::mayTouchPayOf($user, $employee)) {
+            throw new \DomainException('This is your own pay. Someone else has to do it.');
+        }
+        // Whoever agrees as the second person may not be the one who gains from it either.
+        $checker = app(Approvals::class)->checker();
+        if ($checker && $employee->user_id === $checker->id) {
+            throw new \DomainException('This is about your own pay. Someone else has to agree.');
+        }
     }
 
     /** Nobody signs off their own request, except the director, who has nobody above. */

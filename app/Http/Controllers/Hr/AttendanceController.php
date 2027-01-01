@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Hr;
 
 use App\Http\Controllers\Controller;
+use App\Models\Holiday;
 use App\Models\PayrollEmployee;
 use App\Models\PayrollLeave;
 use App\Models\StaffAttendance;
+use App\Services\Payroll;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,6 +30,7 @@ class AttendanceController extends Controller
 
         return view('hr.attendance', [
             'day' => $day,
+            'holiday' => Holiday::whereNull('branch_id')->whereDate('starts_on', '<=', $date)->whereDate('ends_on', '>=', $date)->first(),
             'employees' => $employees,
             'entries' => StaffAttendance::whereDate('day', $date)->get()->keyBy('employee_id'),
             'away' => PayrollLeave::where('status', 'Approved')->whereDate('leave_from', '<=', $date)->whereDate('leave_to', '>=', $date)->get()->keyBy('employee_id'),
@@ -73,6 +76,10 @@ class AttendanceController extends Controller
             }
         });
 
-        return back()->with('success', 'Attendance saved.');
+        $day = CarbonImmutable::parse($data['day']);
+        $late = collect($data['staff'])->filter(fn (array $entry) => ($entry['status'] ?? null) === 'Absent')->keys()
+            ->filter(fn (int $id) => $employees->has($id) && app(Payroll::class)->closedMonths($id, $day, $day) !== [])->map(fn (int $id) => $employees[$id]->full_name);
+
+        return back()->with('success', 'Attendance saved.'.($late->isNotEmpty() ? " The {$day->format('F')} salary of {$late->implode(', ')} is already approved, so the absence does not change it." : ''));
     }
 }

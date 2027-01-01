@@ -165,9 +165,13 @@ class OfficeData
     private function journals(array $rows, User $user): callable
     {
         $accounts = Coa::where('is_active', true)->pluck('id', 'code');
+        $kept = collect(app(ControlAccounts::class)->ids((int) $user->institution_id))->flip();
         foreach ($rows as $line => $row) {
             if ($row['account_code'] && ! $accounts->has($row['account_code'])) {
                 $this->problems[$line][] = "There is no account {$row['account_code']}.";
+            }
+            if ($row['account_code'] && $accounts->has($row['account_code']) && $kept->has($accounts[$row['account_code']])) {
+                $this->problems[$line][] = "Account {$row['account_code']} follows its own records, such as loans or savings, so no journal goes on it.";
             }
             if (((float) $row['debit'] > 0) === ((float) $row['credit'] > 0)) {
                 $this->problems[$line][] = 'Write either a debit or a credit.';
@@ -186,7 +190,7 @@ class OfficeData
 
         return function () use ($entries, $accounts, $user): void {
             foreach ($entries as $reference => $lines) {
-                $entry = JournalEntry::create(['journal_no' => 'JE-'.date('Y').'-'.str_pad((string) ((JournalEntry::withoutGlobalScopes()->max('id') ?? 0) + 1), 5, '0', STR_PAD_LEFT), 'entry_date' => $lines->first()['date'], 'description' => $reference.': '.$lines->first()['description'], 'status' => 'Draft', 'created_by' => $user->id, 'institution_id' => Tenant::currentId()]);
+                $entry = JournalEntry::create(['entry_date' => $lines->first()['date'], 'description' => $reference.': '.$lines->first()['description'], 'status' => 'Draft', 'created_by' => $user->id, 'institution_id' => Tenant::currentId()]);
                 $entry->lines()->createMany($lines->map(fn (array $row) => ['coa_id' => $accounts[$row['account_code']], 'debit' => (float) $row['debit'], 'credit' => (float) $row['credit'], 'memo' => $row['description']])->all());
             }
         };

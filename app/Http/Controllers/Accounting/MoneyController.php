@@ -10,6 +10,7 @@ use App\Models\BankStatementLine;
 use App\Models\Branch;
 use App\Models\InstitutionSetting;
 use App\Models\MoneyMove;
+use App\Models\User;
 use App\Services\Currencies;
 use App\Services\MoneyAccounts;
 use App\Services\MoneyTrail;
@@ -64,6 +65,7 @@ class MoneyController extends Controller
             'moves' => MoneyMove::with(['from', 'to', 'creator'])->latest('id')->listing(),
             'branches' => Branch::orderBy('name')->get(['id', 'name']),
             'checked' => $this->lastChecked(),
+            'staff' => User::where('institution_id', $this->institution())->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'mustBeThere' => MoneyAccounts::mustBeThere($this->institution()),
         ]);
     }
@@ -158,6 +160,34 @@ class MoneyController extends Controller
         $this->accounts->reverse($move, $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'], $request->user());
 
         return back()->with('success', $move->move_no.' was reversed.');
+    }
+
+    /** A petty cash box: who keeps it and how much it may hold. */
+    public function petty(Request $request, BankAccount $account): RedirectResponse
+    {
+        abort_unless($account->kind === 'Cash', 422);
+        $data = $request->validate(['float_limit' => ['nullable', 'numeric', 'min:1'], 'keeper_id' => ['nullable', 'required_with:float_limit', Tenant::exists('users')]], ['keeper_id.required_with' => 'Choose who answers for the money in it.']);
+        $account->update($data['float_limit'] ?? null ? $data : ['float_limit' => null, 'keeper_id' => null]);
+        AuditLog::record('UPDATE', $account, $account->coa?->code, $account->float_limit ? $account->name.' is petty cash of '.$account->keeper->name.', up to TZS '.number_format($account->float_limit) : $account->name.' is no longer petty cash');
+
+        return back()->with('success', 'Saved.');
+    }
+
+    /** Brings a petty cash box back to its limit, so what was spent since is what is put in. */
+    public function fill(Request $request, BankAccount $account): RedirectResponse
+    {
+        abort_unless($account->float_limit > 0 && $account->isOpen(), 422);
+        $data = $request->validate([
+            'from_coa_id' => ['required', Rule::notIn([$account->coa_id]), Rule::exists('bank_accounts', 'coa_id')->where('institution_id', $this->institution())->where('status', 'Active')->where('currency', Currencies::HOME)],
+            'moved_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'], 'reference' => ['nullable', 'string', 'max:100'],
+        ], [], ['from_coa_id' => 'account it leaves']);
+        $amount = round($account->float_limit - $this->accounts->balance($account->coa_id), 2);
+        if ($amount <= 0) {
+            throw new \DomainException($account->name.' is full already.');
+        }
+        $move = $this->accounts->move($this->institution(), $data + ['kind' => MoneyMove::BETWEEN, 'to_coa_id' => $account->coa_id, 'amount' => $amount, 'note' => 'Petty cash filled up', 'branch_id' => $account->branch_id], $request->user());
+
+        return back()->with('success', $account->name.' was filled up with TZS '.number_format($move->amount).'.');
     }
 
     /** Whether money may leave an account that does not have it. */

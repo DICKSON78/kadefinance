@@ -37,9 +37,9 @@
                         <td>
                             <div class="flex justify-end gap-2">
                                 @if($period->status === 'Open')
-                                    <form method="POST" action="{{ route('accounting.periods.close', $period) }}">@csrf<button type="submit" class="kade-btn kade-btn-outline kade-btn-xs" data-confirm="Close {{ $period->name }}? Nothing can be posted into it until it is reopened.">Close</button></form>
+                                    @if($next?->is($period))<button type="button" class="kade-btn kade-btn-outline kade-btn-xs" onclick="openModal('closePeriod')">Close</button>@endif
                                 @elseif($period->status === 'Closed')
-                                    <form method="POST" action="{{ route('accounting.periods.open', $period) }}">@csrf<button type="submit" class="kade-btn kade-btn-outline kade-btn-xs" data-confirm="Reopen {{ $period->name }}?">Reopen</button></form>
+                                    <button type="button" class="kade-btn kade-btn-outline kade-btn-xs" onclick="document.querySelector('#reopenPeriod form').action = @js(route('accounting.periods.open', $period)); document.getElementById('reopenPeriodName').textContent = @js($period->name); openModal('reopenPeriod')">Reopen</button>
                                     <form method="POST" action="{{ route('accounting.periods.lock', $period) }}">@csrf<button type="submit" class="kade-btn kade-btn-outline kade-btn-xs" data-confirm="Lock {{ $period->name }}? A locked period can never be reopened.">Lock</button></form>
                                 @endif
                             </div>
@@ -65,6 +65,34 @@
     <x-field label="Part of the profit for the reserve (%)" name="reserve" hint="As your rules or your regulator ask. 0 when there is none."><x-form.input type="number" id="reserve" name="reserve" min="0" max="100" step="any" value="0" /></x-field>@include('insurer._buttons', ['modal' => 'closeYear', 'label' => 'Close the year'])</form></x-modal>
 <x-modal id="reopenYear" icon="ph-lock-key-open" title="Open the year again"><form method="POST" action="" class="space-y-4">@csrf<x-field label="Reason" name="reopen_reason" required><x-form.input id="reopen_reason" name="reason" maxlength="255" required /></x-field>@include('insurer._buttons', ['modal' => 'reopenYear', 'label' => 'Open again'])</form></x-modal>
 @endif
+
+@if($next)
+@php $mustWait = collect($checklist)->contains(fn ($row) => $row['must'] && ! $row['is_done']); @endphp
+<x-modal id="closePeriod" icon="ph-lock-simple" title="Close {{ $next->name }}" subtitle="Nothing can be posted into it after that">
+    <form method="POST" action="{{ route('accounting.periods.close', $next) }}" class="space-y-4">
+        @csrf
+        <ul class="divide-y divide-[#EDF0F9]">
+            @foreach($checklist as $row)
+                <li class="flex items-start gap-3 py-2.5">
+                    <i class="ph-fill {{ $row['is_done'] ? 'ph-check-circle text-[#1B7F52]' : ($row['must'] ? 'ph-x-circle text-[#C8432B]' : 'ph-warning-circle text-[#B7791F]') }} text-xl shrink-0" aria-hidden="true"></i>
+                    <div class="min-w-0 text-sm"><p class="font-medium text-gray-900">{{ $row['what'] }}</p>@if($row['detail'])<p class="text-gray-600">{{ $row['detail'] }} @if($row['link'])<a href="{{ $row['link'] }}" class="text-[#4E5186] underline">Open</a>@endif</p>@endif</div>
+                </li>
+            @endforeach
+        </ul>
+        <p class="text-sm text-gray-600">{{ $mustWait ? 'What is marked in red has to be done first.' : 'What is marked in amber can stay open. It is then written in the audit log with your name.' }}</p>
+        <div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('closePeriod')">Cancel</button><button type="submit" class="kade-btn kade-btn-primary" @disabled($mustWait)>Close period</button></div>
+    </form>
+</x-modal>
+@endif
+
+<x-modal id="reopenPeriod" icon="ph-lock-simple-open" title="Open the period again">
+    <form method="POST" action="" class="space-y-4">
+        @csrf
+        <p class="text-sm">Entries can then be posted into <strong id="reopenPeriodName"></strong> again, and reports already given out may change.</p>
+        <x-field label="Reason" name="reopen_period_reason" required><x-form.input id="reopen_period_reason" name="reason" maxlength="255" required /></x-field>
+        <div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('reopenPeriod')">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">Open again</button></div>
+    </form>
+</x-modal>
 
 <x-modal id="periodModal" icon="ph-calendar-plus" title="New period">
     <form method="POST" action="{{ route('accounting.periods.store') }}" class="space-y-4">

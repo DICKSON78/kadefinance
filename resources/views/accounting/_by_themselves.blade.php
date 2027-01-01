@@ -1,0 +1,3 @@
+<section class="card p-5 mb-4"><form method="POST" action="{{ route('accounting.by_themselves') }}" class="flex flex-wrap items-center justify-between gap-4">@csrf<input type="hidden" name="on" value="{{ $byThemselves ? 0 : 1 }}">
+    <div><strong class="block">{{ $byThemselves ? 'The system does this when a month ends' : 'Somebody posts these by hand' }}</strong><span class="text-sm text-gray-600">Depreciation, costs paid ahead and the tax inside fees.</span></div>
+    <button class="kade-btn kade-btn-outline">{{ $byThemselves ? 'Do it by hand' : 'Let the system do it' }}</button></form></section>

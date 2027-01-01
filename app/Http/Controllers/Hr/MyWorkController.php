@@ -6,7 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\PayrollController;
 use App\Models\PayrollEmployee;
 use App\Models\PayrollSalary;
+use App\Models\StaffAppraisal;
+use App\Services\Alerts;
 use App\Services\StaffRequests;
+use App\Services\StatutoryReturns;
 use App\Support\LeaveRules;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,12 +22,14 @@ class MyWorkController extends Controller
     public function show(Request $request): View
     {
         $employee = $this->employee($request);
-        $employee?->load(['leaves', 'documents', 'branch', 'advances' => fn ($query) => $query->latest('id')]);
+        $employee?->load(['leaves', 'documents', 'branch', 'pays', 'claims.expense', 'claims.documents', 'appraisals' => fn ($query) => $query->latest('ends_on'), 'advances' => fn ($query) => $query->latest('id')]);
 
         return view('hr.me', [
             'employee' => $employee,
             'balances' => $employee ? LeaveRules::balances($employee) : [],
             'today' => $employee?->attendances()->whereDate('day', today())->first(),
+            'reviews' => StaffAppraisal::with('employee')->where('reviewer_id', $request->user()->id)->whereNull('reviewed_at')->get(),
+            'years' => $employee?->salaries()->whereIn('status', ['Approved', 'Paid'])->pluck('payroll_month')->map(fn (string $month) => substr($month, 0, 4))->unique()->sortDesc()->values() ?? collect(),
             'salaries' => $employee?->salaries()->whereIn('status', ['Approved', 'Paid'])->latest('payroll_month')->take(12)->get() ?? collect(),
         ]);
     }
@@ -73,6 +78,38 @@ class MyWorkController extends Controller
         $salary->load(['employee', 'breakdowns.payhead', 'run']);
 
         return $request->query('view') === 'pdf' ? PayrollController::payslipPdf($salary) : view('payroll.payslip', ['salary' => $salary, 'backUrl' => route('hr.me')]);
+    }
+
+    public function year(Request $request, int $year, StatutoryReturns $returns): Response
+    {
+        return PayrollController::yearPdf($this->employee($request) ?? abort(404), $year, $returns);
+    }
+
+    /** Money spent for the office, with its receipt. */
+    public function claim(Request $request, Alerts $alerts): RedirectResponse
+    {
+        $employee = $this->employee($request) ?? abort(404);
+        $claim = ClaimController::write($request, $employee);
+        $alerts->staffRequest($employee, 'TZS '.number_format($claim->amount).' spent for the office', 'hr.claims');
+
+        return back()->with('success', 'Sent. You will be told when it is paid.');
+    }
+
+    /** The employee marks the own work first, and answers the review at the end. */
+    public function appraisal(Request $request, StaffAppraisal $appraisal, Alerts $alerts): RedirectResponse
+    {
+        abort_unless($appraisal->employee_id === $this->employee($request)?->id, 404);
+        if ($appraisal->reviewed_at === null) {
+            $data = $request->validate(['marks' => ['required', 'array'], 'marks.*' => ['required', 'integer', 'between:1,5'], 'note' => ['nullable', 'string', 'max:2000']]);
+            $appraisal->update(['goals' => array_map(fn (array $goal, int $at) => [...$goal, 'self' => (int) ($data['marks'][$at] ?? abort(422, 'Give every goal a mark.'))], $appraisal->goals, array_keys($appraisal->goals)), 'self_note' => $data['note'] ?? null, 'self_at' => now()]);
+            $alerts->appraisalReady($appraisal);
+
+            return back()->with('success', 'Sent to your reviewer.');
+        }
+        abort_if($appraisal->seen_at !== null, 409, 'This review is finished.');
+        $appraisal->update(['answer' => $request->validate(['note' => ['nullable', 'string', 'max:2000']])['note'] ?? null, 'seen_at' => now()]);
+
+        return back()->with('success', 'Saved that you have seen the review.');
     }
 
     private function employee(Request $request): ?PayrollEmployee

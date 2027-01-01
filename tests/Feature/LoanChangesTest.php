@@ -385,7 +385,7 @@ class LoanChangesTest extends TestCase
         $this->assertSame(0.0, $this->accountBalance($this->institution, '1510'));
 
         $this->post(route('loans.writeoff', $loan->refresh()), ['reason' => 'Gone again'])->assertSessionHasNoErrors();
-        $this->assertSame(290000.0, $this->accountBalance($this->institution, '1510'));
+        $this->assertSame([0.0, 290000.0], [$this->accountBalance($this->institution, '1510'), $this->accountBalance($this->institution, '5500')]);
         $this->post(route('loans.repay', $loan->refresh()), ['amount' => 5000, 'payment_date' => '2026-07-01', 'payment_method' => 'Bank', 'reference' => 'CRDB-1'])->assertSessionHasNoErrors();
         $this->post(route('loans.undo_write_off', $loan), ['reason' => 'Came back'])->assertSessionHasErrors('general');
     }

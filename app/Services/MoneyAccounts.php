@@ -40,7 +40,7 @@ class MoneyAccounts
     {
         $this->ensureFirst($institutionId);
 
-        return BankAccount::where('institution_id', $institutionId)->with(['coa', 'branch'])->get()
+        return BankAccount::where('institution_id', $institutionId)->with(['coa', 'branch', 'keeper'])->get()
             ->sortBy(fn (BankAccount $account) => [$account->isOpen() ? 0 : 1, array_search($account->kind, array_keys(self::CODES), true), $account->is_main ? 0 : 1, $account->name])->values();
     }
 

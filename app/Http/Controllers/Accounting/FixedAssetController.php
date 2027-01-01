@@ -7,6 +7,8 @@ use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\FixedAsset;
 use App\Models\PayrollEmployee;
+use App\Services\AssetRegister;
+use App\Services\BooksRoutine;
 use App\Services\JournalPoster;
 use App\Support\Tenant;
 use Carbon\CarbonImmutable;
@@ -19,7 +21,7 @@ use Illuminate\View\View;
 /** The register of office property, written off month by month in equal parts. */
 class FixedAssetController extends Controller
 {
-    public function __construct(private readonly JournalPoster $journals) {}
+    public function __construct(private readonly JournalPoster $journals, private readonly AssetRegister $register) {}
 
     public function index(Request $request): View
     {
@@ -39,6 +41,7 @@ class FixedAssetController extends Controller
                 'written_off' => $inUse->sum(fn (FixedAsset $asset) => $asset->accumulated()),
                 'value' => $inUse->sum(fn (FixedAsset $asset) => $asset->bookValue()),
             ],
+            'byThemselves' => BooksRoutine::isOn((int) Tenant::currentId()),
             'due' => $inUse->sum(fn (FixedAsset $asset) => array_sum($asset->depreciationDue($thisMonth))),
             'branches' => Branch::where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'staff' => PayrollEmployee::where('status', 'Active')->orderBy('first_name')->get(['id', 'first_name', 'middle_name', 'last_name']),
@@ -67,6 +70,8 @@ class FixedAssetController extends Controller
         DB::transaction(function () use ($request, $data, $inBooks, $written): void {
             $asset = FixedAsset::create([
                 ...$data,
+                // One that was already in the books stays in the account it is in.
+                ...($inBooks ? [] : $this->register->accountsFor((int) Tenant::idForCreate(), $data['category'])),
                 'asset_no' => $data['asset_no'] ?? $this->nextNumber(),
                 'residual_value' => $data['residual_value'] ?? 0,
                 'opening_depreciation' => $written,
@@ -98,20 +103,7 @@ class FixedAssetController extends Controller
         $data = $request->validate(['month' => ['required', 'date_format:Y-m', 'before_or_equal:'.today()->format('Y-m')]]);
         $until = CarbonImmutable::createFromFormat('!Y-m', $data['month']);
 
-        $total = DB::transaction(function () use ($request, $until): float {
-            $total = 0.0;
-
-            foreach (FixedAsset::where('status', 'In use')->lockForUpdate()->get() as $asset) {
-                foreach ($asset->depreciationDue($until) as $month => $amount) {
-                    $row = $asset->depreciations()->create(['institution_id' => $asset->institution_id, 'month' => $month, 'amount' => $amount, 'created_by' => $request->user()->id]);
-                    $end = CarbonImmutable::createFromFormat('!Y-m', $month)->endOfMonth();
-                    $this->journals->post($this->journals->assetDepreciation($row, min($end, CarbonImmutable::today())->toDateString()));
-                    $total += $amount;
-                }
-            }
-
-            return $total;
-        });
+        $total = $this->register->depreciateAll((int) Tenant::require(), $until, $request->user()->id);
 
         return back()->with($total > 0 ? 'success' : 'error', $total > 0
             ? 'Depreciation of TZS '.number_format($total).' posted up to '.$until->format('F Y').'.'
@@ -127,16 +119,17 @@ class FixedAssetController extends Controller
             'disposal_note' => ['required', 'string', 'max:255'],
         ]);
 
-        DB::transaction(function () use ($request, $asset, $data): void {
-            $asset = FixedAsset::whereKey($asset->id)->lockForUpdate()->firstOrFail();
-            abort_unless($asset->status === 'In use', 409, 'This asset has already been disposed of.');
-
-            $asset->update([...$data, 'status' => 'Disposed', 'employee_id' => null]);
-            $this->journals->post($this->journals->assetDisposal($asset, $request->user()->id));
-            AuditLog::record('DISPOSE', $asset, $asset->asset_no, "Asset disposed of: {$asset->name}, {$asset->disposal_note}");
-        });
+        $this->register->dispose($asset, $data, $request->user()->id);
 
         return back()->with('success', 'Asset taken off the books.');
+    }
+
+    /** Registered by mistake: what was posted for it is taken back. */
+    public function cancel(Request $request, FixedAsset $asset): RedirectResponse
+    {
+        $this->register->cancel($asset, $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'], $request->user()->id);
+
+        return back()->with('success', 'Taken back. The purchase and its depreciation are out of the books.');
     }
 
     private function nextNumber(): string

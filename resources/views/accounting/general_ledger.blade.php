@@ -4,7 +4,7 @@
 
 @section('content')
 @php
-    $dates = array_filter(['from' => $from, 'to' => $to]);
+    $dates = array_filter(['from' => $from, 'to' => $to, 'branch' => $branch?->id]);
     // An empty side shows a dash, so the eye follows the column down.
     $figure = fn (float $amount) => new \Illuminate\Support\HtmlString(round($amount, 2) == 0 ? '<span class="nil">–</span>' : number_format($amount, 2));
     $day = fn (string $date) => \Carbon\Carbon::parse($date)->format('d M Y');
@@ -18,7 +18,7 @@
     @endif
 </x-page-head>
 
-<x-date-filter route="accounting.ledger" :from="$from" :to="$to" :keep="['coa_id']">
+<x-date-filter route="accounting.ledger" :from="$from" :to="$to" :keep="['coa_id', 'branch']">
     <div class="col-span-2 lg:w-72">
         <label class="form-label" for="coa_id">Account</label>
         <x-form.select id="coa_id" name="coa_id">
@@ -26,6 +26,7 @@
             @foreach($allAccounts as $item)<option value="{{ $item->id }}" @selected($account?->id === $item->id)>{{ $item->code }} {{ $item->name }}</option>@endforeach
         </x-form.select>
     </div>
+    @include('accounting._branch_filter')
 </x-date-filter>
 
 <x-statement :title="$account?->name ?? 'General Ledger'" :period="$account ? 'Account '.$account->code.', '.$label : $label">

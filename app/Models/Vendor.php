@@ -5,13 +5,20 @@ namespace App\Models;
 use App\Support\MoneyPlaces;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
-/** A shop or dealer that we pay for the goods a borrower takes. */
+/** Somebody we pay: a supplier of the office, or a shop that sells the goods a borrower takes. */
 class Vendor extends Model
 {
     protected $guarded = ['id'];
 
-    protected $casts = ['is_active' => 'boolean'];
+    protected $casts = ['is_active' => 'boolean', 'for_loans' => 'boolean'];
+
+    /** @return MorphMany<Document, $this> */
+    public function documents(): MorphMany
+    {
+        return $this->morphMany(Document::class, 'documentable')->latest('id');
+    }
 
     /** @return HasMany<Loan, $this> */
     public function loans(): HasMany

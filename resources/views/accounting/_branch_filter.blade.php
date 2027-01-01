@@ -1,0 +1,1 @@
+<div><label class="form-label" for="branch">Branch</label><x-form.select id="branch" name="branch"><option value="">All</option>@foreach($branches as $item)<option value="{{ $item->id }}" @selected($branch?->is($item))>{{ $item->name }}</option>@endforeach</x-form.select></div>

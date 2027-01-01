@@ -9,7 +9,7 @@ class PayrollSalaryBreakdown extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['salary_id', 'payhead_id', 'payhead_name', 'type', 'amount', 'advance_id', 'staff_loan_id'];
+    protected $fillable = ['salary_id', 'payhead_id', 'payhead_name', 'type', 'amount', 'advance_id', 'staff_loan_id', 'loan_repayment_id'];
 
     protected $casts = ['amount' => 'decimal:2'];
 
@@ -32,10 +32,17 @@ class PayrollSalaryBreakdown extends Model
     public function dueTo(): ?string
     {
         return match (true) {
+            // A loan of our own is paid at once; nobody outside waits for it.
+            $this->staff_loan_id !== null && $this->staffLoan?->loan_id !== null => null,
             $this->staff_loan_id !== null => $this->staffLoan?->lender === StaffLoan::HESLB ? 'heslb' : 'lender',
             str_starts_with((string) $this->payhead?->category, 'stat-') => $this->payhead->category,
             default => null,
         };
+    }
+
+    public function loanRepayment()
+    {
+        return $this->belongsTo(LoanRepayment::class, 'loan_repayment_id');
     }
 
     public function payhead()

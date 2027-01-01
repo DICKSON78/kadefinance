@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\Coa;
+use App\Models\Institution;
 use App\Models\InstitutionSetting;
 use App\Models\JournalEntry;
 use App\Models\JournalEntryLine;
@@ -11,6 +12,7 @@ use App\Models\Loan;
 use App\Models\LoanProvision;
 use App\Models\ProvisioningRule;
 use App\Services\CreditLoss;
+use App\Services\JournalPoster;
 use App\Services\LoanBook;
 use App\Services\LoanClasses;
 use App\Support\AppSetup;
@@ -19,6 +21,8 @@ use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -86,12 +90,12 @@ class ProvisionController extends Controller
         }
 
         $institution = Tenant::institution();
-        $expenseCoa = Coa::where('code', '5500')->first();
-        $allowanceCoa = Coa::where('code', '1510')->first();
 
         $posted = 0;
-        DB::transaction(function () use (&$posted, $result, $asOfDate, $expenseCoa, $allowanceCoa, $institution) {
+        DB::transaction(function () use (&$posted, $result, $asOfDate, $institution) {
             $posted = 0;
+            // Two people posting at once would both add the same difference.
+            Institution::whereKey($institution->id)->lockForUpdate()->first();
 
             LoanProvision::where('provision_date', $asOfDate)->update(['status' => 'Reversed']);
 
@@ -112,7 +116,7 @@ class ProvisionController extends Controller
                 $posted++;
             }
 
-            $this->adjustAllowance((float) $result['total_provision'], $asOfDate, $expenseCoa, $allowanceCoa, $institution?->id);
+            $this->adjustAllowance(collect($result['provisions'])->groupBy(fn (array $row) => (int) $row['branch_id'])->map(fn ($rows) => round($rows->sum('provision_amount'), 2)), $asOfDate, $institution->id);
 
             AuditLog::create([
                 'user_id' => Auth::id(),
@@ -175,42 +179,29 @@ class ProvisionController extends Controller
     }
 
     /**
-     * Bring the allowance account to the required total. Only the difference is an
-     * expense (or a release); booking the full total each time would count it again.
+     * Brings the allowance of each branch to the required total. Only the difference is an expense (or a release);
+     * booking the full total each time would count it again.
+     *
+     * @param  Collection<int, float>  $required  By branch; 0 for loans of no branch.
      */
-    private function adjustAllowance(float $required, string $asOfDate, ?Coa $expense, ?Coa $allowance, ?int $institutionId): void
+    private function adjustAllowance(Collection $required, string $asOfDate, int $institutionId): void
     {
-        if (! $expense || ! $allowance) {
-            return;
-        }
+        $allowance = Coa::where('code', JournalPoster::LOAN_LOSS_PROVISION)->value('id');
+        $held = JournalEntryLine::withoutGlobalScopes()->toBase()->join('journal_entries', 'journal_entries.id', '=', 'journal_entry_lines.journal_id')
+            ->where('journal_entry_lines.coa_id', $allowance)->where('journal_entries.status', 'Posted')->whereDate('journal_entries.entry_date', '<=', $asOfDate)
+            ->groupBy('journal_entries.branch_id')->selectRaw('journal_entries.branch_id, SUM(credit - debit) as amount')->get()->mapWithKeys(fn ($row) => [(int) $row->branch_id => (float) $row->amount]);
+        // The provisions of later days were right for those days, so what an earlier day changes is taken back there.
+        $next = JournalEntry::where('reference_type', 'provision')->where('status', 'Posted')->whereDate('entry_date', '>', $asOfDate)->min('entry_date');
+        $journals = app(JournalPoster::class);
 
-        $held = (float) JournalEntryLine::where('coa_id', $allowance->id)
-            ->whereHas('journal', fn ($q) => $q->where('status', 'Posted')->whereDate('entry_date', '<=', $asOfDate))
-            ->sum(DB::raw('credit - debit'));
-        $change = round($required - $held, 2);
-
-        if ($change == 0) {
-            return;
-        }
-
-        $journal = JournalEntry::create([
-            'journal_no' => 'JE-'.date('Y').'-'.str_pad((JournalEntry::withoutGlobalScopes()->max('id') ?? 0) + 1, 5, '0', STR_PAD_LEFT),
-            'entry_date' => $asOfDate,
-            'description' => 'Loan loss provision adjusted to TZS '.number_format($required, 2),
-            'reference_type' => 'provision',
-            'status' => 'Posted',
-            'institution_id' => $institutionId,
-            'created_by' => Auth::id(),
-        ]);
-
-        foreach ([[$expense, $change, 'Provision expense'], [$allowance, -$change, 'Provision allowance']] as [$coa, $amount, $memo]) {
-            JournalEntryLine::create([
-                'journal_id' => $journal->id,
-                'coa_id' => $coa->id,
-                'debit' => max(0, $amount),
-                'credit' => max(0, -$amount),
-                'memo' => $memo,
-            ]);
+        foreach ($required->keys()->merge($held->keys())->unique() as $branch) {
+            $change = round(($required[$branch] ?? 0) - ($held[$branch] ?? 0), 2);
+            $text = 'Loan loss provision adjusted to TZS '.number_format($required[$branch] ?? 0, 2);
+            $journals->post($journals->provision($institutionId, $branch ?: null, $change, $asOfDate, $text, Auth::id()), again: true);
+            if ($next && $change != 0) {
+                $day = Carbon::parse($next)->toDateString();
+                $journals->post($journals->provision($institutionId, $branch ?: null, -$change, $day, 'Provision of '.$asOfDate.' ends where the one of this day begins', Auth::id()), again: true);
+            }
         }
     }
 

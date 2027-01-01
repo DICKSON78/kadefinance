@@ -9,6 +9,7 @@ use App\Models\BankStatementLine;
 use App\Models\Coa;
 use App\Models\JournalEntryLine;
 use App\Services\BankMatching;
+use App\Services\ControlAccounts;
 use App\Services\MoneyAccounts;
 use App\Services\Reconciliations;
 use App\Support\Tenant;
@@ -137,7 +138,7 @@ class ReconciliationController extends Controller
             'coa' => $coa, 'lines' => $lines, 'books' => $books,
             'joined' => BankStatementLine::where('coa_id', $coa->id)->whereHas('matches')->with('matches.bookLine.journal')->latest('happened_on')->latest('id')->limit(30)->get(),
             'counts' => ['all' => BankStatementLine::where('coa_id', $coa->id)->count(), 'open' => $this->matching->open($coa->id)->count(), 'in' => (float) $this->matching->open($coa->id)->where('amount', '>', 0)->sum('amount'), 'out' => -(float) $this->matching->open($coa->id)->where('amount', '<', 0)->sum('amount')],
-            'others' => Coa::where('is_active', true)->whereNotIn('id', $this->money->coaIds($coa->institution_id))->orderBy('code')->get(['id', 'code', 'name', 'type']),
+            'others' => Coa::where('is_active', true)->whereNotIn('id', [...$this->money->coaIds($coa->institution_id), ...app(ControlAccounts::class)->ids($coa->institution_id)])->orderBy('code')->get(['id', 'code', 'name', 'type']),
         ]);
     }
 
@@ -154,6 +155,7 @@ class ReconciliationController extends Controller
         if (in_array((int) $data['coa_id'], $this->money->coaIds($line->institution_id), true)) {
             throw new \DomainException('For money between two own accounts, use Move at Money Accounts, then join it here.');
         }
+        app(ControlAccounts::class)->ensureFree((int) $line->institution_id, [$data['coa_id']]);
         $this->matching->write($line, (int) $data['coa_id'], $data['note'], $request->user());
 
         return back()->with('success', 'It is in the books and joined to the statement.');

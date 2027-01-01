@@ -3,22 +3,11 @@
 @section('title', 'Pay Structure - ' . $employee->full_name . ' - FedhaDesk')
 
 @section('content')
-<div class="page-header">
-    <div class="page-header-left">
-        <div class="page-header-icon"><i class="ph ph-gear-six"></i></div>
-        <div>
-            <h1>Pay Structure</h1>
-            <p class="subtitle">{{ $employee->full_name }} · <span class="font-mono text-xs">{{ $employee->emp_no }}</span></p>
-        </div>
-    </div>
-    <div class="page-header-right">
-        <a href="{{ route('hr.staff.show', $employee) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-left"></i> Back</a>
-    </div>
-</div>
+<x-page-head title="Allowances and deductions" :subtitle="e($employee->full_name.', '.$employee->emp_no)" :backUrl="route('hr.staff.show', $employee).'#pay'">
+    <x-slot:actions><button type="button" class="kade-btn kade-btn-primary" onclick="openModal('givePayhead')"><i class="ph ph-plus"></i> Add</button></x-slot:actions>
+</x-page-head>
 
-<div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-    <div class="card md:col-span-2">
-        <div class="card-header"><h3 class="text-lg font-semibold text-gray-900">Assigned Payheads</h3></div>
+<section class="card">
         <div class="overflow-x-auto">
             <table class="kade-table">
                 <thead>
@@ -47,40 +36,17 @@
                 </tbody>
             </table>
         </div>
-    </div>
+</section>
 
-    <div class="card">
-        <div class="card-header"><h3 class="text-lg font-semibold text-gray-900">Assign Payhead</h3></div>
-        <form method="POST" action="{{ route('payroll.pay_structure.store', $employee) }}">
-            @csrf
-            <div class="card-body space-y-4">
-                <div>
-                    <label class="form-label">Payhead *</label>
-                    <x-form.select name="payhead_id" required>
-                        <option value="">— Select payhead —</option>
-                        @foreach($payheads as $payhead)
-                        <option value="{{ $payhead->id }}">{{ $payhead->name }} ({{ $payhead->type === 'Earning' ? '+' : '−' }})</option>
-                        @endforeach
-                    </x-form.select>
-                </div>
-                <div>
-                    <label class="form-label">Amount (TZS)</label>
-                    <x-form.input type="number" step="0.01" min="0" name="amount" placeholder="0.00"/>
-                    <p class="text-xs text-gray-400 mt-1">Leave empty to use the payhead’s own amount or percentage.</p>
-                </div>
-                <div>
-                    <label class="form-label">Effective From</label>
-                    <x-form.input type="date" name="effective_from" value="{{ old('effective_from', today()->format('Y-m-d')) }}"/>
-                </div>
-                <div>
-                    <label class="form-label">Until, if it ends</label>
-                    <x-form.input type="date" name="effective_to" value="{{ old('effective_to') }}"/>
-                </div>
-            </div>
-            <div class="px-5 pb-5">
-                <button type="submit" class="kade-btn kade-btn-primary w-full"><i class="ph ph-plus"></i> Assign</button>
-            </div>
-        </form>
-    </div>
-</div>
+<x-modal id="givePayhead" icon="ph-list-plus" title="Add an allowance or a deduction">
+    <form method="POST" action="{{ route('payroll.pay_structure.store', $employee) }}" class="space-y-4">@csrf
+        <x-field label="Payhead" name="payhead_id" required><x-form.select id="payhead_id" name="payhead_id" required><option value="">Choose</option>@foreach($payheads->groupBy('type') as $type => $list)<optgroup label="{{ $type }}">@foreach($list as $payhead)<option value="{{ $payhead->id }}" @selected(old('payhead_id') == $payhead->id)>{{ $payhead->name }}</option>@endforeach</optgroup>@endforeach</x-form.select></x-field>
+        <x-field label="Amount a month (TZS)" name="amount" hint="Leave empty to use the amount or percentage of the payhead"><x-form.input type="number" id="amount" step="0.01" min="0" name="amount" value="{{ old('amount') }}" /></x-field>
+        <div class="grid sm:grid-cols-2 gap-4">
+            <x-field label="From" name="effective_from"><x-form.input type="date" id="effective_from" name="effective_from" value="{{ old('effective_from', today()->toDateString()) }}" /></x-field>
+            <x-field label="Until, if it ends" name="effective_to"><x-form.input type="date" id="effective_to" name="effective_to" value="{{ old('effective_to') }}" /></x-field>
+        </div>
+        @include('insurer._buttons', ['modal' => 'givePayhead', 'label' => 'Add'])
+    </form>
+</x-modal>
 @endsection

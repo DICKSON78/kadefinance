@@ -69,7 +69,8 @@ class LoanRestructureTest extends TestCase
         $this->restructure(['arrears_forgiven' => 50000])->assertSessionHasNoErrors();
 
         $this->assertSame(250000.0, (float) $this->loan->fresh()->outstandingPrincipal);
-        $this->assertJournal(['1510' => 50000, '1500' => -50000], 'loan_restructure');
+        // No allowance was held, so the whole loss is a cost at once.
+        $this->assertJournal(['5500' => 50000, '1500' => -50000], 'loan_restructure');
     }
 
     public function test_forgiving_the_whole_principal_is_rejected(): void

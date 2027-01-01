@@ -23,10 +23,10 @@ class VendorController extends Controller
         $bills = SupplierBill::whereNotNull('loan_id')->unpaid()->get();
 
         return view('loans.vendors', [
-            'vendors' => Vendor::withCount(['loans' => fn ($query) => $query->whereNotNull('disbursement_date')])->withSum(['loans' => fn ($query) => $query->whereNotNull('disbursement_date')], 'disbursed_amount')->orderByDesc('is_active')->orderBy('name')->listing(),
+            'vendors' => Vendor::where('for_loans', true)->withCount(['loans' => fn ($query) => $query->whereNotNull('disbursement_date')])->withSum(['loans' => fn ($query) => $query->whereNotNull('disbursement_date')], 'disbursed_amount')->orderByDesc('is_active')->orderBy('name')->listing(),
             'owed' => $bills->groupBy('vendor_id')->map(fn ($same) => $same->sum(fn (SupplierBill $bill) => $bill->left())),
             'late' => $bills->sum(fn (SupplierBill $bill) => $bill->daysLate() > 0 ? $bill->left() : 0),
-            'total' => Vendor::count(), 'active' => Vendor::where('is_active', true)->count(),
+            'total' => Vendor::where('for_loans', true)->count(), 'active' => Vendor::where('for_loans', true)->where('is_active', true)->count(),
             'given' => (float) Loan::where('gives', GoodsLoans::GOODS)->whereNotNull('disbursement_date')->sum('disbursed_amount'), 'loans' => (clone $running)->count(),
             'notDelivered' => (clone $running)->whereHas('goods', fn ($query) => $query->whereNull('delivered_on'))->with(['client', 'vendor', 'goods'])->oldest('disbursement_date')->get(),
         ]);
@@ -47,7 +47,15 @@ class VendorController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $vendor = Vendor::create($this->data($request) + ['institution_id' => Tenant::idForCreate(), 'created_by' => $request->user()->id, 'is_active' => true]);
+        // Somebody the office already buys from may sell to borrowers as well.
+        $known = Vendor::where('for_loans', false)->where('name', $request->input('name'))->first();
+        if ($known) {
+            $known->update(self::data($request, $known) + ['for_loans' => true, 'is_active' => true]);
+            AuditLog::record('UPDATE', $known, $known->name, 'A supplier of the office now also sells goods to borrowers');
+
+            return redirect()->route('loans.vendors.show', $known)->with('success', $known->name.' is added.');
+        }
+        $vendor = Vendor::create(self::data($request) + ['institution_id' => Tenant::idForCreate(), 'created_by' => $request->user()->id, 'is_active' => true]);
         AuditLog::record('CREATE', $vendor, $vendor->name, 'Sells goods to borrowers, paid at '.$vendor->placeName());
 
         return redirect()->route('loans.vendors.show', $vendor)->with('success', $vendor->name.' is added.');
@@ -57,17 +65,17 @@ class VendorController extends Controller
     public function update(Request $request, Vendor $vendor): RedirectResponse
     {
         $before = $vendor->placeName();
-        $vendor->update($this->data($request, $vendor) + ['is_active' => $request->boolean('is_active')]);
+        $vendor->update(self::data($request, $vendor) + ['is_active' => $request->boolean('is_active')]);
         AuditLog::record('UPDATE', $vendor, $vendor->name, $before === $vendor->placeName() ? 'Seller changed'.AuditLog::changes($vendor) : 'Paid at '.$vendor->placeName().', before that '.$before);
 
         return back()->with('success', 'Saved.');
     }
 
     /** @return array<string, mixed> */
-    private function data(Request $request, ?Vendor $vendor = null): array
+    public static function data(Request $request, ?Vendor $vendor = null): array
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:255', Tenant::unique('vendors')->ignore($vendor)],
+            'name' => ['required', 'string', 'max:255', Tenant::unique('vendors', 'name')->ignore($vendor)],
             'sells' => ['nullable', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:255'],

@@ -4,46 +4,37 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\Coa;
-use App\Models\Institution;
-use App\Models\JournalEntryLine;
+use App\Models\Loan;
 use App\Models\PayrollEmployee;
 use App\Models\PayrollEmployeePayhead;
 use App\Models\PayrollExtra;
 use App\Models\PayrollPayhead;
 use App\Models\PayrollRun;
 use App\Models\PayrollSalary;
-use App\Models\PayrollSalaryBreakdown;
 use App\Models\StaffLoan;
 use App\Models\StatutoryPayment;
-use App\Services\JournalPoster;
 use App\Services\Payroll;
 use App\Services\PdfPaper;
 use App\Services\Signings;
+use App\Services\StaffRequests;
+use App\Services\StatutoryReturns;
+use App\Support\Csv;
+use App\Support\MoneyPlaces;
+use App\Support\PayRules;
 use App\Support\Tenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PayrollController extends Controller
 {
-    /** Payhead category => what the payslip calls it. */
-    private const STATUTORY = [
-        'stat-paye' => 'PAYE', 'stat-nssf-emp' => 'NSSF employee', 'stat-emp-nssf' => 'NSSF employer', 'stat-emp-sdl' => 'SDL', 'stat-emp-wcf' => 'WCF', 'heslb' => 'HESLB', 'lender' => 'Other lenders',
-    ];
-
-    /** Who each contribution is paid to. */
-    private const BODIES = [
-        'tra' => ['PAYE and SDL to TRA', ['stat-paye', 'stat-emp-sdl']],
-        'nssf' => ['NSSF, both shares', ['stat-nssf-emp', 'stat-emp-nssf']],
-        'wcf' => ['WCF', ['stat-emp-wcf']],
-        'heslb' => ['HESLB loans', ['heslb']],
-        'lenders' => ['Other lenders', ['lender']],
-    ];
-
     public function index(Request $request, Payroll $payroll): View
     {
         $month = $request->input('month', PayrollSalary::query()->max('payroll_month') ?? now()->format('Y-m'));
@@ -61,6 +52,8 @@ class PayrollController extends Controller
             'papers' => Tenant::institution() ? app(Signings::class)->papers('payroll', Tenant::institution(), $month) : collect(),
             'extras' => PayrollExtra::with('employee')->where('payroll_month', $month)->latest('id')->get(),
             'employees' => $payroll->employees($month)->sortBy('first_name'),
+            'problems' => $payroll->problems($month),
+            'waiting' => $this->waiting($salaries->where('status', 'Approved')),
             'salaries' => $salaries,
             'runs' => PayrollRun::latest('id')->take(10)->get(),
             'stats' => [
@@ -74,135 +67,111 @@ class PayrollController extends Controller
     }
 
     /**
-     * Payroll bank file export for approved salaries in a given month.
-     * Produces a fixed-width bank payment file (account-information + names +
-     * net amounts) suitable for bank bulk-upload, plus a CSV companion.
+     * Where the salaries still to be paid go, and who has no place written down.
+     *
+     * @param  Collection<int, PayrollSalary>  $salaries
+     * @return array{methods: array<string, array{int, float}>, without: Collection<int, PayrollSalary>}
      */
-    public function bankFile(Request $request)
+    private function waiting(Collection $salaries): array
     {
-        $month = $request->input('month', now()->format('Y-m'));
-        $format = $request->input('format', 'csv');
+        [$ready, $without] = $salaries->partition(fn (PayrollSalary $salary) => $salary->employee?->canBePaidBy((string) $salary->employee->pay_method));
 
-        $salaries = PayrollSalary::with('employee')
-            ->where('payroll_month', $month)
-            ->whereIn('status', ['Approved', 'Paid'])
-            ->get()
-            ->filter(fn ($s) => $s->employee);
-
-        if ($salaries->isEmpty()) {
-            return back()->withErrors(['general' => 'No approved/paid salaries for '.$month.' to export.']);
-        }
-
-        $rows = $salaries->map(fn ($s) => [
-            'bank' => strtoupper(preg_replace('/[^A-Za-z0-9 ]/', '', (string) ($s->employee->bank_name ?? 'BANK'))),
-            'account_no' => (string) preg_replace('/[^0-9]/', '', (string) ($s->employee->bank_account_no ?? '')),
-            'full_name' => strtoupper($s->employee->full_name),
-            'net_pay' => number_format((float) $s->net_pay, 2, '.', ''),
-        ]);
-
-        if ($format === 'txt') {
-            $out = '';
-            foreach ($rows as $r) {
-                if ($r['account_no'] === '' || (float) $r['net_pay'] <= 0) {
-                    continue;
-                }
-                $out .= str_pad($r['account_no'], 12)
-                    .'|'.str_pad($r['full_name'], 40)
-                    .'|'.str_pad($r['net_pay'], 15)."\n";
-            }
-
-            return response($out)->withHeaders([
-                'Content-Type' => 'text/plain; charset=UTF-8',
-                'Content-Disposition' => 'attachment; filename="PayrollBankFile_'.$month.'.txt"',
-            ]);
-        }
-
-        $out = "\xEF\xBB\xBF";
-        $out .= "Bank,Account No,Full Name,Net Pay (TZS)\n";
-        foreach ($rows as $r) {
-            $out .= $this->csvCell($r['bank']).','
-                .$this->csvCell($r['account_no']).','
-                .$this->csvCell($r['full_name']).','
-                .$r['net_pay']."\n";
-        }
-
-        return response($out)->withHeaders([
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="PayrollBankFile_'.$month.'.csv"',
-        ]);
+        return ['methods' => $ready->groupBy(fn (PayrollSalary $salary) => $salary->employee->pay_method)->map(fn (Collection $rows) => [$rows->count(), (float) $rows->sum('net_pay')])->all(), 'without' => $without];
     }
 
-    protected function csvCell(string $value): string
+    /** The list a bank or a phone company pays from: salaries approved and not paid yet, each to the place written on the file of the employee. */
+    public function bankFile(Request $request): Response|StreamedResponse|RedirectResponse
     {
-        $value = str_replace(["\r", "\n"], ' ', $value);
-        if (str_contains($value, ',') || str_contains($value, '"')) {
-            $value = '"'.str_replace('"', '""', $value).'"';
+        $data = $request->validate(['month' => ['nullable', 'date_format:Y-m'], 'format' => ['nullable', 'in:csv,txt,phone']]);
+        $month = $data['month'] ?? now()->format('Y-m');
+        $format = $data['format'] ?? 'csv';
+        $method = $format === 'phone' ? 'Mobile_Money' : 'Bank';
+        $salaries = PayrollSalary::with('employee')->where('payroll_month', $month)->where('status', 'Approved')->where('net_pay', '>', 0)->get()
+            ->filter(fn (PayrollSalary $salary) => $salary->employee?->pay_method === $method && $salary->employee->canBePaidBy($method))->sortBy(fn (PayrollSalary $salary) => $salary->employee->full_name)->values();
+
+        if ($salaries->isEmpty()) {
+            return back()->withErrors(['general' => "Nobody is waiting to be paid by {$this->methodName($method)} for {$month}. A file holds only approved salaries that are not paid yet, of people whose ".($method === 'Bank' ? 'bank account' : 'mobile money number').' is written down.']);
+        }
+        $name = fn (PayrollSalary $salary): string => strtoupper($salary->employee->full_name);
+        $amount = fn (PayrollSalary $salary): string => number_format((float) $salary->net_pay, 2, '.', '');
+        $account = fn (PayrollSalary $salary): string => strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', (string) $salary->employee->bank_account_no));
+        $bank = fn (PayrollSalary $salary): string => strtoupper((string) preg_replace('/[^A-Za-z0-9 ]/', '', (string) $salary->employee->bank_name));
+        AuditLog::record('EXPORT', Tenant::institution(), $month, $salaries->count().' salaries of '.$month.' in a '.($method === 'Bank' ? 'bank' : 'mobile money').' file, TZS '.number_format((float) $salaries->sum('net_pay')));
+
+        if ($format === 'txt') {
+            return response($salaries->map(fn (PayrollSalary $salary) => str_pad($account($salary), 20).'|'.str_pad($name($salary), 40).'|'.str_pad($amount($salary), 15)."\n")->implode(''))
+                ->withHeaders(['Content-Type' => 'text/plain; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="PayrollBankFile_'.$month.'.txt"']);
         }
 
-        return $value;
+        return $method === 'Mobile_Money'
+            ? Csv::download("PayrollPhoneFile_{$month}.csv", collect([['Network', 'Phone', 'Full Name', 'Net Pay (TZS)', 'Reference']])->concat($salaries->map(fn (PayrollSalary $salary) => [MoneyPlaces::name('Mobile_Money', $salary->employee->phone_network), MoneyPlaces::phone($salary->employee->phone_money_no), $name($salary), $amount($salary), 'SAL-'.$salary->id])))
+            : Csv::download("PayrollBankFile_{$month}.csv", collect([['Bank', 'Account No', 'Full Name', 'Net Pay (TZS)', 'Branch', 'Reference']])->concat($salaries->map(fn (PayrollSalary $salary) => [$bank($salary), $account($salary), $name($salary), $amount($salary), $salary->employee->bank_branch, 'SAL-'.$salary->id])));
+    }
+
+    private function methodName(string $method): string
+    {
+        return $method === 'Mobile_Money' ? 'phone' : 'bank';
     }
 
     /** What approved salaries of a month owe the tax authority and the funds, per employee. */
-    public function statutory(Request $request): View
+    public function statutory(Request $request, StatutoryReturns $returns): View
     {
         $request->validate(['month' => ['nullable', 'date_format:Y-m']]);
         $month = $request->query('month') ?? now()->format('Y-m');
-
-        $rows = PayrollSalary::where('payroll_month', $month)->whereIn('status', ['Approved', 'Paid'])
-            ->with(['employee', 'breakdowns.payhead', 'breakdowns.staffLoan'])->get()
-            ->map(fn (PayrollSalary $salary): array => [
-                'employee' => $salary->employee,
-                'gross' => (float) $salary->gross_pay,
-                'amounts' => $salary->breakdowns->filter(fn ($item) => $item->dueTo() !== null)->groupBy(fn ($item) => $item->dueTo())->map(fn ($items) => (float) $items->sum('amount')),
-            ]);
+        $rows = $returns->salaries($month)->map(fn (PayrollSalary $salary): array => [
+            'employee' => $salary->employee, 'gross' => (float) $salary->gross_pay, 'amounts' => $returns->amounts(collect([$salary])),
+        ]);
+        $heslb = PayRules::settings(Tenant::currentId())['heslb_day'];
 
         return view('payroll.statutory', [
-            'month' => $month, 'rows' => $rows, 'columns' => self::STATUTORY,
-            'bodies' => self::BODIES, 'due' => $this->statutoryDue($month),
+            'month' => $month, 'rows' => $rows, 'columns' => StatutoryReturns::CATEGORIES, 'bodies' => StatutoryReturns::BODIES, 'due' => $returns->due($month),
+            'dueOn' => array_map(fn (string $body) => PayRules::dueOn($body, $month, $heslb), array_combine(array_keys(StatutoryReturns::BODIES), array_keys(StatutoryReturns::BODIES))),
             'payments' => StatutoryPayment::where('payroll_month', $month)->latest('paid_on')->latest('id')->get(),
         ]);
     }
 
     /** Hand over to TRA, the funds or a lender what is still due for the month. */
-    public function statutoryPay(Request $request, JournalPoster $journals): RedirectResponse
+    public function statutoryPay(Request $request, StatutoryReturns $returns): RedirectResponse
     {
         $data = $request->validate([
             'month' => ['required', 'date_format:Y-m'],
-            'body' => ['required', Rule::in(array_keys(self::BODIES))],
+            'body' => ['required', Rule::in(array_keys(StatutoryReturns::BODIES))],
             'paid_on' => ['required', 'date', 'before_or_equal:today'],
             'payment_method' => ['required', 'in:Bank,Mobile_Money,Cash'],
             'reference_no' => ['nullable', 'string', 'max:100'],
         ]);
-
-        $amount = DB::transaction(function () use ($data, $request, $journals): float {
-            // Two people paying at once must not hand over the same money twice.
-            Institution::whereKey(Tenant::currentId())->lockForUpdate()->first();
-            $amounts = array_filter(array_intersect_key($this->statutoryDue($data['month']), array_flip(self::BODIES[$data['body']][1])), fn (float $left) => $left > 0);
-            if ($amounts === []) {
-                return 0;
-            }
-
-            $payment = StatutoryPayment::create([
-                'payroll_month' => $data['month'], 'body' => $data['body'], 'amounts' => $amounts, 'amount' => round(array_sum($amounts), 2),
-                'paid_on' => $data['paid_on'], 'payment_method' => $data['payment_method'], 'reference_no' => $data['reference_no'] ?? null, 'created_by' => $request->user()->id,
-            ]);
-            $journals->post($journals->statutoryPayment($payment, PayrollPayhead::whereIn('category', array_keys($amounts))->get()->keyBy('category')));
-            AuditLog::record('PAY', $payment, $payment->reference_no, self::BODIES[$data['body']][0].' for '.$data['month'].', TZS '.number_format($payment->amount));
-
-            return $payment->amount;
-        });
+        $amount = $returns->pay(Tenant::require(), $data, $request->user()->id);
 
         return back()->with($amount ? 'success' : 'error', $amount ? 'TZS '.number_format($amount).' recorded as paid.' : 'Nothing is due for that month.');
     }
 
-    /** @return array<string, float> What the approved salaries of the month still owe, by contribution. */
-    private function statutoryDue(string $month): array
+    public function statutoryReverse(Request $request, StatutoryPayment $payment, StatutoryReturns $returns): RedirectResponse
     {
-        $owed = PayrollSalaryBreakdown::whereHas('salary', fn ($salary) => $salary->where('payroll_month', $month)->whereIn('status', ['Approved', 'Paid']))
-            ->with(['payhead', 'staffLoan'])->get()->filter(fn ($item) => $item->dueTo() !== null)->groupBy(fn ($item) => $item->dueTo())->map(fn ($items) => (float) $items->sum('amount'));
-        $paid = StatutoryPayment::where('payroll_month', $month)->get()->pluck('amounts');
+        $returns->reverse($payment, $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'], $request->user()->id);
 
-        return collect(self::STATUTORY)->map(fn ($label, string $category) => round($owed->get($category, 0) - $paid->sum(fn (array $amounts) => $amounts[$category] ?? 0), 2))->all();
+        return back()->with('success', 'Reversed. TZS '.number_format($payment->amount).' is due again.');
+    }
+
+    /** The list of employees behind one payment, ready for the return of that body. */
+    public function statutoryFile(Request $request, string $body, StatutoryReturns $returns): StreamedResponse
+    {
+        $month = $request->validate(['month' => ['required', 'date_format:Y-m']])['month'];
+
+        return Csv::download(strtoupper($body)."_{$month}.csv", $returns->file($body, $month));
+    }
+
+    /** What an employee earned and paid in tax in a year, for their own return or a bank. */
+    public function yearPaper(PayrollEmployee $employee, int $year, StatutoryReturns $returns): Response
+    {
+        return self::yearPdf($employee, $year, $returns);
+    }
+
+    public static function yearPdf(PayrollEmployee $employee, int $year, StatutoryReturns $returns): Response
+    {
+        $months = $returns->year($employee->id, $year);
+        abort_if($months->isEmpty(), 404, 'There is no approved salary in '.$year.'.');
+
+        return PdfPaper::show('payroll.year_pdf', ['employee' => $employee, 'year' => $year, 'months' => $months, 'institution' => Tenant::institution()], "Pay_{$employee->emp_no}_{$year}.pdf");
     }
 
     public function payheads()
@@ -210,6 +179,7 @@ class PayrollController extends Controller
         return view('payroll.payheads', [
             'payheads' => PayrollPayhead::with('coa')->latest('id')->get(),
             'coas' => Coa::orderBy('code')->get(),
+            'earnings' => PayrollPayhead::where('type', 'Earning')->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -232,6 +202,13 @@ class PayrollController extends Controller
         ]);
 
         $isNew = empty($request->input('id'));
+        $known = $isNew ? null : PayrollPayhead::findOrFail($request->input('id'));
+        if ($known && str_starts_with((string) $known->category, 'stat-')) {
+            // What it is to the law stays; its rate and account can be corrected.
+            $data = [...$data, 'category' => $known->category, 'type' => $known->type, 'code' => $known->code];
+        } elseif (($data['category'] ?? null) !== null && $data['category'] !== $known?->category && ! in_array($data['category'], PayrollPayhead::CATEGORIES[$data['type']], true)) {
+            throw ValidationException::withMessages(['category' => 'Choose a category from the list.']);
+        }
         // An empty box is not sent at all, so its absence is the answer.
         $data = [...$data, 'is_taxable' => $request->boolean('is_taxable'), 'is_pf_applicable' => $request->boolean('is_pf_applicable')];
 
@@ -242,24 +219,10 @@ class PayrollController extends Controller
                 'institution_id' => Tenant::currentId(),
                 'created_by' => $request->user()?->id,
             ]))
-            : tap(PayrollPayhead::findOrFail($request->input('id')))->update(array_merge($data, [
-                'is_percentage' => $request->boolean('is_percentage'),
-            ]));
+            : tap($known)->fill(array_merge($data, ['is_percentage' => $request->boolean('is_percentage')]));
+        $isNew || $payhead->save();
 
-        AuditLog::create([
-            'user_id' => $request->user()->id,
-            'username' => $request->user()->name,
-            'action' => $isNew ? 'CREATE' : 'UPDATE',
-            'entity_type' => 'PayrollPayhead',
-            'entity_id' => $payhead->id,
-            'entity_code' => $payhead->code,
-            'summary' => ($isNew ? 'Created' : 'Updated').' payhead '.$payhead->name,
-            'old_values' => $isNew ? [] : $payhead->getOriginal(),
-            'new_values' => $payhead->getAttributes(),
-            'ip_address' => $request->ip(),
-            'user_agent' => $request->header('User-Agent'),
-            'institution_id' => $payhead->institution_id,
-        ]);
+        AuditLog::record($isNew ? 'CREATE' : 'UPDATE', $payhead, $payhead->code, ($isNew ? 'Created' : 'Updated').' payhead '.$payhead->name.($isNew ? '' : AuditLog::changes($payhead)));
 
         return redirect()->route('payroll.payheads')->with('success', 'Payhead "'.$payhead->name.'" '.($isNew ? 'created.' : 'updated.'));
     }
@@ -267,6 +230,7 @@ class PayrollController extends Controller
     public function payheadsToggle(Request $request, PayrollPayhead $payhead)
     {
         $payhead->update(['status' => $payhead->status === 'Active' ? 'Inactive' : 'Active']);
+        AuditLog::record('UPDATE', $payhead, $payhead->code, 'Payhead '.$payhead->name.' switched '.($payhead->status === 'Active' ? 'on' : 'off'));
 
         return redirect()->route('payroll.payheads')
             ->with('success', 'Payhead "'.$payhead->name.'" '.($payhead->status === 'Active' ? 'activated.' : 'deactivated.'));
@@ -290,6 +254,7 @@ class PayrollController extends Controller
             'effective_to' => ['nullable', 'date', 'after_or_equal:effective_from'],
         ]);
 
+        StaffRequests::ensureMayTouchPayOf($request->user(), $employee);
         $from = CarbonImmutable::parse($data['effective_from'] ?? today());
         DB::transaction(function () use ($employee, $data, $from, $request): void {
             // The old amount goes on until the day before the new one starts.
@@ -300,6 +265,7 @@ class PayrollController extends Controller
             $same = PayrollEmployeePayhead::where('employee_id', $employee->id)->where('payhead_id', $data['payhead_id'])->whereDate('effective_from', $from)->first() ?? new PayrollEmployeePayhead;
             $same->fill(['employee_id' => $employee->id, 'payhead_id' => $data['payhead_id'], 'effective_from' => $from, 'effective_to' => $data['effective_to'] ?? null, 'amount' => $data['amount'] ?? 0, 'is_active' => true, 'created_by' => $request->user()->id])->save();
             app(Payroll::class)->refreshDrafts(null, $employee->id);
+            AuditLog::record('UPDATE', $employee, $employee->emp_no, "{$same->payhead->name} of {$employee->full_name}".($same->amount > 0 ? ', TZS '.number_format((float) $same->amount) : '').' from '.$from->format('d M Y'));
         });
 
         return redirect()->route('payroll.pay_structure', $employee)
@@ -320,6 +286,9 @@ class PayrollController extends Controller
     public function process(Request $request, Payroll $payroll): RedirectResponse
     {
         $month = $request->validate(['payroll_month' => ['required', 'date_format:Y-m']])['payroll_month'];
+        if ($month > ($last = today()->addMonthNoOverflow()->format('Y-m'))) {
+            return back()->withErrors(['general' => "{$month} is too far ahead. Salaries can be prepared up to {$last}."]);
+        }
         if ($payroll->employees($month)->isEmpty()) {
             return back()->withErrors(['general' => 'No active employees for '.$month]);
         }
@@ -348,17 +317,21 @@ class PayrollController extends Controller
             'kind' => ['required', Rule::in(array_keys(PayrollExtra::KINDS))],
             'hours' => [$byHour ? 'required' : 'exclude', 'numeric', 'min:0.25', 'max:200'],
             'amount' => [$byHour ? 'exclude' : 'required', 'numeric', 'min:1'],
-            'note' => ['nullable', 'string', 'max:255'],
-        ], [], ['employee_id' => 'employee']);
+            // Whoever pays for a loss must be told the cause in writing (Cap. 366, s. 28(2)(b)).
+            'note' => [PayrollExtra::takes((string) $request->input('kind')) ? 'required' : 'nullable', 'string', 'max:255'],
+        ], ['note.required' => 'Write the cause. The employee must be given it in writing before anything is taken.'], ['employee_id' => 'employee']);
         $employees = isset($data['employee_id']) ? collect([PayrollEmployee::findOrFail($data['employee_id'])]) : $payroll->employees($data['payroll_month']);
 
         DB::transaction(function () use ($employees, $data, $payroll, $byHour, $request): void {
             foreach ($employees as $employee) {
+                // What everybody gets alike may reach the one who writes it; its approval is still somebody else's.
+                isset($data['employee_id']) && StaffRequests::ensureMayTouchPayOf($request->user(), $employee);
+                isset(PayrollExtra::KINDS[$data['kind']]['quarter']) && $this->ensureWithinQuarter($payroll, $employee, $data);
                 $payroll->ensureOpen($employee, $data['payroll_month']);
                 PayrollExtra::ensureHoursAllowed($employee, $data['payroll_month'], $data['kind'], (float) ($data['hours'] ?? 0));
                 $extra = PayrollExtra::create([
                     ...$data, 'employee_id' => $employee->id, 'institution_id' => $employee->institution_id, 'created_by' => $request->user()->id,
-                    'amount' => $byHour ? PayrollExtra::price($employee, $data['kind'], (float) $data['hours']) : $data['amount'],
+                    'amount' => $byHour ? PayrollExtra::price($employee, $data['payroll_month'], $data['kind'], (float) $data['hours']) : $data['amount'],
                 ]);
                 AuditLog::record('CREATE', $extra, $employee->emp_no, "{$extra->kind} of TZS ".number_format((float) $extra->amount)." for {$employee->full_name}, {$extra->payroll_month}");
             }
@@ -367,13 +340,49 @@ class PayrollController extends Controller
         return redirect()->to(route('payroll.index', ['month' => $data['payroll_month']]).'#extras')->with('success', $data['kind'].' added for '.($employees->count() === 1 ? $employees->first()->full_name : $employees->count().' employees').'.');
     }
 
+    /** @param  array<string, mixed>  $data */
+    private function ensureWithinQuarter(Payroll $payroll, PayrollEmployee $employee, array $data): void
+    {
+        $most = Payroll::mostForLoss($payroll->gross($employee, $data['payroll_month']))
+            - (float) PayrollExtra::where('employee_id', $employee->id)->where('payroll_month', $data['payroll_month'])->where('kind', $data['kind'])->sum('amount');
+        if ((float) $data['amount'] > $most) {
+            throw ValidationException::withMessages(['amount' => 'At most one quarter of the pay may be taken for a loss: TZS '.number_format(max(0, $most))." from {$employee->full_name} in {$data['payroll_month']}. Take the rest in the months after."]);
+        }
+    }
+
     public function loanStore(Request $request, PayrollEmployee $employee): RedirectResponse
     {
+        if (filled($request->input('loan_no'))) {
+            return $this->ownLoanStore($request, $employee);
+        }
         $data = $request->validate(StaffLoan::rules());
         $loan = StaffLoan::create([...$data, 'employee_id' => $employee->id, 'institution_id' => $employee->institution_id, 'status' => 'Active', 'created_by' => $request->user()->id]);
         AuditLog::record('CREATE', $loan, $employee->emp_no, "{$loan->lender} loan of {$employee->full_name} is taken from the salary");
 
         return redirect()->to(route('hr.staff.show', $employee).'#pay')->with('success', $loan->lender.' loan added.');
+    }
+
+    /** The employee borrowed from this institution: each installment that falls due is kept back from the salary. */
+    private function ownLoanStore(Request $request, PayrollEmployee $employee): RedirectResponse
+    {
+        $data = $request->validate(['loan_no' => ['required', 'string', 'max:60'], 'first_month' => ['required', 'date_format:Y-m'], 'agreed' => ['accepted']], ['agreed.accepted' => 'The employee must agree in writing before anything is taken from the salary.']);
+        $loan = Loan::where('loan_no', trim($data['loan_no']))->with('client')->first();
+        $same = fn (?string $one, ?string $other): bool => filled($one) && preg_replace('/\W/', '', mb_strtolower((string) $one)) === preg_replace('/\W/', '', mb_strtolower((string) $other));
+        $problem = match (true) {
+            $loan === null => "There is no loan {$data['loan_no']}.",
+            ! in_array($loan->status, ['Disbursed', 'Active'], true) => "{$loan->loan_no} is not running.",
+            $loan->isForeign() => "{$loan->loan_no} is in another currency, so it cannot be taken from a salary in shillings.",
+            ! ($same($loan->client?->id_number, $employee->id_number) || (MoneyPlaces::phone($loan->client?->phone) !== null && MoneyPlaces::phone($loan->client->phone) === MoneyPlaces::phone($employee->phone))) => "{$loan->loan_no} belongs to {$loan->client?->full_name}. The ID number or the phone of the client must be the same as on the staff file.",
+            StaffLoan::where('loan_id', $loan->id)->where('status', 'Active')->exists() => "{$loan->loan_no} is already taken from the salary.",
+            default => null,
+        };
+        if ($problem) {
+            throw ValidationException::withMessages(['loan_no' => $problem]);
+        }
+        $own = StaffLoan::create(['lender' => $loan->loan_no, 'loan_id' => $loan->id, 'first_month' => $data['first_month'], 'employee_id' => $employee->id, 'institution_id' => $employee->institution_id, 'status' => 'Active', 'created_by' => $request->user()->id]);
+        AuditLog::record('CREATE', $own, $employee->emp_no, "Installments of {$loan->loan_no} are taken from the salary of {$employee->full_name}");
+
+        return redirect()->to(route('hr.staff.show', $employee).'#pay')->with('success', "Installments of {$loan->loan_no} are kept back from the salary as they fall due.");
     }
 
     public function salaryApprove(Request $request, PayrollSalary $salary)
@@ -384,6 +393,7 @@ class PayrollController extends Controller
         if ($salary->status !== 'Draft') {
             return back()->withErrors(['general' => 'Only draft salaries can be approved.']);
         }
+        StaffRequests::ensureMayTouchPayOf($request->user(), $salary->employee);
 
         $journal = DB::transaction(fn () => app(Payroll::class)->approve($salary, $request->user()->id));
 
@@ -399,15 +409,18 @@ class PayrollController extends Controller
         }
         $month = $request->validate(['month' => ['required', 'date_format:Y-m']])['month'];
 
-        $count = DB::transaction(function () use ($month, $request): int {
-            $drafts = PayrollSalary::where('payroll_month', $month)->where('status', 'Draft')->with('employee')->lockForUpdate()->get();
+        $own = 0;
+        $count = DB::transaction(function () use ($month, $request, &$own): int {
+            [$drafts, $mine] = PayrollSalary::where('payroll_month', $month)->where('status', 'Draft')->with('employee')->lockForUpdate()->get()
+                ->partition(fn (PayrollSalary $salary) => StaffRequests::mayTouchPayOf($request->user(), $salary->employee));
+            $own = $mine->count();
             $drafts->each(fn (PayrollSalary $salary) => app(Payroll::class)->approve($salary, $request->user()->id));
 
             return $drafts->count();
         });
 
         return redirect()->route('payroll.index', ['month' => $month])
-            ->with($count ? 'success' : 'error', $count ? $count.' salaries approved and posted to accounting.' : 'There are no draft salaries for '.$month.'.');
+            ->with($count ? 'success' : 'error', $count ? $count.' salaries approved and posted to accounting.'.($own ? ' Yours waits for somebody else.' : '') : ($own ? 'Only your own salary is left. Someone else has to approve it.' : 'There are no draft salaries for '.$month.'.'));
     }
 
     public function salaryPaid(Request $request, PayrollSalary $salary)
@@ -418,7 +431,7 @@ class PayrollController extends Controller
             return back()->withErrors(['general' => 'Only approved salaries can be paid.']);
         }
 
-        DB::transaction(fn () => $this->paySalary($salary, $data['payment_mode'] ?? 'Bank', $request->user()->id));
+        DB::transaction(fn () => app(Payroll::class)->pay($salary, $data['payment_mode'] ?? 'Bank', $request->user()->id));
 
         return redirect()->route('payroll.index', ['month' => $salary->payroll_month])
             ->with('success', 'Salary paid to '.$salary->employee->full_name.'.');
@@ -427,30 +440,46 @@ class PayrollController extends Controller
     /** Mark every approved salary of the month as paid, for example once the bank has run the bank file. */
     public function payAll(Request $request): RedirectResponse
     {
-        $data = $request->validate(['month' => ['required', 'date_format:Y-m'], 'payment_mode' => ['required', 'in:Bank,Cash,Mobile Money']]);
+        $data = $request->validate(['month' => ['required', 'date_format:Y-m'], 'payment_mode' => ['required', 'in:Bank,Cash,Mobile Money,Own']]);
 
-        $paid = DB::transaction(function () use ($data, $request) {
+        $left = 0;
+        $paid = DB::transaction(function () use ($data, $request, &$left) {
             $approved = PayrollSalary::where('payroll_month', $data['month'])->where('status', 'Approved')->with('employee')->lockForUpdate()->get();
+            if ($data['payment_mode'] === 'Own') {
+                // Each the way written on the file; whoever has no account there is left for somebody to look at.
+                [$approved, $without] = $approved->partition(fn (PayrollSalary $salary) => $salary->employee->canBePaidBy($salary->employee->pay_method));
+                $left = $without->count();
+            }
 
-            return $approved->each(fn (PayrollSalary $salary) => $this->paySalary($salary, $data['payment_mode'], $request->user()->id));
+            return $approved->each(fn (PayrollSalary $salary) => app(Payroll::class)->pay($salary, $data['payment_mode'] === 'Own' ? str_replace('_', ' ', $salary->employee->pay_method) : $data['payment_mode'], $request->user()->id));
         });
 
         return redirect()->route('payroll.index', ['month' => $data['month']])
-            ->with($paid->isEmpty() ? 'error' : 'success', $paid->isEmpty() ? 'There are no approved salaries waiting for '.$data['month'].'.' : $paid->count().' salaries paid, TZS '.number_format((float) $paid->sum('net_pay')).'.');
+            ->with($paid->isEmpty() ? 'error' : 'success', $paid->isEmpty() ? 'There are no approved salaries waiting for '.$data['month'].'.' : $paid->count().' salaries paid, TZS '.number_format((float) $paid->sum('net_pay')).'.'.($left ? " {$left} not paid: no account or phone number is written for them." : ''));
     }
 
-    private function paySalary(PayrollSalary $salary, string $mode, int $userId): void
+    public function salaryUnpay(Request $request, PayrollSalary $salary, Payroll $payroll): RedirectResponse
     {
-        $salary->update(['status' => 'Paid', 'payment_date' => today(), 'payment_mode' => $mode]);
+        $payroll->unpay($salary, $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'], $request->user()->id);
 
-        // Salaries approved before payables existed already took the money out of the bank.
-        $owes = JournalEntryLine::where('journal_id', $salary->journal_id)
-            ->whereHas('coa', fn ($query) => $query->where('code', JournalPoster::SALARIES_PAYABLE))->exists();
+        return redirect()->route('payroll.index', ['month' => $salary->payroll_month])->with('success', "Payment taken back. The salary of {$salary->employee->full_name} is owed again.");
+    }
 
-        if ($owes) {
-            $journals = app(JournalPoster::class);
-            $journals->post($journals->salaryPaid($salary, $userId));
-        }
+    public function salaryReopen(Request $request, PayrollSalary $salary, Payroll $payroll): RedirectResponse
+    {
+        $payroll->reopen($salary, $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'], $request->user()->id);
+
+        return redirect()->route('payroll.index', ['month' => $salary->payroll_month])->with('success', "The salary of {$salary->employee->full_name} is a draft again.");
+    }
+
+    /** Tax, NSSF and WCF that nobody gave this employee. */
+    public function addStatutory(Request $request, PayrollEmployee $employee, Payroll $payroll): RedirectResponse
+    {
+        $employee->addStatutoryPayheads($request->user()->id);
+        $payroll->refreshDrafts(null, $employee->id);
+        AuditLog::record('UPDATE', $employee, $employee->emp_no, "Tax and contributions are counted for {$employee->full_name}");
+
+        return back()->with('success', "Tax and contributions are now counted for {$employee->full_name}.");
     }
 
     public function salaryCancel(Request $request, PayrollSalary $salary)

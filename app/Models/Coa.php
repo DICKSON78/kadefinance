@@ -11,10 +11,10 @@ class Coa extends Model
 
     protected $fillable = [
         'code', 'name', 'type', 'normal_balance', 'parent_id', 'is_active',
-        'description', 'institution_id', 'branch_id',
+        'description', 'institution_id', 'branch_id', 'by_hand', 'section',
     ];
 
-    protected $casts = ['is_active' => 'boolean'];
+    protected $casts = ['is_active' => 'boolean', 'by_hand' => 'boolean'];
 
     public function parent()
     {

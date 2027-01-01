@@ -15,7 +15,7 @@ class FixedAsset extends Model
     protected $fillable = [
         'institution_id', 'asset_no', 'name', 'category', 'serial_no', 'cost', 'residual_value', 'opening_depreciation',
         'life_months', 'purchased_on', 'depreciates_from', 'payment_method', 'branch_id', 'employee_id', 'location',
-        'status', 'disposed_on', 'disposal_proceeds', 'disposal_method', 'disposal_note', 'created_by',
+        'status', 'disposed_on', 'disposal_proceeds', 'disposal_method', 'disposal_note', 'created_by', 'coa_id', 'accumulated_coa_id',
     ];
 
     protected $casts = [

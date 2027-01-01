@@ -156,7 +156,7 @@ class PayrollCompleteTest extends TestCase
         $extra->delete();
         $this->assertEquals(1000000, $salary->refresh()->net_pay);
 
-        $loss = $this->extra(['employee_id' => $employee->id, 'kind' => 'Deduction for overpayment or loss', 'amount' => 30000]);
+        $loss = $this->extra(['employee_id' => $employee->id, 'kind' => 'Deduction for overpayment or loss', 'amount' => 30000, 'note' => 'Lost a phone of the office']);
         $this->post(route('payroll.salary.approve', $salary))->assertSessionHasNoErrors();
         $this->assertEquals(970000, $salary->refresh()->net_pay);
         $this->assertEquals(0, JournalEntryLine::where('journal_id', $salary->journal_id)->sum('debit') - JournalEntryLine::where('journal_id', $salary->journal_id)->sum('credit'));

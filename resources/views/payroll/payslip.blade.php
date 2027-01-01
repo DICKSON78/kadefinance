@@ -13,7 +13,7 @@
 <article class="invoice max-w-4xl mx-auto">
     @include('partials.paper-head', ['title' => 'Payslip', 'number' => $month.($salary->run ? ', '.$salary->run->run_no : ''), 'pdf' => request()->fullUrlWithQuery(['view' => 'pdf'])])
     <dl class="grid grid-cols-2 sm:grid-cols-3 gap-4 px-5 sm:px-7 pb-6">
-        @foreach(['Employee' => $person->full_name, 'Number' => $person->emp_no, 'Position' => $person->designation, 'Department' => $person->department, 'Bank' => trim($person->bank_name.' '.$person->bank_account_no), 'Days worked, not paid' => $salary->present_days.', '.$salary->lop_days] as $label => $value)
+        @foreach(['Employee' => $person->full_name, 'Number' => $person->emp_no, 'Position' => $person->designation, 'Department' => $person->department, 'Paid to' => $person->payPlace(), 'Days worked, not paid' => $salary->present_days.', '.$salary->lop_days] as $label => $value)
             <div><dt>{{ $label }}</dt><dd>{{ $value ?: '—' }}</dd></div>
         @endforeach
     </dl>
@@ -31,6 +31,7 @@
             @foreach($of('Statutory') as $line)<div class="flex justify-between gap-4"><dt>{{ $line->payhead_name }}</dt><dd class="tabular-nums">{{ $n($line->amount) }}</dd></div>@endforeach
         </dl>
         <div>
+            @if($of('Benefit')->isNotEmpty())<dl class="space-y-1.5 mb-4"><p class="font-semibold text-sm">Taxed with the pay, not paid in money</p>@foreach($of('Benefit') as $line)<div class="flex justify-between gap-4"><dt>{{ $line->payhead_name }}</dt><dd class="tabular-nums">{{ $n($line->amount) }}</dd></div>@endforeach</dl>@endif
             <div class="invoice-due !mt-0"><span>Net pay</span><span class="tabular-nums">TZS {{ $n($salary->net_pay) }}</span></div>
             <p class="text-sm text-gray-600 mt-3">{{ $salary->status }}{{ $salary->payment_date ? ' on '.$salary->payment_date->format('d M Y').' by '.str_replace('_', ' ', (string) $salary->payment_mode) : '' }}</p>
         </div>

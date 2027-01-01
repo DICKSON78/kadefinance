@@ -7,6 +7,10 @@ use App\Http\Controllers\Accounting\JournalController;
 use App\Http\Controllers\Accounting\JournalRuleController;
 use App\Http\Controllers\Accounting\MoneyController;
 use App\Http\Controllers\Accounting\ReconciliationController;
+use App\Http\Controllers\Accounting\RepeatingController;
+use App\Http\Controllers\Accounting\StatementController;
+use App\Http\Controllers\Accounting\SupplierController;
+use App\Http\Controllers\Accounting\TaxController;
 use App\Http\Controllers\AccountingPeriodController;
 use App\Http\Controllers\AlertController;
 use App\Http\Controllers\ApplyController;
@@ -63,9 +67,14 @@ use App\Http\Controllers\GroupController;
 use App\Http\Controllers\GuaranteeController;
 use App\Http\Controllers\GuarantorController;
 use App\Http\Controllers\Hr\AdvanceController;
+use App\Http\Controllers\Hr\AppraisalController;
 use App\Http\Controllers\Hr\AttendanceController;
+use App\Http\Controllers\Hr\ClaimController as StaffClaimController;
+use App\Http\Controllers\Hr\JobController;
 use App\Http\Controllers\Hr\LeaveController;
 use App\Http\Controllers\Hr\MyWorkController;
+use App\Http\Controllers\Hr\PayController;
+use App\Http\Controllers\Hr\SetupController;
 use App\Http\Controllers\Hr\StaffController;
 use App\Http\Controllers\ImportController;
 use App\Http\Controllers\InstitutionController;
@@ -141,6 +150,7 @@ use App\Http\Controllers\VicobaMoneyController;
 use App\Http\Controllers\WorkingDayController;
 use App\Http\Controllers\YearClosingController;
 use App\Models\User;
+use App\Services\StatutoryReturns;
 use App\Services\WorkAccounts;
 use Illuminate\Support\Facades\Route;
 
@@ -741,19 +751,51 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::get('/accounting', AppOverviewController::class)->name('accounting.overview');
         Route::get('/accounting/coa', [CoaController::class, 'index'])->name('accounting.coa');
         Route::post('/accounting/coa', [CoaController::class, 'store'])->name('accounting.coa.store');
-        Route::put('/accounting/coa/{coa}', [CoaController::class, 'update'])->name('accounting.coa.update');
+        Route::put('/accounting/coa/{coa}', [CoaController::class, 'update'])->name('accounting.coa.update')->middleware('second');
         Route::delete('/accounting/coa/{coa}', [CoaController::class, 'destroy'])->name('accounting.coa.destroy');
 
         Route::get('/accounting/expenses', [ExpenseController::class, 'index'])->name('accounting.expenses');
         Route::post('/accounting/expenses', [ExpenseController::class, 'store'])->name('accounting.expenses.store')->middleware('second');
         Route::post('/accounting/expenses/{expense}/reverse', [ExpenseController::class, 'reverse'])->name('accounting.expenses.reverse')->middleware('second');
 
+        Route::get('/accounting/expenses/{expense}', [ExpenseController::class, 'show'])->name('accounting.expenses.show');
+        Route::controller(SupplierController::class)->prefix('accounting/suppliers')->name('accounting.suppliers')->group(function () {
+            Route::get('/', 'index');
+            Route::post('/', 'store')->name('.store');
+            Route::get('/{supplier}', 'show')->name('.show');
+            Route::put('/{supplier}', 'update')->name('.update');
+        });
+        Route::controller(RepeatingController::class)->prefix('accounting')->group(function () {
+            Route::get('/repeating', 'index')->name('accounting.repeating');
+            Route::post('/repeating', 'store')->name('accounting.repeating.store');
+            Route::post('/repeating/{entry}/toggle', 'toggle')->name('accounting.repeating.toggle');
+            Route::post('/journals/{journal}/repeat', 'fromJournal')->name('accounting.journals.repeat');
+            Route::get('/paid-ahead', 'ahead')->name('accounting.prepaid');
+            Route::post('/paid-ahead', 'release')->name('accounting.prepaid.release');
+            Route::post('/by-themselves', 'byThemselves')->name('accounting.by_themselves');
+        });
+        Route::controller(TaxController::class)->prefix('accounting')->group(function () {
+            Route::get('/taxes', 'index')->name('accounting.taxes');
+            Route::post('/taxes/rules', 'rules')->name('accounting.taxes.rules');
+            Route::post('/taxes/pay', 'pay')->name('accounting.taxes.pay')->middleware('second');
+            Route::post('/taxes/payments/{payment}/reverse', 'reverse')->name('accounting.taxes.reverse')->middleware('second');
+            Route::get('/tax-kept-back', 'withheld')->name('accounting.withheld');
+            Route::get('/tax-kept-back/{withheld}/certificate', 'certificate')->name('accounting.withheld.certificate');
+            Route::get('/income-tax', 'income')->name('accounting.income_tax');
+            Route::post('/income-tax/{year}', 'saveIncome')->whereNumber('year')->name('accounting.income_tax.save');
+            Route::post('/income-tax/{year}/charge', 'chargeIncome')->whereNumber('year')->name('accounting.income_tax.charge')->middleware('second');
+            Route::post('/income-tax/{year}/pay', 'payIncome')->whereNumber('year')->name('accounting.income_tax.pay')->middleware('second');
+        });
         Route::get('/accounting/bills', [SupplierBillController::class, 'index'])->name('accounting.bills');
-        Route::post('/accounting/bills', [SupplierBillController::class, 'store'])->name('accounting.bills.store');
+        Route::post('/accounting/bills', [SupplierBillController::class, 'store'])->name('accounting.bills.store')->middleware('second');
+        Route::get('/accounting/bills/{bill}', [SupplierBillController::class, 'show'])->name('accounting.bills.show');
+        Route::post('/accounting/bill-payments/{payment}/reverse', [SupplierBillController::class, 'reversePayment'])->name('accounting.bills.payment.reverse')->middleware('second');
         Route::post('/accounting/bills/{bill}/pay', [SupplierBillController::class, 'pay'])->name('accounting.bills.pay')->middleware('second');
-        Route::post('/accounting/bills/{bill}/reverse', [SupplierBillController::class, 'reverse'])->name('accounting.bills.reverse');
+        Route::post('/accounting/bills/{bill}/reverse', [SupplierBillController::class, 'reverse'])->name('accounting.bills.reverse')->middleware('second');
         Route::get('/accounting/budget', [BudgetController::class, 'index'])->name('accounting.budget');
         Route::post('/accounting/budget', [BudgetController::class, 'store'])->name('accounting.budget.store');
+        Route::post('/accounting/budget/rule', [BudgetController::class, 'rule'])->name('accounting.budget.rule');
+        Route::post('/accounting/budget/{coa}/months', [BudgetController::class, 'months'])->name('accounting.budget.months');
 
         Route::controller(MoneyController::class)->prefix('accounting/money')->name('accounting.money')->group(function () {
             Route::get('/', 'index');
@@ -766,6 +808,8 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
             Route::post('/between', 'between')->name('.between')->middleware('second');
             Route::post('/moves/{move}/reverse', 'reverse')->name('.reverse')->middleware('second');
             Route::post('/rule', 'rule')->name('.rule')->middleware('can:settings.manage');
+            Route::post('/accounts/{account}/petty', 'petty')->name('.petty');
+            Route::post('/accounts/{account}/fill', 'fill')->name('.fill')->middleware('second');
         });
         Route::controller(CurrencyController::class)->prefix('accounting/currencies')->name('accounting.currencies')->group(function () {
             Route::get('/', 'index');
@@ -791,11 +835,12 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::post('/accounting/journals/{journal}/post', [JournalController::class, 'post'])->name('accounting.journals.post')->middleware('second');
         Route::post('/accounting/journals/{journal}/void', [JournalController::class, 'void'])->name('accounting.journals.void')->middleware('second');
 
-        Route::get('/accounting/trial-balance', [JournalController::class, 'trialBalance'])->name('accounting.trial_balance');
-        Route::get('/accounting/income-statement', [JournalController::class, 'incomeStatement'])->name('accounting.income_statement');
-        Route::get('/accounting/balance-sheet', [JournalController::class, 'balanceSheet'])->name('accounting.balance_sheet');
+        Route::get('/accounting/trial-balance', [StatementController::class, 'trialBalance'])->name('accounting.trial_balance');
+        Route::get('/accounting/income-statement', [StatementController::class, 'incomeStatement'])->name('accounting.income_statement');
+        Route::get('/accounting/balance-sheet', [StatementController::class, 'balanceSheet'])->name('accounting.balance_sheet');
         Route::get('/accounting/ledger', [JournalController::class, 'generalLedger'])->name('accounting.ledger');
-        Route::get('/accounting/cash-flow', [JournalController::class, 'cashFlow'])->name('accounting.cash_flow');
+        Route::get('/accounting/cash-flow', [StatementController::class, 'cashFlow'])->name('accounting.cash_flow');
+        Route::get('/accounting/changes-in-equity', [StatementController::class, 'equity'])->name('accounting.equity');
         Route::controller(ReconciliationController::class)->prefix('accounting/reconciliation')->name('accounting.reconciliation.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::post('/', 'store')->name('store');
@@ -827,7 +872,7 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         // Provisions
         Route::get('/accounting/provisions', [ProvisionController::class, 'index'])->name('accounting.provisions');
         Route::post('/accounting/provisions/calculate', [ProvisionController::class, 'calculate'])->name('accounting.provisions.calculate');
-        Route::post('/accounting/provisions/post', [ProvisionController::class, 'post'])->name('accounting.provisions.post');
+        Route::post('/accounting/provisions/post', [ProvisionController::class, 'post'])->name('accounting.provisions.post')->middleware('second');
         Route::post('/accounting/provisions/method', [ProvisionController::class, 'method'])->name('accounting.provisions.method');
         Route::post('/accounting/provisions/rules', [ProvisionController::class, 'rules'])->name('accounting.provisions.rules_store');
 
@@ -858,15 +903,16 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::post('/accounting/assets', [FixedAssetController::class, 'store'])->name('accounting.assets.store');
         Route::post('/accounting/assets/depreciation', [FixedAssetController::class, 'depreciate'])->name('accounting.assets.depreciate');
         Route::put('/accounting/assets/{asset}', [FixedAssetController::class, 'update'])->name('accounting.assets.update');
-        Route::post('/accounting/assets/{asset}/dispose', [FixedAssetController::class, 'dispose'])->name('accounting.assets.dispose');
+        Route::post('/accounting/assets/{asset}/dispose', [FixedAssetController::class, 'dispose'])->name('accounting.assets.dispose')->middleware('second');
+        Route::post('/accounting/assets/{asset}/cancel', [FixedAssetController::class, 'cancel'])->name('accounting.assets.cancel')->middleware('second');
         Route::get('/accounting/periods', [AccountingPeriodController::class, 'index'])->name('accounting.periods');
         Route::post('/accounting/periods', [AccountingPeriodController::class, 'create'])->name('accounting.periods.store');
         Route::post('/accounting/periods/current', [AccountingPeriodController::class, 'current'])->name('accounting.periods.current');
         Route::post('/accounting/years', [YearClosingController::class, 'store'])->name('accounting.years.close')->middleware('second');
         Route::post('/accounting/years/{closing}/reopen', [YearClosingController::class, 'reopen'])->name('accounting.years.reopen')->middleware('second');
-        Route::post('/accounting/periods/{period}/close', [AccountingPeriodController::class, 'close'])->name('accounting.periods.close');
-        Route::post('/accounting/periods/{period}/lock', [AccountingPeriodController::class, 'lock'])->name('accounting.periods.lock');
-        Route::post('/accounting/periods/{period}/open', [AccountingPeriodController::class, 'open'])->name('accounting.periods.open');
+        Route::post('/accounting/periods/{period}/close', [AccountingPeriodController::class, 'close'])->name('accounting.periods.close')->middleware('second');
+        Route::post('/accounting/periods/{period}/lock', [AccountingPeriodController::class, 'lock'])->name('accounting.periods.lock')->middleware('second');
+        Route::post('/accounting/periods/{period}/open', [AccountingPeriodController::class, 'open'])->name('accounting.periods.open')->middleware('second');
     });
 
     // ============ Ripoti (Reports) — App: Reports ============
@@ -1251,11 +1297,18 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
     // ============ Payroll ============
     // ============ HR ============
     Route::prefix('hr')->name('hr.')->group(function () {
+        // The reviewer may be somebody who does not keep the staff files, so the controller asks.
+        Route::get('/appraisals/{appraisal}', [AppraisalController::class, 'show'])->name('appraisals.show')->whereNumber('appraisal');
+        Route::post('/appraisals/{appraisal}', [AppraisalController::class, 'review'])->name('appraisals.review')->whereNumber('appraisal');
+
         Route::middleware('can:hr.self')->group(function () {
             Route::get('/me', [MyWorkController::class, 'show'])->name('me');
             Route::post('/me/clock', [MyWorkController::class, 'clock'])->name('me.clock');
             Route::post('/me/leaves', [MyWorkController::class, 'leave'])->name('me.leave');
             Route::post('/me/advances', [MyWorkController::class, 'advance'])->name('me.advance');
+            Route::post('/me/claims', [MyWorkController::class, 'claim'])->name('me.claim');
+            Route::post('/me/appraisals/{appraisal}', [MyWorkController::class, 'appraisal'])->name('me.appraisal');
+            Route::get('/me/year/{year}', [MyWorkController::class, 'year'])->name('me.year')->whereNumber('year');
             Route::get('/me/payslips/{salary}', [MyWorkController::class, 'payslip'])->name('me.payslip');
         });
 
@@ -1274,6 +1327,28 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
             Route::get('/staff/{employee}/particulars', [StaffController::class, 'particulars'])->name('staff.particulars');
             Route::post('/staff/{employee}/records', [StaffController::class, 'record'])->name('staff.records.store');
 
+            Route::post('/staff/{employee}/pay', [PayController::class, 'pay'])->name('staff.pay')->middleware('second');
+            Route::post('/staff/{employee}/place', [PayController::class, 'place'])->name('staff.place')->middleware('second');
+            Route::post('/staff/{employee}/benefits', [PayController::class, 'benefit'])->name('staff.benefits.store');
+
+            Route::get('/claims', [StaffClaimController::class, 'index'])->name('claims');
+            Route::post('/claims', [StaffClaimController::class, 'store'])->name('claims.store');
+            Route::post('/claims/{claim}/pay', [StaffClaimController::class, 'pay'])->name('claims.pay')->middleware('second');
+            Route::post('/claims/{claim}/reject', [StaffClaimController::class, 'reject'])->name('claims.reject');
+
+            Route::get('/appraisals', [AppraisalController::class, 'index'])->name('appraisals');
+            Route::post('/appraisals', [AppraisalController::class, 'store'])->name('appraisals.store');
+
+            Route::get('/jobs', [JobController::class, 'index'])->name('jobs');
+            Route::post('/jobs', [JobController::class, 'store'])->name('jobs.store');
+            Route::get('/jobs/{opening}', [JobController::class, 'show'])->name('jobs.show');
+            Route::post('/jobs/{opening}/toggle', [JobController::class, 'toggle'])->name('jobs.toggle');
+            Route::post('/jobs/{opening}/applicants', [JobController::class, 'applicant'])->name('jobs.applicant');
+            Route::post('/applicants/{applicant}/stage', [JobController::class, 'stage'])->name('jobs.stage');
+
+            Route::get('/setup', [SetupController::class, 'index'])->name('setup');
+            Route::post('/setup', [SetupController::class, 'update'])->name('setup.update');
+
             Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance');
             Route::post('/attendance', [AttendanceController::class, 'store'])->name('attendance.store');
 
@@ -1284,15 +1359,15 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
 
             Route::get('/advances', [AdvanceController::class, 'index'])->name('advances');
             Route::post('/advances', [AdvanceController::class, 'store'])->name('advances.store');
-            Route::post('/advances/{advance}/approve', [AdvanceController::class, 'approve'])->name('advances.approve');
+            Route::post('/advances/{advance}/approve', [AdvanceController::class, 'approve'])->name('advances.approve')->middleware('second');
             Route::post('/advances/{advance}/reject', [AdvanceController::class, 'reject'])->name('advances.reject');
-            Route::post('/advances/{advance}/pay', [AdvanceController::class, 'pay'])->name('advances.pay');
+            Route::post('/advances/{advance}/pay', [AdvanceController::class, 'pay'])->name('advances.pay')->middleware('second');
         });
     });
 
     // ============ Documents ============
     // Who may see or change a file depends on whose file it is, so the controller asks.
-    Route::post('/documents/{kind}/{id}', [DocumentController::class, 'store'])->whereIn('kind', ['loan', 'client', 'guarantor', 'collateral', 'staff', 'insured', 'policy', 'claim', 'savings'])->name('documents.store');
+    Route::post('/documents/{kind}/{id}', [DocumentController::class, 'store'])->whereIn('kind', ['loan', 'client', 'guarantor', 'collateral', 'staff', 'insured', 'policy', 'claim', 'savings', 'expense', 'bill', 'supplier', 'staff-claim', 'applicant'])->name('documents.store');
     Route::get('/documents/{document}', [DocumentController::class, 'show'])->name('documents.show');
     Route::get('/documents/{document}/thumb', [DocumentController::class, 'thumb'])->name('documents.thumb');
     Route::post('/documents/{document}/check', [DocumentController::class, 'check'])->name('documents.check');
@@ -1309,27 +1384,32 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::get('/', [PayrollController::class, 'index'])->name('payroll.index');
         Route::post('/process', [PayrollController::class, 'process'])->name('payroll.process');
         Route::post('/recalculate', [PayrollController::class, 'recalculate'])->name('payroll.recalculate');
-        Route::post('/extras', [PayrollController::class, 'extraStore'])->name('payroll.extras.store');
+        Route::post('/extras', [PayrollController::class, 'extraStore'])->name('payroll.extras.store')->middleware('second');
         Route::post('/staff/{employee}/loans', [PayrollController::class, 'loanStore'])->name('payroll.loans.store');
         Route::get('/reports/{report?}', PayrollReportController::class)->name('payroll.reports')->whereIn('report', ['register', 'changes', 'year']);
         Route::get('/statutory', [PayrollController::class, 'statutory'])->name('payroll.statutory');
-        Route::post('/statutory/pay', [PayrollController::class, 'statutoryPay'])->name('payroll.statutory.pay');
+        Route::post('/statutory/pay', [PayrollController::class, 'statutoryPay'])->name('payroll.statutory.pay')->middleware('second');
         Route::post('/salaries/approve', [PayrollController::class, 'approveAll'])->name('payroll.approve_all')->middleware('second');
-        Route::post('/salaries/pay', [PayrollController::class, 'payAll'])->name('payroll.pay_all');
+        Route::post('/salaries/pay', [PayrollController::class, 'payAll'])->name('payroll.pay_all')->middleware('second');
+        Route::post('/statutory/{payment}/reverse', [PayrollController::class, 'statutoryReverse'])->name('payroll.statutory.reverse')->middleware('second');
+        Route::get('/statutory/file/{body}', [PayrollController::class, 'statutoryFile'])->name('payroll.statutory.file')->whereIn('body', array_keys(StatutoryReturns::BODIES));
+        Route::post('/staff/{employee}/statutory', [PayrollController::class, 'addStatutory'])->name('payroll.add_statutory');
+        Route::get('/staff/{employee}/year/{year}', [PayrollController::class, 'yearPaper'])->name('payroll.year')->whereNumber('year');
         Route::get('/bank-file', [PayrollController::class, 'bankFile'])->name('payroll.bank_file');
 
         Route::get('/payheads', [PayrollController::class, 'payheads'])->name('payroll.payheads');
-        Route::post('/payheads', [PayrollController::class, 'payheadsStore'])->name('payroll.payheads.store');
-        Route::post('/payheads/{payhead}/toggle', [PayrollController::class, 'payheadsToggle'])->name('payroll.payheads.toggle');
+        Route::post('/payheads', [PayrollController::class, 'payheadsStore'])->name('payroll.payheads.store')->middleware('second');
+        Route::post('/payheads/{payhead}/toggle', [PayrollController::class, 'payheadsToggle'])->name('payroll.payheads.toggle')->middleware('second');
 
         Route::get('/pay-structure/{employee}', [PayrollController::class, 'payStructure'])->name('payroll.pay_structure');
-        Route::post('/pay-structure/{employee}', [PayrollController::class, 'payStructureStore'])->name('payroll.pay_structure.store');
+        Route::post('/pay-structure/{employee}', [PayrollController::class, 'payStructureStore'])->name('payroll.pay_structure.store')->middleware('second');
         Route::post('/pay-structure/{employee}/{assign}/stop', [PayrollController::class, 'payStructureStop'])->name('payroll.pay_structure.stop');
 
         Route::get('/salaries/{salary}/payslip', [PayrollController::class, 'payslip'])->name('payroll.payslip');
         Route::post('/salaries/{salary}/approve', [PayrollController::class, 'salaryApprove'])->name('payroll.salary.approve')->middleware('second');
-        Route::post('/salaries/{salary}/paid', [PayrollController::class, 'salaryPaid'])->name('payroll.salary.paid');
+        Route::post('/salaries/{salary}/paid', [PayrollController::class, 'salaryPaid'])->name('payroll.salary.paid')->middleware('second');
+        Route::post('/salaries/{salary}/unpay', [PayrollController::class, 'salaryUnpay'])->name('payroll.salary.unpay')->middleware('second');
+        Route::post('/salaries/{salary}/reopen', [PayrollController::class, 'salaryReopen'])->name('payroll.salary.reopen')->middleware('second');
         Route::post('/salaries/{salary}/cancel', [PayrollController::class, 'salaryCancel'])->name('payroll.salary.cancel');
-
     });
 });

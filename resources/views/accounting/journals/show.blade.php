@@ -9,6 +9,7 @@
 @endphp
 <x-page-head title="{{ $journal->journal_no }}" subtitle="Journal entry" back="1" backUrl="{{ route('accounting.journals') }}">
     <x-slot:actions>
+        @if($journal->reference_type === null && $journal->status !== 'Voided')<button type="button" class="kade-btn kade-btn-outline" onclick="openModal('repeatJournal')"><i class="ph ph-repeat"></i> Repeat</button>@endif
         @if($journal->status === 'Draft')
             @if($journal->reference_type === null)<a href="{{ route('accounting.journals.edit', $journal) }}" class="kade-btn kade-btn-outline"><i class="ph ph-pencil-simple"></i> Edit</a>@endif
             <x-record-actions kind="journal" :record="$journal" labels />
@@ -29,6 +30,7 @@
             <dt>Date</dt><dd>{{ $journal->entry_date->format('d M Y') }}</dd>
             <dt>Written by</dt><dd>{{ $journal->createdBy?->name ?? 'The system' }}</dd>
             @if($journal->approvedBy)<dt>Posted by</dt><dd>{{ $journal->approvedBy->name }}</dd>@endif
+            @if($journal->voided_at)<dt>Voided by</dt><dd>{{ $journal->voidedBy?->name ?? 'Somebody who left' }}, {{ $journal->voided_at->format('d M Y H:i') }}</dd><dt>Reason</dt><dd>{{ $journal->void_reason }}</dd>@endif
             <dt>Status</dt><dd><span class="badge badge-{{ $badges[$journal->status] ?? 'gray' }}">{{ $journal->status }}</span></dd>
         </dl>
     </div>
@@ -52,6 +54,14 @@
     @endif
 </x-statement>
 
+<x-modal id="repeatJournal" icon="ph-repeat" title="Repeat this journal" subtitle="Each time it is saved as a draft, for somebody to look at and post">
+    <form method="POST" action="{{ route('accounting.journals.repeat', $journal) }}" class="space-y-4">
+        @csrf
+        <x-field label="Name" name="name" required><x-form.input id="name" name="name" maxlength="120" value="{{ old('name', Str::limit($journal->description, 110, '')) }}" required /></x-field>
+        <div class="grid sm:grid-cols-2 gap-4">@include('accounting._repeat_times', ['first' => $journal->entry_date->addMonthNoOverflow()->toDateString()])</div>
+        @include('insurer._buttons', ['modal' => 'repeatJournal', 'label' => 'Save'])
+    </form>
+</x-modal>
 <x-modal id="voidJournal" icon="ph-prohibit" title="Void this entry" subtitle="It stays on record but no longer counts in the books">
     <form method="POST" action="{{ route('accounting.journals.void', $journal) }}" class="space-y-4">
         @csrf

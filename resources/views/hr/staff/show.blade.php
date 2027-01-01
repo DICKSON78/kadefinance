@@ -27,6 +27,9 @@
     </x-page-head>
     <x-hero :of="$employee" :title="$employee->full_name" :over="$employee->designation" :status="$employee->status === 'Active' ? 'Working' : 'Left'" :tone="$employee->status === 'Active' ? 'green' : 'gray'" :facts="[['ph-hash', $employee->emp_no], ['ph-phone', $employee->phone], ['ph-envelope-simple', $employee->email], ['ph-users-three', $employee->department]]" />
 
+    @if($missing && $employee->status === 'Active')
+        <p class="card px-5 py-3 mb-4 text-sm flex flex-wrap items-center gap-2"><i class="ph ph-folder-dashed text-lg" style="color:#B45F3A"></i><strong>Still missing on this file:</strong> @foreach($missing as $one)<span class="badge badge-amber">{{ $one }}</span>@endforeach</p>
+    @endif
     <div class="flex gap-2 mb-4 overflow-x-auto pb-1" role="tablist" aria-label="Employee sections">
         @foreach($tabs as $key => [$label, $icon])
             <button type="button" role="tab" class="kade-chip shrink-0 !px-4 !py-2 !text-sm" :class="tab === '{{ $key }}' && 'active'" :aria-selected="tab === '{{ $key }}'" @click="show('{{ $key }}')"><i class="ph {{ $icon }}"></i> {{ $label }}</button>
@@ -65,19 +68,25 @@
 
     <div x-show="tab === 'pay'" x-cloak class="grid lg:grid-cols-3 gap-4 items-start">
         <x-section icon="ph-bank" title="Pay details">
-            <x-slot:actions>@can('payroll.manage')<a href="{{ route('payroll.pay_structure', $employee) }}" class="kade-btn kade-btn-outline kade-btn-sm">Change</a>@endcan</x-slot:actions>
-            <x-show-row icon="ph-money" tone="green" label="Basic salary" :value="'TZS '.number_format($employee->basic_salary)" />
-            <x-show-row icon="ph-bank" tone="blue" label="Bank" :value="$dash(implode(', ', array_filter([$employee->bank_name, $employee->bank_branch, $employee->bank_account_no])))" />
+            <x-show-row icon="ph-money" tone="green" label="Basic salary" :value="'TZS '.number_format($employee->basic_salary).($least !== null && $employee->basic_salary < $least ? ' <span class=&quot;badge badge-red&quot;>Below the lowest pay, TZS '.number_format($least).'</span>' : '')" />
+            <x-show-row icon="ph-bank" tone="blue" label="Paid to" :value="$dash($employee->payPlace())" />
             <x-show-row icon="ph-shield-check" tone="gold" label="NSSF or pension number" :value="$dash($employee->nssf_no)" />
             <x-show-row icon="ph-receipt" tone="red" label="TIN" :value="$dash($employee->tin)" />
+            @if(! $employee->is_resident || $employee->is_secondary)<x-show-row icon="ph-percent" tone="amber" label="Tax" :value="$employee->is_resident ? 'Second job, 30% on all pay' : 'Does not live in Tanzania, 15% on all pay'" />@endif
             @foreach($payheads as $item)
                 <x-show-row icon="ph-list-plus" tone="gray" :label="$item->payhead?->name" :value="$item->amount > 0 ? number_format($item->amount) : 'By its rule'" />
             @endforeach
+            <div class="grid gap-2 pt-4">
+                <button type="button" class="kade-btn kade-btn-primary justify-center" onclick="openModal('newPay')"><i class="ph ph-trend-up"></i> Change the salary</button>
+                <button type="button" class="kade-btn kade-btn-outline justify-center" onclick="openModal('newPlace')"><i class="ph ph-bank"></i> Change where it is paid</button>
+                @can('payroll.manage')<a href="{{ route('payroll.pay_structure', $employee) }}" class="kade-btn kade-btn-outline justify-center"><i class="ph ph-list-plus"></i> Allowances and deductions</a>@endcan
+            </div>
         </x-section>
         <div class="lg:col-span-2 min-w-0 space-y-4">
+        @include('hr.staff._pay')
         @include('payroll._loans')
         <section class="card min-w-0">
-            <div class="card-header"><h2 class="font-semibold">Salaries</h2></div>
+            <div class="card-header"><h2 class="font-semibold">Salaries</h2>@can('payroll.manage')<span class="flex flex-wrap gap-2">@foreach($years as $year)<a href="{{ route('payroll.year', [$employee, $year]) }}" data-look="pdf" data-look-url="{{ route('payroll.year', [$employee, $year]) }}" data-look-name="Pay and tax of {{ $year }}, {{ $employee->full_name }}" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-file-pdf"></i> {{ $year }}</a>@endforeach</span>@endcan</div>
             <div class="overflow-x-auto [&_td]:whitespace-nowrap"><table class="kade-table">
                 <thead><tr><th>Month</th><th class="text-right">Gross</th><th class="text-right">Deductions</th><th class="text-right">Net</th><th>Status</th><th></th></tr></thead>
                 <tbody>@forelse($salaries as $salary)
@@ -119,7 +128,14 @@
         @include('partials.documents', ['kind' => 'staff', 'owner' => $employee, 'types' => \App\Models\Document::STAFF_TYPES, 'canAdd' => true, 'canDelete' => true])
     </div>
 
-    <div x-show="tab === 'records'" x-cloak>
+    <div x-show="tab === 'records'" x-cloak class="space-y-4">
+        @if($employee->appraisals->isNotEmpty())
+        <x-section icon="ph-chart-line-up" title="Appraisals">
+            <div class="divide-y divide-gray-100">@foreach($employee->appraisals as $one)
+                <a href="{{ route('hr.appraisals.show', $one) }}" class="flex items-center justify-between gap-3 py-3 text-sm hover:bg-gray-50"><span><span class="font-semibold">{{ $one->title }}</span><span class="block text-xs text-gray-600">{{ $one->stage() }}</span></span><span class="font-semibold tabular-nums">{{ $one->score ? $one->score.' of 5' : '' }}</span></a>
+            @endforeach</div>
+        </x-section>
+        @endif
         <x-section icon="ph-notebook" title="Records" subtitle="Appraisals, training, promotions and warnings">
             <x-slot:actions><button type="button" class="kade-btn kade-btn-primary kade-btn-sm" onclick="openModal('recordForm')"><i class="ph ph-plus"></i> Add record</button></x-slot:actions>
             <div class="divide-y divide-gray-100">
@@ -150,4 +166,5 @@
         <div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('recordForm')">Cancel</button><button type="submit" class="kade-btn kade-btn-primary">Save record</button></div>
     </form>
 </x-modal>
+@include('hr.staff._pay_forms')
 @endsection

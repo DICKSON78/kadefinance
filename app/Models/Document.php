@@ -32,6 +32,8 @@ class Document extends Model
 
     public const COLLATERAL_TYPES = ['Photo of the item', 'Collateral document', 'Valuation report', 'Other'];
 
+    public const COST_TYPES = ['Fiscal receipt (EFD)', 'Invoice', 'Delivery note', 'Payment slip', 'Contract', 'TIN certificate', 'Other'];
+
     /** Papers asked for when a person is registered: name of the field => what it is. */
     public const AT_REGISTRATION = ['id_front' => 'ID card, front', 'id_back' => 'ID card, back', 'local_letter' => 'Local government letter', 'employer_letter' => 'Employer letter'];
 
@@ -75,7 +77,7 @@ class Document extends Model
         return ['file', 'mimes:'.self::FILES, 'max:'.self::maxKilobytes()];
     }
 
-    public static function attach(Loan|Client|SavingsAccount|Guarantor|Collateral|PayrollEmployee|Insurance\Customer|Insurance\Policy|Insurance\Claim $to, UploadedFile $file, string $type): self
+    public static function attach(Loan|Client|SavingsAccount|Guarantor|Collateral|PayrollEmployee|Insurance\Customer|Insurance\Policy|Insurance\Claim|Expense|SupplierBill|Vendor|StaffClaim|JobApplicant $to, UploadedFile $file, string $type): self
     {
         return $to->documents()->create([
             'institution_id' => $to->institution_id,
