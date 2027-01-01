@@ -6,7 +6,7 @@
 @php
     $about = [
         'clients' => ['Clients', 'ph-users-three', 'Start here. Loans and savings find their owner by client number, phone or ID number.'],
-        'loans' => ['Running loans', 'ph-money-wavy', 'One line for each loan still being paid, with what is left on it. A late loan keeps its old due date.'],
+        'loans' => ['Running loans', 'ph-coins', 'One line for each loan still being paid, with what is left on it. A late loan keeps its old due date.'],
         'savings' => ['Savings balances', 'ph-piggy-bank', 'One line for each account, with the balance on the day you start.'],
         'groups' => ['Teams', 'ph-stack', 'One line for each team or group of borrowers.'],
         'group_members' => ['Members of teams', 'ph-users', 'After clients and teams: who belongs to which team.'],

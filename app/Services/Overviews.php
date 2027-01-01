@@ -108,7 +108,7 @@ class Overviews
 
         return [
             ['ph-briefcase', 'Portfolio', Money::short($book->sum('principal')), number_format($book->count()).' running loans', 'loans.active'],
-            ['ph-money-wavy', 'Collected', Money::short($month['collected']->last()), 'This month', 'loans.repayments'],
+            ['ph-coins', 'Collected', Money::short($month['collected']->last()), 'This month', 'loans.repayments'],
             ['ph-hand-deposit', 'Disbursed', Money::short($month['lent']->last()), 'This month', 'loans.disbursements'],
             ['ph-tray', 'Applications', number_format(Loan::whereIn('status', ['Pending', 'Approved_Level1'])->count()), 'Waiting for a decision', 'loans.applications'],
         ];
@@ -202,7 +202,7 @@ class Overviews
             ['ph-graduation-cap', 'Duties', number_format(ComplianceDuty::where('next_on', '<=', today()->addDays(30))->count()), 'Due within 30 days', 'compliance.duties'],
         ] : [
             ['ph-warning', 'Bad loans', number_format($this->book()->where('days', '>', 90)->count()), 'More than 90 days late', 'compliance.classification'],
-            ['ph-money-wavy', 'To tell the FIU', number_format(app(FiuReports::class)->waitingCount() + StrLog::where('status', '!=', 'Filed')->count()), 'Large money and suspicions', 'compliance.fiu'],
+            ['ph-coins', 'To tell the FIU', number_format(app(FiuReports::class)->waitingCount() + StrLog::where('status', '!=', 'Filed')->count()), 'Large money and suspicions', 'compliance.fiu'],
             ['ph-identification-card', 'Without an ID', number_format(Client::where(fn ($any) => $any->whereNull('id_number')->orWhere('id_number', ''))->count()), 'Clients to complete', 'compliance.index'],
         ]);
     }

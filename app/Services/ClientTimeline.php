@@ -111,7 +111,7 @@ class ClientTimeline
     private function payments(Client $client, ?Carbon $before): Collection
     {
         return $this->newest(LoanRepayment::with('loan')->whereIn('loan_id', Loan::where('client_id', $client->id)->select('id')), 'created_at', $before)->toBase()
-            ->map(fn (LoanRepayment $row) => ['at' => $row->created_at, 'icon' => 'ph-money-wavy', 'title' => 'Paid TZS '.number_format((float) $row->amount).' on '.$row->loan?->loan_no, 'text' => $row->payment_no.', '.str_replace('_', ' ', $row->payment_method), 'url' => route('loans.show', $row->loan_id).'#payments']);
+            ->map(fn (LoanRepayment $row) => ['at' => $row->created_at, 'icon' => 'ph-coins', 'title' => 'Paid TZS '.number_format((float) $row->amount).' on '.$row->loan?->loan_no, 'text' => $row->payment_no.', '.str_replace('_', ' ', $row->payment_method), 'url' => route('loans.show', $row->loan_id).'#payments']);
     }
 
     private function savings(Client $client, ?Carbon $before): Collection

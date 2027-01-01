@@ -11,7 +11,7 @@
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-warning" label="Late loans" :value="number_format($totals['loans'])" hint2="With a payment past due" />
-    <x-stat-card icon="ph-money-wavy" label="Money late" :value="Money::short($totals['amount'])" hint2="Installments past due" />
+    <x-stat-card icon="ph-coins" label="Money late" :value="Money::short($totals['amount'])" hint2="Installments past due" />
     <x-stat-card icon="ph-phone-slash" label="Not contacted yet" :value="number_format($totals['not_contacted'])" :hint2="\App\Support\Money::share($totals['not_contacted'], $totals['loans'], 'of late loans')" />
     <x-stat-card icon="ph-handshake" label="Broken promises" :value="number_format($totals['broken'])" hint2="Promised, then did not pay" />
 </div>

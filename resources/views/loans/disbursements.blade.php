@@ -57,7 +57,7 @@
             </tr>
             @empty
             <tr><td colspan="8">
-                <x-empty icon="ph-money-wavy" title="No disbursements yet" subtitle="Approved loans will be disbursed from their detail page." />
+                <x-empty icon="ph-coins" title="No disbursements yet" subtitle="Approved loans will be disbursed from their detail page." />
             </td></tr>
             @endforelse
         </tbody>

@@ -4,7 +4,7 @@
 @include('partials.module-tabs', ['module' => 'loans'])
 <x-page-head title="Who brings loans" subtitle="Agents, dealers and others, how their loans do, and what they earn"><x-slot:actions><a href="{{ route('loans.originators', ['export' => 'csv']) }}" class="kade-btn kade-btn-outline"><i class="ph ph-download-simple"></i> CSV</a>@can('originators.manage')<button type="button" class="kade-btn kade-btn-primary" onclick="openModal('newOriginator')"><i class="ph ph-plus"></i> Add</button>@endcan </x-slot:actions></x-page-head>
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-    <x-stat-card icon="ph-money-wavy" label="Loans brought" :value="number_format($rows->sum('loans'))" :hint2="'By '.$rows->count().' '.Str::plural('partner', $rows->count())" />
+    <x-stat-card icon="ph-coins" label="Loans brought" :value="number_format($rows->sum('loans'))" :hint2="'By '.$rows->count().' '.Str::plural('partner', $rows->count())" />
     <x-stat-card icon="ph-hand-deposit" label="Lent" :value="'TZS '.number_format($rows->sum('lent'))" hint2="Paid out to borrowers" />
     <x-stat-card icon="ph-warning" label="Late over 30 days" :value="($rows->sum('outstanding') > 0 ? round($rows->sum(fn ($row) => $row['outstanding'] * $row['risk']) / $rows->sum('outstanding'), 1) : 0).'%'" hint2="Part of what is still owed" />
     <x-stat-card icon="ph-hand-coins" label="Commission owed" :value="'TZS '.number_format($rows->sum(fn ($row) => max(0, $row['owed'])))" hint2="Earned, not paid yet" />

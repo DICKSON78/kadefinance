@@ -42,7 +42,7 @@
 <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
     <x-stat-card icon="ph-coins" tone="brand" label="Principal" value="TZS {{ number_format($deposit->principal_amount) }}" :hint2="'Since '.$deposit->start_date?->format('d M Y')" />
     <x-stat-card icon="ph-percent" tone="green" label="Expected Interest" value="TZS {{ number_format($deposit->expected_interest) }}" :hint2="(float) $deposit->interest_rate.'% a year'" />
-    <x-stat-card icon="ph-money-wavy" tone="gold" label="Maturity Amount" value="TZS {{ number_format($deposit->maturity_amount) }}" hint2="Principal and interest" />
+    <x-stat-card icon="ph-wallet" tone="gold" label="Maturity Amount" value="TZS {{ number_format($deposit->maturity_amount) }}" hint2="Principal and interest" />
     <x-stat-card icon="ph-hourglass-medium" tone="blue" label="Days Remaining" value="{{ $deposit->status === 'Closed' ? '—' : number_format($daysRemaining) }}" :hint2="'Until '.$deposit->maturity_date?->format('d M Y')" />
 </div>
 
@@ -65,7 +65,7 @@
             <x-show-row icon="ph-scales" tone="gold" label="Tax kept back" value="{{ (float) $deposit->tax_withheld ? 'TZS '.number_format($deposit->tax_withheld) : '—' }}" />
             <x-show-row icon="ph-coins" tone="blue" label="Interest is paid" value="{{ \App\Models\FixedDeposit::INTEREST_EVERY[$deposit->interest_every ?? 'end'] }}{{ (float) $deposit->interest_paid_out ? ', TZS '.number_format($deposit->interest_paid_out).' so far' : '' }}" />
             <x-show-row icon="ph-piggy-bank" tone="brand" label="Savings account" value="{{ $deposit->savingsAccount?->account_no ?? '—' }}" />
-            <x-show-row icon="ph-money-wavy" tone="green" label="Paid in" value="{{ $deposit->payment_method === 'Opening' ? 'Brought over from before' : str_replace('_', ' ', $deposit->payment_method ?? 'Cash') }}{{ $deposit->payer_reference ? ', '.$deposit->payer_reference : '' }}" />
+            <x-show-row icon="ph-wallet" tone="green" label="Paid in" value="{{ $deposit->payment_method === 'Opening' ? 'Brought over from before' : str_replace('_', ' ', $deposit->payment_method ?? 'Cash') }}{{ $deposit->payer_reference ? ', '.$deposit->payer_reference : '' }}" />
             @if($behind > 0)<x-show-row icon="ph-shield-check" tone="amber" label="Behind loans" value="TZS {{ number_format($behind) }}" />@endif
             @if($deposit->cancel_reason)<x-show-row icon="ph-prohibit" tone="red" label="Cancelled" value="{{ $deposit->cancel_reason }}" />@endif
             <x-show-row icon="ph-arrow-clockwise" tone="gray" label="On the last day" value="{{ \App\Models\FixedDeposit::AT_MATURITY[$deposit->at_maturity ?? 'wait'] }}" />

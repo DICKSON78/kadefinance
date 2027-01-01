@@ -28,7 +28,7 @@
     </x-slot:actions>
 
     <x-slot:figures>
-        <x-stat-card icon="ph-money-wavy" label="Loan fund" :value="Money::short($group->loan_fund)" hint2="Ready to lend" :href="route('vicoba.fund', $group)" />
+        <x-stat-card icon="ph-vault" label="Loan fund" :value="Money::short($group->loan_fund)" hint2="Ready to lend" :href="route('vicoba.fund', $group)" />
         <x-stat-card icon="ph-first-aid-kit" label="Social fund" :value="Money::short($group->social_fund)" hint2="Held for hardship" :href="route('vicoba.fund', $group)" />
         <x-stat-card icon="ph-coins" label="Member shares" :value="Money::short($group->members->sum('pivot.share_capital'))" hint2="Saved this cycle" :href="route('vicoba.shares', ['group' => $group->id])" />
         <x-stat-card icon="ph-file-text" label="Members owe" :value="Money::short($openBalance)" hint2="With interest" :href="route('vicoba.loans', ['group' => $group->id])" />

@@ -5,7 +5,7 @@
 <x-page-head title="Brought by Clients" subtitle="Who told others about you, and what you give them for it"><x-slot:actions>@can('crm.manage')<button type="button" class="kade-btn kade-btn-outline" onclick="openModal('careRules')"><i class="ph ph-sliders-horizontal"></i> Rules</button>@endcan</x-slot:actions></x-page-head>
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-user-plus" label="Brought" :value="number_format($total)" hint2="Clients, in all" />
-    <x-stat-card icon="ph-money-wavy" label="Borrowed" :value="number_format($borrowed)" :hint2="Money::share($borrowed, $total, 'of those brought')" />
+    <x-stat-card icon="ph-coins" label="Borrowed" :value="number_format($borrowed)" :hint2="Money::share($borrowed, $total, 'of those brought')" />
     <x-stat-card icon="ph-gift" label="Rewards to pay" :value="number_format($due->count())" :hint2="$rules['reward'] > 0 ? 'TZS '.number_format($rules['reward'] * $due->count()) : 'No reward is set'" />
     <x-stat-card icon="ph-hand-coins" label="Rewards paid" :value="Money::short($paid)" :hint2="$rewards->count().' times'" />
 </div>

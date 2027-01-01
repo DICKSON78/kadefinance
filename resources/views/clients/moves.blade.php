@@ -16,7 +16,7 @@
     <div class="card-header"><h2 class="font-semibold">Loans of {{ $officers->firstWhere('id', $from)?->name ?? $loans->first()?->loanOfficer?->name }}</h2>@if($loans->isNotEmpty())<label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="all" @change="$root.querySelectorAll('[name=\'loans[]\']').forEach(box => box.checked = all)"> All</label>@endif</div>
     <div class="overflow-x-auto"><table class="kade-table"><thead><tr><th></th><th>Loan</th><th>Borrower</th><th>Status</th><th class="text-right">Days late</th></tr></thead><tbody>
         @forelse($loans as $loan)<tr><td><input type="checkbox" name="loans[]" value="{{ $loan->id }}" checked aria-label="{{ $loan->loan_no }}"></td><td class="font-medium">{{ $loan->loan_no }}</td><td><x-person :of="$loan->client" /></td><td>{{ str_replace('_', ' ', $loan->status) }}</td><td class="text-right tabular-nums">{{ $loan->days_overdue ?: '' }}</td></tr>
-        @empty<tr><td colspan="5"><x-empty icon="ph-money-wavy" title="No loans" subtitle="This officer looks after no open loan." /></td></tr>@endforelse
+        @empty<tr><td colspan="5"><x-empty icon="ph-coins" title="No loans" subtitle="This officer looks after no open loan." /></td></tr>@endforelse
     </tbody></table></div>
     @if($loans->isNotEmpty())
     <div class="p-5 grid sm:grid-cols-[1fr_1fr_auto] gap-3 items-end border-t border-[#EDF0F9]">

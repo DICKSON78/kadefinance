@@ -25,7 +25,7 @@
     <x-slot:figures>
         <x-stat-card icon="ph-check-circle" label="Requirements" :value="$assessment['met'].' of '.count($assessment['requirements'])" :hint2="$statuses[$assessment['status']]" />
         <x-stat-card icon="ph-piggy-bank" label="Saves a month" :value="Money::short($savings['monthly'])" hint2="Average, last 6 months" />
-        <x-stat-card icon="ph-money-wavy" label="Loan wanted" :value="$savings['requested'] ? Money::short($savings['requested']) : '—'" :hint2="$savings['months'] ? $savings['months'].' months of saving' : ($savings['requested'] ? 'No savings to compare with' : 'Not recorded')" />
+        <x-stat-card icon="ph-coins" label="Loan wanted" :value="$savings['requested'] ? Money::short($savings['requested']) : '—'" :hint2="$savings['months'] ? $savings['months'].' months of saving' : ($savings['requested'] ? 'No savings to compare with' : 'Not recorded')" />
         <x-stat-card icon="ph-star" label="Good results" :value="$assessment['measured'] ? $assessment['strong'].' of '.$assessment['measured'] : '—'" hint2="From the group's books" />
     </x-slot:figures>
 
@@ -156,7 +156,7 @@
         <x-rail-counts title="Still needed" :rows="collect($assessment['requirements'])->whereIn('state', ['missing', 'not_met'])->values()->map(fn ($item, $i) => [$item['label'], $i + 1, '#details'])">Nothing. The group can apply.</x-rail-counts>
         <x-rail-figures title="Paying it back" :rows="[
             ['ph-piggy-bank', '#4E5186', Money::short($savings['yearly']), 'Saved in 12 months at this pace'],
-            ['ph-money-wavy', '#C2552F', $savings['requested'] ? Money::short($savings['requested']) : '—', 'Amount wanted, interest-free'],
+            ['ph-coins', '#C2552F', $savings['requested'] ? Money::short($savings['requested']) : '—', 'Amount wanted, interest-free'],
         ]" />
     </x-slot:rail>
 </x-dashboard>

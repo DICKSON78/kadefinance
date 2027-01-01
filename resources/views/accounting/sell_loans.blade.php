@@ -20,7 +20,7 @@
         <thead><tr><th class="w-10"><input type="checkbox" aria-label="Choose all" :checked="picked.length === all.length && all.length > 0" @change="picked = $event.target.checked ? [...all] : []"></th><th>Loan</th><th>Borrower</th><th>Product</th><th class="text-right">Rate</th><th class="text-right">Days late</th><th class="text-right">Principal owed</th></tr></thead>
         <tbody>@forelse($loans as $loan)
             <tr><td><input type="checkbox" name="loans[]" value="{{ $loan->id }}" x-model="picked" aria-label="Choose {{ $loan->loan_no }}"></td><td><a href="{{ route('loans.show', $loan) }}" class="font-medium text-[#4E5186] hover:underline">{{ $loan->loan_no }}</a></td><td><x-person :of="$loan->client" /></td><td>{{ $loan->product?->name }}</td><td class="text-right tabular-nums">{{ (float) $loan->interest_rate }}%</td><td class="text-right tabular-nums">{{ (int) $loan->days_overdue }}</td><td class="text-right tabular-nums font-semibold">{{ number_format($loan->owed) }}</td></tr>
-        @empty<tr><td colspan="7"><x-empty icon="ph-money-wavy" title="No loan can be sold" subtitle="Loans shared with a partner, or with parts still to pay out, are left out." /></td></tr>@endforelse</tbody>
+        @empty<tr><td colspan="7"><x-empty icon="ph-coins" title="No loan can be sold" subtitle="Loans shared with a partner, or with parts still to pay out, are left out." /></td></tr>@endforelse</tbody>
     </table></div>
     @if($loans->count() === 200)<p class="px-5 py-3 text-sm text-gray-600">The first 200 are shown. Use the filters to see others.</p>@endif</section>
 

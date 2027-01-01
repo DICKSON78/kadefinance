@@ -5,7 +5,7 @@
 <x-page-head title="Next Loans" subtitle="Borrowers who paid well and may want another one"><x-slot:actions>@can('crm.manage')<button type="button" class="kade-btn kade-btn-outline" onclick="openModal('careRules')"><i class="ph ph-sliders-horizontal"></i> Rules</button>@endcan</x-slot:actions></x-page-head>
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-users" label="To talk to" :value="number_format($total)" hint2="They paid well" />
-    <x-stat-card icon="ph-money-wavy" label="You can offer" :value="Money::short($amount)" hint2="If all of them say yes" />
+    <x-stat-card icon="ph-coins" label="You can offer" :value="Money::short($amount)" hint2="If all of them say yes" />
     <x-stat-card icon="ph-check-circle" label="Loan is over" :value="number_format($free)" :hint2="($total - $free).' at the end of one'" />
     <x-stat-card icon="ph-megaphone" label="Agreed to offers" :value="number_format($agreed)" hint2="Call or visit the others" />
 </div>

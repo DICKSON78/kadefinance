@@ -44,7 +44,7 @@ class AppStoreController extends Controller
                 ['ins.premium', 'Receive premium', 'ph-money', 'Take a payment', 'ins.cash'],
             ],
             default => [
-                ['loans.create', 'New loan', 'ph-money-wavy', 'Write an application', 'loans.apply'],
+                ['loans.create', 'New loan', 'ph-hand-coins', 'Write an application', 'loans.apply'],
                 ['clients.create', 'New borrower', 'ph-user-plus', 'Register a person', 'clients.manage'],
                 ['loans.active', 'Receive payment', 'ph-money', 'On a running loan', 'loans.repay'],
             ],

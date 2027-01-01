@@ -11,7 +11,7 @@
 </x-page-head>
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-    <x-stat-card icon="ph-money-wavy" label="Received" :value="\App\Support\Money::short($sums->amount)" :hint2="number_format($sums->number).' '.Str::plural('payment', (int) $sums->number)" />
+    <x-stat-card icon="ph-wallet" label="Received" :value="\App\Support\Money::short($sums->amount)" :hint2="number_format($sums->number).' '.Str::plural('payment', (int) $sums->number)" />
     <x-stat-card icon="ph-coins" label="Principal" :value="\App\Support\Money::short($sums->principal)" hint2="Money that came back" />
     <x-stat-card icon="ph-percent" label="Interest" :value="\App\Support\Money::short($sums->interest)" hint2="Earned" />
     <x-stat-card icon="ph-receipt" label="Fees and penalties" :value="\App\Support\Money::short($sums->fees + $sums->penalty)" :hint2="\App\Support\Money::short($sums->penalty).' is penalties'" />

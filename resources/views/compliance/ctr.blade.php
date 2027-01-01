@@ -39,7 +39,7 @@
             <td>{{ $row['type'] }}<span class="block text-xs text-gray-600">{{ $row['method'] }}{{ $row['count'] > 1 ? ', '.$row['count'].' transactions' : '' }}</span></td>
             <td class="text-right font-semibold tabular-nums">{{ number_format($row['amount'], 2) }}</td>
             <td class="whitespace-nowrap">@if($row['filing'])<span class="badge badge-green">Sent</span><span class="block text-xs text-gray-600 mt-1">{{ $row['filing']->sent_on->format('d M Y') }}{{ $row['filing']->reference ? ', '.$row['filing']->reference : '' }}</span>@else<span class="badge badge-{{ $row['due']->lt(today()) ? 'red' : 'amber' }}">{{ $row['due']->format('d M Y') }}</span>@endif</td>
-        </tr>@empty<tr><td colspan="6"><x-empty icon="ph-money-wavy" title="Nothing to send" subtitle="Nothing in these days reached the limit." /></td></tr>@endforelse</tbody>
+        </tr>@empty<tr><td colspan="6"><x-empty icon="ph-coins" title="Nothing to send" subtitle="Nothing in these days reached the limit." /></td></tr>@endforelse</tbody>
     </table></div>
     @if($rows->hasPages())<div class="p-4">{{ $rows->links() }}</div>@endif
 </section>

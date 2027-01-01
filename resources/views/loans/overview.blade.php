@@ -14,7 +14,7 @@
 <x-dashboard :title="$heading ?? 'Lending'">
     <x-slot:figures>
         <x-stat-card icon="ph-briefcase" label="Portfolio" :value="Money::short($portfolioOutstanding)" :hint2="'Outstanding on '.number_format($totalActiveLoans).' loans'" :href="route('loans.active')" />
-        <x-stat-card icon="ph-money-wavy" label="Collected" :value="Money::short($collectionsThisMonth)" hint2="This month" :href="route('loans.repayments')" />
+        <x-stat-card icon="ph-coins" label="Collected" :value="Money::short($collectionsThisMonth)" hint2="This month" :href="route('loans.repayments')" />
         <x-stat-card icon="ph-hand-deposit" label="Disbursed" :value="Money::short($loanDisbursedThisMonth)" hint2="This month" :href="route('loans.disbursements')" />
         <x-stat-card icon="ph-piggy-bank" label="Savings" :value="Money::short($totalSavings)" :hint2="number_format($activeSavingsAccounts).' active accounts'" />
     </x-slot:figures>

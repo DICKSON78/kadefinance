@@ -154,7 +154,7 @@ class FiuController extends Controller
         return view('compliance.fiu', [
             'from' => $from, 'to' => $to, 'limits' => $this->reports->limits(),
             'parts' => [
-                [ComplianceFiling::CASH, 'Large cash', 'ph-money-wavy', $rows->where('kind', ComplianceFiling::CASH)], [ComplianceFiling::TRANSFER, 'Large transfers', 'ph-arrows-left-right', $rows->where('kind', ComplianceFiling::TRANSFER)],
+                [ComplianceFiling::CASH, 'Large cash', 'ph-coins', $rows->where('kind', ComplianceFiling::CASH)], [ComplianceFiling::TRANSFER, 'Large transfers', 'ph-arrows-left-right', $rows->where('kind', ComplianceFiling::TRANSFER)],
             ],
             'suspicions' => $suspicions,
         ]);

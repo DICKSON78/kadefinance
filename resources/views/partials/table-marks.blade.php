@@ -11,7 +11,7 @@
         say('ph-buildings', 'branch|center');
         say('ph-map-pin', 'region|where');
         say('ph-package', 'products|loan wanted|on|product|cover|charge|payhead');
-        say('ph-money-wavy', 'loan|loan no|loan number|line');
+        say('ph-hand-coins', 'loan|loan no|loan number|line');
         say('ph-notebook', 'income goes to|account|account no.|from account|gl account');
         say('ph-receipt', 'receipt|invoice|cheque|claim');
         say('ph-shield-check', 'policy');

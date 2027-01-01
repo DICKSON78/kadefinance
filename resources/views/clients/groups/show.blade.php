@@ -16,7 +16,7 @@
         <x-record-actions kind="group" :record="$group" labels />
         @can('loans.apply')
         <a href="{{ route('loans.create', ['group_id' => $group->id]) }}" class="kade-btn kade-btn-primary">
-            <i class="ph ph-money-wavy"></i>
+            <i class="ph ph-coins"></i>
             <span>Issue Group Loan</span>
         </a>
         @endcan
@@ -30,7 +30,7 @@
 <!-- Stats -->
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
     <x-stat-card icon="ph-users" tone="brand" label="Members" value="{{ $group->members->count() }}" :hint2="$group->members->where('gender', 'Female')->count().' women, '.$group->members->where('gender', 'Male')->count().' men'" />
-    <x-stat-card icon="ph-money-wavy" tone="gold" label="Group Loans" value="{{ $group->loans->count() }}" :hint2="$group->loans->whereIn('status', ['Disbursed', 'Active'])->count().' running now'" />
+    <x-stat-card icon="ph-coins" tone="gold" label="Group Loans" value="{{ $group->loans->count() }}" :hint2="$group->loans->whereIn('status', ['Disbursed', 'Active'])->count().' running now'" />
     <x-stat-card icon="ph-hand-coins" label="Still owed" :value="\App\Support\Money::short($group->loans->whereIn('status', ['Disbursed', 'Active'])->sum('outstanding_balance'))" hint2="On loans that are running" />
     <x-stat-card icon="ph-buildings" tone="blue" label="Center" value="{{ $group->center?->name ?? '—' }}" hint2="Where the group meets" />
 </div>
@@ -108,7 +108,7 @@
         @endif
 
         <!-- Group loans -->
-        <x-section icon="ph-money-wavy" title="Group Loans" subtitle="Loans issued to this group">
+        <x-section icon="ph-coins" title="Group Loans" subtitle="Loans issued to this group">
             <div class="space-y-2">
                 @forelse($group->loans as $loan)
                 <a href="{{ route('loans.show', $loan) }}" class="flex justify-between items-center p-3 rounded-lg bg-gray-50 hover:bg-[#fff5f6] transition-colors">

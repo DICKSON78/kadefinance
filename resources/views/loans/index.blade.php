@@ -6,7 +6,7 @@
 
 @include('partials.module-tabs', ['module' => 'loans'])
 
-<x-page-head icon="ph-money-wavy" title="Loans" subtitle="All loans, applications and repayments">
+<x-page-head icon="ph-hand-coins" title="Loans" subtitle="All loans, applications and repayments">
     <x-slot:actions>
         <a href="{{ route('loans.applications') }}" class="kade-btn kade-btn-outline">
             <i class="ph ph-tray"></i>

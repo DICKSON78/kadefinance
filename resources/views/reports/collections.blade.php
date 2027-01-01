@@ -15,7 +15,7 @@
 
 <div class="space-y-6">
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <x-stat-card icon="ph-money-wavy" label="Collected" value="{{ number_format($total, 0) }}" hint2="All payments" />
+        <x-stat-card icon="ph-wallet" label="Collected" value="{{ number_format($total, 0) }}" hint2="All payments" />
         <x-stat-card icon="ph-coins" label="Principal" value="{{ number_format($principal, 0) }}" :hint2="\App\Support\Money::share($principal, $total, 'of all payments')" />
         <x-stat-card icon="ph-percent" label="Interest" value="{{ number_format($interest, 0) }}" :hint2="\App\Support\Money::share($interest, $total, 'of all payments')" />
         <x-stat-card icon="ph-receipt" label="Fees and penalties" value="{{ number_format($fees + $penalties, 0) }}" :hint2="'Fees '.number_format($fees).', penalties '.number_format($penalties)" />

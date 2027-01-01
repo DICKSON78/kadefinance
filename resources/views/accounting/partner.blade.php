@@ -10,7 +10,7 @@
 <x-page-head :title="$partner->name" :subtitle="implode(', ', array_filter([$partner->contact_person, $partner->phone, $partner->email])) ?: 'Lending partner'" :backUrl="route('accounting.partners')">
     <x-slot:actions>
         <button type="button" class="kade-btn kade-btn-outline" onclick="openModal('edit')"><i class="ph ph-pencil-simple"></i> Edit</button>
-        <button type="button" class="kade-btn kade-btn-primary" onclick="openModal('pay')"><i class="ph ph-money-wavy"></i> Record money</button>
+        <button type="button" class="kade-btn kade-btn-primary" onclick="openModal('pay')"><i class="ph ph-coins"></i> Record money</button>
     </x-slot:actions>
 </x-page-head>
 <x-hero :title="$partner->name" over="Lending partner" :status="$partner->is_active ? 'Active' : 'Inactive'" :tone="$partner->is_active ? 'green' : 'gray'" :facts="[['ph-user', $partner->contact_person], ['ph-phone', $partner->phone], ['ph-envelope-simple', $partner->email]]" />
@@ -72,7 +72,7 @@
     <div class="flex justify-end gap-3"><button type="button" class="kade-btn kade-btn-outline" onclick="closeModal('undo')">Cancel</button><button type="submit" class="kade-btn kade-btn-danger">Reverse</button></div></form></x-modal>
 @endif
 
-<x-modal id="pay" icon="ph-money-wavy" title="Record money"><form method="POST" action="{{ route('accounting.partners.pay', $partner) }}" class="space-y-4">@csrf
+<x-modal id="pay" icon="ph-coins" title="Record money"><form method="POST" action="{{ route('accounting.partners.pay', $partner) }}" class="space-y-4">@csrf
     <x-field label="What happened" name="direction" required><x-form.select id="direction" name="direction" required><option value="out" @disabled($balance <= 0) @selected($balance > 0)>We paid the partner{{ $balance > 0 ? ', up to TZS '.number_format($balance, 2) : '' }}</option><option value="in" @selected($balance <= 0)>The partner sent us money</option></x-form.select></x-field>
     <div class="grid sm:grid-cols-2 gap-4">
         <x-field label="Amount (TZS)" name="amount" required><x-form.input type="number" id="amount" name="amount" min="1" step="0.01" required /></x-field>

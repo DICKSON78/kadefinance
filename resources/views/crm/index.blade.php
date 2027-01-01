@@ -13,7 +13,7 @@
     <x-slot:figures>
         <x-stat-card icon="ph-check-square" label="Your tasks today" :value="number_format($tasks->count())" :hint2="$counts['late'] ? number_format($counts['late']).' late' : 'Nothing late'" :href="route('crm.tasks')" />
         <x-stat-card icon="ph-user-focus" label="Open leads" :value="number_format($open)" :hint2="number_format($counts['leads']).' to call today'" :href="route('leads.index')" />
-        <x-stat-card icon="ph-money-wavy" label="They ask for" :value="Money::short($board['stages']->sum('amount'))" :hint2="'About '.Money::short($board['stages']->sum('expected')).' is likely'" :href="route('crm.board')" />
+        <x-stat-card icon="ph-coins" label="They ask for" :value="Money::short($board['stages']->sum('amount'))" :hint2="'About '.Money::short($board['stages']->sum('expected')).' is likely'" :href="route('crm.board')" />
         <x-stat-card icon="ph-tray" label="Applications waiting" :value="number_format($board['applied']->count())" :hint2="Money::short($board['applied']->sum('approved_amount'))" :href="route('loans.applications')" />
     </x-slot:figures>
 

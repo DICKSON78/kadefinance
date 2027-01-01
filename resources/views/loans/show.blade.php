@@ -10,7 +10,7 @@
         'details' => ['Loan details', 'ph-info', null],
         'documents' => ['Papers', 'ph-folder-open', $papers ? collect($papers)->whereIn('state', ['accepted', 'waiting'])->count().'/'.count($papers) : $loan->documents->count()],
         'schedule' => ['Repayment schedule', 'ph-invoice', $loan->schedules->count()],
-        'payments' => ['Payments', 'ph-money-wavy', $loan->repayments->count()],
+        'payments' => ['Payments', 'ph-coins', $loan->repayments->count()],
         'follow' => ['Follow-up', 'ph-phone-call', $loan->followUps->count()],
         'security' => ['Guarantors and collateral', 'ph-shield-check', collect([$loan->guarantor1, $loan->guarantor2])->filter()->count() + $loan->coBorrowers->count() + $held->count() + $loan->guarantees->count()],
     ];
@@ -54,12 +54,12 @@
             @endcan
             @can('loans.repay')
             <button onclick="openModal('repayModal')" class="kade-btn kade-btn-primary">
-                <i class="ph ph-money-wavy"></i> Receive Payment
+                <i class="ph ph-coins"></i> Receive Payment
             </button>
             @endcan
         @elseif($loan->status === 'Written_Off' && $payoff > 0)
             @can('loans.repay')
-            <button type="button" onclick="openModal('repayModal')" class="kade-btn kade-btn-primary"><i class="ph ph-money-wavy"></i> Money recovered</button>
+            <button type="button" onclick="openModal('repayModal')" class="kade-btn kade-btn-primary"><i class="ph ph-coins"></i> Money recovered</button>
             @endcan
         @endif
             </div>
@@ -357,7 +357,7 @@
 
 @can('loans.disburse')
 <!-- Disburse modal -->
-<x-modal id="disburseModal" size="lg" icon="ph-money-wavy" title="Disburse Loan" subtitle="{{ $loan->givesGoods() ? 'The money goes to '.$loan->vendor?->name.', not to the borrower' : 'Confirm the disbursement details' }}">
+<x-modal id="disburseModal" size="lg" icon="ph-coins" title="Disburse Loan" subtitle="{{ $loan->givesGoods() ? 'The money goes to '.$loan->vendor?->name.', not to the borrower' : 'Confirm the disbursement details' }}">
     <form action="{{ route('loans.disburse', $loan) }}" method="POST" class="space-y-4">
         @csrf
         <p class="text-sm text-gray-500">
@@ -392,7 +392,7 @@
 @can('loans.repay')
 <!-- Repay modal -->
 @php $isLost = $loan->status === 'Written_Off'; @endphp
-<x-modal id="repayModal" size="lg" icon="ph-money-wavy" title="{{ $isLost ? 'Money recovered' : 'Receive Payment' }}" subtitle="{{ $isLost ? 'Still owed: TZS '.number_format($payoff).'. The loan stays written off, and this counts as income.' : 'Amount to clear the loan today (interest to date and penalties included): TZS '.number_format($payoff) }}">
+<x-modal id="repayModal" size="lg" icon="ph-coins" title="{{ $isLost ? 'Money recovered' : 'Receive Payment' }}" subtitle="{{ $isLost ? 'Still owed: TZS '.number_format($payoff).'. The loan stays written off, and this counts as income.' : 'Amount to clear the loan today (interest to date and penalties included): TZS '.number_format($payoff) }}">
     <form action="{{ route('loans.repay', $loan) }}" method="POST" class="space-y-4" x-data="{ method: @js(old('payment_method', 'Cash')) }">
         @csrf
         <div>

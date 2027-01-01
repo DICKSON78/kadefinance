@@ -11,7 +11,7 @@
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-handshake" label="Partners" :value="number_format($partners->count())" hint2="They lend together with us" />
-    <x-stat-card icon="ph-money-wavy" label="Shared loans running" :value="number_format($partners->sum(fn ($row) => $row['partner']->running))" hint2="Paid out and not finished" />
+    <x-stat-card icon="ph-coins" label="Shared loans running" :value="number_format($partners->sum(fn ($row) => $row['partner']->running))" hint2="Paid out and not finished" />
     <x-stat-card icon="ph-users-three" label="Their money with borrowers" :value="Money::short($partners->sum('outstanding'))" hint2="Still to come back" />
     <x-stat-card icon="ph-scales" label="Owed to them now" :value="Money::short($partners->sum(fn ($row) => max(0, $row['balance'])))" hint2="Collected, not handed over" />
 </div>

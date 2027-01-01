@@ -18,7 +18,7 @@
     <x-slot:figures>
         <x-stat-card icon="ph-house-line" label="Groups" :value="number_format($groups->count())" :hint2="number_format($active->count()).' in an open cycle'" :href="route('vicoba.groups')" />
         <x-stat-card icon="ph-users-three" label="Members" :value="number_format($members)" hint2="Active in their group" :href="route('vicoba.members')" />
-        <x-stat-card icon="ph-money-wavy" label="Loan fund" :value="Money::short($groups->sum('loan_fund'))" hint2="Ready to lend" :href="route('vicoba.box')" />
+        <x-stat-card icon="ph-vault" label="Loan fund" :value="Money::short($groups->sum('loan_fund'))" hint2="Ready to lend" :href="route('vicoba.box')" />
         <x-stat-card icon="ph-first-aid-kit" label="Social fund" :value="Money::short($groups->sum('social_fund'))" hint2="Held for hardship" :href="route('vicoba.social')" />
     </x-slot:figures>
 
@@ -75,7 +75,7 @@
     <x-slot:rail>
         <x-rail-figures title="Shares and lending" :rows="[
             ['ph-coins', '#4E5186', Money::short($groups->sum('shares_total')), 'Member shares'],
-            ['ph-money-wavy', '#C2552F', Money::short($openBalance), 'Owed by members'],
+            ['ph-hand-coins', '#C2552F', Money::short($openBalance), 'Owed by members'],
         ]" />
         <x-rail-counts title="Council loans" :rows="collect(\App\Http\Controllers\CouncilLoanController::STATUSES)->map(fn ($label, $key) => [$label, number_format($readiness[$key] ?? 0), route('vicoba.council.index')])->values()" />
         <x-donut-card title="Internal loans at risk" :percent="$lateRatio" :caption="$lateRatio === null ? 'No internal loans are open' : 'of what members owe is on late loans'" />

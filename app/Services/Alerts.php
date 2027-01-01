@@ -696,7 +696,7 @@ class Alerts
             $waits[] = $item($suspicions.' '.Str::plural('suspicion', $suspicions).' to file', 'The law gives 24 hours', 'ph-eye', $this->path('compliance.str'), [$this->path('compliance.str').'#'.$suspicions]);
         }
         if ($isLender && $large = app(FiuReports::class)->waitingCount()) {
-            $waits[] = $item($large.' large '.Str::plural('transaction', $large), 'The FIU has to be told within 5 working days', 'ph-money-wavy', $this->path('compliance.ctr', ['from' => today()->subDays(FiuReports::LOOK_BACK)->toDateString()]), [$this->path('compliance.ctr').'#'.$large]);
+            $waits[] = $item($large.' large '.Str::plural('transaction', $large), 'The FIU has to be told within 5 working days', 'ph-coins', $this->path('compliance.ctr', ['from' => today()->subDays(FiuReports::LOOK_BACK)->toDateString()]), [$this->path('compliance.ctr').'#'.$large]);
         }
         if (now()->day <= ComplaintDesk::REPORT_DAY && Complaint::exists() && $month = app(ComplaintDesk::class)->reportWaiting()) {
             $waits[] = $item('Complaints of '.$month->format('F'), 'Send the month to the Bank by the '.ComplaintDesk::REPORT_DAY.'th', 'ph-paper-plane-tilt', $this->path('compliance.complaints'));

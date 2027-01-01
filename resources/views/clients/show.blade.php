@@ -9,7 +9,7 @@
         <a href="{{ route('clients.statement', $client) }}" class="kade-btn kade-btn-outline"><i class="ph ph-file-text"></i><span>Statement</span></a>
         @if(! $client->died_on && auth()->user()->can('loans.apply'))
         <a href="{{ route('loans.create', ['client_id' => $client->id]) }}" class="kade-btn kade-btn-primary">
-            <i class="ph ph-money-wavy"></i>
+            <i class="ph ph-coins"></i>
             <span>Issue Loan</span>
         </a>
         @endif
@@ -56,7 +56,7 @@
 
 @php
     $tabs = [
-        'loans' => ['Loans', 'ph-money-wavy', $client->loans->count() + $client->sharedLoans->count()],
+        'loans' => ['Loans', 'ph-hand-coins', $client->loans->count() + $client->sharedLoans->count()],
         'savings' => ['Savings', 'ph-piggy-bank', $client->savingsAccounts->count() + $client->fixedDeposits->count() + $client->recurringDeposits->count()],
         'profile' => ['Profile', 'ph-user', 0],
         'checks' => ['Checks', 'ph-identification-card', 0],
@@ -125,7 +125,7 @@
                     @empty
                     <tr>
                         <td colspan="5">
-                            <x-empty icon="ph-money-wavy" title="No loans recorded yet" subtitle="Loans will appear here once issued." />
+                            <x-empty icon="ph-hand-coins" title="No loans recorded yet" subtitle="Loans will appear here once issued." />
                         </td>
                     </tr>
                     @endforelse

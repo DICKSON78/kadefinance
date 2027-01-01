@@ -7,7 +7,7 @@
 @endphp
 <x-page-head :title="e($loan->client?->full_name)" :subtitle="'Case of '.$loan->loan_no" back="1" :backUrl="route('loans.late')">
     <x-slot:actions>
-        <a href="{{ route('loans.show', $loan) }}" class="kade-btn kade-btn-outline"><i class="ph ph-money-wavy"></i> Loan</a>
+        <a href="{{ route('loans.show', $loan) }}" class="kade-btn kade-btn-outline"><i class="ph ph-coins"></i> Loan</a>
         @if($open)
             <button type="button" class="kade-btn kade-btn-outline" onclick="openModal('closeCase')">Close the case</button>
             @if($case->status !== 'Hardship')<button type="button" class="kade-btn kade-btn-outline" onclick="openModal('hardship')"><i class="ph ph-lifebuoy"></i> Hardship</button>
@@ -19,7 +19,7 @@
 <x-hero :of="$loan->client" :title="$loan->client?->full_name ?? $loan->loan_no" over="Late loan" :status="$open ? $case->status : 'Closed'" :tone="$open ? 'amber' : 'gray'" :facts="[['ph-hash', $loan->loan_no], ['ph-phone', $loan->client?->phone], ['ph-map-pin', $loan->client?->address]]" />
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-clock-countdown" label="Days late" :value="number_format($case->days_late)" :hint2="$case->class" />
-    <x-stat-card icon="ph-money-wavy" label="Money late" :value="\App\Support\Money::short($case->amount_late)" hint2="Due and not paid" />
+    <x-stat-card icon="ph-coins" label="Money late" :value="\App\Support\Money::short($case->amount_late)" hint2="Due and not paid" />
     <x-stat-card icon="ph-megaphone" label="Reminders sent" :value="number_format($case->events->where('event', 'Reminder')->count())" :hint2="$rule ? 'Rule: '.$rule->name : ($open ? 'No rule for these days' : 'The case is closed')" />
     <x-stat-card icon="ph-calendar-check" label="Next step" :value="$case->next_action_on?->format('d M Y') ?? 'None'" hint2="Day to follow up" />
 </div>

@@ -2,7 +2,7 @@
 
 @section('title', 'Decision on ' . $loan->loan_no)
 
-@php $icons = ['Loan' => 'ph-money-wavy', 'Borrower' => 'ph-user', 'Money each month' => 'ph-wallet', 'Debts and record with us' => 'ph-clock-counter-clockwise', 'Credit bureau' => 'ph-magnifying-glass', 'Security' => 'ph-shield-check', 'Borrows together with' => 'ph-users', 'Who decided' => 'ph-signature']; @endphp
+@php $icons = ['Loan' => 'ph-coins', 'Borrower' => 'ph-user', 'Money each month' => 'ph-wallet', 'Debts and record with us' => 'ph-clock-counter-clockwise', 'Credit bureau' => 'ph-magnifying-glass', 'Security' => 'ph-shield-check', 'Borrows together with' => 'ph-users', 'Who decided' => 'ph-signature']; @endphp
 
 @section('content')
 <x-page-head :title="$decision->outcome === 'Approved' ? 'Why this loan was approved' : 'Why this loan was refused'" :subtitle="$loan->loan_no.', '.$loan->client?->full_name" :backUrl="route('loans.show', $loan)">

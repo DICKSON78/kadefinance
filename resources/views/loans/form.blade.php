@@ -66,7 +66,7 @@
             </div>
         </x-section>
 
-        <x-section icon="ph-money-wavy" title="Loan">
+        <x-section icon="ph-coins" title="Loan">
             <div class="grid sm:grid-cols-2 gap-4">
                 <div class="sm:col-span-2">
                     <x-field label="Product" name="product_id" required :error="$errors->first('product_id')">
@@ -80,7 +80,7 @@
                 <div class="sm:col-span-2" x-show="form.product_id">
                     <span class="form-label">What the borrower receives</span>
                     <div class="grid sm:grid-cols-2 gap-3">
-                        <label class="reg-option"><input type="radio" name="gives" value="Money" x-model="form.gives" :disabled="product.gives === 'Goods'"> <i class="ph ph-money-wavy"></i> <span>Money</span></label>
+                        <label class="reg-option"><input type="radio" name="gives" value="Money" x-model="form.gives" :disabled="product.gives === 'Goods'"> <i class="ph ph-coins"></i> <span>Money</span></label>
                         <label class="reg-option"><input type="radio" name="gives" value="Goods" x-model="form.gives" :disabled="product.gives === 'Money'"> <i class="ph ph-package"></i> <span>Goods, and we pay the seller</span></label>
                     </div>@error('gives')<p class="form-error">{{ $message }}</p>@enderror
                 </div>

@@ -18,7 +18,7 @@
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-hourglass-medium" label="Waiting for an answer" :value="number_format($counts->get('Submitted', 0))" hint2="Sent to the insurer" />
     <x-stat-card icon="ph-check-circle" label="Approved, not paid" :value="number_format($counts->get('Approved', 0))" hint2="Money still to come" />
-    <x-stat-card icon="ph-money-wavy" label="Paid" :value="number_format($counts->get('Paid', 0))" :hint2="Money::short($paid).' in all'" />
+    <x-stat-card icon="ph-coins" label="Paid" :value="number_format($counts->get('Paid', 0))" :hint2="Money::short($paid).' in all'" />
     <x-stat-card icon="ph-x-circle" label="Rejected" :value="number_format($counts->get('Rejected', 0))" hint2="The insurer said no" />
 </div>
 
@@ -75,7 +75,7 @@
         </x-modal>
     @endforeach
     @foreach($claims->where('status', 'Approved') as $claim)
-        <x-modal id="settle{{ $claim->id }}" icon="ph-money-wavy" title="Pay {{ $claim->claim_no }}" subtitle="{{ $claim->loan?->client?->full_name }}, {{ $claim->loan?->loan_no }}">
+        <x-modal id="settle{{ $claim->id }}" icon="ph-coins" title="Pay {{ $claim->claim_no }}" subtitle="{{ $claim->loan?->client?->full_name }}, {{ $claim->loan?->loan_no }}">
             <form method="POST" action="{{ route('insurance.claims.settle', $claim) }}" class="space-y-4">
                 @csrf
                 @if($claim->insurer)

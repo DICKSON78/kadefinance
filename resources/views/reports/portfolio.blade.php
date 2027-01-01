@@ -17,7 +17,7 @@
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
     <x-stat-card icon="ph-invoice" tone="brand" label="Total Loans" value="{{ number_format($totalLoanCount) }}" hint2="All loans in this report" />
-    <x-stat-card icon="ph-money-wavy" tone="blue" label="Total Principal" value="TZS {{ number_format($totalPrincipal, 0) }}" hint2="Paid out to borrowers" />
+    <x-stat-card icon="ph-coins" tone="blue" label="Total Principal" value="TZS {{ number_format($totalPrincipal, 0) }}" hint2="Paid out to borrowers" />
     <x-stat-card icon="ph-scales" tone="red" label="Principal still owed" value="TZS {{ number_format($totalOutstanding, 0) }}" hint2="{{ $totalPrincipal > 0 ? number_format($totalOutstanding / $totalPrincipal * 100, 1) . '% of principal' : 'Nothing lent' }}" />
     <x-stat-card icon="ph-check-circle" tone="green" label="Paid" value="TZS {{ number_format($totalPaid, 0) }}" hint2="Received from borrowers" />
 </div>

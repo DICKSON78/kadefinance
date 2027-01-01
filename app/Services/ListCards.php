@@ -49,7 +49,7 @@ class ListCards
 
         return [
             ['ph-hourglass-medium', 'Waiting', number_format($loans->count()), 'Not approved or refused yet'],
-            ['ph-money-wavy', 'Asked for', Money::short($asked), 'By '.$this->count($loans->unique('client_id')->count(), 'client')],
+            ['ph-coins', 'Asked for', Money::short($asked), 'By '.$this->count($loans->unique('client_id')->count(), 'client')],
             ['ph-calculator', 'Average loan', Money::short($loans->isEmpty() ? 0 : $asked / $loans->count()), 'What one application asks for'],
             ['ph-clock-countdown', 'Waits longest', $oldest ? $this->count((int) $oldest->copy()->startOfDay()->diffInDays(today()), 'day') : 'None', $oldest ? 'Since '.$oldest->format('d M Y') : 'Nothing is waiting'],
         ];
@@ -112,7 +112,7 @@ class ListCards
 
         return [
             ['ph-checks', 'Finished', number_format($loans->count()), 'By '.$this->count($loans->unique('client_id')->count(), 'client')],
-            ['ph-money-wavy', 'Lent and paid back', Money::short($loans->sum('disbursed_amount')), 'Since the start'],
+            ['ph-coins', 'Lent and paid back', Money::short($loans->sum('disbursed_amount')), 'Since the start'],
             ['ph-calendar-check', 'Finished this year', number_format($year->count()), Money::short($year->sum('disbursed_amount')).' of loans'],
             ['ph-arrows-clockwise', 'Borrowed again', number_format($again), Money::share($again, $loans->unique('client_id')->count(), 'have a loan now')],
         ];
@@ -172,7 +172,7 @@ class ListCards
         return [
             ['ph-users-three', 'Groups', number_format($groups->count()), $this->count($groups->where('is_active', true)->count(), 'group').' in use'],
             ['ph-users', 'Members', number_format($members), 'About '.number_format($groups->isEmpty() ? 0 : $members / $groups->count()).' in each group'],
-            ['ph-money-wavy', 'Group loans', number_format((clone $loans)->count()), Money::short((clone $loans)->sum('disbursed_amount')).' lent'],
+            ['ph-coins', 'Group loans', number_format((clone $loans)->count()), Money::short((clone $loans)->sum('disbursed_amount')).' lent'],
             ['ph-handshake', 'VICOBA', number_format($groups->where('is_vicoba', true)->count()), Money::share($groups->where('is_vicoba', true)->count(), $groups->count(), 'of all groups')],
         ];
     }
@@ -478,7 +478,7 @@ class ListCards
         $month = $paid->filter(fn (BillingInvoice $one): bool => (bool) $one->paid_at?->gte(today()->startOfMonth()));
 
         return [
-            ['ph-money-wavy', 'Paid this month', Money::short($month->sum('amount')), number_format($month->count()).' '.Str::plural('invoice', $month->count())],
+            ['ph-coins', 'Paid this month', Money::short($month->sum('amount')), number_format($month->count()).' '.Str::plural('invoice', $month->count())],
             ['ph-hourglass-medium', 'Waiting', Money::short($open->sum('amount')), number_format($open->count()).' '.Str::plural('invoice', $open->count())],
             ['ph-warning-circle', 'Late', Money::short($late->sum('amount')), number_format($late->count()).' past the due day'],
             ['ph-receipt', 'Paid since the start', Money::short($paid->sum('amount')), 'Of '.number_format($all->count()).' invoices'],

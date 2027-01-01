@@ -89,7 +89,7 @@
              'desc' => 'Provisioning return: Pass, Watch, Substandard, Doubtful, Loss with required provisions.', 'meta' => 'NPL >90d: '. $nplLoans .' loans'],
             ['blade' => 'statistical', 'color' => '#0891b2', 'icon' => 'ph-columns', 'label' => 'Quarterly Statistical Return',
              'desc' => 'Portfolio, clients, savings, deposits and rates for the BOT quarterly return.', 'meta' => 'Gross portfolio & metrics by quarter'],
-            ['blade' => 'ctr', 'color' => '#dc2626', 'icon' => 'ph-money-wavy', 'label' => 'Large cash and transfers',
+            ['blade' => 'ctr', 'color' => '#dc2626', 'icon' => 'ph-coins', 'label' => 'Large cash and transfers',
              'desc' => 'Cash of USD 10,000 or more and transfers of USD 1,000 or more, to be sent within 5 working days.', 'meta' => 'Found in the books by itself'],
             ['blade' => 'str', 'color' => '#d97706', 'icon' => 'ph-warning', 'label' => 'Suspicious transactions',
              'desc' => 'Written down and filed with the FIU within 24 hours.', 'meta' => $strLogged .' logged STRs'],
