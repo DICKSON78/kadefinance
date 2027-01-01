@@ -11,10 +11,24 @@
 | amount  the form field that holds the money; without it, every use is checked.
 | for     'lenders' or 'insurers', when only that kind of institution has it.
 | always  nobody may do it alone, whatever the institution chose.
+| when    always, but only in the case App\Services\Approvals::isCase() knows by this name.
 | asleep  the same, on a savings account that nobody used for a long time.
 */
 
 return [
+    // The rules of a group whose members already put money in are never changed by one person while there is another.
+    'vicoba.update' => ['label' => 'Change the rules of a running VICOBA group', 'for' => 'lenders', 'always' => 'possible', 'when' => 'rules_of_running_group'],
+    'vicoba.loans.decide' => ['label' => 'Agree to a loan request in a VICOBA group', 'for' => 'lenders'],
+    'vicoba.loans.emergency' => ['label' => 'Emergency loan from a social fund', 'amount' => 'amount', 'for' => 'lenders'],
+    'vicoba.loans.time' => ['label' => 'Give more time for a loan of a VICOBA group', 'for' => 'lenders'],
+    'vicoba.loans.restore' => ['label' => 'Take back the write-off of a VICOBA loan', 'for' => 'lenders'],
+    'vicoba.shares.give' => ['label' => 'Give shares of one VICOBA member to another', 'for' => 'lenders'],
+    'vicoba.fines.waive' => ['label' => 'Let a fine of a VICOBA member go', 'for' => 'lenders'],
+    'vicoba.box.move' => ['label' => 'Move money of a VICOBA group', 'amount' => 'amount', 'for' => 'lenders'],
+    'vicoba.meeting.reverse' => ['label' => 'Take a VICOBA meeting back', 'for' => 'lenders'],
+    'vicoba.fund.undo' => ['label' => 'Take back money written down for a VICOBA group', 'for' => 'lenders'],
+    'vicoba.box.undo' => ['label' => 'Take back a move of money of a VICOBA group', 'for' => 'lenders'],
+    'vicoba.shares.undo' => ['label' => 'Take back shares given to a VICOBA member', 'for' => 'lenders'],
     'vicoba.shareout.execute' => ['label' => 'Share out the money of a VICOBA group', 'for' => 'lenders'],
     'vicoba.members.leave' => ['label' => 'Let a VICOBA member leave and pay their shares', 'for' => 'lenders'],
     'vicoba.shares.withdraw' => ['label' => 'Pay back shares of a VICOBA member', 'for' => 'lenders'],

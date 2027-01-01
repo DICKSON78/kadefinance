@@ -5,12 +5,14 @@
 @section('content')
 <x-page-head icon="ph-users-three" title="{{ $group->name }}" subtitle="{{ $group->code }} · Members: {{ $group->members->count() }}">
     <x-slot:actions>
-        @can('clients.manage')
+        @if($group->is_vicoba)
+            @can('vicoba.manage')<a href="{{ route('vicoba.show', $group) }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-right"></i><span>Open in VICOBA</span></a>@endcan
+        @elsecan('clients.manage')
         <a href="{{ route('clients.groups.edit', $group) }}" class="kade-btn kade-btn-outline">
             <i class="ph ph-pencil-simple"></i>
             <span>Edit</span>
         </a>
-        @endcan
+        @endif
         <x-record-actions kind="group" :record="$group" labels />
         @can('loans.apply')
         <a href="{{ route('loans.create', ['group_id' => $group->id]) }}" class="kade-btn kade-btn-primary">
@@ -58,7 +60,7 @@
                     </td>
                     <td class="text-gray-500">{{ $member->phone }}</td>
                     <td class="text-right">
-                        @can('clients.manage')
+                        @if(! $group->is_vicoba && auth()->user()->can('clients.manage'))
                         <form action="{{ route('clients.groups.members.remove', [$group, $member]) }}" method="POST"
                               data-confirm="Remove this member?" class="inline">
                             @csrf
@@ -67,7 +69,7 @@
                                 <i class="ph ph-user-minus"></i>
                             </button>
                         </form>
-                        @endcan
+                        @endif
                     </td>
                 </tr>
                 @empty
@@ -83,6 +85,7 @@
 
     <div class="space-y-6">
         <!-- Add member -->
+        @if(! $group->is_vicoba)
         <x-section icon="ph-user-plus" title="Add Member" subtitle="Attach a client to this group">
             @can('clients.manage')
             <form action="{{ route('clients.groups.members.add', $group) }}" method="POST" class="flex gap-2">
@@ -102,6 +105,7 @@
                 <p class="text-sm text-gray-400 mt-3"><i class="ph ph-info"></i> All clients have already been included in this group.</p>
             @endif
         </x-section>
+        @endif
 
         <!-- Group loans -->
         <x-section icon="ph-money-wavy" title="Group Loans" subtitle="Loans issued to this group">

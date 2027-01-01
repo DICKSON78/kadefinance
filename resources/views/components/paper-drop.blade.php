@@ -1,10 +1,11 @@
-@props(['name' => 'files[]', 'label' => 'Files', 'required' => false, 'multiple' => true, 'bind' => null])
+@props(['name' => 'files[]', 'label' => 'Files', 'required' => false, 'multiple' => true, 'bind' => null, 'office' => false])
+@php $most = \App\Models\Document::maxKilobytes($office); $kinds = $office ? \App\Models\Document::OFFICE_FILES : \App\Models\Document::FILES; @endphp
 {{-- Several papers at once: chosen, dropped, or photographed with a phone. Large photos are made smaller before they are sent. --}}
-<div {{ $attributes }} x-data="paperDrop" data-most="{{ \App\Models\Document::maxKilobytes() }}">
+<div {{ $attributes }} x-data="paperDrop" data-most="{{ $most }}">
     <div class="paper-drop" :class="over && 'is-over'" @dragover="over = true" @dragleave="over = false" @drop="over = false">
         <i class="ph ph-cloud-arrow-up" x-show="! busy"></i><span class="wheel" style="--wheel:2.25rem" aria-hidden="true" x-show="busy" x-cloak></span>
-        <span class="text-sm text-gray-700 text-left"><strong class="block">{{ $label }}</strong><span class="text-xs text-gray-600" x-text="busy ? 'Getting ready…' : 'Choose or drop them here. Photo, PDF or Word, at most {{ round(\App\Models\Document::maxKilobytes() / 1024, 1) }} MB each'"></span></span>
-        <input type="file" @if($bind) :name="{{ $bind }}" @else name="{{ $name }}" @endif {{ $multiple ? 'multiple' : '' }} accept=".{{ str_replace(',', ',.', \App\Models\Document::FILES) }}" x-ref="file" @change="chosen()" aria-label="{{ $label }}" {{ $required ? 'required' : '' }}>
+        <span class="text-sm text-gray-700 text-left"><strong class="block">{{ $label }}</strong><span class="text-xs text-gray-600" x-text="busy ? 'Getting ready…' : 'Choose or drop them here. {{ $office ? 'Photo, PDF, Word or Excel' : 'Photo, PDF or Word' }}, at most {{ round($most / 1024, 1) }} MB each'"></span></span>
+        <input type="file" @if($bind) :name="{{ $bind }}" @else name="{{ $name }}" @endif {{ $multiple ? 'multiple' : '' }} accept=".{{ str_replace(',', ',.', $kinds) }}" x-ref="file" @change="chosen()" aria-label="{{ $label }}" {{ $required ? 'required' : '' }}>
     </div>
     <ul class="mt-2 space-y-2" x-show="files.length" x-cloak>
         <template x-for="(one, index) in files" :key="one.url"><li class="flex items-center gap-3 text-sm min-w-0">

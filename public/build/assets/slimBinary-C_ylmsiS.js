@@ -1,0 +1,1 @@
+import{t}from"./BinaryModule-DMhzYB6c-DTvlU8z_.js";var e=new URL(`/build/assets/harper_wasm_slim_bg-Ul6ANMTB.wasm`,``+import.meta.url).href,n=t.create(e,`slim`);export{n as slimBinary};

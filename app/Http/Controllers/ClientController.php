@@ -135,7 +135,7 @@ class ClientController extends Controller
         $daysLate = (int) $client->loans->max(fn (Loan $loan) => $loan->daysOverdue());
         $surveys = Survey::where('is_active', true)->orderBy('name')->get()->filter(fn (Survey $survey) => $survey->isOpen());
 
-        return view('clients.show', compact('client', 'totalLoans', 'outstanding', 'daysLate', 'surveys') + ['letterTemplates' => LetterTemplate::where('is_active', true)->where('about', 'client')->orderBy('name')->get(['id', 'name']), 'clientCharges' => Charge::where('is_active', true)->where('module', 'client')->orderBy('name')->get(), 'registerConnected' => IdentityRegister::isConnected((int) $client->institution_id), 'bureauConnected' => CreditBureau::isConnected((int) $client->institution_id)]);
+        return view('clients.show', compact('client', 'totalLoans', 'outstanding', 'daysLate', 'surveys') + ['groupDebts' => $client->vicobaDebts(), 'letterTemplates' => LetterTemplate::where('is_active', true)->where('about', 'client')->orderBy('name')->get(['id', 'name']), 'clientCharges' => Charge::where('is_active', true)->where('module', 'client')->orderBy('name')->get(), 'registerConnected' => IdentityRegister::isConnected((int) $client->institution_id), 'bureauConnected' => CreditBureau::isConnected((int) $client->institution_id)]);
     }
 
     /** Every movement between two dates, on the screen or as a PDF. */

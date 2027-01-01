@@ -31,7 +31,7 @@ class SecurityTest extends TestCase
     {
         $institution = Institution::create(['name' => self::TRAP, 'code' => 'BAD', 'is_active' => true]);
 
-        $this->actingAs($this->createStaff(null, 'Super'))->get(route('saas.institution.show', $institution))->assertOk()
+        $this->actingAs($this->createStaff(null, 'Super'))->get(route('saas.institutions.show', $institution))->assertOk()
             ->assertDontSee(self::TRAP, false)->assertSee(e(self::TRAP), false);
     }
 

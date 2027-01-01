@@ -91,7 +91,7 @@ class MoneyTrail
             $coa->type === 'Expense' => ['Costs given back', 'Running costs'],
             $coa->type === 'Equity', $code === JournalPoster::BANK_LOANS => ['Owners, lenders and grants', 'Back to owners and lenders'],
             in_array($code, ['2000', '2100', '2200', '2380', '2390'], true), str_starts_with($code, '20') => ['Savings and deposits of clients', 'Savings and deposits paid back'],
-            str_starts_with($code, '27'), $code === '1520' => ['VICOBA groups', 'VICOBA groups'],
+            str_starts_with($code, '27'), in_array($code, ['1520', ...JournalPoster::VICOBA_PLACES], true) => ['VICOBA groups', 'VICOBA groups'],
             in_array($code, ['2350', '1950'], true) => ['Staff', 'Staff'],
             in_array($code, ['1700', '1800'], true) => ['Office assets sold', 'Office assets bought'],
             $code === JournalPoster::BETWEEN_BRANCHES => ['From other branches', 'To other branches'],

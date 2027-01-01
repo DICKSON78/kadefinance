@@ -11,7 +11,9 @@ class TenantMiddleware
 {
     public function handle(Request $request, Closure $next): Response
     {
-        Tenant::set($request->user()?->institution_id);
+        $user = $request->user();
+        // The platform owner stands outside every institution.
+        Tenant::set($user?->isSuperAdmin() ? null : $user?->institution_id);
 
         return $next($request);
     }

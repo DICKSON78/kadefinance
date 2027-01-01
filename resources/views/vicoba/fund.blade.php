@@ -16,7 +16,6 @@
         </div>
     </div>
     <div class="flex flex-wrap gap-2 no-print">
-        <button type="button" class="kade-btn kade-btn-outline" onclick="openModal('correct')"><i class="ph ph-pencil-simple"></i> Correct a fund</button>
         <a href="{{ route('vicoba.fund', [$group->id, 'view' => 'print']) }}" data-look="page" data-look-url="{{ route('vicoba.fund', [$group->id, 'view' => 'print']) }}" data-look-name="Fund ledger of {{ $group->name }}" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</a>
         <a href="{{ route('vicoba.fund', [$group->id, 'view' => 'csv']) }}" class="kade-btn kade-btn-primary"><i class="ph ph-file-csv"></i> CSV</a>
     </div>
@@ -29,17 +28,7 @@
     <x-stat-card icon="ph-first-aid-kit" label="Social Fund Balance" value="TZS {{ number_format($group->social_fund, 2) }}" hint2="For help to members" />
 </div>
 
-<x-modal id="correct" icon="ph-pencil-simple" title="Correct a fund" subtitle="Only for a mistake. Income and costs have their own page.">
-    <form method="POST" action="{{ route('vicoba.fund.adjust', $group->id) }}" class="space-y-4">@csrf
-        <div class="grid sm:grid-cols-2 gap-4">
-            <x-field label="Fund" name="fund" required><x-form.select name="fund" required><option value="loan_fund">Loan fund</option><option value="social_fund">Social fund</option></x-form.select></x-field>
-            <x-field label="Change" name="direction" required><x-form.select name="direction" required><option value="in">Add</option><option value="out">Take away</option></x-form.select></x-field>
-        </div>
-        <x-field label="Amount (TZS)" name="amount" required><x-form.input type="number" name="amount" min="0.01" step="0.01" required /></x-field>
-        <x-field label="Reason" name="note" required><x-form.input name="note" placeholder="e.g. Correction after a cash count" required /></x-field>
-        @include('vicoba._foot', ['id' => 'correct', 'label' => 'Save correction'])
-    </form>
-</x-modal>
+@can('vicoba.decide')<x-reason-form id="back" title="Take this back" subtitle="The fund, the place of the money and the books go back to what they were" label="Take back" />@endcan
 
 <div class="card">
     <div class="print-header no-print">
@@ -63,21 +52,23 @@
                     <th class="text-right">In (TZS)</th>
                     <th class="text-right">Out (TZS)</th>
                     <th>Note</th>
+                    @if(request('view') !== 'print')<th></th>@endif
                 </tr>
             </thead>
             <tbody>
                 @forelse ($entries as $t)
-                <tr>
+                <tr @class(['opacity-60' => $t->reversed_at])>
                     <td>{{ $t->happened_on->format('d/m/Y') }}</td>
                     <td class="font-semibold">{{ $t->meeting?->meeting_no ?? '—' }}</td>
                     <td><x-person :of="$t->member?->client" /></td>
                     <td><span class="text-xs px-2 py-1 rounded-full" style="background:#f3f4f6;color:#374151;">{{ str_replace('_', ' ', $t->type) }}</span></td>
-                    <td class="text-right text-green-700">{{ $t->direction === 'in' ? number_format($t->amount, 2) : '—' }}</td>
-                    <td class="text-right text-red-600">{{ $t->direction === 'out' ? number_format($t->amount, 2) : '—' }}</td>
-                    <td class="text-xs text-gray-500">{{ $t->note }}</td>
+                    <td class="text-right text-green-700">{!! $t->direction === 'in' ? ($t->reversed_at ? '<s>'.number_format($t->amount, 2).'</s>' : number_format($t->amount, 2)) : '—' !!}</td>
+                    <td class="text-right text-red-600">{!! $t->direction === 'out' ? ($t->reversed_at ? '<s>'.number_format($t->amount, 2).'</s>' : number_format($t->amount, 2)) : '—' !!}</td>
+                    <td class="text-xs text-gray-500">{{ $t->note }}@if($t->place !== 'box'), {{ strtolower(\App\Models\VicobaTransfer::PLACES[$t->place]) }}@endif{{ $t->reference ? ', '.$t->reference : '' }}@if($t->reversed_at)<span class="block text-red-700">Taken back {{ $t->reversed_at->format('d M Y') }}{{ $t->undoer ? ' by '.$t->undoer->name : '' }}: {{ $t->reversal_reason }}</span>@endif</td>
+                    @if(request('view') !== 'print')<td class="text-right">@can('vicoba.decide')@if(\App\Services\VicobaMoney::canUndo($t))<button type="button" class="kade-btn kade-btn-outline kade-btn-xs" onclick="askReason('back', @js(route('vicoba.fund.undo', $t->id)), @js('TZS '.number_format($t->amount).', '.$t->note))">Take back</button>@endif @endcan</td>@endif
                 </tr>
                 @empty
-                <tr><td colspan="7" class="text-center py-8 text-gray-400">No transactions yet.</td></tr>
+                <tr><td colspan="8" class="text-center py-8 text-gray-400">No transactions yet.</td></tr>
                 @endforelse
             </tbody>
         </table>

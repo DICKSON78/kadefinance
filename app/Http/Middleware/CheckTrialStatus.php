@@ -3,8 +3,6 @@
 namespace App\Http\Middleware;
 
 use App\Models\InstitutionSetting;
-use App\Support\AppRegistry;
-use App\Support\Tenant;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -13,7 +11,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Keeps an institution to what it has paid for: a lapsed trial or plan leaves
  * only billing open, and a deactivated institution is signed out. The platform
- * owner is exempt, but must choose a tenant before changing tenant records.
+ * owner is exempt.
  */
 class CheckTrialStatus
 {
@@ -31,9 +29,7 @@ class CheckTrialStatus
         }
 
         if ($user->isSuperAdmin()) {
-            return $this->changesUnknownTenant($request)
-                ? back()->with('error', 'Choose a tenant at the top of the page before making changes.')
-                : $next($request);
+            return $next($request);
         }
 
         if ($user->institution && ! $user->institution->is_active) {
@@ -69,14 +65,5 @@ class CheckTrialStatus
         $request->session()->regenerateToken();
 
         return redirect()->route('login')->withErrors(['email' => $why]);
-    }
-
-    private function changesUnknownTenant(Request $request): bool
-    {
-        $app = AppRegistry::forRoute($request->route()?->getName());
-
-        return ! $request->isMethodSafe()
-            && ! in_array($app, [null, 'admin', 'saas'], true)
-            && Tenant::currentId() === null;
     }
 }

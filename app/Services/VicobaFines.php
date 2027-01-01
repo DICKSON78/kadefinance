@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\VicobaFine;
 use App\Models\VicobaFinePayment;
+use App\Models\VicobaFundLedger;
 use App\Models\VicobaMeeting;
 use App\Models\VicobaMember;
 use Carbon\CarbonInterface;
@@ -37,11 +38,21 @@ class VicobaFines
         }
     }
 
-    public function settle(VicobaFine $fine, float $amount, CarbonInterface $date, ?VicobaMeeting $meeting): void
+    public function settle(VicobaFine $fine, float $amount, CarbonInterface $date, ?VicobaMeeting $meeting, ?int $ledgerId = null): void
     {
-        VicobaFinePayment::create(['fine_id' => $fine->id, 'meeting_id' => $meeting?->id, 'amount' => $amount, 'paid_on' => $date]);
+        VicobaFinePayment::create(['fine_id' => $fine->id, 'ledger_id' => $ledgerId, 'meeting_id' => $meeting?->id, 'amount' => $amount, 'paid_on' => $date]);
         $paid = round((float) $fine->paid + $amount, 2);
         $fine->update(['paid' => $paid, 'status' => $paid >= (float) $fine->amount ? 'Paid' : 'Open']);
+    }
+
+    /** Take back one payment made between meetings. */
+    public function unsettle(VicobaFundLedger $entry): null
+    {
+        $payment = VicobaFinePayment::where('ledger_id', $entry->id)->with('fine')->first() ?? throw new \DomainException('This payment was written before payments could be taken back.');
+        $payment->fine->update(['paid' => round((float) $payment->fine->paid - (float) $payment->amount, 2), 'status' => 'Open']);
+        $payment->delete();
+
+        return null;
     }
 
     /** Take back the fines given and paid at a meeting. */

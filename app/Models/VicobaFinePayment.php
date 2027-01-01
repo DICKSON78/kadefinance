@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** Money paid towards a fine. */
 class VicobaFinePayment extends Model
 {
-    protected $fillable = ['fine_id', 'meeting_id', 'amount', 'paid_on'];
+    protected $fillable = ['fine_id', 'meeting_id', 'amount', 'paid_on', 'ledger_id'];
 
     protected $casts = ['amount' => 'decimal:2', 'paid_on' => 'date'];
 

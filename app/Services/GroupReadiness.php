@@ -60,7 +60,7 @@ class GroupReadiness
         });
     }
 
-    /** @return array{min_members: int, youth_min_age: int, youth_max_age: int} */
+    /** @return array{min_members: int, youth_min_age: int, youth_max_age: int, min_disability: int} */
     public function limits(?int $institutionId): array
     {
         $own = $institutionId ? InstitutionSetting::where('institution_id', $institutionId)
@@ -70,6 +70,7 @@ class GroupReadiness
             'min_members' => (int) ($own['council_min_members'] ?? config('council_loans.min_members')),
             'youth_min_age' => (int) config('council_loans.youth_min_age'),
             'youth_max_age' => (int) ($own['council_youth_max_age'] ?? config('council_loans.youth_max_age')),
+            'min_disability' => (int) config('council_loans.categories.disability.min_members'),
         ];
     }
 
@@ -80,7 +81,7 @@ class GroupReadiness
     }
 
     /**
-     * @param  array{min_members: int, youth_min_age: int, youth_max_age: int}  $limits
+     * @param  array{min_members: int, youth_min_age: int, youth_max_age: int, min_disability: int}  $limits
      * @return list<array{label: string, state: string, detail: string, sources: list<string>}>
      */
     private function requirements(Group $group, array $limits): array
@@ -99,15 +100,17 @@ class GroupReadiness
         $employed = $members->filter(fn ($member) => $member->client?->is_formally_employed === true)->count();
         $notAsked = $members->filter(fn ($member) => $member->client?->is_formally_employed === null)->count();
         $debt = $profile['owes_council'] ?? null;
+        $isDisability = ($profile['category'] ?? null) === 'disability';
+        $least = $isDisability ? $limits['min_disability'] : $limits['min_members'];
         $bank = array_filter([$profile['bank_name'] ?? null, $profile['bank_account_no'] ?? null]);
 
         return [
             $this->categoryRequirement($profile['category'] ?? null, $members, $limits),
             [
                 'label' => 'Enough members',
-                'state' => $total >= $limits['min_members'] ? 'met' : 'not_met',
-                'detail' => "{$total} active members; at least {$limits['min_members']} expected.",
-                'sources' => ['repoa'],
+                'state' => $total >= $least ? 'met' : 'not_met',
+                'detail' => "{$total} active members; at least {$least} expected.".($isDisability ? ' A person with a disability may also borrow alone.' : ''),
+                'sources' => ['minister', 'repoa'],
             ],
             [
                 'label' => 'Members are not in formal employment',
@@ -155,7 +158,7 @@ class GroupReadiness
 
     /**
      * @param  Collection<int, VicobaMember>  $members
-     * @param  array{min_members: int, youth_min_age: int, youth_max_age: int}  $limits
+     * @param  array{min_members: int, youth_min_age: int, youth_max_age: int, min_disability: int}  $limits
      * @return array{label: string, state: string, detail: string, sources: list<string>}
      */
     private function categoryRequirement(?string $category, Collection $members, array $limits): array
@@ -163,7 +166,7 @@ class GroupReadiness
         $total = $members->count();
         [$label, $noun, $sources, $test] = match ($category) {
             'women' => ['Members are women', 'women', ['act'], fn ($client) => $client?->gender === null ? null : $client->gender === 'Female'],
-            'youth' => ["Members are aged {$limits['youth_min_age']} to {$limits['youth_max_age']}", 'in that age range', ['act', 'repoa'],
+            'youth' => ["Members are aged {$limits['youth_min_age']} to {$limits['youth_max_age']}", 'in that age range', ['act', 'kahama', 'tanga_new'],
                 fn ($client) => $client?->date_of_birth === null ? null : ($client->date_of_birth->age >= $limits['youth_min_age'] && $client->date_of_birth->age <= $limits['youth_max_age'])],
             'disability' => ['Members are persons with disabilities', 'persons with disabilities', ['act'], fn ($client) => $client?->has_disability],
             default => ['Group category chosen', '', ['act'], null],
@@ -202,12 +205,15 @@ class GroupReadiness
         $rows = [];
 
         if ($first) {
-            $expected = max(1, (int) ceil(min(84, $first->diffInDays(today()) + 1) / 7));
-            $held = $since(84)->unique(fn ($meeting) => $meeting->meeting_date->toDateString())->count();
+            // A group is measured by its own rule: weekly, every two weeks or monthly.
+            [$days, $label, $noun] = ['2weeks' => [14, 'Meets every two weeks', 'expected'], 'month' => [30.4, 'Meets every month', 'expected']][$group->config['meeting_every']] ?? [7, 'Meets every week', 'weeks'];
+            $span = $days > 20 ? 182 : 84;
+            $expected = max(1, (int) floor(min($span, $first->diffInDays(today()) + $days) / $days));
+            $held = $since($span)->unique(fn ($meeting) => $meeting->meeting_date->toDateString())->count();
             $rate = min(100, $held / $expected * 100);
-            $rows[] = ['label' => 'Meets every week', 'value' => round($rate).'%', 'grade' => $grade($rate, 80, 50), 'detail' => "{$held} meetings held of {$expected} weeks."];
+            $rows[] = ['label' => $label, 'value' => round($rate).'%', 'grade' => $grade($rate, 80, 50), 'detail' => "{$held} meetings held of {$expected} {$noun}."];
         } else {
-            $rows[] = $none('Meets every week', 'No meeting recorded yet.');
+            $rows[] = $none('Meets as agreed', 'No meeting recorded yet.');
         }
 
         $savers = $since(90)->flatMap->items->where('shares', '>', 0)->pluck('member_id')->unique()->intersect($members->pluck('id'))->count();

@@ -63,6 +63,13 @@ return [
     M\TillSession::class => ['search' => ['user.name', 'branch.name', 'note'], 'sorts' => ['Closed' => '@closed_at', 'Cashier' => 'user.name', 'Counted' => '#counted_amount', 'Difference' => '#difference']],
     M\LoanFundTransaction::class => ['search' => ['description', 'type'], 'sorts' => ['Date' => '@transaction_date', 'Amount' => '#amount', 'Type' => 'type']],
 
+    M\OnlineMeeting::class => ['search' => ['title', 'number', 'agenda', 'minutes', 'place', 'group.name', 'host.name', 'status'], 'sorts' => ['When' => '@starts_at', 'Title' => 'title']],
+    M\OfficeFile::class => ['search' => ['title', 'number', 'party', 'their_ref', 'notes', 'kept_at', 'cabinet.name', 'folder.name', 'documents.name', ...array_map(fn (string $name) => "employee.{$name}", $staff)], 'sorts' => ['Name' => 'title', 'Put in' => '@created_at', 'Ends' => '@ends_on', 'With' => 'party', 'Amount' => '#amount']],
+    M\OfficePaper::class => ['search' => ['number', 'title', 'author.name', 'fromDepartment.name', 'toDepartment.name'], 'sorts' => ['Changed' => '@updated_at', 'Name' => 'title', 'Number' => 'number', 'Status' => 'status', 'Words' => '#words']],
+    M\OfficeFileLoan::class => ['search' => ['name', 'reason', 'file.title', 'file.number'], 'sorts' => ['Taken' => '@taken_at', 'Back by' => '@back_by', 'Who' => 'name']],
+    M\Document::class => ['search' => ['name', 'type'], 'sorts' => ['Added' => '@created_at', 'Name' => 'name', 'What it is' => 'type']],
+    M\OnlineMeetingTask::class => ['search' => ['what', 'user.name', 'meeting.title'], 'sorts' => ['By' => '@due_on', 'Who' => 'user.name']],
+
     // VICOBA
     M\VicobaMember::class => ['search' => ['member_no', 'role', ...$person('client.')], 'sorts' => ['Name' => 'client.first_name', 'Shares' => '#share_capital', 'Joined' => '@joined_at', 'Number' => 'member_no']],
     M\VicobaMeeting::class => ['search' => ['group.name', 'place', 'status'], 'sorts' => ['Day' => '@meeting_date', 'Group' => 'group.name', 'Money in' => '#cash_in', 'Money out' => '#cash_out']],
@@ -88,6 +95,8 @@ return [
     Ins\Closing::class => ['search' => ['closed_to'], 'sorts' => ['Closed to' => '@closed_to', 'Unearned' => '#unearned']],
 
     // Management
+    M\Institution::class => ['search' => ['name', 'code', 'email', 'phone'], 'sorts' => ['Name' => 'name', 'Joined' => '@created_at']],
+    M\BillingInvoice::class => ['search' => ['invoice_no', 'institution.name'], 'sorts' => ['Issued' => '@issued_at', 'Due' => '@due_date', 'Amount' => '#amount']],
     M\User::class => ['search' => ['name', 'username', 'email', 'phone'], 'sorts' => ['Name' => 'name', 'Last seen' => '@last_login_at', 'Added' => '@created_at']],
     M\Holiday::class => ['search' => ['name', 'branch.name'], 'sorts' => ['Day' => '@starts_on', 'Name' => 'name']],
     M\ApprovalRequest::class => ['search' => ['subject', 'note', 'maker.name', 'decider.name'], 'sorts' => ['Decided' => '@decided_at', 'Amount' => '#amount', 'Asked by' => 'maker.name', 'Status' => 'status']],

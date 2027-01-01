@@ -271,8 +271,8 @@ class SigningTest extends TestCase
         $this->sign('officer', 'loan', $loan)->assertSessionHasErrors('general');
         $this->as('officer')->get(route('loans.show', $loan))->assertOk()->assertSee('Put in my signature');
         $super = $this->withSignature($this->createStaff(null, 'Super'), 'Owner');
-        $this->actingAs($super)->withSession(['hq_tenant_id' => $this->institution->id])
-            ->post(route('approvals.sign', ['loan', $loan->id]), ['seen' => app(Signings::class)->state('loan', $loan->fresh(), $super)['seen']])->assertSessionHasErrors('general');
+        // The platform has no part in the papers of an institution.
+        $this->actingAs($super)->post(route('approvals.sign', ['loan', $loan->id]), ['seen' => app(Signings::class)->state('loan', $loan->fresh(), $super)['seen']])->assertForbidden();
 
         $this->assertSame(0, Signature::count());
     }

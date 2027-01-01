@@ -17,7 +17,7 @@
             </div>
         </x-section>
 
-        <x-section icon="ph-identification-badge" title="Role and branch" subtitle="What this person can see and do">
+        <x-section icon="ph-identification-badge" :title="$branches->isEmpty() ? 'Role' : 'Role and branch'" subtitle="What this person can see and do">
             <div class="space-y-5">
                 <fieldset>
                     <legend class="form-label">Role <span class="req">*</span></legend>
@@ -29,8 +29,8 @@
                     @error('role_id')<p class="form-error">{{ $message }}</p>@enderror
                 </fieldset>
                 <div class="grid sm:grid-cols-2 gap-5">
-                    <x-field label="Branch" name="branch_id" :error="$errors->first('branch_id')"><x-form.select name="branch_id" id="branch_id"><option value="">Choose</option>@foreach($branches as $branch)<option value="{{ $branch->id }}" @selected(old('branch_id', $user->branch_id ?? '') == $branch->id)>{{ $branch->name }}</option>@endforeach</x-form.select></x-field>
-                    @if(auth()->user()->isAdministrator() && ! \App\Support\Tenant::institution()?->isInsurer())
+                    @if($branches->isNotEmpty())<x-field label="Branch" name="branch_id" :error="$errors->first('branch_id')"><x-form.select name="branch_id" id="branch_id"><option value="">Choose</option>@foreach($branches as $branch)<option value="{{ $branch->id }}" @selected(old('branch_id', $user->branch_id ?? '') == $branch->id)>{{ $branch->name }}</option>@endforeach</x-form.select></x-field> @endif
+                    @if(\App\Support\Tenant::currentId() && auth()->user()->isAdministrator() && ! \App\Support\Tenant::institution()?->isInsurer())
                         <x-field label="Largest loan they may approve (TZS)" name="approval_limit" hint="Leave empty for no limit. It only matters for roles that approve loans." :error="$errors->first('approval_limit')"><x-form.input type="number" name="approval_limit" id="approval_limit" min="0" step="any" :value="old('approval_limit', $user->approval_limit)" /></x-field>
                         <label class="reg-option sm:col-span-2"><input type="hidden" name="branch_only" value="0"><input type="checkbox" name="branch_only" value="1" @checked(old('branch_only', $user->branch_only)) class="rounded border-gray-300"><span><b>Sees only their own branch</b><span class="block text-sm text-gray-600 mt-0.5">Clients, loans, savings and reports of other branches are hidden. Directors always see everything.</span></span></label>
                     @endif

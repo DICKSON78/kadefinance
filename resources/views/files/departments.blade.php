@@ -1,0 +1,16 @@
+@extends('layouts.app')
+@section('title', 'Departments - FedhaDesk')
+@section('content')
+@include('partials.module-tabs', ['module' => 'files'])
+<x-page-head title="Departments" subtitle="Who works where. Requests go to the head, and files of one department are hidden from the others."><x-slot:actions><button type="button" class="kade-btn kade-btn-primary" onclick="openModal('newDepartment')"><i class="ph ph-plus"></i> New department</button></x-slot:actions></x-page-head>
+<x-stat-cards :cards="$cards" />
+@if($departments->isEmpty())<section class="card"><x-empty icon="ph-tree-structure" title="No department yet" subtitle="Make the parts of the office, such as Finance, Credit and Human Resources, and choose who heads each." /></section>@endif
+<div class="grid md:grid-cols-2 xl:grid-cols-3 gap-4">@foreach($departments as $one)<section class="card p-5 flex flex-col">
+    <div class="flex items-start gap-3"><span class="file-mark"><i class="ph ph-tree-structure"></i></span><div class="min-w-0 flex-1"><h2 class="font-semibold">{{ $one->name }}</h2><p class="text-sm text-gray-600">{{ $one->about ?: $one->people->count().' '.Str::plural('person', $one->people->count()) }}</p></div><button type="button" class="kade-icon-btn" onclick="openModal('department{{ $one->id }}')" title="Change" aria-label="Change {{ $one->name }}"><i class="ph ph-pencil-simple"></i></button></div>
+    <div class="mt-4">@if($one->head)<p class="text-xs text-gray-600 mb-2">Head</p><x-person :of="$one->head" />@else<p class="text-sm text-[#A8321F]"><i class="ph ph-warning-circle"></i> No head yet, so nothing can be asked of it.</p>@endif</div>
+    @php $rest = $one->people->where('id', '!=', $one->head_id); @endphp
+    <div class="flex items-center justify-between gap-3 mt-4 pt-4 border-t border-gray-100"><span class="flex -space-x-2">@foreach($rest->take(5) as $person)<span title="{{ $person->name }}"><x-avatar :of="$person" /></span>@endforeach</span><span class="text-sm text-gray-600">{{ $rest->isEmpty() ? 'Nobody else' : $rest->count().' more '.Str::plural('person', $rest->count()) }}@if($many = $asked[$one->id] ?? 0), {{ $many }} to do @endif</span></div></section>@endforeach</div>
+<x-modal id="newDepartment" icon="ph-tree-structure" title="New department" subtitle="A part of the office"><form method="POST" action="{{ route('files.departments.store') }}" class="space-y-4">@csrf @include('files._department_form', ['of' => null]) @include('vicoba._foot', ['id' => 'newDepartment', 'label' => 'Make it'])</form></x-modal>
+@foreach($departments as $one)<x-modal :id="'department'.$one->id" icon="ph-tree-structure" :title="$one->name" subtitle="Its name, its head and its people"><form method="POST" action="{{ route('files.departments.update', $one) }}" class="space-y-4">@csrf @method('PUT') @include('files._department_form', ['of' => $one]) @include('vicoba._foot', ['id' => 'department'.$one->id, 'label' => 'Save'])</form>
+    <form method="POST" action="{{ route('files.departments.destroy', $one) }}" data-confirm="Remove {{ $one->name }}?" class="mt-4 pt-4 border-t border-gray-100">@csrf @method('DELETE')<button type="submit" class="kade-btn kade-btn-danger kade-btn-sm"><i class="ph ph-trash"></i> Remove</button></form></x-modal>@endforeach
+@endsection

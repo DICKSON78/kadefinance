@@ -46,7 +46,6 @@ class AreaAnalysisController extends Controller
             'level' => $analysis->level,
             'rows' => $rows,
             'total' => $analysis->total($rows),
-            'institutions' => $request->user()->isSuperAdmin() ? $analysis->institutions() : null,
         ]);
     }
 

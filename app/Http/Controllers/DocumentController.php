@@ -13,11 +13,15 @@ use App\Models\Insurance\Customer;
 use App\Models\Insurance\Policy;
 use App\Models\JobApplicant;
 use App\Models\Loan;
+use App\Models\OfficeFile;
+use App\Models\OfficePaper;
+use App\Models\OnlineMeeting;
 use App\Models\PayrollEmployee;
 use App\Models\SavingsAccount;
 use App\Models\StaffClaim;
 use App\Models\SupplierBill;
 use App\Models\Vendor;
+use App\Services\OfficeFiles;
 use App\Support\Pictures;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -95,6 +99,7 @@ class DocumentController extends Controller
     public function check(Request $request, Document $document): RedirectResponse
     {
         $owner = $document->documentable ?? abort(404);
+        abort_if($owner instanceof OfficeFile || $owner instanceof OfficePaper || $owner instanceof OnlineMeeting, 404);
         Gate::authorize($this->ability($owner));
         $data = $request->validate([
             'verdict' => ['required', 'in:'.Document::ACCEPTED.','.Document::REFUSED],
@@ -135,12 +140,20 @@ class DocumentController extends Controller
         if (($owner instanceof StaffClaim && $owner->employee?->user_id !== $request->user()->id) || $owner instanceof JobApplicant) {
             Gate::authorize('hr.manage');
         }
+        // Whoever may not open these is not told that they are there.
+        abort_if($owner instanceof OfficeFile && ! $owner->opensFor($request->user()), 404);
+        abort_if($owner instanceof OfficePaper && ! $owner->opensFor($request->user()), 404);
+        abort_if(($owner instanceof OfficeFile || $owner instanceof OfficePaper) && $owner->isClosedNow(), 423, 'Write the code number first.');
+        abort_if($owner instanceof OnlineMeeting && ! $owner->mayRead($request->user()), 404);
         abort_unless(Storage::disk('local')->exists($document->path), 404);
     }
 
     /** Who opened somebody's identity papers, once an hour for each person and paper. */
     private function noteOpened(Request $request, Document $document): void
     {
+        if ($document->documentable instanceof OfficeFile) {
+            app(OfficeFiles::class)->noteOpened($document->documentable, $request->user());
+        }
         if ($document->isPersonal() && Cache::add('paper-opened:'.$document->id.':'.$request->user()->id, true, now()->addHour())) {
             AuditLog::record('DOCUMENT_OPEN', $document, null, "{$document->type} opened: {$document->name}");
         }
@@ -163,9 +176,14 @@ class DocumentController extends Controller
         abort_if($loans->exists(), 403, 'A loan was decided with these papers, so they are kept. Add the new one beside it.');
     }
 
-    public function destroy(Document $document): RedirectResponse
+    public function destroy(Request $request, Document $document): RedirectResponse
     {
         $owner = $document->documentable ?? abort(404);
+        // What is attached to a paper is taken off while it is written, on its own page.
+        abort_if($owner instanceof OfficePaper, 404);
+        if ($owner instanceof OfficeFile || $owner instanceof OnlineMeeting) {
+            return $this->destroyOfOffice($request, $document, $owner);
+        }
         Gate::authorize($this->ability($owner));
         if ($owner instanceof Loan || $owner instanceof Client || $owner instanceof Guarantor || $owner instanceof Collateral) {
             $this->ensureNotDecidedOn($document, $owner);
@@ -177,6 +195,23 @@ class DocumentController extends Controller
 
         $document->delete();
         AuditLog::record('DOCUMENT_DELETE', $document, null, "{$document->type} deleted: {$document->name}");
+
+        return back()->with('success', 'Document deleted.');
+    }
+
+    /** Scanned papers of the office go only through those who look after the cabinets; those of a meeting through its host. */
+    private function destroyOfOffice(Request $request, Document $document, OfficeFile|OnlineMeeting $owner): RedirectResponse
+    {
+        if ($owner instanceof OfficeFile) {
+            Gate::authorize('files.manage');
+            abort_if($owner->isClosedNow(), 423, 'Write the code number first.');
+            abort_if($owner->keep_until?->gte(today()) ?? false, 403, 'This file has to be kept until '.$owner->keep_until?->format('d M Y').', so its papers stay.');
+        } else {
+            abort_unless($owner->mayRead($request->user()), 404);
+            abort_unless($owner->host_id === $request->user()->id, 403, 'Only the host of the meeting does this.');
+        }
+        $document->delete();
+        AuditLog::record('DOCUMENT_DELETE', $owner, $owner->number, "{$document->type} deleted".($owner instanceof OfficeFile && $owner->isLocked() ? '' : ": {$document->name}"));
 
         return back()->with('success', 'Document deleted.');
     }

@@ -17,17 +17,14 @@ class BranchController extends Controller
         return view('admin.branches', [
             'branches' => Branch::with(['institution', 'region', 'district'])->latest('id')->get(),
             'institutions' => Institution::orderBy('name')
-                ->when(! Auth::user()->isSuperAdmin(), fn ($q) => $q->whereKey(Auth::user()->institution_id))
+                ->whereKey(Auth::user()->institution_id)
                 ->get(),
         ]);
     }
 
     public function store(Request $request)
     {
-        // Institution staff can only manage their own branches; the platform owner picks one.
-        if (! $request->user()->isSuperAdmin()) {
-            $request->merge(['institution_id' => $request->user()->institution_id]);
-        }
+        $request->merge(['institution_id' => $request->user()->institution_id]);
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],

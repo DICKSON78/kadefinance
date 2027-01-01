@@ -1,0 +1,8 @@
+@php $of ??= null; $id = $of ? 'edit' : 'new'; @endphp
+<x-field label="What is it about" :name="$id.'_title'" required :error="$errors->first('title')"><x-form.input :id="$id.'_title'" name="title" maxlength="150" :value="old('title', $of?->title)" placeholder="Weekly meeting of the branch" required /></x-field>
+<div class="grid sm:grid-cols-2 gap-4">
+    <x-field label="Day" :name="$id.'_day'" required :error="$errors->first('day')"><x-form.input type="date" :id="$id.'_day'" name="day" min="{{ today()->toDateString() }}" :value="old('day', ($of?->starts_at ?? now()->addHour())->toDateString())" required /></x-field>
+    <x-field label="Time" :name="$id.'_time'" required :error="$errors->first('time')"><x-form.input type="time" :id="$id.'_time'" name="time" :value="old('time', ($of?->starts_at ?? now()->addHour()->startOfHour())->format('H:i'))" required /></x-field>
+    <x-field label="How long" :name="$id.'_long'"><x-form.select :id="$id.'_long'" name="minutes_long">@foreach(\App\Models\OnlineMeeting::LENGTHS as $minutes => $label)<option value="{{ $minutes }}" @selected((int) old('minutes_long', $of?->minutes_long ?? 60) === $minutes)>{{ $label }}</option>@endforeach</x-form.select></x-field>
+    <x-field label="Again" :name="$id.'_repeats'"><x-form.select :id="$id.'_repeats'" name="repeats"><option value="">Only once</option>@foreach(\App\Models\OnlineMeeting::REPEATS as $key => $label)<option value="{{ $key }}" @selected(old('repeats', $of?->repeats) === $key)>{{ $label }}</option>@endforeach</x-form.select></x-field></div>
+<x-field label="Agenda" :name="$id.'_agenda'"><x-form.textarea :id="$id.'_agenda'" name="agenda" rows="3" maxlength="5000">{{ old('agenda', $of?->agenda) }}</x-form.textarea></x-field>

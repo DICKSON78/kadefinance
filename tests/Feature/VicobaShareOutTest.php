@@ -65,7 +65,7 @@ class VicobaShareOutTest extends TestCase
             'type' => 'Loan_Given', 'direction' => 'out', 'amount' => 2500, 'note' => 'test loan',
         ]);
 
-        $response = $this->post(route('vicoba.shareout.execute', $group->id));
+        $response = $this->post(route('vicoba.shareout.execute', $group->id), ['early' => 1]);
 
         $response->assertSessionHasErrors('cycle');
         $this->assertSame('Active', $group->fresh()->cycle_status);
@@ -75,9 +75,9 @@ class VicobaShareOutTest extends TestCase
     {
         $group = $this->makeGroup([4000, 2000]);
 
-        $response = $this->post(route('vicoba.shareout.execute', $group->id));
-
-        $response->assertStatus(302);
+        // The cycle has eleven more months: the group has to say that it agreed.
+        $this->post(route('vicoba.shareout.execute', $group->id))->assertSessionHasErrors('cycle');
+        $this->post(route('vicoba.shareout.execute', $group->id), ['early' => 1])->assertSessionHasNoErrors();
 
         $this->assertSame('ShareOut', $group->fresh()->cycle_status);
         $this->assertNotNull($group->fresh()->last_share_out_at);
@@ -97,7 +97,7 @@ class VicobaShareOutTest extends TestCase
         $group = $this->makeGroup([4000, 2000]);
         $group->increment('loan_fund', 800);
 
-        $this->post(route('vicoba.shareout.execute', $group->id))->assertStatus(302);
+        $this->post(route('vicoba.shareout.execute', $group->id), ['early' => 1])->assertSessionHasNoErrors();
 
         // The profit of 800 follows the shares, two to one.
         foreach ([4533, 2267] as $paid) {
@@ -124,7 +124,7 @@ class VicobaShareOutTest extends TestCase
             'disbursed_at' => today(),
         ]);
 
-        $this->post(route('vicoba.shareout.execute', $group->id))->assertSessionHasErrors('cycle');
+        $this->post(route('vicoba.shareout.execute', $group->id), ['early' => 1])->assertSessionHasErrors('cycle');
         $this->assertSame('Active', $group->fresh()->cycle_status);
 
         $this->delete(route('vicoba.member.destroy', [$group->id, $member->id]));

@@ -1,4 +1,4 @@
-<div class="relative" x-data="alertsBell" @keydown.escape="open = false">
+<div class="relative" x-data="alertsBell" @open-alerts.window="open = true" @keydown.escape="open = false">
     <button type="button" class="header-icon-btn header-icon-amber relative" @click="open = !open" title="Notifications"
             :aria-label="badge ? 'Notifications, ' + badge + ' need you' : 'Notifications'" :aria-expanded="open">
         <i class="ph ph-bell"></i>

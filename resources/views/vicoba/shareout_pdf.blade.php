@@ -1,0 +1,9 @@
+@php $n = fn ($amount) => number_format((float) $amount); $hasSocial = (float) $shareOut->social_paid > 0; @endphp
+<x-pdf.page title="Mgawo wa mwisho wa mzunguko" :number="$shareOut->share_out_no" :institution="$group->institution" lang="sw" :meta="['Kikundi' => $group->name, 'Mzunguko' => $shareOut->cycle_number, 'Tarehe' => $shareOut->shared_on->format('d/m/Y')]">
+<table class="kpi"><tr><td><span>Hisa</span><b>{{ $n($shareOut->shares) }}</b></td><td><span>{{ $shareOut->profit < 0 ? 'Hasara' : 'Faida' }}</span><b>{{ $n(abs((float) $shareOut->profit)) }}</b></td><td><span>Zilizolipia madeni</span><b>{{ $n($shareOut->used_for_debts) }}</b></td><td><span>Zilizolipwa</span><b>{{ $n((float) $shareOut->paid + (float) $shareOut->social_paid) }}</b></td></tr></table>
+<h3>Kila mwanachama (TZS)</h3>
+<table class="itm tight"><thead><tr><th>#</th><th>Mwanachama</th><th class="r">Hisa</th><th class="r">Madeni</th><th class="r">{{ $shareOut->profit < 0 ? 'Hasara' : 'Faida' }}</th>@if($hasSocial)<th class="r">Mfuko wa jamii</th>@endif<th class="r">Amepokea</th><th style="width:36mm">Sahihi</th></tr></thead><tbody>
+@foreach($shareOut->lines->sortBy('member_name') as $line)<tr><td>{{ $loop->iteration }}</td><td>{{ $line->member_name }}</td><td class="r">{{ $n($line->shares) }}</td><td class="r">{{ $line->used_for_debts > 0 ? $n($line->used_for_debts) : '' }}</td><td class="r">{{ $n(abs((float) $line->profit)) }}</td>@if($hasSocial)<td class="r">{{ $n($line->social) }}</td>@endif<td class="r"><b>{{ $n((float) $line->paid + (float) $line->social) }}</b></td><td></td></tr>@endforeach</tbody></table>
+<p class="txt" style="margin-top:4mm">Kila mwanachama anasaini baada ya kuhesabu fedha zake mbele ya wengine.</p>
+<x-pdf.signs :people="[['Mwenyekiti', $leaders['Chairperson']], ['Katibu', $leaders['Secretary']], ['Mweka Hazina', $leaders['Treasurer']]]" />
+</x-pdf.page>

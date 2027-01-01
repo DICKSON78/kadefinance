@@ -26,7 +26,7 @@
             <form method="POST" action="{{ route('portal.leave', $institution->code) }}" class="shrink-0">@csrf<button type="submit" class="kade-chip">{{ __('Sign out') }}</button></form>
         </div></nav>
     @endif
-    <main class="max-w-3xl w-full mx-auto px-4 py-6 flex-1">
+    <main class="@yield('width', 'max-w-3xl') w-full mx-auto px-4 py-6 flex-1">
         @yield('content')
     </main>
     <footer class="max-w-3xl w-full mx-auto px-4 py-6 text-sm text-gray-600">{{ $institution->name }}{{ $institution->phone ? ', '.$institution->phone : '' }}</footer>

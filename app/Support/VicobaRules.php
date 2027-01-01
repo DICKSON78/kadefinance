@@ -19,6 +19,8 @@ class VicobaRules
     /** The size of a community microfinance group: regulation 4(2) of GN 678 of 2019. */
     public const MEMBERS = [10, 50];
 
+    public const ADULT = 18;
+
     /**
      * Where a new group begins; it changes what it wants. One to five shares at a meeting, a loan of up to three times
      * the shares and at most twelve weeks are the usual rules of village savings groups (CARE VSLA training manual).
@@ -27,7 +29,19 @@ class VicobaRules
         'share_value' => 2000, 'min_shares' => 1, 'max_shares' => 5, 'social_fund_amount' => 1000, 'fine_amount' => 500, 'late_fine' => 200, 'fines_to' => 'loan_fund',
         'max_loan_multiple' => 3, 'interest_rate' => 10, 'interest_per' => 'loan', 'cycle_weeks' => 12, 'loans_need_request' => false, 'guarantors_needed' => 0,
         'cycle_months' => 12, 'meeting_day' => 'Saturday', 'meeting_every' => 'week', 'leader_months' => 12,
+        'emergency_max' => 0, 'emergency_weeks' => 12, 'emergency_rate' => 0, 'social_at_end' => 'keep',
     ];
+
+    /** What each rule is called, where a change of it is shown. */
+    public const LABELS = [
+        'share_value' => 'Value of a share', 'social_fund_amount' => 'Social fund at each meeting', 'min_shares' => 'Fewest shares at a meeting', 'max_shares' => 'Most shares at a meeting', 'fine_amount' => 'Fine for being absent',
+        'late_fine' => 'Fine for being late', 'fines_to' => 'Where fines go', 'other_fines' => 'Other fines', 'max_loan_multiple' => 'Largest loan, times the shares', 'interest_rate' => 'Interest (%)', 'interest_per' => 'How interest is asked',
+        'loans_need_request' => 'A request before a loan', 'guarantors_needed' => 'Guarantors for a loan', 'cycle_months' => 'Months in a cycle', 'cycle_weeks' => 'Weeks to repay', 'leader_months' => 'Months leaders stay', 'meeting_day' => 'Meeting day',
+        'meeting_every' => 'How often it meets', 'meeting_time' => 'Time', 'meeting_place' => 'Place', 'emergency_max' => 'Largest emergency loan', 'emergency_weeks' => 'Weeks of an emergency loan', 'emergency_rate' => 'Interest of an emergency loan (%)', 'social_at_end' => 'Social fund when a cycle ends',
+    ];
+
+    /** Rules about money. The others, such as the place of a meeting, can change at any time. */
+    public const OF_MONEY = ['share_value', 'social_fund_amount', 'min_shares', 'max_shares', 'fine_amount', 'late_fine', 'fines_to', 'other_fines', 'max_loan_multiple', 'interest_rate', 'interest_per', 'loans_need_request', 'guarantors_needed', 'cycle_months', 'cycle_weeks', 'emergency_max', 'emergency_weeks', 'emergency_rate', 'social_at_end'];
 
     /** @return array<string, list<mixed>> */
     public static function validation(bool $isNew): array
@@ -53,6 +67,10 @@ class VicobaRules
             'cycle_months' => ['nullable', 'integer', 'min:1', 'max:60'],
             'cycle_weeks' => ['nullable', 'integer', 'min:1', 'max:260'],
             'leader_months' => ['nullable', 'integer', 'min:1', 'max:120'],
+            'emergency_max' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
+            'emergency_weeks' => ['nullable', 'integer', 'min:1', 'max:104'],
+            'emergency_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'social_at_end' => ['nullable', Rule::in(['keep', 'share'])],
             'meeting_day' => ['nullable', Rule::in(self::DAYS)],
             'meeting_every' => ['nullable', Rule::in(array_keys(self::EVERY))],
             'meeting_time' => ['nullable', 'date_format:H:i'],
@@ -83,6 +101,35 @@ class VicobaRules
 
     /**
      * @param  array<string, mixed>  $rules
+     * @return array<string, array{from: mixed, to: mixed}> Only what would be different from today.
+     */
+    public static function changes(Group $group, array $rules): array
+    {
+        $now = $group->config;
+        $same = fn (mixed $a, mixed $b): bool => is_numeric($a) && is_numeric($b) ? (float) $a === (float) $b : (is_array($a) || is_array($b) ? json_encode($a) === json_encode($b) : (string) $a === (string) $b);
+
+        return collect($rules)->reject(fn (mixed $value, string $key) => $same($now[$key] ?? null, $value) || (is_bool($value) && $value === (bool) ($now[$key] ?? false)))
+            ->map(fn (mixed $value, string $key) => ['from' => $now[$key] ?? null, 'to' => $value])->all();
+    }
+
+    /** A rule as words. */
+    public static function say(string $key, mixed $value): string
+    {
+        return match (true) {
+            $value === null || $value === '' || $value === [] => 'none',
+            is_bool($value) || $key === 'loans_need_request' => $value ? 'yes' : 'no',
+            is_array($value) => collect($value)->map(fn (array $one) => $one['name'].' '.number_format((float) $one['amount']))->implode(', '),
+            $key === 'fines_to' => $value === 'loan_fund' ? 'loan fund' : 'social fund',
+            $key === 'interest_per' => $value === 'loan' ? 'once for the loan' : 'every four weeks',
+            $key === 'meeting_every' => strtolower(self::EVERY[$value] ?? $value),
+            $key === 'social_at_end' => $value === 'share' ? 'shared equally' : 'stays with the group',
+            is_numeric($value) => rtrim(rtrim(number_format((float) $value, 2), '0'), '.'),
+            default => (string) $value,
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $rules
      * @param  array<string, mixed>  $more
      */
     public static function newGroup(?int $institutionId, string $name, array $rules = [], array $more = []): Group
@@ -96,8 +143,35 @@ class VicobaRules
         ]);
     }
 
+    /**
+     * Who may be in a community microfinance group: 10 to 50 people (regulation 4), grown up, each once.
+     *
+     * @throws \DomainException
+     */
+    public static function mayJoin(Group $group, Client $client): void
+    {
+        $name = $client->full_name;
+        if ($client->died_on) {
+            throw new \DomainException($name.' is written as dead.');
+        }
+        if ($client->date_of_birth && $client->date_of_birth->age < self::ADULT) {
+            throw new \DomainException($name.' is '.$client->date_of_birth->age.' years old. Members of a group must be at least '.self::ADULT.'.');
+        }
+        if ($group->vicobaMembers()->where('is_active', true)->where('client_id', '!=', $client->id)->count() >= self::MEMBERS[1]) {
+            throw new \DomainException($group->name.' already has '.self::MEMBERS[1].' members, the most the law allows (GN 678 of 2019). Start another group.');
+        }
+        $twin = filled($client->id_number) ? $group->vicobaMembers()->where('is_active', true)->whereHas('client', fn ($query) => $query->where('id_number', $client->id_number)->whereKeyNot($client->id))->with('client')->first() : null;
+        if ($twin) {
+            throw new \DomainException($name.' has the same identity number as '.$twin->name.', who is already in the group.');
+        }
+    }
+
     public static function join(Group $group, Client $client): VicobaMember
     {
+        self::mayJoin($group, $client);
+        if ($group->vicobaMembers()->where('client_id', $client->id)->exists()) {
+            throw new \DomainException($client->full_name.' is already on the register of '.$group->name.'.');
+        }
         $last = $group->vicobaMembers()->pluck('member_no')->map(fn (?string $no) => (int) Str::afterLast((string) $no, '-'))->max();
         $group->members()->attach($client->id, [
             'role' => 'Member', 'member_no' => 'MB-'.$group->code.'-'.str_pad((string) ($last + 1), 2, '0', STR_PAD_LEFT), 'share_capital' => 0, 'social_fund' => 0,

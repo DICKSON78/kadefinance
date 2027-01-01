@@ -107,7 +107,7 @@ class StaffRequests
      */
     public static function mayTouchPayOf(User $user, PayrollEmployee $employee): bool
     {
-        return $employee->user_id !== $user->id || $user->isSuperAdmin() || in_array('director', $user->roleCodes(), true)
+        return $employee->user_id !== $user->id || in_array('director', $user->roleCodes(), true)
             || ! User::where('institution_id', $employee->institution_id)->where('is_active', true)->whereKeyNot($user->id)->with('roles')->get()->contains(fn (User $other) => ! $other->isAuditor() && Gate::forUser($other)->allows('payroll.manage'));
     }
 
@@ -126,6 +126,6 @@ class StaffRequests
     /** Nobody signs off their own request, except the director, who has nobody above. */
     public function ensureMayDecide(User $user, PayrollEmployee $employee): void
     {
-        abort_if($employee->user_id === $user->id && ! $user->isSuperAdmin() && ! in_array('director', $user->roleCodes(), true), 403, 'Someone else has to decide your own request.');
+        abort_if($employee->user_id === $user->id && ! in_array('director', $user->roleCodes(), true), 403, 'Someone else has to decide your own request.');
     }
 }

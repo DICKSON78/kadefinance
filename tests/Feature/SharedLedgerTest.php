@@ -100,11 +100,12 @@ class SharedLedgerTest extends TestCase
         [$group, $member] = $this->vicoba();
 
         $this->meeting($group, $member, ['shares' => 1, 'social_fund' => 1000, 'loan_disbursed' => 5000]);
-        $this->assertJournal(['1000' => -3000, '1520' => 5000, '2710' => -1000, '2700' => -1000], 'vicoba_meeting');
+        $this->assertJournal(['1521' => -3000, '1520' => 5000, '2710' => -1000, '2700' => -1000], 'vicoba_meeting');
 
         JournalEntry::query()->update(['reference_type' => 'first_meeting']);
+        $this->travel(1)->days();
         $this->meeting($group->fresh(), $member, ['loan_repayment' => 5500]);
-        $this->assertJournal(['1000' => 5500, '1520' => -5000, '2720' => -500], 'vicoba_meeting');
+        $this->assertJournal(['1521' => 5500, '1520' => -5000, '2720' => -500], 'vicoba_meeting');
     }
 
     public function test_vicoba_share_out_returns_shares_and_surplus(): void
@@ -112,9 +113,9 @@ class SharedLedgerTest extends TestCase
         [$group] = $this->vicoba();
         $group->update(['loan_fund' => 6800]);
 
-        $this->post(route('vicoba.shareout.execute', $group))->assertSessionHasNoErrors();
+        $this->post(route('vicoba.shareout.execute', $group), ['early' => 1])->assertSessionHasNoErrors();
 
-        $this->assertJournal(['2710' => 6000, '2720' => 800, '1000' => -6800], 'vicoba_shareout');
+        $this->assertJournal(['2710' => 6000, '2720' => 800, '1521' => -6800], 'vicoba_shareout');
         $this->assertEquals(0, $group->fresh()->loan_fund);
     }
 

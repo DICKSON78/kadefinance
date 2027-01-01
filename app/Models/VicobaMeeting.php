@@ -16,7 +16,7 @@ class VicobaMeeting extends Model
         'shares_collected', 'social_fund_collected', 'fines_collected',
         'loan_repayments_collected', 'loans_disbursed', 'cash_in', 'cash_out',
         'notes', 'opened_by', 'closed_at',
-        'cycle_number', 'fines_to', 'place', 'agenda', 'minutes', 'cash_expected', 'cash_counted',
+        'cycle_number', 'fines_to', 'place', 'agenda', 'minutes', 'cash_expected', 'cash_counted', 'repaid_to_social', 'device_key',
     ];
 
     protected $casts = [

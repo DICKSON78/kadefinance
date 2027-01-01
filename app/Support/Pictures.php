@@ -38,6 +38,69 @@ class Pictures
         return self::store(self::bytes(fn () => imagejpeg($square, null, 86)), $folder, 'jpg');
     }
 
+    /**
+     * A picture in a paper that is written: no larger than a page needs, or cut to a passport photo of 35 by 45.
+     *
+     * @return array{0: string, 1: int} Where it is kept, and its size.
+     */
+    public static function forPaper(string $contents, string $folder, bool $isPassport = false): array
+    {
+        $image = self::upright(self::open($contents, 'picture'), $contents);
+        $hasHoles = ! $isPassport && str_starts_with($contents, "\x89PNG");
+        if ($isPassport) {
+            [$wide, $high] = [imagesx($image), imagesy($image)];
+            $width = (int) min($wide, $high * 35 / 45);
+            $height = (int) ($width * 45 / 35);
+            $paper = imagecreatetruecolor(420, 540);
+            imagefill($paper, 0, 0, imagecolorallocate($paper, 255, 255, 255));
+            imagecopyresampled($paper, $image, 0, 0, intdiv($wide - $width, 2), intdiv($high - $height, 3), 420, 540, $width, $height);
+            $image = $paper;
+        } else {
+            $image = self::small($image, 1600, 1600);
+            imagesavealpha($image, true);
+        }
+        $drawn = self::bytes(fn () => $hasHoles ? imagepng($image, null, 7) : imagejpeg(self::onWhite($image), null, 86));
+
+        return [self::store($drawn, $folder, $hasHoles ? 'png' : 'jpg'), strlen($drawn)];
+    }
+
+    /** As large as a printed page needs, or null when it cannot be read. */
+    public static function forPage(string $contents): ?string
+    {
+        try {
+            $image = self::onWhite(self::small(self::upright(self::open($contents, 'file'), $contents), 1300, 1300));
+        } catch (ValidationException) {
+            return null;
+        }
+
+        return self::bytes(fn () => imagejpeg($image, null, 80));
+    }
+
+    /** A phone writes down how it was held instead of turning the picture. */
+    private static function upright(\GdImage $image, string $contents): \GdImage
+    {
+        if (! function_exists('exif_read_data') || ! str_starts_with($contents, "\xFF\xD8")) {
+            return $image;
+        }
+        $stream = fopen('php://memory', 'r+b');
+        fwrite($stream, $contents);
+        rewind($stream);
+        $turn = (int) (@exif_read_data($stream)['Orientation'] ?? 1);
+
+        return match ($turn) {
+            3 => imagerotate($image, 180, 0), 6 => imagerotate($image, -90, 0), 8 => imagerotate($image, 90, 0), default => $image,
+        };
+    }
+
+    private static function onWhite(\GdImage $image): \GdImage
+    {
+        $paper = imagecreatetruecolor(imagesx($image), imagesy($image));
+        imagefill($paper, 0, 0, imagecolorallocate($paper, 255, 255, 255));
+        imagecopy($paper, $image, 0, 0, 0, 0, imagesx($image), imagesy($image));
+
+        return $paper;
+    }
+
     /** A small copy for a list, or null when the picture cannot be read. */
     public static function thumb(string $contents): ?string
     {

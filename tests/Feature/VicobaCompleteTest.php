@@ -42,9 +42,16 @@ class VicobaCompleteTest extends TestCase
         $this->members = array_map(fn () => VicobaRules::join($this->group, $this->createClient($this->institution)), [1, 2, 3]);
     }
 
-    /** @param  array<int, array<string, mixed>>  $rows  By the order of the members. */
+    /**
+     * A group meets once a day, so a second meeting is held the day after.
+     *
+     * @param  array<int, array<string, mixed>>  $rows  By the order of the members.
+     */
     private function meet(array $rows, array $more = []): VicobaMeeting
     {
+        if (VicobaMeeting::whereDate('meeting_date', today())->exists()) {
+            $this->travel(1)->days();
+        }
         $this->post(route('vicoba.meeting.store', $this->group), ['meeting_date' => today()->toDateString(), 'items' => $this->items($rows), ...$more])->assertSessionHasNoErrors()->assertRedirect();
 
         return VicobaMeeting::latest('id')->first();
@@ -70,9 +77,10 @@ class VicobaCompleteTest extends TestCase
         $loans = VicobaLoan::where('status', 'Open')->get();
         $principal = $loans->sum(fn (VicobaLoan $loan) => $loan->balance - ($loan->interest_amount - $loan->interest_paid));
 
-        $this->assertEqualsWithDelta($group->box_money, $this->account('1000'), 0.01, 'Box');
-        $this->assertEqualsWithDelta((float) $group->bank_money, $this->account('1100'), 0.01, 'Bank');
-        $this->assertEqualsWithDelta((float) $group->mobile_money, $this->account('1400'), 0.01, 'Phone');
+        $this->assertEqualsWithDelta($group->box_money, $this->account('1521'), 0.01, 'Box');
+        $this->assertEqualsWithDelta((float) $group->bank_money, $this->account('1522'), 0.01, 'Bank');
+        $this->assertEqualsWithDelta((float) $group->mobile_money, $this->account('1523'), 0.01, 'Phone');
+        $this->assertSame([0.0, 0.0, 0.0], [$this->account('1000'), $this->account('1100'), $this->account('1400')], 'The money of the institution');
         $this->assertEqualsWithDelta($principal, $this->account('1520'), 0.01, 'Loans');
         $this->assertEqualsWithDelta((float) VicobaMember::sum('share_capital'), -$this->account('2710'), 0.01, 'Shares');
         $this->assertEqualsWithDelta((float) $group->social_fund, -$this->account('2700'), 0.01, 'Social fund');
@@ -116,6 +124,7 @@ class VicobaCompleteTest extends TestCase
     {
         $this->group->update(['vicoba_config' => ['loans_need_request' => true, 'guarantors_needed' => 1] + $this->group->config]);
         $this->meet([['shares' => 10], ['shares' => 10]]);
+        $this->travel(1)->days();
         $loanRow = ['meeting_date' => today()->toDateString(), 'items' => $this->items([['loan_disbursed' => 9000]])];
         $this->post(route('vicoba.meeting.store', $this->group), $loanRow)->assertSessionHasErrors('items');
 
@@ -191,6 +200,7 @@ class VicobaCompleteTest extends TestCase
         $this->post(route('vicoba.social.help'), $help + ['amount' => 800])->assertSessionHasNoErrors();
         $this->assertBooksAgree();
 
+        $this->travel(1)->days();
         $this->post(route('vicoba.meeting.store', $this->group), ['meeting_date' => today()->toDateString(), 'items' => $this->items([['loan_disbursed' => 5000]])])->assertSessionHasErrors('items');
     }
 
@@ -198,15 +208,16 @@ class VicobaCompleteTest extends TestCase
     {
         $this->meet([['shares' => 10], ['shares' => 5], ['shares' => 5]]);
         $other = ['group_id' => $this->group->id, 'fund' => 'loan_fund', 'day' => today()->toDateString(), 'note' => 'Mfano'];
-        $this->post(route('vicoba.money.store'), $other + ['direction' => 'in', 'category' => 'Loan from a lender', 'amount' => 50000])->assertSessionHasNoErrors();
+        $this->post(route('vicoba.money.store'), $other + ['direction' => 'in', 'category' => 'Loan from a lender', 'amount' => 50000])->assertSessionHasErrors('general');
+        $this->post(route('vicoba.money.store'), $other + ['direction' => 'in', 'category' => 'Loan from a lender', 'amount' => 50000, 'collateral' => 60000])->assertSessionHasNoErrors();
         $this->post(route('vicoba.money.store'), $other + ['direction' => 'in', 'category' => 'Income of the group’s business', 'amount' => 4000])->assertSessionHasNoErrors();
         $this->meet([[], [], ['loan_disbursed' => 1000]]);
         $this->assertBooksAgree();
 
-        $this->post(route('vicoba.shareout.execute', $this->group), ['take_debts' => 1])->assertSessionHasErrors('cycle');
+        $this->post(route('vicoba.shareout.execute', $this->group), ['take_debts' => 1, 'early' => 1])->assertSessionHasErrors('cycle');
         $this->post(route('vicoba.money.store'), $other + ['direction' => 'out', 'category' => 'Lender paid back', 'amount' => 50000])->assertSessionHasNoErrors();
-        $this->post(route('vicoba.shareout.execute', $this->group))->assertSessionHasErrors('cycle');
-        $this->post(route('vicoba.shareout.execute', $this->group), ['take_debts' => 1])->assertSessionHasNoErrors();
+        $this->post(route('vicoba.shareout.execute', $this->group), ['early' => 1])->assertSessionHasErrors('cycle');
+        $this->post(route('vicoba.shareout.execute', $this->group), ['take_debts' => 1, 'early' => 1])->assertSessionHasNoErrors();
 
         // Fund 23,000 over shares of 18,900 left (5,000 less the debt of 1,100).
         $shareOut = VicobaShareOut::with('lines')->sole();
@@ -272,7 +283,7 @@ class VicobaCompleteTest extends TestCase
             $this->get(route('vicoba.loans.show', VicobaLoan::sole()))->assertOk()->assertSee('Receive payment');
         }
 
-        foreach (['index', 'groups', 'create', 'members', 'leaders', 'meetings', 'attendance', 'shares', 'loans', 'fines', 'social', 'box', 'money', 'share_outs', 'papers', 'quarter', 'council.index'] as $page) {
+        foreach (['index', 'groups', 'create', 'members', 'leaders', 'meetings', 'attendance', 'shares', 'loans', 'fines', 'social', 'box', 'money', 'share_outs', 'papers', 'quarter', 'control', 'council.index'] as $page) {
             $this->get(route('vicoba.'.$page))->assertOk();
         }
         foreach (['requests', 'late', 'closed'] as $show) {
@@ -281,7 +292,7 @@ class VicobaCompleteTest extends TestCase
         foreach (['show', 'edit', 'members.add', 'meeting.create', 'fund', 'reports', 'shareout', 'start', 'council.show'] as $page) {
             $this->get(route('vicoba.'.$page, $this->group))->assertOk();
         }
-        foreach (['resolution', 'application'] as $paper) {
+        foreach (['resolution', 'application', 'consent'] as $paper) {
             $this->get(route('vicoba.paper', [$this->group, $paper]))->assertOk();
         }
         $this->get(route('vicoba.passbook', $this->members[0]))->assertOk();

@@ -6,6 +6,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Middleware\ClientPages;
 use App\Models\AccountingPeriod;
 use App\Models\ApprovalRequest;
+use App\Models\AppRule;
 use App\Models\AssetDepreciation;
 use App\Models\AuditFinding;
 use App\Models\AuditLog;
@@ -46,6 +47,7 @@ use App\Models\CreditScore;
 use App\Models\CrmContact;
 use App\Models\CrmTask;
 use App\Models\DecisionRule;
+use App\Models\Department;
 use App\Models\Dividend;
 use App\Models\Document;
 use App\Models\DunningRule;
@@ -110,7 +112,17 @@ use App\Models\Mailing;
 use App\Models\MailLabel;
 use App\Models\MoneyMove;
 use App\Models\MoneySending;
+use App\Models\OfficeCabinet;
+use App\Models\OfficeFile;
+use App\Models\OfficeFileLoan;
+use App\Models\OfficeFolder;
+use App\Models\OfficePaper;
+use App\Models\OfficePaperStep;
+use App\Models\OfficePaperVersion;
 use App\Models\OfficerTarget;
+use App\Models\OnlineMeeting;
+use App\Models\OnlineMeetingPerson;
+use App\Models\OnlineMeetingTask;
 use App\Models\Originator;
 use App\Models\OriginatorPayment;
 use App\Models\OutgoingMessage;
@@ -172,6 +184,7 @@ use App\Models\User;
 use App\Models\Vendor;
 use App\Models\VicobaAttendance;
 use App\Models\VicobaCertificate;
+use App\Models\VicobaControlReport;
 use App\Models\VicobaFine;
 use App\Models\VicobaFundLedger;
 use App\Models\VicobaLoan;
@@ -180,6 +193,7 @@ use App\Models\VicobaLoanRequest;
 use App\Models\VicobaMeeting;
 use App\Models\VicobaMeetingItem;
 use App\Models\VicobaMember;
+use App\Models\VicobaRuleChange;
 use App\Models\VicobaShareMove;
 use App\Models\VicobaShareOut;
 use App\Models\VicobaTerm;
@@ -195,6 +209,7 @@ use App\Services\Messenger;
 use App\Services\MoneyAccounts;
 use App\Services\SmsService;
 use App\Support\Abilities;
+use App\Support\AppAccess;
 use App\Support\AppRegistry;
 use App\Support\ListPage;
 use App\Support\Lists;
@@ -268,7 +283,19 @@ class AppServiceProvider extends ServiceProvider
     ];
 
     protected static array $tenantModels = [
+        AppRule::class,
         VicobaCertificate::class,
+        OnlineMeeting::class,
+        OnlineMeetingPerson::class,
+        OnlineMeetingTask::class,
+        OfficeCabinet::class,
+        OfficeFolder::class,
+        OfficeFile::class,
+        OfficeFileLoan::class,
+        Department::class,
+        OfficePaper::class,
+        OfficePaperStep::class,
+        OfficePaperVersion::class,
         FormDraft::class,
         MailFile::class,
         MailLabel::class,
@@ -416,6 +443,8 @@ class AppServiceProvider extends ServiceProvider
         VicobaShareMove::class,
         VicobaTransfer::class,
         VicobaTerm::class,
+        VicobaRuleChange::class,
+        VicobaControlReport::class,
         VicobaShareOut::class,
         ClickpesaTransaction::class,
         ChargeApplication::class,
@@ -471,6 +500,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // One for the whole request: it knows when it is running work somebody agreed to.
         $this->app->scoped(Approvals::class);
+        $this->app->scoped(AppAccess::class);
         $this->app->scoped(Currencies::class);
         $this->app->singleton(SmsService::class);
         // One, for it remembers whose mail account is in use.
@@ -558,7 +588,7 @@ class AppServiceProvider extends ServiceProvider
         View::composer(['layouts.app', 'loans.overview'], function ($view) {
             $user = Auth::user();
             $apps = $user ? AppRegistry::visibleTo($user) : [];
-            $current = AppRegistry::forRoute(Route::currentRouteName());
+            $current = $user?->isSuperAdmin() ? 'saas' : AppRegistry::forRoute(Route::currentRouteName());
 
             $view->with([
                 'apps' => $apps,
@@ -566,7 +596,6 @@ class AppServiceProvider extends ServiceProvider
                 'currentAppKey' => isset($apps[$current]) ? $current : null,
                 'tenant' => Tenant::institution(),
                 'moneyAccounts' => $user && Tenant::currentId() ? app(MoneyAccounts::class)->choices(Tenant::currentId(), $user) : collect(),
-                'tenants' => $user?->isSuperAdmin() ? Institution::withoutGlobalScopes()->orderBy('name')->get(['id', 'name']) : collect(),
             ]);
         });
     }
@@ -574,14 +603,15 @@ class AppServiceProvider extends ServiceProvider
     /** Register every ability in config/permissions.php as a Gate. */
     protected function registerPermissions(): void
     {
-        Gate::before(fn (User $user): ?bool => $user->isSuperAdmin() ? true : null);
+        // The platform owner runs the platform and its own people, and has no part in the work of an institution.
+        Gate::before(fn (User $user, string $ability): ?bool => $user->isSuperAdmin() ? in_array($ability, ['platform.manage', 'settings.manage', 'users.manage'], true) : null);
 
         foreach (array_keys(config('permissions')) as $ability) {
             Gate::define($ability, fn (User $user): bool => in_array($ability, Abilities::of($user), true));
         }
 
         // Everyone on the staff list has a page of their own, whatever their role is.
-        Gate::define('hr.self', fn (User $user): bool => PayrollEmployee::where('user_id', $user->id)->exists());
+        Gate::define('hr.self', fn (User $user): bool => $user->exists && PayrollEmployee::where('user_id', $user->id)->exists());
 
         Gate::define('till.open', fn (User $user): bool => $user->can('till.use') || $user->can('till.review'));
 

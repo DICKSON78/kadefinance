@@ -75,7 +75,6 @@
         <table class="kade-table">
             <thead><tr>
                 <th>{{ $label }}</th>
-                @if($institutions !== null)<th class="text-right">Institutions</th>@endif
                 <th class="text-right">Clients</th><th>Women and men</th><th class="text-right">New</th><th class="text-right">Lent</th><th class="text-right">Collected</th><th class="text-right">Outstanding</th><th class="text-right">PAR</th><th class="text-right">Savings</th>
             </tr></thead>
             <tbody>
@@ -88,7 +87,6 @@
                                 <span class="{{ $row['id'] ? '' : 'text-gray-500' }}">{{ $row['name'] }}</span>
                             @endif
                         </td>
-                        @if($institutions !== null)<td class="text-right tabular-nums">{{ $number($institutions[$row['id'] ?? 0] ?? 0) }}</td>@endif
                         <td class="text-right tabular-nums font-semibold">{{ $number($row['clients']) }}</td>
                         <td><x-gender-split :women="$row['women']" :men="$row['men']" /></td>
                         <td class="text-right tabular-nums">{{ $number($row['new']) }}</td>
@@ -99,7 +97,7 @@
                         <td class="text-right tabular-nums">{{ Money::short($row['savings']) }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="{{ $institutions === null ? 9 : 10 }}" class="text-center text-gray-500 py-10">No clients here yet.</td></tr>
+                    <tr><td colspan="9" class="text-center text-gray-500 py-10">No clients here yet.</td></tr>
                 @endforelse
             </tbody>
         </table>

@@ -353,8 +353,8 @@ class MailServerTest extends TestCase
         $this->assertSame('Connect a mail server', $support->notifications()->sole()->data['title']);
 
         Tenant::clear();
-        $this->actingAs($support)->get(route('saas.institution.show', $this->institution))->assertOk()->assertSee('office@test.example');
-        $this->withSession(['hq_tenant_id' => $this->institution->id])->post(route('settings.save'), ['smtp_host' => 'smtp.test.example', 'smtp_username' => 'office@test.example', 'smtp_password' => 'hush-hush', 'imap_host' => 'imap.test.example'])->assertSessionHasNoErrors();
+        $this->actingAs($support)->get(route('saas.institutions.show', $this->institution))->assertOk()->assertSee('office@test.example');
+        $this->post(route('saas.institutions.mail', $this->institution), ['smtp_host' => 'smtp.test.example', 'smtp_username' => 'office@test.example', 'smtp_password' => 'hush-hush', 'imap_host' => 'imap.test.example'])->assertSessionHasNoErrors();
         $this->assertSame('smtp.test.example', InstitutionSetting::getValue($this->institution->id, 'smtp_host'));
         $this->assertStringStartsWith('sealed:', (string) DB::table('institution_settings')->where('setting_key', 'smtp_password')->value('setting_value'));
         $this->assertSame('hush-hush', InstitutionSetting::getValue($this->institution->id, 'smtp_password'));

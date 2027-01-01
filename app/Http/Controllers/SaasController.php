@@ -2,80 +2,53 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\BillingInvoice;
-use App\Models\ClickpesaTransaction;
-use App\Models\Client;
 use App\Models\Institution;
-use App\Models\InstitutionApps;
 use App\Models\InstitutionSetting;
-use App\Models\Loan;
-use App\Models\LoanRepayment;
+use App\Models\InstitutionType;
 use App\Models\NotificationLog;
 use App\Models\Plan;
-use App\Models\RepaymentSchedule;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Services\Alerts;
 use App\Services\ListCards;
+use App\Services\Mail\MailCheck;
+use App\Services\SubscriptionService;
 use App\Support\AppRegistry;
-use App\Support\Tenant;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\View\View;
 
 /**
- * SaaS console for the platform owner. Reads across all tenant institutions,
- * so every query is explicitly unscoped (institution-scoped relations are
- * not used here).
+ * The console of the platform owner: institutions, what they pay, plans and apps. It counts how much
+ * of its plan an institution uses, and never shows its clients, its loans or its money.
  */
 class SaasController extends Controller
 {
-    public function dashboard()
+    private const MAIL = ['smtp_host', 'smtp_port', 'smtp_username', 'smtp_password', 'smtp_from_address', 'smtp_from_name', 'imap_host', 'imap_port', 'imap_security', 'imap_username', 'imap_password', 'mail_asked'];
+
+    public function dashboard(): View
     {
-        $institutions = Institution::count();
-        $activeInstitutions = Institution::where('is_active', true)->count();
-        $users = User::count();
-        $clients = Client::withoutGlobalScopes()->count();
-        $loans = Loan::withoutGlobalScopes()->count();
-        $loansDisbursed = Loan::withoutGlobalScopes()->whereNotNull('disbursement_date')->sum('disbursed_amount');
-        $collected = LoanRepayment::withoutGlobalScopes()->whereNull('reversed_at')->sum('amount');
-        $outstanding = RepaymentSchedule::withoutGlobalScopes()->whereIn('status', ['Pending', 'Partially_Paid'])->sum('balance');
-
-        $activeSubscriptions = Subscription::withoutGlobalScopes()->where('status', 'Active')->count();
-        $mrr = Subscription::withoutGlobalScopes()->where('status', 'Active')->sum('price_per_month');
-        $trialsEndingSoon = Subscription::withoutGlobalScopes()
-            ->where('status', 'Trial')
-            ->where('trial_ends_at', '<=', now()->addDays(30))
-            ->where('trial_ends_at', '>=', now())
-            ->count();
-        $invoicesOutstanding = BillingInvoice::withoutGlobalScopes()->whereIn('status', ['Pending', 'Overdue'])->sum('amount');
-
-        $mobilePayments = ClickpesaTransaction::withoutGlobalScopes()->count();
-        $mobilePaymentsProcessing = ClickpesaTransaction::withoutGlobalScopes()->whereIn('status', ['Pending', 'Processing'])->count();
-        $mobilePaymentsSuccess = ClickpesaTransaction::withoutGlobalScopes()->where('status', 'Success')->sum('amount');
-
         $since = now()->startOfMonth()->subMonths(5);
-        $signups = $this->monthly(Institution::where('created_at', '>=', $since)->get(['created_at']), 'created_at');
-        $billed = $this->monthly(BillingInvoice::withoutGlobalScopes()->where('status', 'Paid')->where('paid_at', '>=', $since)->get(['paid_at', 'amount']), 'paid_at', 'amount');
+        $running = Subscription::with('plan')->where('status', 'Active')->get();
+        $trials = Subscription::with(['plan', 'institution'])->where('status', 'Trial')->whereBetween('trial_ends_at', [today(), today()->addDays(30)])->orderBy('trial_ends_at')->get();
+        $due = BillingInvoice::whereIn('status', ['Pending', 'Overdue'])->get(['amount', 'due_date']);
+        $all = Institution::with('region')->get(['id', 'name', 'mfi_tier', 'region_id', 'is_active']);
 
-        $topInstitutions = Institution::withCount([])->get()
-            ->map(function (Institution $institution) {
-                $institution->client_count = Client::withoutGlobalScopes()->where('institution_id', $institution->id)->count();
-                $institution->loan_count = Loan::withoutGlobalScopes()->where('institution_id', $institution->id)->count();
-                $institution->user_count = User::where('institution_id', $institution->id)->count();
-
-                return $institution;
-            })
-            ->filter(fn ($i) => $i->loan_count > 0)
-            ->sortByDesc('loan_count')
-            ->take(8)
-            ->values();
-
-        return view('saas.dashboard', compact(
-            'institutions', 'activeInstitutions', 'users', 'clients', 'loans',
-            'loansDisbursed', 'collected', 'outstanding',
-            'activeSubscriptions', 'mrr', 'trialsEndingSoon', 'invoicesOutstanding',
-            'mobilePayments', 'mobilePaymentsProcessing', 'mobilePaymentsSuccess',
-            'topInstitutions', 'signups', 'billed',
-        ));
+        return view('saas.dashboard', [
+            'institutions' => $all->count(), 'active' => $all->where('is_active', true)->count(),
+            'income' => (float) $running->sum('price_per_month'), 'running' => $running->count(),
+            'trials' => $trials, 'due' => (float) $due->sum('amount'), 'late' => $due->filter(fn (BillingInvoice $one): bool => (bool) $one->due_date?->lt(today()))->count(), 'waiting' => $due->count(),
+            'kinds' => $all->countBy(fn (Institution $one): string => InstitutionType::ABOUT[$one->mfi_tier][0] ?? 'Not said')->sortDesc(),
+            'places' => $all->countBy(fn (Institution $one): string => $one->region?->name ?? 'Not said')->sortDesc()->take(6),
+            'plans' => $running->countBy(fn (Subscription $one): string => $one->plan?->name ?? 'No plan')->sortDesc(),
+            'signups' => $this->monthly(Institution::where('created_at', '>=', $since)->get(['created_at']), 'created_at'),
+            'billed' => $this->monthly(BillingInvoice::where('status', 'Paid')->where('paid_at', '>=', $since)->get(['paid_at', 'amount']), 'paid_at', 'amount'),
+            'newest' => Institution::with('currentSubscription.plan')->latest('id')->limit(6)->get(),
+        ]);
     }
 
     /**
@@ -95,126 +68,85 @@ class SaasController extends Controller
         });
     }
 
-    public function institutions(Request $request)
+    public function institutions(ListCards $cards): View
     {
-        $query = Institution::query();
-
-        if ($request->filled('q')) {
-            $query->where(fn ($q) => $q->where('name', 'like', "%{$request->q}%")->orWhere('code', 'like', "%{$request->q}%"));
-        }
-
-        $institutions = $query->orderBy('name')->get()->map(function (Institution $institution) {
-            $institution->client_count = Client::withoutGlobalScopes()->where('institution_id', $institution->id)->count();
-            $institution->loan_count = Loan::withoutGlobalScopes()->where('institution_id', $institution->id)->count();
-            $institution->user_count = User::where('institution_id', $institution->id)->count();
-            $institution->subscription = $institution->currentSubscription()->with('plan')->first();
-
-            return $institution;
-        });
-
-        return view('saas.institutions', compact('institutions') + ['cards' => app(ListCards::class)->institutions($institutions)]);
-    }
-
-    public function institutionShow(Request $request, Institution $institution)
-    {
-        $institution->user_count = User::where('institution_id', $institution->id)->count();
-        $institution->client_count = Client::withoutGlobalScopes()->where('institution_id', $institution->id)->count();
-        $institution->loan_count = Loan::withoutGlobalScopes()->where('institution_id', $institution->id)->count();
-        $institution->outstanding = RepaymentSchedule::withoutGlobalScopes()->where('institution_id', $institution->id)->whereIn('status', ['Pending', 'Partially_Paid'])->sum('balance');
-
-        $subscription = $institution->currentSubscription()->with('plan')->first();
-
-        $subscriptions = Subscription::withoutGlobalScopes()
-            ->with(['plan'])
-            ->where('institution_id', $institution->id)
-            ->orderByDesc('start_date')
-            ->get();
-
-        $invoices = BillingInvoice::withoutGlobalScopes()
-            ->where('institution_id', $institution->id)
-            ->orderByDesc('billing_period')
-            ->get();
-
-        $apps = InstitutionApps::withoutGlobalScopes()
-            ->where('institution_id', $institution->id)
-            ->get()
-            ->keyBy('app_key');
-
-        $gateway = InstitutionSetting::where('institution_id', $institution->id)
-            ->pluck('setting_value', 'setting_key')
-            ->all();
-
-        $payments = ClickpesaTransaction::withoutGlobalScopes()
-            ->where('clickpesa_transactions.institution_id', $institution->id)
-            ->leftJoin('loans', 'loans.id', '=', 'clickpesa_transactions.loan_id')
-            ->leftJoin('billing_invoices', 'billing_invoices.id', '=', 'clickpesa_transactions.billing_invoice_id')
-            ->select('clickpesa_transactions.*', 'loans.loan_no as loan_no', 'billing_invoices.invoice_no as invoice_no')
-            ->orderByDesc('clickpesa_transactions.id')
-            ->limit(15)
-            ->get();
-
-        $notifications = NotificationLog::where('institution_id', $institution->id)
-            ->latest('id')
-            ->limit(10)
-            ->get();
-
-        return view('saas.institution_show', compact(
-            'institution', 'subscription', 'subscriptions', 'invoices',
-            'apps', 'gateway', 'payments', 'notifications',
-        ));
-    }
-
-    public function gatewaySave(Request $request, Institution $institution)
-    {
-        $request->validate([
-            'clickpesa_enabled' => ['nullable', 'in:on,1'],
-            'clickpesa_client_id' => ['nullable', 'string', 'max:255'],
-            'clickpesa_api_key' => ['nullable', 'string', 'max:255'],
-            'clickpesa_webhook_secret' => ['nullable', 'string', 'max:255'],
+        return view('saas.institutions', [
+            'institutions' => Institution::with(['currentSubscription.plan', 'region'])->withCount('users')->orderBy('name')->listing(),
+            'cards' => $cards->institutions(),
+            'kinds' => InstitutionType::active()->orderBy('sort_order')->pluck('name'),
         ]);
-
-        InstitutionSetting::setValue($institution->id, 'clickpesa_enabled', $request->boolean('clickpesa_enabled') ? '1' : '0');
-        InstitutionSetting::setValue($institution->id, 'clickpesa_client_id', trim((string) $request->clickpesa_client_id));
-        if ($request->filled('clickpesa_api_key')) {
-            InstitutionSetting::setValue($institution->id, 'clickpesa_api_key', trim($request->clickpesa_api_key));
-        }
-        if ($request->filled('clickpesa_webhook_secret')) {
-            InstitutionSetting::setValue($institution->id, 'clickpesa_webhook_secret', trim($request->clickpesa_webhook_secret));
-        }
-
-        return back()->with('success', 'Mobile payment (Clickpesa) settings saved for '.$institution->name.'.');
     }
 
-    public function payments(Request $request)
+    public function institutionShow(Institution $institution, SubscriptionService $subscriptions): View
     {
-        $query = ClickpesaTransaction::withoutGlobalScopes()
-            ->join('institutions', 'institutions.id', '=', 'clickpesa_transactions.institution_id')
-            ->leftJoin('loans', 'loans.id', '=', 'clickpesa_transactions.loan_id')
-            ->leftJoin('billing_invoices', 'billing_invoices.id', '=', 'clickpesa_transactions.billing_invoice_id')
-            ->select(
-                'clickpesa_transactions.*',
-                'institutions.name as institution_name',
-                'loans.loan_no as loan_no',
-                'billing_invoices.invoice_no as invoice_no',
-            );
+        $used = $subscriptions->usage($institution);
+        $settings = InstitutionSetting::where('institution_id', $institution->id)->whereIn('setting_key', self::MAIL)->pluck('setting_value', 'setting_key');
+        $sent = NotificationLog::where('institution_id', $institution->id)->where('created_at', '>=', now()->subDays(30))->selectRaw('status, COUNT(*) as many')->groupBy('status')->pluck('many', 'status');
 
-        if ($request->filled('institution_id')) {
-            $query->where('clickpesa_transactions.institution_id', $request->institution_id);
+        return view('saas.institution_show', [
+            'institution' => $institution,
+            'subscription' => $institution->currentSubscription()->with('plan')->first(),
+            'usage' => collect($used)->map(fn (int $many, string $limit): array => [$many, $institution->limit($limit)])->all(),
+            'invoices' => BillingInvoice::where('institution_id', $institution->id)->latest('issued_at')->latest('id')->limit(12)->get(),
+            // Whom we call. The other staff are the business of the institution.
+            'directors' => User::where('institution_id', $institution->id)->where('is_active', true)->with('roles')->orderBy('id')->get()->filter(fn (User $user): bool => in_array('director', $user->roleCodes(), true))->values(),
+            'apps' => collect(AppRegistry::forInstitutions())->filter(fn (array $app): bool => AppRegistry::suits($app, $institution))
+                ->map(fn (array $app, string $key): array => $app + ['installed' => $institution->appInstalled($key), 'core' => AppRegistry::isCore($key), 'inPlan' => ($app['feature'] ?? null) === null || $institution->isFeatureEnabled($app['feature'])]),
+            // A password never leaves the server; the page only says whether one is kept.
+            'mail' => $settings->except(['smtp_password', 'imap_password'])->all(), 'kept' => $settings->only(['smtp_password', 'imap_password'])->filter()->keys()->all(),
+            'asked' => json_decode((string) $settings->get('mail_asked'), true),
+            'sent' => (int) $sent->sum(), 'failed' => (int) $sent->get('Failed', 0),
+        ]);
+    }
+
+    /** The office asks us to connect its mail server; its own staff cannot point the system at one. */
+    public function mailSave(Request $request, Institution $institution, Alerts $alerts): RedirectResponse
+    {
+        $data = $request->validate([
+            'smtp_host' => ['required', 'string', 'max:255', 'regex:/^[A-Za-z0-9.-]+$/'],
+            'smtp_port' => ['nullable', 'integer', 'between:1,65535'],
+            'smtp_username' => ['nullable', 'string', 'max:255'],
+            'smtp_password' => ['nullable', 'string', 'max:255'],
+            'smtp_from_address' => ['nullable', 'email'],
+            'smtp_from_name' => ['nullable', 'string', 'max:100'],
+            'imap_host' => ['nullable', 'string', 'max:255', 'regex:/^[A-Za-z0-9.-]+$/'],
+            'imap_port' => ['nullable', 'integer', 'between:1,65535'],
+            'imap_security' => ['nullable', 'in:ssl,starttls'],
+            'imap_username' => ['nullable', 'string', 'max:255'],
+            'imap_password' => ['nullable', 'string', 'max:255'],
+        ]);
+        foreach ($data as $key => $value) {
+            if (! str_ends_with($key, '_password') || filled($value)) {
+                InstitutionSetting::setValue($institution->id, $key, $value);
+            }
         }
-
-        if ($request->filled('status')) {
-            $query->where('clickpesa_transactions.status', $request->status);
+        if (InstitutionSetting::getValue($institution->id, 'mail_asked')) {
+            InstitutionSetting::setValue($institution->id, 'mail_asked', null);
+            $alerts->mailConnected($institution->id);
         }
+        AuditLog::record('UPDATE', $institution, $institution->code, 'Mail server connected by the platform');
 
-        if ($request->filled('q')) {
-            $query->where(fn ($q) => $q->where('clickpesa_transactions.order_reference', 'like', "%{$request->q}%")->orWhere('loans.loan_no', 'like', "%{$request->q}%")->orWhere('billing_invoices.invoice_no', 'like', "%{$request->q}%"));
-        }
+        return back()->with('success', 'The mail server of '.$institution->name.' is saved.');
+    }
 
-        $cards = app(ListCards::class)->mobilePayments((clone $query)->select('clickpesa_transactions.status', 'clickpesa_transactions.amount')->toBase()->get());
-        $transactions = $query->orderByDesc('clickpesa_transactions.id')->listing(search: false);
-        $institutions = Institution::orderBy('name')->get(['id', 'name']);
+    public function mailCheck(Institution $institution, MailCheck $check): RedirectResponse
+    {
+        return $check->answer($institution->id);
+    }
 
-        return view('saas.payments', compact('transactions', 'institutions', 'cards'));
+    /** What institutions pay us. What their own clients pay them is not here. */
+    public function payments(Request $request, ListCards $cards): View
+    {
+        $show = in_array($request->query('show'), ['waiting', 'paid'], true) ? $request->query('show') : 'all';
+
+        return view('saas.payments', [
+            'show' => $show,
+            'cards' => $cards->planInvoices(),
+            'invoices' => BillingInvoice::with(['institution', 'subscription.plan'])
+                ->when($show === 'waiting', fn (Builder $query) => $query->whereIn('status', ['Pending', 'Overdue']))
+                ->when($show === 'paid', fn (Builder $query) => $query->where('status', 'Paid'))
+                ->latest('issued_at')->latest('id')->listing(),
+        ]);
     }
 
     /**
@@ -338,35 +270,11 @@ class SaasController extends Controller
         }
 
         $institution->toggleApp($request->app_key, $install);
+        AuditLog::record($install ? 'INSTALL' : 'UNINSTALL', $institution, $request->app_key, config("apps.{$request->app_key}.name").($install ? ' installed' : ' removed').' by the platform');
 
         return back()->with(
             'success',
             "'".config("apps.{$request->app_key}.name")."' ".($install ? 'installed for' : 'removed from')." {$institution->name}."
         );
-    }
-
-    /** Set the HQ browsing context so the platform owner can operate a tenant. */
-    public function contextSet(Request $request)
-    {
-        $request->validate(['institution_id' => ['required', 'exists:institutions,id']]);
-        $institution = Institution::withoutGlobalScopes()->findOrFail($request->institution_id);
-        session(['hq_tenant_id' => $institution->id]);
-
-        if ($request->input('to') === 'mail') {
-            return redirect()->to(route('settings.index').'#email');
-        }
-        $wanted = Tenant::wanted();
-        session()->forget(Tenant::WANTED);
-
-        return ($wanted ? redirect()->to($wanted['url']) : redirect()->route('home'))
-            ->with('success', 'HQ context: now operating '.$institution->name.'.');
-    }
-
-    public function contextClear()
-    {
-        session()->forget('hq_tenant_id');
-
-        return redirect()->route('home')
-            ->with('success', 'HQ context cleared — back to platform-wide view.');
     }
 }

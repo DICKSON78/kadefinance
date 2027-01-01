@@ -27,7 +27,7 @@ class VicobaMeetings
     /**
      * @param  array<int, array<string, mixed>>  $items  Member (pivot) id => what was typed for them.
      * @param  bool  $fineAbsent  Give the fines of the group's rules to those who were absent or late.
-     * @param  array{place?: ?string, agenda?: ?string, minutes?: ?string, cash_counted?: ?float}  $about
+     * @param  array{place?: ?string, agenda?: ?string, minutes?: ?string, cash_counted?: ?float, device_key?: ?string}  $about
      */
     public function record(Group $group, CarbonImmutable $date, array $items, ?string $notes, bool $fineAbsent, int $userId, array $about = []): VicobaMeeting
     {
@@ -42,19 +42,21 @@ class VicobaMeetings
             if ($date->isFuture()) {
                 throw new \DomainException('The meeting date cannot be after today.');
             }
+            $this->mayMeet($group, $date);
 
             $members = $group->vicobaMembers()->with('client')->where('is_active', true)->get()->keyBy('id');
             $openLoans = VicobaLoan::where('group_id', $group->id)->where('status', 'Open')->orderBy('id')->get()->groupBy('member_id');
             $requests = VicobaLoanRequest::where('group_id', $group->id)->where('status', 'Approved')->orderBy('id')->get()->groupBy('member_id');
             $rows = $this->rows($members, $items, $config);
-            $this->check($group, $rows, $openLoans, $requests);
+            $this->check($group, $rows, $openLoans, $requests, $items, $date);
 
             $sum = fn (string $key): float => round((float) $rows->sum($key), 2);
             $totals = ['shares' => $sum('share_amount'), 'social' => $sum('social'), 'fine' => $sum('fine'), 'repay' => $sum('repay'), 'disb' => $sum('disb')];
+            $toSocial = round($rows->sum(fn (array $row) => $this->loans->partOfSocial($openLoans->get($row['member']->id, collect()), $row['repay'])), 2);
 
             // Shares bought and loans repaid at this meeting can be lent again at once.
             $finesToLoans = $config['fines_to'] === 'loan_fund' ? $totals['fine'] : 0.0;
-            $available = (float) $group->loan_fund + $totals['shares'] + $totals['repay'] + $finesToLoans;
+            $available = (float) $group->loan_fund + $totals['shares'] + $totals['repay'] - $toSocial + $finesToLoans;
             if ($totals['disb'] > $available) {
                 throw new \DomainException('Insufficient loan fund. Available: TZS '.number_format($available).'; requested disbursements: TZS '.number_format($totals['disb']).'.');
             }
@@ -74,15 +76,17 @@ class VicobaMeetings
                 'cash_in' => $cashIn, 'cash_out' => $totals['disb'],
                 'notes' => $notes, 'opened_by' => $userId, 'cycle_number' => $group->cycle_number, 'fines_to' => $config['fines_to'],
                 'place' => $about['place'] ?? $config['meeting_place'], 'agenda' => $about['agenda'] ?? null, 'minutes' => $about['minutes'] ?? null,
-                'cash_expected' => $box, 'cash_counted' => $about['cash_counted'] ?? null,
+                'cash_expected' => $box, 'cash_counted' => $about['cash_counted'] ?? null, 'repaid_to_social' => $toSocial, 'device_key' => $about['device_key'] ?? null,
             ]);
 
-            $principalRepaid = 0.0;
+            $repaid = ['principal' => 0.0, 'interest' => 0.0, 'social' => 0.0, 'social_interest' => 0.0];
             $this->attendance($meeting, $members, $items, $rows, $config, $fineAbsent, $userId);
             foreach ($rows as $row) {
-                $this->item($meeting, $row);
+                $own = $openLoans->get($row['member']->id, collect());
+                $this->item($meeting, $row, $this->loans->partOfSocial($own, $row['repay']));
                 $this->fines->pay($row['member'], $row['fine'], $meeting->meeting_date, $meeting, $userId);
-                $principalRepaid += $this->loans->repay($openLoans->get($row['member']->id, collect()), $row['repay'], $meeting->meeting_date, $meeting, 'Meeting '.$meeting->meeting_no);
+                $paid = $this->loans->repay($own, $row['repay'], $meeting->meeting_date, $meeting, 'Meeting '.$meeting->meeting_no);
+                $repaid = array_map(fn (string $part) => round($repaid[$part] + $paid[$part], 2), array_combine(array_keys($repaid), array_keys($repaid)));
                 $this->lend($meeting, $group, $row, $requests->get($row['member']->id)?->first(), $userId);
                 $row['member']->update([
                     'share_capital' => $row['member']->share_capital + $row['share_amount'],
@@ -90,9 +94,9 @@ class VicobaMeetings
                 ]);
             }
 
-            $group->increment('loan_fund', $totals['shares'] + $totals['repay'] + $finesToLoans - $totals['disb']);
-            $group->increment('social_fund', $totals['social'] + $totals['fine'] - $finesToLoans);
-            $this->journals->post($this->journals->vicobaMeeting($meeting, $group, $totals, $principalRepaid, $userId));
+            $group->increment('loan_fund', $totals['shares'] + $totals['repay'] - $toSocial + $finesToLoans - $totals['disb']);
+            $group->increment('social_fund', $totals['social'] + $toSocial + $totals['fine'] - $finesToLoans);
+            $this->journals->post($this->journals->vicobaMeeting($meeting, $group, $totals, $repaid, $userId));
 
             return $meeting;
         });
@@ -114,7 +118,7 @@ class VicobaMeetings
             $lastEntry = (int) $group->fundLedger()->where('meeting_id', $meeting->id)->max('id');
             if ($group->cycle_status !== 'Active' || (int) $group->changed_after_meeting_id >= $meeting->id
                 || ($lastEntry > 0 && $group->fundLedger()->whereNull('meeting_id')->where('id', '>', $lastEntry)->exists())) {
-                throw new \DomainException('Money, shares or loans of the group changed after this meeting, so it cannot be reversed. Correct it with a fund adjustment.');
+                throw new \DomainException('Money, shares or loans of the group changed after this meeting, so it cannot be reversed. Take back what was wrong by itself, or record what is missing at the next meeting.');
             }
             if ($group->box_money - $meeting->cash_in + $meeting->cash_out < 0) {
                 throw new \DomainException('Money of this meeting was already taken to the bank or phone account. Bring it back to the box first.');
@@ -140,15 +144,15 @@ class VicobaMeetings
             $this->fines->undo($meeting);
             $meeting->attendance()->delete();
             $finesToLoans = $meeting->fines_to === 'loan_fund' ? (float) $meeting->fines_collected : 0.0;
-            $group->decrement('loan_fund', $meeting->shares_collected + $meeting->loan_repayments_collected + $finesToLoans - $meeting->loans_disbursed);
-            $group->decrement('social_fund', $meeting->social_fund_collected + $meeting->fines_collected - $finesToLoans);
+            $group->decrement('loan_fund', $meeting->shares_collected + $meeting->loan_repayments_collected - $meeting->repaid_to_social + $finesToLoans - $meeting->loans_disbursed);
+            $group->decrement('social_fund', $meeting->social_fund_collected + $meeting->repaid_to_social + $meeting->fines_collected - $finesToLoans);
 
             $group->fundLedger()->where('meeting_id', $meeting->id)->delete();
             $meeting->items()->delete();
-            $meeting->update(['status' => 'Reversed', 'notes' => trim($meeting->notes.' Reversed: '.$reason)]);
+            $meeting->update(['status' => 'Reversed', 'notes' => trim($meeting->notes.' Reversed: '.$reason), 'device_key' => null]);
 
             if ($journal = $this->journals->existing('vicoba_meeting', $meeting->id)) {
-                $this->journals->post($this->journals->reversal($journal, 'vicoba_meeting_reversal', $meeting->id, $reason, $userId));
+                $this->journals->post($this->journals->vicobaUndo($journal, 'vicoba_meeting_reversal', $meeting->id, $reason, $userId));
             }
 
             AuditLog::create([
@@ -161,6 +165,21 @@ class VicobaMeetings
         });
     }
 
+    /** Meetings follow each other, one a day, from the day the cycle began. Otherwise a meeting typed twice doubles everything. */
+    private function mayMeet(Group $group, CarbonImmutable $date): void
+    {
+        if ($group->cycle_started_at && $date->lt($group->cycle_started_at)) {
+            throw new \DomainException('This cycle began on '.$group->cycle_started_at->format('d M Y').', so a meeting cannot be before that. If it began earlier, correct the day under the settings of the group.');
+        }
+        $last = $group->meetings()->orderByDesc('meeting_date')->orderByDesc('id')->first();
+        if ($last && $date->isSameDay($last->meeting_date)) {
+            throw new \DomainException('The meeting of '.$date->format('d M Y').' is already recorded ('.$last->meeting_no.'). Take it back if it was wrong, or write the right day.');
+        }
+        if ($last && $date->lt($last->meeting_date)) {
+            throw new \DomainException('A later meeting, of '.$last->meeting_date->format('d M Y').', is already recorded. Meetings are recorded one after the other.');
+        }
+    }
+
     /**
      * @param  Collection<int, VicobaMember>  $members
      * @param  array<int, array<string, mixed>>  $items
@@ -169,6 +188,13 @@ class VicobaMeetings
      */
     private function rows(Collection $members, array $items, array $config): Collection
     {
+        // Money typed for somebody who left since the form was opened must not vanish without a word.
+        foreach (array_diff_key($items, $members->all()) as $id => $typed) {
+            if (array_filter(array_intersect_key($typed, array_flip(['shares', 'social_fund', 'fine', 'loan_repayment', 'loan_disbursed'])), fn (mixed $amount) => (float) $amount != 0.0)) {
+                throw new \DomainException((VicobaMember::with('client')->find($id)?->name ?? 'Somebody in the form').' is no longer an active member of this group, but money was typed for them. Open the form again, or take them back into the group first.');
+            }
+        }
+
         return $members->map(function (VicobaMember $member) use ($items, $config): ?array {
             $typed = $items[$member->id] ?? [];
             $amount = fn (string $key): float => round((float) ($typed[$key] ?? 0), 2);
@@ -198,8 +224,9 @@ class VicobaMeetings
      * @param  Collection<int, array<string, mixed>>  $rows
      * @param  Collection<int, Collection<int, VicobaLoan>>  $openLoans
      * @param  Collection<int, Collection<int, VicobaLoanRequest>>  $requests
+     * @param  array<int, array<string, mixed>>  $items
      */
-    private function check(Group $group, Collection $rows, Collection $openLoans, Collection $requests): void
+    private function check(Group $group, Collection $rows, Collection $openLoans, Collection $requests, array $items, CarbonImmutable $date): void
     {
         $multiple = (float) $group->config['max_loan_multiple'];
         foreach ($rows as $row) {
@@ -211,7 +238,14 @@ class VicobaMeetings
             }
 
             if ($row['disb'] > 0) {
-                $this->loans->mayGive($group, $row['member'], $row['disb'], $requests->get($row['member']->id)?->first());
+                if (in_array($items[$row['member']->id]['attendance'] ?? null, ['Absent', 'Excused'], true)) {
+                    throw new \DomainException("{$name} was not at the meeting, so no loan can be given to them there.");
+                }
+                $late = round($openLoans->get($row['member']->id, collect())->sum(fn (VicobaLoan $loan) => $loan->lateBy($date)) - $row['repay'], 2);
+                if ($late > 0) {
+                    throw new \DomainException("{$name} is late with TZS ".number_format($late).' of an earlier loan. That is paid before a new loan is given.');
+                }
+                $this->loans->mayGive($group, $row['member'], $row['disb'], $requests->get($row['member']->id)?->first(), $date);
             }
 
             $limit = ((float) $row['member']->share_capital + $row['share_amount']) * $multiple;
@@ -224,7 +258,7 @@ class VicobaMeetings
     }
 
     /** @param  array<string, mixed>  $row */
-    private function item(VicobaMeeting $meeting, array $row): void
+    private function item(VicobaMeeting $meeting, array $row, float $toSocial): void
     {
         $who = ['institution_id' => $meeting->institution_id, 'meeting_id' => $meeting->id, 'member_id' => $row['member']->id, 'client_id' => $row['member']->client_id];
 
@@ -237,12 +271,14 @@ class VicobaMeetings
             ['Share', 'in', $row['share_amount'], ($row['member']->client?->full_name ?? 'Member').' bought '.$row['shares'].' shares'],
             ['Social_Fund', 'in', $row['social'], 'Weekly social fund contribution'],
             ['Fine', 'in', $row['fine'], 'Fine paid'],
-            ['Loan_Returned', 'in', $row['repay'], 'Loan repayment installment'],
+            ['Loan_Returned', 'in', round($row['repay'] - $toSocial, 2), 'Loan repayment installment'],
+            ['Loan_Returned', 'in', $toSocial, 'Emergency loan repaid', 'social_fund'],
             ['Loan_Given', 'out', $row['disb'], 'Internal loan disbursed'],
-        ] as [$type, $direction, $amount, $note]) {
+        ] as $line) {
+            [$type, $direction, $amount, $note] = $line;
             if ($amount > 0) {
                 VicobaFundLedger::create([...$who, 'group_id' => $meeting->group_id, 'type' => $type, 'direction' => $direction, 'amount' => $amount, 'note' => $note,
-                    'fund' => match ($type) {
+                    'fund' => $line[4] ?? match ($type) {
                         'Social_Fund' => 'social_fund', 'Fine' => $meeting->fines_to, default => 'loan_fund'
                     }, 'happened_on' => $meeting->meeting_date, 'cycle_number' => $meeting->cycle_number]);
             }

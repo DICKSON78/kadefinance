@@ -19,7 +19,9 @@ use App\Models\VicobaTransfer;
 use App\Services\ListCards;
 use App\Services\PdfPaper;
 use App\Services\SubscriptionService;
+use App\Services\VicobaLoans;
 use App\Services\VicobaMoney;
+use App\Services\VicobaNotices;
 use App\Services\VicobaPapers;
 use App\Services\VicobaReports;
 use App\Services\VicobaShareOuts;
@@ -64,7 +66,7 @@ class VicobaDeskController extends Controller
             ->orderBy('group_id')->orderBy('member_no')->listing(search: false);
         $all = VicobaMember::whereIn('group_id', $scope['ids']);
 
-        return view('vicoba.members', $scope + ['members' => $members, 'counts' => [
+        return view('vicoba.members', $scope + ['members' => $members, 'prices' => $scope['groups']->whereIn('id', $members->pluck('group_id')->unique())->mapWithKeys(fn (Group $group) => [$group->id => app(VicobaMoney::class)->price($group)]), 'counts' => [
             'active' => (clone $all)->where('is_active', true)->count(), 'left' => (clone $all)->where('is_active', false)->count(),
             'women' => (clone $all)->where('is_active', true)->whereHas('client', fn (Builder $query) => $query->where('gender', 'Female'))->count(),
             'shares' => (float) (clone $all)->sum('share_capital'),
@@ -99,7 +101,7 @@ class VicobaDeskController extends Controller
             ->orderByDesc('meeting_date')->orderByDesc('id')->listing();
         $next = $scope['groups']->whereIn('id', $scope['ids'])->where('cycle_status', 'Active')->map(fn (Group $group) => ['group' => $group, 'day' => $group->nextMeeting()])->sortBy('day')->values();
 
-        return view('vicoba.meetings', $scope + ['cards' => app(ListCards::class)->vicobaMeetings($scope['ids']), 'meetings' => $meetings, 'next' => $next]);
+        return view('vicoba.meetings', $scope + ['cards' => app(ListCards::class)->vicobaMeetings($scope['ids']), 'meetings' => $meetings, 'next' => $next, 'tells' => collect([VicobaNotices::RECEIPTS, VicobaNotices::REMINDERS])->mapWithKeys(fn (string $one) => [$one => Tenant::currentId() && VicobaNotices::isOn(Tenant::currentId(), $one)])]);
     }
 
     public function meeting(VicobaMeeting $meeting): View
@@ -142,7 +144,7 @@ class VicobaDeskController extends Controller
         });
 
         return view('vicoba.shares', $scope + [
-            'members' => $members, 'total' => $total, 'months' => $months,
+            'members' => $members, 'total' => $total, 'months' => $months, 'price' => $scope['chosen'] ? app(VicobaMoney::class)->price($scope['chosen']) : 1.0,
             'moves' => VicobaShareMove::whereIn('group_id', $scope['ids'])->with(['member.client', 'receiver.client', 'group'])->latest('id')->limit(30)->get(),
             'worth' => $scope['groups']->whereIn('id', $scope['ids'])->where('cycle_status', 'Active')->mapWithKeys(fn (Group $group) => [$group->id => app(VicobaShareOuts::class)->preview($group)['per']]),
         ]);
@@ -155,7 +157,10 @@ class VicobaDeskController extends Controller
         $open = VicobaLoan::whereIn('group_id', $scope['ids'])->where('status', 'Open')->with(['member.client', 'group', 'repayments'])->orderBy('due_at')->get();
         $late = $open->filter(fn (VicobaLoan $loan) => $loan->arrears > 0)->values();
 
+        $first = $scope['chosen'] ?? $scope['groups']->first();
+
         return view('vicoba.loans', $scope + [
+            'ends' => $first ? app(VicobaLoans::class)->cycleEnd($first) : null,
             'tab' => $tab, 'open' => $open, 'late' => $late, 'people' => $this->people($scope['ids']),
             'requests' => VicobaLoanRequest::whereIn('group_id', $scope['ids'])->with(['member.client', 'group', 'decider'])->orderByRaw("case status when 'Waiting' then 0 when 'Approved' then 1 else 2 end")->latest('id')->limit(60)->get(),
             'closed' => $tab === 'closed' ? VicobaLoan::whereIn('group_id', $scope['ids'])->where('status', '!=', 'Open')->with(['member.client', 'group'])->latest('closed_at')->listing() : null,
@@ -191,6 +196,7 @@ class VicobaDeskController extends Controller
         return view('vicoba.social', $scope + [
             'held' => (float) $scope['groups']->whereIn('id', $scope['ids'])->sum('social_fund'),
             'given' => (float) (clone $ledger)->where('type', 'Social_Fund_Out')->sum('amount'), 'brought' => (float) (clone $ledger)->where('type', 'Social_Fund')->sum('amount'),
+            'lent' => (float) VicobaLoan::whereIn('group_id', $scope['ids'])->where('status', 'Open')->where('fund', 'social_fund')->sum('balance'),
             'helped' => (clone $ledger)->where('type', 'Social_Fund_Out')->distinct()->count('member_id'),
             'byReason' => (clone $ledger)->where('type', 'Social_Fund_Out')->get()->groupBy(fn (VicobaFundLedger $row) => $row->category ?? 'Other need')->map(fn ($rows) => (float) $rows->sum('amount'))->sortDesc(),
             'payouts' => (clone $ledger)->where('type', 'Social_Fund_Out')->with(['member.client', 'group'])->latest('happened_on')->latest('id')->listing(), 'people' => $this->people($scope['ids']),
@@ -238,13 +244,13 @@ class VicobaDeskController extends Controller
         $scope = $this->scope($request);
         $group = $scope['chosen'] ?? $scope['groups']->first();
 
-        return view('vicoba.papers', $scope + ['group' => $group, 'sections' => $group ? $papers->constitution($group) : [], 'checks' => $group ? $papers->registration($group) : []]);
+        return view('vicoba.papers', $scope + ['group' => $group, 'sections' => $group ? $papers->constitution($group) : [], 'checks' => $group ? $papers->registration($group) : [], 'unsigned' => $group ? $group->vicobaMembers()->with('client')->where('is_active', true)->whereHas('client', fn (Builder $query) => $query->whereNull('consent_shared')->orWhere('consent_shared', false))->orderBy('member_no')->get() : collect()]);
     }
 
     /** A paper ready to print: the constitution, the resolution (Form No. 1) or the application (Form No. 2). */
     public function paper(Group $group, string $paper, VicobaPapers $papers): View
     {
-        abort_unless($group->is_vicoba && in_array($paper, ['constitution', 'resolution', 'application'], true), 404);
+        abort_unless($group->is_vicoba && in_array($paper, ['constitution', 'resolution', 'application', 'consent'], true), 404);
 
         return view('vicoba.paper', ['group' => $group, 'paper' => $paper, 'sections' => $papers->constitution($group), 'members' => $group->vicobaMembers()->with('client')->where('is_active', true)->orderBy('member_no')->get()]);
     }

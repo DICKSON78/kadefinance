@@ -7,6 +7,7 @@ use App\Models\BranchTransfer;
 use App\Models\ClientMove;
 use App\Models\CollectionCase;
 use App\Models\CrmTask;
+use App\Models\Department;
 use App\Models\GatewayPayout;
 use App\Models\Institution;
 use App\Models\Insurance\Claim;
@@ -17,6 +18,13 @@ use App\Models\Loan;
 use App\Models\LoanOffer;
 use App\Models\LoanSalesCheck;
 use App\Models\LoanTransfer;
+use App\Models\OfficeCabinet;
+use App\Models\OfficeFile;
+use App\Models\OfficeFileLoan;
+use App\Models\OfficePaper;
+use App\Models\OfficePaperStep;
+use App\Models\OnlineMeeting;
+use App\Models\OnlineMeetingPerson;
 use App\Models\PayrollEmployee;
 use App\Models\SkipRequest;
 use App\Models\StaffAppraisal;
@@ -126,6 +134,122 @@ class Alerts
         $this->send($this->staff($request->institution_id, 'loans.restructure'), new Alert('Somebody asks to skip an installment', $request->loan->loan_no.', '.$request->loan->client?->full_name.', due '.$request->due_on->format('d M Y').': '.$request->reason, $this->path('loans.show', $request->loan), 'ph-skip-forward'));
     }
 
+    /** @param  Collection<int, User>  $people */
+    public function meetingAsked(OnlineMeeting $meeting, Collection $people): void
+    {
+        $this->send($people, new Alert('You are asked to a meeting', $meeting->title.', '.$meeting->starts_at->format('D d M, H:i').'.', $this->path('meet.show', $meeting), 'ph-video-camera'));
+    }
+
+    public function meetingStarted(OnlineMeeting $meeting): void
+    {
+        $this->send($this->asked($meeting), new Alert('The meeting has started', $meeting->title.'. Join it now.', $this->path('meet.show', $meeting), 'ph-video-camera'));
+    }
+
+    public function meetingSoon(OnlineMeeting $meeting): void
+    {
+        $this->send($this->asked($meeting), new Alert('A meeting in a few minutes', $meeting->title.' at '.$meeting->starts_at->format('H:i').'.', $this->path('meet.show', $meeting), 'ph-clock'));
+    }
+
+    public function meetingMoved(OnlineMeeting $meeting): void
+    {
+        $this->send($this->asked($meeting), new Alert('A meeting has a new time', $meeting->title.' is now on '.$meeting->starts_at->format('D d M, H:i').'.', $this->path('meet.show', $meeting), 'ph-calendar-dots'));
+    }
+
+    public function meetingOff(OnlineMeeting $meeting): void
+    {
+        $this->send($this->asked($meeting), new Alert('A meeting was cancelled', $meeting->title.' of '.$meeting->starts_at->format('D d M, H:i').': '.$meeting->cancel_reason, $this->path('meet.show', $meeting), 'ph-calendar-x'));
+    }
+
+    /** @return Collection<int, User> */
+    private function asked(OnlineMeeting $meeting): Collection
+    {
+        return User::whereIn('id', OnlineMeetingPerson::withoutGlobalScopes()->where('online_meeting_id', $meeting->id)->select('user_id'))->where('is_active', true)->get()->toBase();
+    }
+
+    /** A file somebody has to answer for, or a letter they have to answer. */
+    public function officeFileGiven(OfficeFile $file): void
+    {
+        $isLetter = $file->kind === OfficeFile::LETTER_IN;
+        $this->send($this->answersFor($file, false), new Alert($isLetter ? 'A letter for you' : 'A file for you', $file->number.', '.$file->publicName().($isLetter && $file->answer_by ? '. Answer it by '.$file->answer_by->format('d M Y') : '').'.', $this->path('files.show', $file), $file->icon()));
+    }
+
+    public function officeFileEnds(OfficeFile $file): void
+    {
+        $days = (int) today()->diffInDays($file->ends_on);
+        $this->send($this->answersFor($file), new Alert($file->kindName().' ends '.($days === 0 ? 'today' : "in {$days} days"), $file->publicName().($file->party && ! $file->isLocked() ? ', '.$file->party : '').', '.$file->ends_on->format('d M Y').'. Renew it, or write that it has ended.', $this->path('files.show', $file), 'ph-calendar-x'));
+    }
+
+    public function officeLetterWaits(OfficeFile $file): void
+    {
+        $this->send($this->answersFor($file), new Alert($file->answer_by->lt(today()) ? 'The answer to a letter is late' : 'A letter waits for an answer', $file->publicName().($file->party && ! $file->isLocked() ? ', from '.$file->party : '').', by '.$file->answer_by->format('d M Y').'.', $this->path('files.show', $file), 'ph-envelope-simple-open'));
+    }
+
+    /** Whoever took the paper hears it, and whoever gave it out. */
+    public function officePaperLate(OfficeFileLoan $loan): void
+    {
+        $this->send(User::whereKey(array_filter([$loan->user_id, $loan->given_by]))->where('is_active', true)->get()->toBase(), new Alert('A paper did not come back', ($loan->file()->withoutGlobalScopes()->first()?->publicName() ?? 'A file').', taken by '.$loan->name.', was due on '.$loan->back_by->format('d M Y').'.', $this->path('files.show', $loan->office_file_id), 'ph-hand-arrow-up'));
+    }
+
+    /** @return Collection<int, User> Whoever answers for it, or else those who look after the cabinets. */
+    private function answersFor(OfficeFile $file, bool $orManagers = true): Collection
+    {
+        $owner = User::whereKey($file->owner_id)->where('is_active', true)->get()->toBase();
+
+        return $owner->isEmpty() && $orManagers ? $this->staff($file->institution_id, 'files.manage') : $owner;
+    }
+
+    /** It is their turn to sign. */
+    public function officePaperWaits(OfficePaperStep $step): void
+    {
+        $paper = $step->paper;
+        $days = (int) $step->began_at?->diffInDays(now());
+        $this->send(User::whereKey($step->user_id)->where('is_active', true)->get()->toBase(), new Alert($days >= 2 ? "A paper waits {$days} days for you" : 'A paper waits for your signature', $paper->number.', '.$paper->publicName().', from '.(User::find($paper->author_id)->name ?? 'a colleague').'.', $this->path('files.written.show', $paper), 'ph-signature'));
+    }
+
+    /** The author hears what was decided; the department that was asked hears that it can begin. */
+    public function officePaperDecided(OfficePaper $paper, User $by, ?string $note = null): void
+    {
+        [$title, $icon] = match ($paper->status) {
+            OfficePaper::APPROVED => ['Your paper is approved', 'ph-seal-check'], OfficePaper::REFUSED => ['Your paper is refused', 'ph-x-circle'], default => ['Your paper came back to be changed', 'ph-arrow-u-up-left'],
+        };
+        $this->send(User::whereKey($paper->author_id)->where('is_active', true)->get()->toBase(), new Alert($title, $paper->number.', '.$paper->publicName().', by '.$by->name.($note && ! $paper->isLocked() ? ': '.$note : '').'.', $this->path('files.written.show', $paper), $icon));
+        if ($paper->status === OfficePaper::APPROVED && $paper->to_department_id) {
+            $this->send($this->ofDepartment($paper->to_department_id)->reject(fn (User $user): bool => in_array($user->id, [$paper->author_id, $by->id], true)), new Alert('A request for your department', $paper->number.', '.$paper->publicName().'. It is approved; mark it when it is done.', $this->path('files.written.show', $paper), 'ph-hand-arrow-up'));
+        }
+    }
+
+    public function officePaperDone(OfficePaper $paper): void
+    {
+        $this->send(User::whereKey($paper->author_id)->where('is_active', true)->get()->toBase(), new Alert('What you asked for is done', $paper->number.', '.$paper->publicName().'.', $this->path('files.written.show', $paper), 'ph-check-circle'));
+    }
+
+    /** Somebody wrote the wrong code again and again. */
+    public function officeLockTried(OfficeCabinet|OfficeFile|OfficePaper $holder, User $by): void
+    {
+        $told = User::whereKey($holder->locked_by)->where('is_active', true)->get()->toBase()->concat($this->staff($holder->institution_id, 'files.manage'))->unique('id')->reject(fn (User $user): bool => $user->is($by));
+        $this->send($told, new Alert('Wrong codes were tried', $by->name.' wrote five wrong code numbers on '.($holder->number ?? $holder->name).'.', $this->lockedPlace($holder), 'ph-warning'));
+    }
+
+    public function officeLockChanged(OfficeCabinet|OfficeFile|OfficePaper $holder, User $before, User $by): void
+    {
+        $this->send(collect([$before]), new Alert('Your code number was changed', $by->name.' put a new code on '.($holder->number ?? $holder->name).'.', $this->lockedPlace($holder), 'ph-lock-key'));
+    }
+
+    private function lockedPlace(OfficeCabinet|OfficeFile|OfficePaper $holder): string
+    {
+        return $this->path(match (true) {
+            $holder instanceof OfficeCabinet => 'files.cabinet', $holder instanceof OfficeFile => 'files.show', default => 'files.written.show'
+        }, $holder);
+    }
+
+    /** @return Collection<int, User> Its head and everybody who works in it. */
+    private function ofDepartment(int $id): Collection
+    {
+        $department = Department::withoutGlobalScopes()->find($id);
+
+        return $department ? User::where('is_active', true)->where(fn ($any) => $any->whereKey($department->head_id)->orWhereIn('id', $department->people()->select('users.id')))->get()->toBase() : collect();
+    }
+
     public function leadCame(Lead $lead): void
     {
         $staff = $lead->officer ? collect([$lead->officer]) : $this->staff($lead->institution_id, 'clients.manage')->filter(fn (User $user) => ! $user->branch_id || ! $lead->branch_id || $user->branch_id === $lead->branch_id);
@@ -202,6 +326,12 @@ class Alerts
     {
         $days = (int) today()->diffInDays($on);
         $this->send($this->staff($employee->institution_id, 'hr.manage'), new Alert("{$what} ends ".($days === 0 ? 'today' : "in {$days} days"), "{$employee->full_name}, {$on->format('d M Y')}. Decide whether it goes on, and give it in writing.", $this->path('hr.staff.show', $employee), 'ph-calendar-x'));
+    }
+
+    /** Groups report to the Bank of Tanzania or their council after every quarter. */
+    public function vicobaQuarterWaits(int $institutionId, int $count, CarbonInterface $ended): void
+    {
+        $this->send($this->staff($institutionId, 'vicoba.manage'), new Alert('Quarterly reports of the groups', $count.' '.Str::plural('group', $count).' did not send the report of the quarter that ended on '.$ended->endOfQuarter()->format('d M Y').' yet.', $this->path('vicoba.quarter', ['quarter' => $ended->year.'-'.$ended->quarter]), 'ph-chart-bar'));
     }
 
     /** An underwriter may not accept this risk alone. */
@@ -307,7 +437,7 @@ class Alerts
     public function mailAsked(Institution $institution, string $address): void
     {
         $owners = User::where('is_active', true)->with('roles')->get()->filter(fn (User $user) => $user->isSuperAdmin());
-        $this->send($owners, new Alert('Connect a mail server', "{$institution->name} asks for {$address}.", $this->path('saas.institution.show', $institution), 'ph-plugs-connected'));
+        $this->send($owners, new Alert('Connect a mail server', "{$institution->name} asks for {$address}.", $this->path('saas.institutions.show', $institution), 'ph-plugs-connected'));
     }
 
     public function mailConnected(int $institutionId): void
@@ -322,12 +452,19 @@ class Alerts
      */
     public function waitingFor(User $user): array
     {
+        // Nothing leads to an app that was closed to them.
+        return array_values(array_filter($this->allWaitingFor($user), fn (array $one): bool => AppRegistry::reaches($one['url'], $user)));
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function allWaitingFor(User $user): array
+    {
         if (! Tenant::currentId()) {
             return [];
         }
 
         if (Tenant::institution()?->isInsurer()) {
-            return [...$this->insuranceWaiting($user), ...$this->toSign($user), ...$this->secondPerson($user)];
+            return [...$this->insuranceWaiting($user), ...$this->toSign($user), ...$this->writtenPapers($user), ...$this->secondPerson($user)];
         }
 
         $decisions = $user->can('loans.approve') && ! app(Signings::class)->isOn('loan') ? Loan::where('status', 'Pending')->get(['id', 'created_by'])->filter(fn (Loan $loan) => $user->can('loans.approve', $loan)) : collect();
@@ -344,6 +481,7 @@ class Alerts
             $this->waiting($leads, 'lead', 'People to call about a loan', 'ph-user-focus', $this->path('leads.index'), 'leads.show'),
             $this->waiting($payouts, 'approved loan', 'Ready to be paid out', 'ph-hand-deposit', $this->path('loans.index', ['status' => 'Approved'])),
             ...$this->toSign($user),
+            ...$this->writtenPapers($user),
             ...$this->secondPerson($user),
         ]));
     }
@@ -369,6 +507,20 @@ class Alerts
         return $papers->isEmpty() ? [] : [[
             'title' => $papers->count().' to sign', 'body' => $papers->count() === 1 ? $papers[0]['title'].', '.$papers[0]['body'] : 'Papers that wait for your signature', 'icon' => 'ph-signature',
             'url' => $papers->count() === 1 ? $papers[0]['url'] : $this->path('approvals.index'), 'loans' => $papers->pluck('url')->all(),
+        ]];
+    }
+
+    /** Papers and requests of the office whose next signature is theirs. @return list<array{title: string, body: string, icon: string, url: string, loans: list<string>}> */
+    private function writtenPapers(User $user): array
+    {
+        if (! $user->can('files.use') || ! (Tenant::institution()?->appInstalled('files') ?? true)) {
+            return [];
+        }
+        $papers = OfficePaper::query()->waitingFor($user)->get(['id', 'number', 'title', 'lock_code']);
+
+        return $papers->isEmpty() ? [] : [[
+            'title' => $papers->count().' '.Str::plural('office paper', $papers->count()).' to sign', 'body' => $papers->count() === 1 ? $papers[0]->number.', '.$papers[0]->publicName() : 'Papers and requests of the office', 'icon' => 'ph-signature',
+            'url' => $papers->count() === 1 ? $this->path('files.written.show', $papers[0]) : $this->path('files.requests'), 'loans' => $papers->map(fn (OfficePaper $paper) => $this->path('files.written.show', $paper))->all(),
         ]];
     }
 

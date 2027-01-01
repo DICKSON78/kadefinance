@@ -65,7 +65,7 @@
         <section class="card p-4">
             <h2 class="font-semibold mb-2">How councils share it</h2>
             <p class="text-sm text-gray-600">By law a council sets aside 10% of its own revenue, without interest: 40% for women, 40% for youth and 20% for persons with disabilities.</p>
-            <a href="{{ config('council_loans.sources.act.url') }}" target="_blank" rel="noopener" class="text-sm text-[#4E5186] underline mt-2 inline-block">Local Government Finances Act, s. 37A</a>
+            <a href="{{ config('council_loans.sources.act.url') }}" target="_blank" rel="noopener" class="text-sm text-[#4E5186] underline mt-2 inline-block">{{ config('council_loans.sources.act.label') }}</a>
         </section>
     </x-slot:rail>
 </x-dashboard>
@@ -73,10 +73,10 @@
 <x-modal id="limitsModal" title="Limits your council uses">
     <form method="POST" action="{{ route('vicoba.council.limits') }}" class="space-y-4">
         @csrf
-        <x-field label="Fewest members in a group" name="min_members" hint="REPOA's 2026 study found councils asking youth for groups of five to ten.">
+        <x-field label="Fewest members in a group" name="min_members" hint="Five for women and for youth. Two are enough for persons with disabilities, and one of them may also borrow alone.">
             <x-form.input type="number" id="min_members" name="min_members" min="1" max="200" required value="{{ old('min_members', $limits['min_members']) }}" />
         </x-field>
-        <x-field label="Oldest age for the youth category" name="youth_max_age" hint="The same study found an age range of 18 to 35.">
+        <x-field label="Oldest age for the youth category" name="youth_max_age" hint="It was 35 before the regulations changed; councils now accept youth of 18 to 45.">
             <x-form.input type="number" id="youth_max_age" name="youth_max_age" min="19" max="60" required value="{{ old('youth_max_age', $limits['youth_max_age']) }}" />
         </x-field>
         <button type="submit" class="kade-btn kade-btn-primary">Save limits</button>

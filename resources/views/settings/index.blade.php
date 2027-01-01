@@ -18,8 +18,8 @@
 <form method="POST" action="{{ route('settings.save') }}">
     @csrf
     <x-steps stay changedOnly filled>
-        <div data-step="Institution" data-icon="ph-buildings" data-note="{{ filled($settings['company_name'] ?? null) ? 'Done' : 'No name yet' }}" @if(filled($settings['company_name'] ?? null)) data-done @endif>
-            <x-section icon="ph-buildings" title="Institution" subtitle="Printed on receipts, statements and letters">
+        <div data-step="{{ $institution ? 'Institution' : 'The platform' }}" data-icon="ph-buildings" data-note="{{ filled($settings['company_name'] ?? null) ? 'Done' : 'No name yet' }}" @if(filled($settings['company_name'] ?? null)) data-done @endif>
+            <x-section icon="ph-buildings" :title="$institution ? 'Institution' : 'The platform'" :subtitle="$institution ? 'Printed on receipts, statements and letters' : 'Your own company'">
                 <x-slot:actions>@if ($institution)<a href="{{ route('letters.letterhead') }}" class="kade-btn kade-btn-outline"><i class="ph ph-seal-check"></i> Logo and stamp</a> @endif</x-slot:actions>
                 <div class="grid sm:grid-cols-2 gap-5">
                     <div class="sm:col-span-2"><x-field label="Company name" name="company_name" :error="$errors->first('company_name')"><x-form.input name="company_name" id="company_name" :value="$now('company_name')" /></x-field></div>
@@ -46,10 +46,9 @@
 
         @php $mailOn = filled($settings['smtp_host'] ?? null); $inOn = filled($settings['imap_host'] ?? null); @endphp
         <div data-step="Email" data-icon="ph-envelope-simple" data-note="{{ $mailOn ? ($inOn || ! $institution ? 'Connected' : 'Sending only') : ($asked ? 'Asked, we call you' : 'Not connected') }}" @if($mailOn) data-done @endif>
-            @if($connectsMail)
-                <x-section icon="ph-envelope-simple" title="Email" subtitle="{{ $institution ? 'The mail server of this institution' : 'Used by institutions without a mail server of their own' }}">
+            @if(! $institution)
+                <x-section icon="ph-envelope-simple" title="Email" subtitle="Used by institutions without a mail server of their own">
                     <x-slot:actions><button type="submit" form="checkMail" class="kade-btn kade-btn-outline kade-btn-sm"><i class="ph ph-plugs-connected"></i> Check the account</button></x-slot:actions>
-                    @if($asked)<div class="notice notice-info"><span><strong>{{ $asked['by'] }} asked for {{ $asked['address'] }}</strong> on {{ \Illuminate\Support\Carbon::parse($asked['at'])->format('d M Y') }}{{ $asked['provider'] ? ', with '.$asked['provider'] : '' }}. Phone {{ $asked['phone'] }}.</span></div>@endif
                     <h4 class="font-semibold text-sm mb-3">Sending (SMTP)</h4>
                     <div class="grid sm:grid-cols-2 gap-5">
                         <x-field label="Server" name="smtp_host" :error="$errors->first('smtp_host')"><x-form.input name="smtp_host" id="smtp_host" :value="$now('smtp_host')" placeholder="mail.office.co.tz" /></x-field>
@@ -59,20 +58,6 @@
                         <x-field label="Sent from (address)" name="smtp_from_address" :error="$errors->first('smtp_from_address')" hint="Empty uses the username"><x-form.input type="email" name="smtp_from_address" id="smtp_from_address" :value="$now('smtp_from_address')" /></x-field>
                         <x-field label="Sent from (name)" name="smtp_from_name" :error="$errors->first('smtp_from_name')"><x-form.input name="smtp_from_name" id="smtp_from_name" :value="$now('smtp_from_name')" /></x-field>
                     </div>
-                    @if($institution)
-                        <h4 class="font-semibold text-sm mt-7 mb-1">Incoming (IMAP)</h4>
-                        <p class="text-sm text-gray-600 mb-3">With this, answers of clients come to the Mail page. The mail stays on the server.</p>
-                        <div class="grid sm:grid-cols-2 gap-5">
-                            <x-field label="Server" name="imap_host" :error="$errors->first('imap_host')"><x-form.input name="imap_host" id="imap_host" :value="$now('imap_host')" placeholder="mail.office.co.tz" /></x-field>
-                            <div class="grid grid-cols-2 gap-4">
-                                <x-field label="Port" name="imap_port" :error="$errors->first('imap_port')"><x-form.input name="imap_port" id="imap_port" inputmode="numeric" :value="$now('imap_port', '993')" /></x-field>
-                                <x-field label="Encryption" name="imap_security"><x-form.select name="imap_security" id="imap_security">@foreach(['ssl' => 'SSL/TLS', 'starttls' => 'STARTTLS'] as $value => $text)<option value="{{ $value }}" @selected($now('imap_security', 'ssl') === $value)>{{ $text }}</option>@endforeach</x-form.select></x-field>
-                            </div>
-                            <x-field label="Username" name="imap_username" hint="Empty uses the one for sending"><x-form.input name="imap_username" id="imap_username" autocomplete="off" :value="$now('imap_username')" /></x-field>
-                            <x-field label="Password" name="imap_password" hint="Empty uses the one for sending"><x-form.input type="password" name="imap_password" id="imap_password" autocomplete="new-password" :placeholder="($storedSecrets['imap_password'] ?? false) ? 'Saved, leave blank to keep' : ''" /></x-field>
-                        </div>
-                        @if($mailAccount?->problem)<div class="notice notice-danger mt-5 !mb-0"><span><strong>The last time the mail did not come in.</strong> {{ $mailAccount->problem }}</span></div>@elseif($mailAccount?->checked_at)<p class="form-help mt-4">Last looked at {{ $mailAccount->checked_at->format('d M Y, H:i') }}.</p>@endif
-                    @endif
                 </x-section>
             @else
                 <x-section icon="ph-envelope-simple" title="Email" subtitle="Your own address, for sending and for answers of clients">
@@ -174,7 +159,7 @@
         @endif
     </x-steps>
 </form>
-@if($connectsMail)<form id="checkMail" method="POST" action="{{ route('settings.mail.check') }}">@csrf</form>
+@if(! $institution)<form id="checkMail" method="POST" action="{{ route('settings.mail.check') }}">@csrf</form>
 @else
     <x-modal id="askMail" icon="ph-plugs-connected" title="Connect your mail" subtitle="We call you and finish it together">
         <form method="POST" action="{{ route('settings.mail.ask') }}" class="space-y-4">@csrf

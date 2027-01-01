@@ -17,16 +17,15 @@
         <a href="{{ route('vicoba.group.certificate', $group) }}" data-look="pdf" data-look-url="{{ route('vicoba.group.certificate', [$group, 'view' => 'pdf']) }}" data-look-name="Certificate of {{ $group->name }}" class="kade-btn kade-btn-outline"><i class="ph ph-seal-check"></i> Certificate</a>
         <button type="button" onclick="window.print()" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> Print</button>
         @if($open)
+            @if(\App\Support\Tenant::institution()?->appInstalled('meetings') && auth()->user()->can('meetings.use'))<a href="{{ route('meet.index', ['group' => $group->id]) }}" class="kade-btn kade-btn-outline"><i class="ph ph-video-camera"></i> Meet online</a>@endif
             <a href="{{ route('vicoba.meeting.create', $group) }}" class="kade-btn kade-btn-primary"><i class="ph ph-calendar-dots"></i> Record meeting</a>
-        @else
+        @elsecan('vicoba.decide')
             <form method="POST" action="{{ route('vicoba.cycle.start', $group) }}">
                 @csrf
                 <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-play"></i> Start cycle {{ $group->cycle_number + 1 }}</button>
             </form>
         @endif
     </x-slot:actions>
-
-    <x-slot:banner><x-hero class="!mb-0" :title="$group->name" over="VICOBA group" :status="$group->cycle_status === 'Active' ? 'Active' : 'Shared out'" :tone="$group->cycle_status === 'Active' ? 'green' : 'gray'" :facts="[['ph-hash', $group->code], ['ph-users', $group->vicobaMembers->where('is_active', true)->count().' members'], ['ph-calendar-blank', 'Cycle '.$group->cycle_number], ['ph-calendar-dots', 'Meets on '.($group->config['meeting_day'] ?? '')]]" /></x-slot:banner>
 
     <x-slot:figures>
         <x-stat-card icon="ph-money-wavy" label="Loan fund" :value="Money::short($group->loan_fund)" hint2="Ready to lend" :href="route('vicoba.fund', $group)" />
@@ -101,7 +100,7 @@
                             <div class="flex justify-end gap-2 text-xs">
                                 <a href="{{ route('vicoba.passbook', $mb->id) }}" class="text-[#4E5186] hover:underline">Passbook</a>
                                 <a href="{{ route('vicoba.certificate', $mb->id) }}" data-look="pdf" data-look-url="{{ route('vicoba.certificate', [$mb->id, 'view' => 'pdf']) }}" data-look-name="Share certificate of {{ $mb->name }}" class="text-gray-600 hover:underline">Certificate</a>
-                                @if (! $mb->hasHistory())
+                                @if (! $kept->contains($mb->id) && auth()->user()->can('vicoba.decide'))
                                 <form method="POST" action="{{ route('vicoba.member.destroy', [$group->id, $mb->id]) }}" data-confirm="Remove this member?">
                                     @csrf @method('DELETE')
                                     <button type="submit" class="text-red-600 hover:underline" aria-label="Remove member"><i class="ph ph-user-minus"></i></button>
@@ -140,7 +139,7 @@
                             @else
                                 <span class="block text-xs font-normal text-gray-500">Closed</span>
                             @endif
-                            @if ($loop->first && $open)
+                            @if ($loop->first && $open && auth()->user()->can('vicoba.decide'))
                                 <button type="button" onclick="openModal('reverseMeeting')" class="block ml-auto text-xs font-normal text-red-700 hover:underline no-print">Reverse</button>
                             @endif
                         </span>
@@ -155,7 +154,7 @@
     </x-slot:rail>
 </x-dashboard>
 
-@if ($last && $open)
+@if ($last && $open && auth()->user()->can('vicoba.decide'))
     <x-modal id="reverseMeeting" icon="ph-arrow-counter-clockwise" title="Reverse meeting {{ $last->meeting_no }}" subtitle="Shares, loans, repayments and funds go back to what they were before it">
         <form method="POST" action="{{ route('vicoba.meeting.reverse', $last) }}" class="space-y-4">
             @csrf

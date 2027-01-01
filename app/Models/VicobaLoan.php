@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -13,7 +14,7 @@ class VicobaLoan extends Model
         'institution_id', 'group_id', 'meeting_id', 'member_id', 'client_id', 'loan_no',
         'principal', 'interest_rate', 'interest_amount', 'total_payable', 'balance',
         'term_weeks', 'weekly_installment', 'status', 'disbursed_at', 'due_at',
-        'closed_at', 'created_by', 'interest_paid', 'written_off', 'purpose', 'guarantors',
+        'closed_at', 'created_by', 'interest_paid', 'written_off', 'purpose', 'guarantors', 'fund', 'recovered',
     ];
 
     protected $casts = [
@@ -28,6 +29,7 @@ class VicobaLoan extends Model
         'closed_at' => 'datetime',
         'interest_paid' => 'decimal:2',
         'written_off' => 'decimal:2',
+        'recovered' => 'decimal:2',
         'guarantors' => 'array',
     ];
 
@@ -56,20 +58,32 @@ class VicobaLoan extends Model
         return ($this->relationLoaded('repayments') ? $this->repayments : $this->repayments())->sum('amount');
     }
 
+    /** What should have been paid by a day. A meeting can be written down later than it was held. */
+    public function dueBy(CarbonInterface $day): float
+    {
+        return $this->status === 'Closed' ? (float) $this->total_payable
+            : min((float) $this->total_payable, round((float) $this->weekly_installment * max(0, (int) $this->disbursed_at->diffInWeeks($day)), 2));
+    }
+
+    public function lateBy(CarbonInterface $day): float
+    {
+        return max(0, round($this->dueBy($day) - (float) $this->paid, 2));
+    }
+
     public function getExpectedPaidAttribute()
     {
-        if ($this->status === 'Closed') {
-            return $this->total_payable;
-        }
-
-        $weeks = max(0, (int) $this->disbursed_at->diffInWeeks(now()));
-
-        return min($this->total_payable, round($this->weekly_installment * $weeks, 2));
+        return $this->dueBy(now());
     }
 
     public function getArrearsAttribute()
     {
-        return max(0, round(max(0, $this->expected_paid - (float) $this->paid), 2));
+        return $this->lateBy(now());
+    }
+
+    /** Money of the social fund, lent in an emergency. */
+    public function isEmergency(): bool
+    {
+        return $this->fund === 'social_fund';
     }
 
     public function getIsOverdueAttribute()

@@ -11,7 +11,7 @@ class VicobaLoanRepayment extends Model
 
     protected $fillable = [
         'institution_id', 'group_id', 'meeting_id', 'loan_id', 'member_id',
-        'client_id', 'amount', 'interest', 'paid_at', 'note',
+        'client_id', 'amount', 'interest', 'paid_at', 'note', 'ledger_id',
     ];
 
     protected $casts = [

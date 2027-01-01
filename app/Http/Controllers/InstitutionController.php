@@ -4,86 +4,59 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\Institution;
-use App\Services\SubscriptionService;
-use App\Support\AppSetup;
+use App\Services\NewInstitution;
 use App\Support\Locations;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 
+/** The institutions on the platform, as its owner opens, corrects and stops them. */
 class InstitutionController extends Controller
 {
-    public function index()
+    public function store(Request $request, NewInstitution $new): RedirectResponse
     {
-        return view('admin.institutions', [
-            'institutions' => Institution::withCount('branches')->latest('id')->get(),
-        ]);
+        if ($request->filled('id')) {
+            return $this->update($request, Institution::findOrFail($request->integer('id')));
+        }
+        $data = $request->validate([
+            'institution_name' => ['required', 'string', 'max:255'],
+            'institution_type' => ['required', 'string', Rule::exists('institution_types', 'name')->where('is_active', true)],
+            'institution_phone' => ['nullable', 'string', 'max:40'],
+            'institution_email' => ['nullable', 'email', 'max:255'],
+            ...Locations::rules($request),
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'phone' => ['nullable', 'string', 'max:40'],
+            'password' => ['required', 'string', Password::defaults()],
+        ], [], ['name' => 'name of the director', 'email' => 'email of the director']);
+        $institution = $new->open($data)['institution'];
+        AuditLog::record('CREATE', $institution, $institution->code, 'Opened institution '.$institution->name);
+
+        return redirect()->route('saas.institutions.show', $institution)->with('success', $institution->name.' is open. Give the director the password you wrote; they change it after signing in.');
     }
 
-    public function store(Request $request)
+    private function update(Request $request, Institution $institution): RedirectResponse
     {
-        $data = $request->validate([
+        $institution->update($request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'code' => ['required', 'string', 'max:60'],
+            'code' => ['required', 'string', 'max:60', Rule::unique('institutions')->ignore($institution->id)],
             'address' => ['nullable', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:60'],
             'email' => ['nullable', 'email', 'max:120'],
             ...Locations::rules($request),
-            'logo' => ['nullable', 'string', 'max:255'],
-            'is_active' => ['nullable', 'boolean'],
-        ]);
+        ]));
+        AuditLog::record('UPDATE', $institution, $institution->code, 'Details of '.$institution->name.' changed by the platform');
 
-        $isNew = empty($request->input('id'));
-
-        $inst = $isNew
-            ? Institution::create(array_merge($data, ['is_active' => $data['is_active'] ?? 1]))
-            : tap(Institution::findOrFail($request->input('id')))->update(array_merge($data, ['is_active' => $data['is_active'] ?? 1]));
-
-        if ($isNew) {
-            AppSetup::run($inst);
-            app(SubscriptionService::class)->startTrial($inst);
-        }
-
-        AuditLog::create([
-            'user_id' => $request->user()->id,
-            'username' => $request->user()->name,
-            'action' => $isNew ? 'CREATE' : 'UPDATE',
-            'entity_type' => 'Institution',
-            'entity_id' => $inst->id,
-            'entity_code' => $inst->code,
-            'summary' => $isNew ? 'Created institution '.$inst->name : 'Updated institution '.$inst->name,
-            'old_values' => $isNew ? [] : $inst->getOriginal(),
-            'new_values' => $inst->getAttributes(),
-            'ip_address' => $request->ip(),
-            'user_agent' => $request->header('User-Agent'),
-            'institution_id' => $inst->id,
-        ]);
-
-        return redirect()->route('admin.institutions')->with('success', 'Institution "'.$inst->name.'" '.($isNew ? 'created.' : 'updated.'));
+        return back()->with('success', $institution->name.' is saved.');
     }
 
-    public function toggle(Request $request, Institution $institution)
+    public function toggle(Institution $institution): RedirectResponse
     {
         $institution->update(['is_active' => ! $institution->is_active]);
+        $done = $institution->is_active ? 'switched on' : 'switched off';
+        AuditLog::record('UPDATE', $institution, $institution->code, 'Institution '.$institution->name.' '.$done);
 
-        AuditLog::create([
-            'user_id' => $request->user()->id,
-            'username' => $request->user()->name,
-            'action' => 'UPDATE',
-            'entity_type' => 'Institution',
-            'entity_id' => $institution->id,
-            'entity_code' => $institution->code,
-            'summary' => ($institution->is_active ? 'Activated' : 'Deactivated').' institution '.$institution->name,
-            'old_values' => ['is_active' => ! $institution->is_active],
-            'new_values' => ['is_active' => $institution->is_active],
-            'ip_address' => $request->ip(),
-            'user_agent' => $request->header('User-Agent'),
-            'institution_id' => $institution->id,
-        ]);
-
-        return redirect()->route('admin.institutions')->with('success', 'Institution "'.$institution->name.'" '.($institution->is_active ? 'activated.' : 'deactivated.'));
-    }
-
-    public function show(Institution $institution)
-    {
-        return response()->json($institution->load('branches'));
+        return back()->with('success', $institution->name.' is '.$done.'.');
     }
 }

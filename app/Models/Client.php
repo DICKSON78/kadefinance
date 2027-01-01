@@ -98,6 +98,27 @@ class Client extends Model
         return $this->hasMany(Loan::class);
     }
 
+    /** @return HasMany<VicobaMember, $this> Places in savings groups, each with its own shares and loans. */
+    public function vicobaPlaces(): HasMany
+    {
+        return $this->hasMany(VicobaMember::class, 'client_id');
+    }
+
+    /**
+     * What is owed to savings groups, which no credit bureau shows. Without the signed consent of regulation 27 of GN 678 of 2019 a lender may not see it.
+     *
+     * @return array{owed: float, late: float, groups: list<string>, isHidden: bool}
+     */
+    public function vicobaDebts(): array
+    {
+        if (! $this->consent_shared) {
+            return ['owed' => 0.0, 'late' => 0.0, 'groups' => [], 'isHidden' => $this->vicobaPlaces()->whereHas('group', fn ($query) => $query->where('is_vicoba', true))->where('is_active', true)->exists()];
+        }
+        $loans = VicobaLoan::whereIn('member_id', $this->vicobaPlaces()->select('id'))->where('status', 'Open')->with(['repayments', 'group'])->get();
+
+        return ['owed' => round((float) $loans->sum('balance'), 2), 'late' => round((float) $loans->sum('arrears'), 2), 'groups' => $loans->pluck('group.name')->unique()->values()->all(), 'isHidden' => false];
+    }
+
     /** Loans of others that this client owes together with them. */
     public function sharedLoans(): BelongsToMany
     {

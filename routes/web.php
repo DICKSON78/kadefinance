@@ -13,6 +13,7 @@ use App\Http\Controllers\Accounting\SupplierController;
 use App\Http\Controllers\Accounting\TaxController;
 use App\Http\Controllers\AccountingPeriodController;
 use App\Http\Controllers\AlertController;
+use App\Http\Controllers\AppAccessController;
 use App\Http\Controllers\ApplyController;
 use App\Http\Controllers\AppOverviewController;
 use App\Http\Controllers\ApprovalController;
@@ -53,6 +54,7 @@ use App\Http\Controllers\CreditLineController;
 use App\Http\Controllers\CrmController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DecisionController;
+use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\DividendController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\EstateController;
@@ -113,12 +115,18 @@ use App\Http\Controllers\MailingController;
 use App\Http\Controllers\MailToolController;
 use App\Http\Controllers\MoneySendingController;
 use App\Http\Controllers\NotificationLogController;
+use App\Http\Controllers\OfficeCabinetController;
+use App\Http\Controllers\OfficeFileController;
+use App\Http\Controllers\OfficeLockController;
+use App\Http\Controllers\OfficePaperController;
+use App\Http\Controllers\OnlineMeetingController;
 use App\Http\Controllers\OriginatorController;
 use App\Http\Controllers\OwnReportController;
 use App\Http\Controllers\PaymentFileController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\PayrollReportController;
 use App\Http\Controllers\PortalController;
+use App\Http\Controllers\PortalMeetingController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProvisionController;
 use App\Http\Controllers\RecordController;
@@ -143,7 +151,9 @@ use App\Http\Controllers\SystemLogController;
 use App\Http\Controllers\TillController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VendorController;
+use App\Http\Controllers\VicobaAwayController;
 use App\Http\Controllers\VicobaCertificateController;
+use App\Http\Controllers\VicobaControlController;
 use App\Http\Controllers\VicobaController;
 use App\Http\Controllers\VicobaDeskController;
 use App\Http\Controllers\VicobaMoneyController;
@@ -214,6 +224,17 @@ Route::controller(PortalController::class)->prefix('my/{code}')->name('portal.')
         Route::post('/loans/{loan}/skip', 'skip')->name('skip')->whereNumber('loan')->middleware('throttle:apply');
         Route::post('/loans/{loan}/pay', 'pay')->name('pay')->whereNumber('loan')->middleware('throttle:client-pay');
         Route::post('/loans/{loan}/offer', 'offer')->name('offer')->whereNumber('loan')->middleware('throttle:apply');
+        Route::get('/groups/{place}', 'group')->name('group')->whereNumber('place');
+        Route::post('/groups/{place}/loans/{loan}/pay', 'payGroupLoan')->name('group.pay')->whereNumber(['place', 'loan'])->middleware('throttle:client-pay');
+        Route::controller(PortalMeetingController::class)->prefix('meetings/{meeting}')->whereNumber('meeting')->name('meeting')->group(function () {
+            Route::get('/', 'show');
+            Route::post('/enter', 'enter')->name('.enter');
+            Route::post('/pulse', 'pulse')->name('.pulse')->withoutMiddleware('log.activity');
+            Route::post('/leave', 'leave')->name('.leave')->withoutMiddleware('log.activity');
+            Route::post('/answer', 'answer')->name('.answer');
+            Route::put('/minutes', 'minutes')->name('.minutes');
+            Route::post('/tasks', 'promise')->name('.promise');
+        });
         Route::get('/statement', 'statement')->name('statement')->middleware('throttle:20,1');
         Route::get('/ask', 'askForm')->name('ask');
         Route::post('/ask', 'ask')->name('ask.send')->middleware('throttle:apply');
@@ -509,6 +530,119 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::get('/{originator}', 'show')->name('.show');
         Route::put('/{originator}', 'update')->name('.update')->middleware('can:originators.manage');
         Route::post('/{originator}/pay', 'pay')->name('.pay')->middleware(['can:originators.pay', 'till', 'second']);
+    });
+    // ============ Video meetings of the staff — App: Online Meetings ============
+    Route::controller(OnlineMeetingController::class)->prefix('online-meetings')->middleware(['can:meetings.use', 'app:meetings'])->name('meet.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::get('/records', 'records')->name('records');
+        Route::post('/records', 'keep')->name('records.store');
+        Route::get('/records/paper', 'register')->name('records.paper');
+        Route::get('/follow-ups', 'tasks')->name('tasks');
+        Route::put('/follow-ups/{task}', 'finish')->name('tasks.done');
+        Route::get('/{meeting}', 'show')->name('show');
+        Route::put('/{meeting}', 'update')->name('update');
+        Route::get('/{meeting}/room', 'room')->name('room');
+        Route::get('/{meeting}/news', 'news')->name('news')->withoutMiddleware('log.activity');
+        Route::post('/{meeting}/enter', 'enter')->name('enter');
+        Route::post('/{meeting}/pulse', 'pulse')->name('pulse')->withoutMiddleware('log.activity');
+        Route::post('/{meeting}/leave', 'leave')->name('leave')->withoutMiddleware('log.activity');
+        Route::post('/{meeting}/start', 'start')->name('start');
+        Route::post('/{meeting}/end', 'end')->name('end');
+        Route::post('/{meeting}/cancel', 'cancel')->name('cancel');
+        Route::post('/{meeting}/answer', 'answer')->name('answer');
+        Route::post('/{meeting}/people', 'ask')->name('people');
+        Route::delete('/{meeting}/people/{person}', 'leaveOut')->name('people.destroy');
+        Route::put('/{meeting}/minutes', 'minutes')->name('minutes');
+        Route::post('/{meeting}/tasks', 'promise')->name('promise');
+        Route::put('/{meeting}/writer/{person}', 'writer')->name('writer');
+        Route::put('/{meeting}/present/{person}', 'present')->name('present');
+        Route::post('/{meeting}/tell', 'tell')->name('tell');
+        Route::get('/{meeting}/paper', 'paper')->name('paper');
+        Route::post('/{meeting}/papers', 'papers')->name('papers');
+    });
+    // ============ The cabinets of the office — App: Office Files ============
+    Route::prefix('office-files')->middleware(['can:files.use', 'app:files'])->name('files.')->group(function () {
+        Route::controller(OfficeCabinetController::class)->group(function () {
+            Route::middleware('can:files.manage')->group(function () {
+                Route::post('/cabinets', 'store')->name('cabinets.store');
+                Route::put('/cabinets/{cabinet}', 'update')->name('cabinets.update');
+                Route::delete('/cabinets/{cabinet}', 'destroy')->name('cabinets.destroy');
+                Route::put('/folders/{folder}', 'updateFolder')->name('folders.update');
+                Route::delete('/folders/{folder}', 'destroyFolder')->name('folders.destroy');
+            });
+            Route::post('/cabinets/{cabinet}/folders', 'storeFolder')->name('folders.store');
+        });
+        // Papers that are written here, and requests between departments.
+        Route::controller(OfficePaperController::class)->group(function () {
+            Route::get('/written', 'index')->name('written');
+            Route::get('/requests', 'requests')->name('requests');
+            Route::prefix('written')->name('written.')->group(function () {
+                Route::post('/', 'store')->name('store');
+                Route::post('/open', 'open')->name('open');
+                Route::get('/{paper}', 'show')->name('show');
+                Route::get('/{paper}/write', 'edit')->name('edit');
+                Route::put('/{paper}', 'update')->name('update');
+                Route::put('/{paper}/about', 'about')->name('about');
+                Route::get('/{paper}/way', 'way')->name('way');
+                Route::get('/{paper}/pdf', 'pdf')->name('pdf');
+                Route::get('/{paper}/word', 'word')->name('word');
+                Route::post('/{paper}/pictures', 'storePicture')->name('pictures');
+                Route::get('/{paper}/pictures/{document}', 'picture')->name('picture');
+                Route::get('/{paper}/ink', 'ink')->name('ink');
+                Route::post('/{paper}/attachments', 'attach')->name('attach');
+                Route::delete('/{paper}/attachments/{document}', 'detach')->name('detach');
+                Route::post('/{paper}/send', 'send')->name('send');
+                Route::post('/{paper}/decide', 'decide')->name('decide');
+                Route::post('/{paper}/pass-on', 'passOn')->name('pass');
+                Route::post('/{paper}/take-back', 'withdraw')->name('withdraw');
+                Route::post('/{paper}/done', 'finish')->name('finish');
+                Route::post('/{paper}/copy', 'copy')->name('copy');
+                Route::post('/{paper}/cabinet', 'keep')->name('keep');
+                Route::delete('/{paper}', 'destroy')->name('destroy');
+                Route::get('/{paper}/versions', 'versions')->name('versions');
+                Route::get('/{paper}/versions/{version}', 'version')->name('version');
+                Route::post('/{paper}/versions/{version}', 'restore')->name('restore');
+            });
+        });
+        Route::controller(DepartmentController::class)->middleware('can:files.manage')->prefix('departments')->name('departments')->group(function () {
+            Route::get('/', 'index');
+            Route::post('/', 'store')->name('.store');
+            Route::put('/{department}', 'update')->name('.update');
+            Route::delete('/{department}', 'destroy')->name('.destroy');
+        });
+        Route::controller(OfficeLockController::class)->prefix('locks')->name('locks.')->group(function () {
+            Route::post('/close', 'closeAll')->name('close');
+            Route::post('/{kind}/{id}/open', 'open')->whereIn('kind', ['cabinet', 'file', 'paper'])->whereNumber('id')->name('open');
+            Route::post('/{kind}/{id}', 'set')->whereIn('kind', ['cabinet', 'file', 'paper'])->whereNumber('id')->name('set');
+            Route::delete('/{kind}/{id}', 'remove')->whereIn('kind', ['cabinet', 'file', 'paper'])->whereNumber('id')->name('remove');
+        });
+        Route::controller(OfficeFileController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::get('/all', 'all')->name('all');
+            Route::get('/contracts', 'contracts')->name('contracts');
+            Route::get('/letters', 'letters')->name('letters');
+            Route::get('/other-apps', 'elsewhere')->name('elsewhere');
+            Route::get('/taken-out', 'out')->name('out');
+            Route::get('/register', 'register')->name('register');
+            Route::get('/cabinets/{cabinet}', 'cabinet')->name('cabinet');
+            Route::post('/taken-out/{loan}/back', 'giveBack')->name('back');
+            Route::middleware('can:files.manage')->group(function () {
+                Route::get('/bin', 'bin')->name('bin');
+                Route::post('/bin/{file}/restore', 'restore')->whereNumber('file')->name('restore');
+                Route::delete('/bin/{file}', 'purge')->whereNumber('file')->name('purge');
+            });
+            Route::get('/{file}', 'show')->name('show');
+            Route::put('/{file}', 'update')->name('update');
+            Route::get('/{file}/label', 'label')->name('label');
+            Route::post('/{file}/papers', 'papers')->name('papers');
+            Route::post('/{file}/answer', 'answer')->name('answer');
+            Route::post('/{file}/renew', 'renew')->name('renew');
+            Route::post('/{file}/end', 'close')->name('close');
+            Route::post('/{file}/take', 'take')->name('take');
+            Route::post('/{file}/remove', 'destroy')->name('destroy');
+        });
     });
     Route::controller(CrmController::class)->middleware('can:crm.use')->name('crm.')->group(function () {
         Route::get('/crm', 'index')->name('index');
@@ -1084,7 +1218,7 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::get('/vicoba', [VicobaController::class, 'index'])->name('vicoba.index');
         Route::post('/vicoba', [VicobaController::class, 'store'])->name('vicoba.store');
         Route::get('/vicoba/council-loans', [CouncilLoanController::class, 'index'])->name('vicoba.council.index');
-        Route::post('/vicoba/council-loans/limits', [CouncilLoanController::class, 'limits'])->name('vicoba.council.limits');
+        Route::post('/vicoba/council-loans/limits', [CouncilLoanController::class, 'limits'])->middleware('can:vicoba.decide')->name('vicoba.council.limits');
         Route::get('/vicoba/{group}/council-loan', [CouncilLoanController::class, 'show'])->name('vicoba.council.show');
         Route::put('/vicoba/{group}/council-loan', [CouncilLoanController::class, 'update'])->name('vicoba.council.update');
         Route::put('/vicoba/{group}/council-loan/members', [CouncilLoanController::class, 'members'])->name('vicoba.council.members');
@@ -1111,47 +1245,66 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         });
         Route::controller(VicobaMoneyController::class)->group(function () {
             Route::post('/vicoba/{group}/members/add', 'members')->name('vicoba.members.store');
-            Route::post('/vicoba/members/{member}/leave', 'leave')->middleware('second')->name('vicoba.members.leave');
+            Route::post('/vicoba/members/{member}/leave', 'leave')->middleware(['can:vicoba.decide', 'second'])->name('vicoba.members.leave');
             Route::post('/vicoba/leaders', 'appoint')->name('vicoba.leaders.appoint');
             Route::put('/vicoba/meetings/{meeting}', 'minutes')->name('vicoba.meetings.minutes');
             Route::post('/vicoba/{group}/remind', 'remind')->name('vicoba.remind');
-            Route::post('/vicoba/shares/withdraw', 'withdrawShares')->middleware('second')->name('vicoba.shares.withdraw');
-            Route::post('/vicoba/shares/give', 'giveShares')->name('vicoba.shares.give');
+            Route::post('/vicoba/shares/withdraw', 'withdrawShares')->middleware(['can:vicoba.decide', 'second'])->name('vicoba.shares.withdraw');
+            Route::post('/vicoba/shares/give', 'giveShares')->middleware(['can:vicoba.decide', 'second'])->name('vicoba.shares.give');
             Route::post('/vicoba/loan-requests', 'askLoan')->name('vicoba.loans.ask');
-            Route::post('/vicoba/loan-requests/{loanRequest}', 'decideLoan')->name('vicoba.loans.decide');
+            Route::post('/vicoba/loan-requests/{loanRequest}', 'decideLoan')->middleware(['can:vicoba.decide', 'second'])->name('vicoba.loans.decide');
             Route::post('/vicoba/loans/{loan}/pay', 'payLoan')->name('vicoba.loans.pay');
-            Route::post('/vicoba/loans/{loan}/more-time', 'moreTime')->name('vicoba.loans.time');
-            Route::post('/vicoba/loans/{loan}/write-off', 'writeOffLoan')->middleware('second')->name('vicoba.loans.writeoff');
+            Route::post('/vicoba/loans/{loan}/recovered', 'recover')->name('vicoba.loans.recover');
+            Route::post('/vicoba/loans/{loan}/restore', 'restoreLoan')->middleware(['can:vicoba.decide', 'second'])->name('vicoba.loans.restore');
+            Route::post('/vicoba/emergency-loans', 'emergency')->middleware(['can:vicoba.decide', 'second'])->name('vicoba.loans.emergency');
+            Route::post('/vicoba/fund/{entry}/take-back', 'undo')->middleware(['can:vicoba.decide', 'second'])->name('vicoba.fund.undo');
+            Route::post('/vicoba/money-box/{transfer}/take-back', 'undoMove')->middleware(['can:vicoba.decide', 'second'])->name('vicoba.box.undo');
+            Route::post('/vicoba/shares/{move}/take-back', 'undoGift')->middleware(['can:vicoba.decide', 'second'])->name('vicoba.shares.undo');
+            Route::post('/vicoba/loans/{loan}/more-time', 'moreTime')->middleware(['can:vicoba.decide', 'second'])->name('vicoba.loans.time');
+            Route::post('/vicoba/loans/{loan}/write-off', 'writeOffLoan')->middleware(['can:vicoba.decide', 'second'])->name('vicoba.loans.writeoff');
             Route::post('/vicoba/fines', 'fine')->name('vicoba.fines.store');
             Route::post('/vicoba/fines/{fine}/pay', 'payFine')->name('vicoba.fines.pay');
-            Route::post('/vicoba/fines/{fine}/waive', 'waiveFine')->name('vicoba.fines.waive');
-            Route::post('/vicoba/social-fund', 'help')->middleware('second')->name('vicoba.social.help');
-            Route::post('/vicoba/money-box', 'move')->name('vicoba.box.move');
+            Route::post('/vicoba/fines/{fine}/waive', 'waiveFine')->middleware(['can:vicoba.decide', 'second'])->name('vicoba.fines.waive');
+            Route::post('/vicoba/social-fund', 'help')->middleware(['can:vicoba.decide', 'second'])->name('vicoba.social.help');
+            Route::post('/vicoba/money-box', 'move')->middleware('second')->name('vicoba.box.move');
             Route::post('/vicoba/other-money', 'other')->middleware('second')->name('vicoba.money.store');
-            Route::put('/vicoba/{group}/constitution', 'constitution')->name('vicoba.constitution');
-            Route::post('/vicoba/{group}/start', 'open')->name('vicoba.start.store');
+            Route::put('/vicoba/{group}/constitution', 'constitution')->middleware('can:vicoba.decide')->name('vicoba.constitution');
+            Route::post('/vicoba/{group}/start', 'open')->middleware('can:vicoba.decide')->name('vicoba.start.store');
+        });
+        Route::controller(VicobaControlController::class)->group(function () {
+            Route::get('/vicoba/internal-control', 'index')->name('vicoba.control');
+            Route::put('/vicoba/{group}/internal-control', 'person')->middleware('can:vicoba.decide')->name('vicoba.control.person');
+            Route::post('/vicoba/{group}/internal-control', 'store')->name('vicoba.control.store');
+            Route::put('/vicoba/internal-control/{report}', 'mark')->name('vicoba.control.mark');
+            Route::get('/vicoba/internal-control/{report}/paper', 'paper')->name('vicoba.control.paper');
+            Route::get('/vicoba/share-outs/{shareOut}/paper', 'shareOutPaper')->name('vicoba.shareout.paper');
+            Route::get('/vicoba/meetings/{meeting}/paper', 'meetingPaper')->name('vicoba.meetings.paper');
+            Route::put('/vicoba/messages', 'notices')->middleware('can:vicoba.decide')->name('vicoba.notices');
+            Route::put('/vicoba/{group}/quarter-sent', 'quarterSent')->name('vicoba.quarter.sent');
+            Route::put('/vicoba/{group}/consent', 'consent')->name('vicoba.consent');
         });
         Route::get('/vicoba/groups/new', [VicobaController::class, 'create'])->name('vicoba.create');
+        // Recording a meeting where there is no internet: a page that holds nothing of anybody, and what it needs of one group.
+        Route::get('/vicoba/meeting-offline', [VicobaAwayController::class, 'page'])->name('vicoba.away');
+        Route::post('/vicoba/{group}/meeting-offline', [VicobaAwayController::class, 'take'])->name('vicoba.away.take');
         Route::get('/vicoba/{group}', [VicobaController::class, 'show'])->name('vicoba.show');
         Route::get('/vicoba/{group}/edit', [VicobaController::class, 'edit'])->name('vicoba.edit');
-        Route::put('/vicoba/{group}', [VicobaController::class, 'update'])->name('vicoba.update');
+        Route::put('/vicoba/{group}', [VicobaController::class, 'update'])->middleware(['can:vicoba.decide', 'second'])->name('vicoba.update');
         Route::post('/vicoba/{group}/members', [VicobaController::class, 'memberStore'])->name('vicoba.member.store');
         Route::patch('/vicoba/{group}/members/{member}', [VicobaController::class, 'memberUpdate'])->name('vicoba.member.update');
-        Route::delete('/vicoba/{group}/members/{member}', [VicobaController::class, 'memberDestroy'])->name('vicoba.member.destroy');
+        Route::delete('/vicoba/{group}/members/{member}', [VicobaController::class, 'memberDestroy'])->middleware('can:vicoba.decide')->name('vicoba.member.destroy');
         Route::get('/vicoba/{group}/meetings/create', [VicobaController::class, 'meetingCreate'])->name('vicoba.meeting.create');
         Route::post('/vicoba/{group}/meetings', [VicobaController::class, 'meetingStore'])->name('vicoba.meeting.store');
-        Route::post('/vicoba/meetings/{meeting}/reverse', [VicobaController::class, 'meetingReverse'])->name('vicoba.meeting.reverse');
+        Route::post('/vicoba/meetings/{meeting}/reverse', [VicobaController::class, 'meetingReverse'])->middleware(['can:vicoba.decide', 'second'])->name('vicoba.meeting.reverse');
         Route::post('/vicoba/meetings/{meeting}/close', [VicobaController::class, 'meetingClose'])->name('vicoba.meeting.close');
         Route::get('/vicoba/members/{member}/passbook', [VicobaController::class, 'passbook'])->name('vicoba.passbook');
         Route::get('/vicoba/members/{member}/certificate', [VicobaCertificateController::class, 'shares'])->name('vicoba.certificate');
         Route::get('/vicoba/{group}/certificate', [VicobaCertificateController::class, 'group'])->name('vicoba.group.certificate');
         Route::get('/vicoba/{group}/fund', [VicobaController::class, 'fund'])->name('vicoba.fund');
-        Route::post('/vicoba/{group}/social-out', [VicobaController::class, 'socialOut'])->name('vicoba.social.out');
-        Route::post('/vicoba/{group}/fund-adjust', [VicobaController::class, 'fundAdjust'])->name('vicoba.fund.adjust');
         Route::get('/vicoba/{group}/reports', [VicobaController::class, 'report'])->name('vicoba.reports');
         Route::get('/vicoba/{group}/shareout', [VicobaController::class, 'shareOut'])->name('vicoba.shareout');
-        Route::post('/vicoba/{group}/shareout', [VicobaController::class, 'shareOutExecute'])->middleware('second')->name('vicoba.shareout.execute');
-        Route::post('/vicoba/{group}/cycle-start', [VicobaController::class, 'cycleStart'])->name('vicoba.cycle.start');
+        Route::post('/vicoba/{group}/shareout', [VicobaController::class, 'shareOutExecute'])->middleware(['can:vicoba.decide', 'second'])->name('vicoba.shareout.execute');
+        Route::post('/vicoba/{group}/cycle-start', [VicobaController::class, 'cycleStart'])->middleware('can:vicoba.decide')->name('vicoba.cycle.start');
     });
 
     // ============ SaaS Plan & Billing ============
@@ -1178,6 +1331,12 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
 
     Route::get('/admin', AppOverviewController::class)->name('admin.overview')->middleware('can:users.manage');
     Route::get('/users', [UserController::class, 'index'])->name('users.index')->middleware('can:users.manage');
+    Route::controller(AppAccessController::class)->prefix('users/access')->name('users.access')->middleware('can:users.manage')->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'save')->name('.save');
+        Route::get('/{user}', 'person')->name('.person');
+        Route::put('/{user}', 'savePerson')->name('.person.save');
+    });
     Route::controller(RoleController::class)->prefix('users/roles')->name('users.roles')->middleware('can:users.manage')->group(function () {
         Route::get('/', 'index');
         Route::get('/new', 'create')->name('.create');
@@ -1248,10 +1407,6 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
     Route::post('/admin/branches/{branch}/toggle', [BranchController::class, 'toggle'])->name('admin.branches.toggle')->middleware('can:branches.manage');
 
     // ============ Admin: Institutions ============
-    Route::get('/admin/institutions', [InstitutionController::class, 'index'])->name('admin.institutions')->middleware('can:platform.manage');
-    Route::post('/admin/institutions', [InstitutionController::class, 'store'])->name('admin.institutions.store')->middleware('can:platform.manage');
-    Route::get('/admin/institutions/{institution}', [InstitutionController::class, 'show'])->name('admin.institutions.show')->middleware('can:platform.manage');
-    Route::post('/admin/institutions/{institution}/toggle', [InstitutionController::class, 'toggle'])->name('admin.institutions.toggle')->middleware('can:platform.manage');
 
     // ============ Admin: System Logs ============
     Route::get('/admin/logs', [SystemLogController::class, 'index'])->name('admin.logs')->middleware('can:audit.view');
@@ -1279,8 +1434,11 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
     Route::middleware('super.admin')->prefix('saas')->name('saas.')->group(function () {
         Route::get('/', [SaasController::class, 'dashboard'])->name('dashboard');
         Route::get('/institutions', [SaasController::class, 'institutions'])->name('institutions');
-        Route::get('/institutions/{institution}', [SaasController::class, 'institutionShow'])->name('institution.show');
-        Route::post('/institutions/{institution}/gateway', [SaasController::class, 'gatewaySave'])->name('institution.gateway');
+        Route::get('/institutions/{institution}', [SaasController::class, 'institutionShow'])->name('institutions.show');
+        Route::post('/institutions', [InstitutionController::class, 'store'])->name('institutions.store');
+        Route::post('/institutions/{institution}/toggle', [InstitutionController::class, 'toggle'])->name('institutions.toggle');
+        Route::post('/institutions/{institution}/mail', [SaasController::class, 'mailSave'])->name('institutions.mail');
+        Route::post('/institutions/{institution}/mail/check', [SaasController::class, 'mailCheck'])->name('institutions.mail.check')->middleware('throttle:10,1');
         Route::get('/payments', [SaasController::class, 'payments'])->name('payments');
         Route::get('/plans', [SaasController::class, 'plans'])->name('plans');
         Route::post('/plans', [SaasController::class, 'planStore'])->name('plans.store');
@@ -1290,8 +1448,6 @@ Route::middleware(['auth', 'trial', 'log.activity', 'app'])->group(function () {
         Route::post('/lists/{kind}', [RecordController::class, 'store'])->name('lists.store');
         Route::get('/apps', [SaasController::class, 'apps'])->name('apps');
         Route::post('/apps/toggle', [SaasController::class, 'appToggle'])->name('apps.toggle');
-        Route::post('/context', [SaasController::class, 'contextSet'])->name('context.set');
-        Route::post('/context/clear', [SaasController::class, 'contextClear'])->name('context.clear');
     });
 
     // ============ Payroll ============

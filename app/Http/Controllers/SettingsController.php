@@ -7,17 +7,13 @@ use App\Models\InstitutionSetting;
 use App\Models\MailAccount;
 use App\Models\SystemSetting;
 use App\Services\Alerts;
-use App\Services\Mail\Inbox;
-use App\Services\Messenger;
+use App\Services\Mail\MailCheck;
 use App\Services\SmsService;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Symfony\Component\Mailer\Transport\Smtp\SmtpTransport;
 
 class SettingsController extends Controller
 {
@@ -49,7 +45,7 @@ class SettingsController extends Controller
     public function index()
     {
         $institution = Tenant::institution();
-        $settings = collect($this->keys($institution !== null, true))
+        $settings = collect($institution ? [...$this->keys(true), ...self::MAIL, ...self::INCOMING] : $this->keys(false))
             ->mapWithKeys(fn (string $key) => [$key => $institution
                 ? InstitutionSetting::getValue($institution->id, $key)
                 : SystemSetting::getValue($key)]);
@@ -68,7 +64,7 @@ class SettingsController extends Controller
         return view('settings.index', compact('settings', 'institution', 'storedSecrets') + [
             'support' => collect(self::SUPPORT)->mapWithKeys(fn (string $key) => [Str::after($key, 'support_') => SystemSetting::getValue($key)])->filter()->all(),
             'asked' => $institution ? json_decode((string) InstitutionSetting::getValue($institution->id, 'mail_asked'), true) : null,
-            'mailAccount' => $institution ? MailAccount::where('institution_id', $institution->id)->first() : null, 'connectsMail' => Gate::allows('platform.manage'),
+            'mailAccount' => $institution ? MailAccount::where('institution_id', $institution->id)->first() : null,
         ]);
     }
 
@@ -104,45 +100,19 @@ class SettingsController extends Controller
         return back()->with('success', 'We got it. Our support calls you to finish the connection.');
     }
 
-    /** Signs in to both mail servers. Sends nothing. */
-    public function checkMail(Messenger $messenger, Inbox $inbox): RedirectResponse
+    /** Signs in to the mail server of the platform. Sends nothing. */
+    public function checkMail(MailCheck $check): RedirectResponse
     {
-        $id = Tenant::institution()?->id;
-        $found = [];
-        $problems = [];
-        try {
-            $messenger->useMailOf($id);
-            $transport = Mail::mailer()->getSymfonyTransport();
-            if ($transport instanceof SmtpTransport) {
-                $transport->start();
-                $transport->stop();
-                $found[] = 'Emails can leave.';
-            } else {
-                $problems[] = 'Write the server for sending first.';
-            }
-        } catch (\Throwable $e) {
-            $problems[] = 'Sending: '.Str::limit($e->getMessage(), 250);
-        }
-        if ($id && filled(InstitutionSetting::getValue($id, 'imap_host'))) {
-            try {
-                $found[] = 'The inbox opens, with '.number_format($inbox->check($id)).' messages.';
-            } catch (\Throwable $e) {
-                $problems[] = 'Incoming: '.Str::limit($e->getMessage(), 250);
-            }
-        }
-
-        return $problems ? back()->withErrors([...$problems, ...$found]) : back()->with('success', implode(' ', $found));
+        return $check->answer(null);
     }
 
-    /** @return list<string> */
-    private function keys(bool $isInstitution, bool $canConnectMail): array
+    /** @return list<string> The mail server of an institution is connected by the platform, in its console. */
+    private function keys(bool $isInstitution): array
     {
-        $keys = $isInstitution ? [...self::KEYS, ...self::OWN_KEYS, ...self::INCOMING] : [...self::KEYS, ...self::SUPPORT, ...self::SIGN_IN];
-
-        return $canConnectMail ? $keys : array_values(array_diff($keys, self::MAIL, self::INCOMING));
+        return $isInstitution ? array_values(array_diff([...self::KEYS, ...self::OWN_KEYS], self::MAIL)) : [...self::KEYS, ...self::SUPPORT, ...self::SIGN_IN];
     }
 
-    public function save(Request $request, Alerts $alerts)
+    public function save(Request $request)
     {
         $institution = Tenant::institution();
 
@@ -162,11 +132,6 @@ class SettingsController extends Controller
             'smtp_password' => ['nullable', 'string', 'max:255'],
             'smtp_from_address' => ['nullable', 'email'],
             'smtp_from_name' => ['nullable', 'string', 'max:100'],
-            'imap_host' => ['nullable', 'string', 'max:255', 'regex:/^[A-Za-z0-9.-]+$/'],
-            'imap_port' => ['nullable', 'integer', 'between:1,65535'],
-            'imap_security' => ['nullable', 'in:ssl,starttls'],
-            'imap_username' => ['nullable', 'string', 'max:255'],
-            'imap_password' => ['nullable', 'string', 'max:255'],
             'support_email' => ['nullable', 'email', 'max:150'],
             'support_phone' => ['nullable', 'string', 'max:30'],
             'support_whatsapp' => ['nullable', 'string', 'max:30'],
@@ -190,8 +155,7 @@ class SettingsController extends Controller
             'portal_colour' => ['nullable', Rule::in(array_keys(ClientPages::COLOURS))],
         ], ['clickpesa_client_id.required_if_accepted' => 'Enter the client ID from your Clickpesa account.']);
 
-        $canConnectMail = Gate::allows('platform.manage');
-        foreach ($request->only($this->keys($institution !== null, $canConnectMail)) as $key => $value) {
+        foreach ($request->only($this->keys($institution !== null)) as $key => $value) {
             if (in_array($key, self::SECRETS, true) && blank($value)) {
                 continue; // left blank: keep the stored secret
             }
@@ -201,10 +165,6 @@ class SettingsController extends Controller
                 : SystemSetting::setValue($key, $value);
         }
 
-        if ($institution && $canConnectMail && $request->filled('smtp_host') && InstitutionSetting::getValue($institution->id, 'mail_asked')) {
-            InstitutionSetting::setValue($institution->id, 'mail_asked', null);
-            $alerts->mailConnected($institution->id);
-        }
         if ($institution) {
             $institution->update(array_filter([
                 'name' => $request->company_name,

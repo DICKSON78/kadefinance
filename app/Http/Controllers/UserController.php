@@ -26,11 +26,8 @@ class UserController extends Controller
 {
     public function index(Request $request)
     {
-        $query = User::with(['branch']);
-
-        if ($tenantId = Tenant::currentId()) {
-            $query->where('institution_id', $tenantId);
-        }
+        // The platform sees its own people only; the staff of an institution belong to that institution.
+        $query = User::with(['branch'])->where('institution_id', Tenant::currentId());
 
         if ($request->filled('search')) {
             $query->where(fn ($q) => $q->where('username', 'like', "%{$request->search}%")
@@ -46,7 +43,7 @@ class UserController extends Controller
     public function create()
     {
         $roles = $this->assignableRoles()->orderBy('name')->get();
-        $branches = Branch::where('is_active', true)->get();
+        $branches = Tenant::currentId() ? Branch::where('is_active', true)->get() : collect();
 
         return view('users.create', ['user' => new User, 'roles' => $roles, 'branches' => $branches, 'editing' => false]);
     }
@@ -98,7 +95,7 @@ class UserController extends Controller
         $this->ensureSameTenant($user);
 
         $roles = $this->assignableRoles()->orderBy('name')->get();
-        $branches = Branch::where('is_active', true)->get();
+        $branches = Tenant::currentId() ? Branch::where('is_active', true)->get() : collect();
         $currentRoles = $user->roles->pluck('id')->toArray();
 
         return view('users.create', ['user' => $user, 'roles' => $roles, 'branches' => $branches, 'editing' => true, 'currentRoles' => $currentRoles]);
@@ -184,7 +181,7 @@ class UserController extends Controller
     {
         $tenantId = Tenant::currentId();
 
-        abort_if($tenantId && $user->institution_id !== $tenantId, 404);
+        abort_if($user->institution_id !== $tenantId, 404);
         // Changing somebody's password or role would be a way to borrow what they may do.
         abort_unless(Abilities::covers(Auth::user(), $user), 403, 'This colleague may do more than you, so only a director can change them.');
     }
@@ -196,7 +193,7 @@ class UserController extends Controller
             ->where('is_active', true)
             ->visibleTo(Tenant::currentId())
             ->when(Tenant::institution(), fn (Builder $query, Institution $institution) => $query->whereNotIn('code', Abilities::hiddenRoles($institution)))
-            ->when(! Auth::user()->isSuperAdmin(), fn (Builder $query) => $query->where('code', '!=', 'super_admin'))
+            ->where('code', Auth::user()->isSuperAdmin() ? '=' : '!=', 'super_admin')
             // Nobody makes a colleague who may do more than they may.
             ->whereIn('id', Role::visibleTo(Tenant::currentId())->with('permissions')->get()->filter(fn (Role $role) => Abilities::covers(Auth::user(), $role))->modelKeys());
     }

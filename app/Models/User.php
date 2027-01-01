@@ -22,6 +22,9 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    /** @var list<int>|null Asked for many times on one page. */
+    private ?array $inDepartments = null;
+
     protected function casts(): array
     {
         return [
@@ -111,6 +114,18 @@ class User extends Authenticatable
     }
 
     /** An auditor sees the books and changes nothing but findings, whatever other role they were given. */
+    /** @return BelongsToMany<Department, $this> */
+    public function departments(): BelongsToMany
+    {
+        return $this->belongsToMany(Department::class);
+    }
+
+    /** @return list<int> Departments they work in or head. */
+    public function departmentIds(): array
+    {
+        return $this->inDepartments ??= Department::withoutGlobalScopes()->where('head_id', $this->id)->orWhereHas('people', fn ($query) => $query->whereKey($this->id))->pluck('id')->all();
+    }
+
     public function isAuditor(): bool
     {
         return in_array('auditor', $this->roleCodes(), true);

@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\Client;
 use App\Models\Institution;
 use App\Models\LoanRepayment;
 use App\Models\PayeBand;
@@ -24,10 +23,10 @@ class AppNavigationTest extends TestCase
     public static function roles(): array
     {
         return [
-            'director' => ['Director', ['mfi', 'outreach', 'savings', 'insurance', 'accounting', 'vicoba', 'payroll', 'hr', 'compliance', 'reports', 'credit', 'audit', 'admin']],
-            'loan officer' => ['Loan Officer', ['mfi', 'outreach', 'savings', 'insurance', 'reports', 'credit']],
-            'cashier' => ['Cashier', ['mfi', 'savings', 'reports', 'accounting']],
-            'accountant' => ['Accountant', ['mfi', 'outreach', 'savings', 'insurance', 'accounting', 'payroll', 'hr', 'compliance', 'reports', 'admin']],
+            'director' => ['Director', ['meetings', 'files', 'mfi', 'outreach', 'savings', 'insurance', 'accounting', 'vicoba', 'payroll', 'hr', 'compliance', 'reports', 'credit', 'audit', 'admin']],
+            'loan officer' => ['Loan Officer', ['meetings', 'files', 'mfi', 'outreach', 'savings', 'insurance', 'reports', 'credit', 'vicoba']],
+            'cashier' => ['Cashier', ['meetings', 'files', 'mfi', 'savings', 'reports', 'accounting']],
+            'accountant' => ['Accountant', ['meetings', 'files', 'mfi', 'outreach', 'savings', 'insurance', 'accounting', 'payroll', 'hr', 'compliance', 'reports', 'admin']],
         ];
     }
 
@@ -61,11 +60,12 @@ class AppNavigationTest extends TestCase
         $this->get(route('home'))->assertSeeInOrder(['Waiting for you', '1', 'Application', 'Waiting for a decision'])->assertDontSee('You are up to date');
     }
 
-    public function test_home_of_the_platform_owner_starts_with_the_tenants(): void
+    public function test_home_of_the_platform_owner_is_the_console(): void
     {
         $this->actingAs($this->createStaff(null, 'Super'));
 
-        $this->get(route('home'))->assertOk()->assertSee(route('saas.institutions'))->assertDontSee('<h2 class="font-semibold">Waiting for you</h2>', false)->assertDontSee('New borrower');
+        $this->get(route('home'))->assertRedirect(route('saas.dashboard'));
+        $this->get(route('saas.dashboard'))->assertOk()->assertSee(route('saas.institutions'))->assertDontSee('New borrower');
     }
 
     public function test_home_shows_every_app_at_once_as_an_icon_with_its_name(): void
@@ -74,8 +74,9 @@ class AppNavigationTest extends TestCase
 
         foreach (['Director' => true, 'Cashier' => false] as $role => $managesApps) {
             $page = $this->actingAs($this->createStaff($institution, $role))->get(route('home'))->assertOk();
-            $this->assertSame(count($page->viewData('apps')) + ($managesApps ? 1 : 0), substr_count($page->getContent(), 'class="phone-app '));
-            $managesApps ? $page->assertSee(route('app.store.index')) : $page->assertDontSee('Add or remove apps');
+            $this->assertSame(count($page->viewData('apps')), substr_count($page->getContent(), 'class="phone-app tint-'));
+            // The store stands on the banner, before the apps.
+            $managesApps ? $page->assertSeeInOrder(['phone-app is-store', 'App Store', 'Your apps'], false) : $page->assertDontSee('phone-app is-store', false);
         }
     }
 
@@ -110,20 +111,6 @@ class AppNavigationTest extends TestCase
 
         Tenant::clear();
         $this->actingAs($this->createStaff($institution, 'Cashier'))->get(route('savings.index'))->assertForbidden();
-    }
-
-    public function test_platform_owner_chooses_a_tenant_before_changing_its_records(): void
-    {
-        $institution = $this->createInstitution();
-        $client = ['first_name' => 'Asha', 'last_name' => 'Juma', 'gender' => 'Female', 'phone' => '0712000111'];
-        $this->actingAs($this->createStaff(null, 'Super'));
-
-        $this->post(route('clients.store'), $client)->assertSessionHas('error');
-        $this->assertSame(0, Client::withoutGlobalScopes()->count());
-
-        $this->post(route('saas.context.set'), ['institution_id' => $institution->id])->assertRedirect(route('home'));
-        $this->post(route('clients.store'), $client)->assertSessionHasNoErrors();
-        $this->assertSame($institution->id, Client::withoutGlobalScopes()->sole()->institution_id);
     }
 
     public function test_app_setup_can_run_again_without_duplicates(): void

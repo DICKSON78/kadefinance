@@ -8,6 +8,7 @@ use App\Models\Branch;
 use App\Models\Center;
 use App\Models\Client;
 use App\Models\Group;
+use App\Models\OnlineMeeting;
 use App\Models\VicobaAttendance;
 use App\Models\VicobaFine;
 use App\Models\VicobaFundLedger;
@@ -16,20 +17,26 @@ use App\Models\VicobaLoanRequest;
 use App\Models\VicobaMeeting;
 use App\Models\VicobaMember;
 use App\Models\VicobaTerm;
+use App\Services\Approvals;
 use App\Services\GroupReadiness;
 use App\Services\PdfPaper;
 use App\Services\VicobaLeaders;
+use App\Services\VicobaLoans;
 use App\Services\VicobaMeetings;
 use App\Services\VicobaMoney;
+use App\Services\VicobaNotices;
+use App\Services\VicobaPassbook;
 use App\Services\VicobaShareOuts;
 use App\Support\Tenant;
 use App\Support\VicobaRules;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Unique;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -94,15 +101,17 @@ class VicobaController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:255', $this->nameOnce()],
             'description' => ['nullable', 'string'],
             'branch_id' => ['nullable', Tenant::exists('branches')],
             'center_id' => ['nullable', Tenant::exists('centers')],
+            'cycle_started_at' => ['nullable', 'date', 'before_or_equal:today', 'after:-3 years'],
             ...VicobaRules::validation(true),
         ]);
 
         $group = VicobaRules::newGroup(Tenant::idForCreate(), $data['name'], VicobaRules::fromRequest($request, $data), [
             'description' => $data['description'] ?? 'VICOBA group', 'branch_id' => $data['branch_id'] ?? null, 'center_id' => $data['center_id'] ?? null,
+            ...(filled($data['cycle_started_at'] ?? null) ? ['cycle_started_at' => $data['cycle_started_at']] : []),
         ]);
 
         AuditLog::create([
@@ -127,7 +136,8 @@ class VicobaController extends Controller
 
         $rules = VicobaRules::validation(false);
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:255', $this->nameOnce($group)],
+            'cycle_started_at' => ['nullable', 'date', 'before_or_equal:today', 'after:-3 years'],
             'description' => ['nullable', 'string'],
             'branch_id' => ['nullable', Tenant::exists('branches')],
             'center_id' => ['nullable', Tenant::exists('centers')],
@@ -139,20 +149,37 @@ class VicobaController extends Controller
             throw ValidationException::withMessages(['share_value' => 'Members already hold shares at TZS '.number_format($group->config['share_value']).'. The value of a share can change only after a share-out, before new shares are bought.']);
         }
 
+        $started = $data['cycle_started_at'] ?? null;
+        if ($started && ! CarbonImmutable::parse($started)->isSameDay($group->cycle_started_at ?? '1970-01-01')) {
+            $first = $group->fundLedger()->where('cycle_number', $group->cycle_number)->min('happened_on');
+            if (($first && $started > substr((string) $first, 0, 10)) || ($group->last_share_out_at && CarbonImmutable::parse($started)->lt($group->last_share_out_at))) {
+                throw ValidationException::withMessages(['cycle_started_at' => 'The cycle begins after the last share-out and on or before the first money written in it.']);
+            }
+        } else {
+            $started = null;
+        }
+        $changes = VicobaRules::changes($group, $config);
+        $wasRunning = $group->isRunning();
+
         $group->update([
+            ...($started ? ['cycle_started_at' => $started] : []),
             'name' => $data['name'],
             'description' => $data['description'] ?? $group->description,
             'branch_id' => $data['branch_id'] ?? null,
             'center_id' => $data['center_id'] ?? null,
             'vicoba_config' => array_merge($group->config, $config),
         ]);
+        if ($changes !== []) {
+            $group->ruleChanges()->create(['institution_id' => $group->institution_id, 'changes' => $changes, 'cycle_number' => $group->cycle_number, 'changed_by' => Auth::id(), 'agreed_by' => app(Approvals::class)->checker()?->id]);
+        }
+        $said = collect($changes)->map(fn (array $one, string $key) => strtolower(VicobaRules::LABELS[$key] ?? $key).' '.VicobaRules::say($key, $one['from']).' to '.VicobaRules::say($key, $one['to']))->implode(', ');
 
         AuditLog::create([
             'user_id' => Auth::id(), 'username' => Auth::user()->name,
             'action' => 'UPDATE', 'entity_type' => 'VicobaGroup',
             'entity_id' => $group->id, 'entity_code' => $group->code,
-            'summary' => 'Updated VICOBA group '.$group->name,
-            'new_values' => ['name' => $group->name],
+            'summary' => 'Updated VICOBA group '.$group->name.($said !== '' ? ($wasRunning ? ' in the middle of cycle '.$group->cycle_number : '').': '.$said : ''),
+            'old_values' => array_map(fn (array $one) => $one['from'], $changes), 'new_values' => ['name' => $group->name] + array_map(fn (array $one) => $one['to'], $changes),
             'ip_address' => $request->ip(), 'user_agent' => $request->header('User-Agent'),
             'institution_id' => $group->institution_id,
         ]);
@@ -171,6 +198,7 @@ class VicobaController extends Controller
             'group' => $group->load('branch', 'center'),
             'branches' => Branch::orderBy('name')->get(),
             'centers' => Center::orderBy('name')->get(),
+            'changes' => $group->ruleChanges()->with(['author', 'checker'])->latest('id')->limit(20)->get(),
         ]);
     }
 
@@ -189,8 +217,19 @@ class VicobaController extends Controller
             app(VicobaLeaders::class)->appoint($group, $member, $data['role'], today()->toImmutable());
         }
         if ($request->has('is_active')) {
+            abort_unless($request->user()->can('vicoba.decide'), 403);
             $member->is_active = (bool) $request->boolean('is_active');
+            if (! $member->is_active && ($ties = $member->ties())) {
+                throw ValidationException::withMessages(['general' => $member->name.' '.$ties.'. Settle it with “Leaves the group” on the members page, so that the money is paid or taken.']);
+            }
+            if ($member->is_active) {
+                $this->attempt('general', fn () => VicobaRules::mayJoin($group, $member->client));
+            }
             $member->left_at = $member->is_active ? null : today();
+            if (! $member->is_active) {
+                $member->terms()->whereNull('ended_on')->update(['ended_on' => today()]);
+                $member->role = 'Member';
+            }
         }
         $member->save();
 
@@ -227,6 +266,7 @@ class VicobaController extends Controller
             'savedMonthly' => $this->monthly($group->meetings, 'meeting_date', 'shares_collected'),
             'repaidMonthly' => $this->monthly($group->meetings, 'meeting_date', 'loan_repayments_collected'),
             'readiness' => $readiness->assess($group),
+            'kept' => VicobaMember::withHistory($group),
         ]);
     }
 
@@ -241,11 +281,7 @@ class VicobaController extends Controller
             'role' => ['nullable', Rule::in(['Member', ...VicobaTerm::ROLES])],
         ]);
 
-        if ($group->members()->where('client_id', $request->input('client_id'))->exists()) {
-            throw ValidationException::withMessages(['client_id' => 'This client is already a member of the group.']);
-        }
-
-        $member = VicobaRules::join($group, Client::findOrFail($request->integer('client_id')));
+        $member = $this->attempt('client_id', fn () => VicobaRules::join($group, Client::findOrFail($request->integer('client_id'))));
         if ($request->filled('role')) {
             app(VicobaLeaders::class)->appoint($group, $member, $request->input('role'), today()->toImmutable());
         }
@@ -260,7 +296,7 @@ class VicobaController extends Controller
         }
 
         if ($member->hasHistory()) {
-            throw ValidationException::withMessages(['member' => 'This member already has meetings, savings or loans in the group, so they are kept. Make them inactive instead.']);
+            throw ValidationException::withMessages(['member' => 'This member already has meetings, savings, fines, a post or loans in the group, so they are kept. Use “Leaves the group” on the members page instead.']);
         }
 
         $member->delete();
@@ -268,13 +304,16 @@ class VicobaController extends Controller
         return back()->with('success', 'Member removed.');
     }
 
-    public function meetingCreate(Group $group)
+    public function meetingCreate(Request $request, Group $group)
     {
         if (! $group->is_vicoba) {
             abort(404);
         }
 
+        $online = $request->filled('online') ? OnlineMeeting::of($request->user())->where('group_id', $group->id)->where('status', 'Ended')->with('people')->find($request->integer('online')) : null;
+
         return view('vicoba.meeting', [
+            'online' => $online, 'cameOnline' => $online ? $online->people->whereNotNull('joined_at')->pluck('client_id')->filter()->all() : [],
             'institution' => $this->institution(),
             'group' => $group->load(['members' => fn ($query) => $query->wherePivot('is_active', true)]),
             'openLoans' => VicobaLoan::where('group_id', $group->id)->where('status', 'Open')->with('repayments')->orderBy('id')->get()->groupBy('member_id'),
@@ -283,7 +322,7 @@ class VicobaController extends Controller
         ]);
     }
 
-    public function meetingStore(Request $request, Group $group, VicobaMeetings $meetings): RedirectResponse
+    public function meetingStore(Request $request, Group $group, VicobaMeetings $meetings, VicobaNotices $notices): RedirectResponse|JsonResponse
     {
         abort_unless($group->is_vicoba, 404);
 
@@ -303,7 +342,13 @@ class VicobaController extends Controller
             'agenda' => ['nullable', 'string', 'max:2000'],
             'minutes' => ['nullable', 'string', 'max:20000'],
             'cash_counted' => ['nullable', 'numeric', 'min:0'],
+            'device_key' => ['nullable', 'string', 'max:60'],
         ]);
+
+        // A phone that recorded without internet may send the same meeting again when it does not hear the answer.
+        if (filled($data['device_key'] ?? null) && ($saved = $group->meetings()->where('device_key', $data['device_key'])->first())) {
+            return $request->expectsJson() ? response()->json(['saved' => true, 'again' => true, 'url' => route('vicoba.meetings.show', $saved)]) : redirect()->route('vicoba.meetings.show', $saved);
+        }
 
         try {
             $meeting = $meetings->record($group, CarbonImmutable::parse($data['meeting_date']), $data['items'] ?? [], $data['notes'] ?? null, $request->boolean('auto_fine_absent'), Auth::id(), $data);
@@ -311,6 +356,11 @@ class VicobaController extends Controller
             throw $e;
         } catch (\DomainException $e) {
             throw ValidationException::withMessages(['items' => $e->getMessage()]);
+        }
+
+        $notices->afterMeeting($meeting);
+        if ($request->expectsJson()) {
+            return response()->json(['saved' => true, 'url' => route('vicoba.meetings.show', $meeting)]);
         }
 
         return redirect()->route('vicoba.meetings.show', $meeting)->with('success', 'Meeting '.$meeting->meeting_no.' recorded (cash in TZS '.number_format($meeting->cash_in).', out TZS '.number_format($meeting->cash_out).').');
@@ -349,13 +399,16 @@ class VicobaController extends Controller
         return back()->with('success', 'Meeting '.$meeting->meeting_no.' closed.');
     }
 
-    public function passbook(VicobaMember $member)
+    public function passbook(Request $request, VicobaMember $member, VicobaPassbook $passbook): View
     {
-        $member->load(['group', 'client', 'meetingItems.meeting']);
+        abort_unless($member->group?->is_vicoba, 404);
+        $member->load(['group', 'client']);
 
         return view('vicoba.passbook', [
             'institution' => $member->group->institution ?? $this->institution(),
             'member' => $member,
+            'book' => $passbook->of($member, $request->integer('cycle') ?: null),
+            'price' => app(VicobaMoney::class)->price($member->group),
         ]);
     }
 
@@ -366,6 +419,7 @@ class VicobaController extends Controller
         }
 
         $ledger = $group->fundLedger()->with(['member.client', 'meeting'])->reorder()->latest('id');
+        $shown = (clone $ledger)->withoutGlobalScope('not_reversed')->with('undoer');
 
         if (request()->query('view') === 'csv') {
             $rows = $ledger->get()->map(fn ($t) => [
@@ -386,52 +440,11 @@ class VicobaController extends Controller
         return view('vicoba.fund', [
             'institution' => $group->institution ?? $this->institution(),
             'group' => $group,
-            'entries' => request()->query('view') === 'print' ? $ledger->get() : $ledger->listing(),
+            'entries' => request()->query('view') === 'print' ? $ledger->get() : $shown->listing(),
             'entryCount' => $group->fundLedger()->count(),
             'moneyIn' => (float) $group->fundLedger()->where('direction', 'in')->sum('amount'),
             'moneyOut' => (float) $group->fundLedger()->where('direction', 'out')->sum('amount'),
         ]);
-    }
-
-    public function socialOut(Request $request, Group $group)
-    {
-        if (! $group->is_vicoba) {
-            abort(404);
-        }
-
-        $data = $request->validate([
-            'member_id' => ['required', Tenant::exists('group_members')],
-            'amount' => ['required', 'numeric', 'min:0.01'],
-            'note' => ['nullable', 'string', 'max:255'],
-        ]);
-
-        $member = VicobaMember::where('id', $data['member_id'])->where('group_id', $group->id)->first();
-        if (! $member) {
-            throw ValidationException::withMessages(['member_id' => 'Member does not belong to this group.']);
-        }
-
-        $amount = round((float) $data['amount'], 2);
-        $this->attempt('amount', fn () => app(VicobaMoney::class)->help($group, $member, $amount, 'Other need', $data['note'] ?? null, CarbonImmutable::today(), Auth::id()));
-
-        return back()->with('success', 'Social fund payout recorded (TZS '.number_format($amount).').');
-    }
-
-    public function fundAdjust(Request $request, Group $group)
-    {
-        if (! $group->is_vicoba) {
-            abort(404);
-        }
-
-        $data = $request->validate([
-            'fund' => ['required', 'in:loan_fund,social_fund'],
-            'direction' => ['required', 'in:in,out'],
-            'amount' => ['required', 'numeric', 'min:0.01'],
-            'note' => ['required', 'string', 'max:255'],
-        ]);
-
-        $this->attempt('amount', fn () => app(VicobaMoney::class)->other($group, $data['fund'], $data['direction'], round((float) $data['amount'], 2), null, $data['note'], CarbonImmutable::today(), Auth::id()));
-
-        return back()->with('success', 'Fund adjustment posted.');
     }
 
     public function report(Request $request, Group $group)
@@ -506,14 +519,17 @@ class VicobaController extends Controller
     {
         abort_unless($group->is_vicoba, 404);
 
-        return view('vicoba.shareout', ['group' => $group, 'plan' => $shareOuts->preview($group), 'past' => $group->shareOuts()->with('lines')->latest('id')->get()]);
+        $shareSocial = request()->has('social') ? request()->query('social') === 'share' : $group->config['social_at_end'] === 'share';
+        $end = app(VicobaLoans::class)->cycleEnd($group);
+
+        return view('vicoba.shareout', ['group' => $group, 'plan' => $shareOuts->preview($group, $shareSocial), 'shareSocial' => $shareSocial, 'end' => $end, 'isEarly' => today()->lt($end->subMonth()), 'past' => $group->shareOuts()->with('lines')->latest('id')->get()]);
     }
 
     public function shareOutExecute(Request $request, Group $group, VicobaShareOuts $shareOuts): RedirectResponse
     {
         abort_unless($group->is_vicoba, 404);
 
-        $done = $this->attempt('cycle', fn () => $shareOuts->execute($group, $request->boolean('take_debts'), Auth::id()));
+        $done = $this->attempt('cycle', fn () => $shareOuts->execute($group, $request->boolean('take_debts'), Auth::id(), $request->input('social') === 'share', $request->boolean('early')));
 
         return redirect()->route('vicoba.shareout', $group)->with('success', 'Cycle '.$done->cycle_number.' closed. Share-out '.$done->share_out_no.' paid TZS '.number_format((float) $done->paid).' to the members.');
     }
@@ -544,6 +560,12 @@ class VicobaController extends Controller
         ]);
 
         return back()->with('success', 'Cycle '.$group->cycle_number.' started.');
+    }
+
+    /** Two groups with one name are mixed up at the bank, at the council and by their own members. */
+    private function nameOnce(?Group $group = null): Unique
+    {
+        return Tenant::unique('groups', 'name')->where('is_vicoba', true)->ignore($group);
     }
 
     /**

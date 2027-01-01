@@ -6,10 +6,12 @@ use App\Http\Middleware\EnsureAppInstalled;
 use App\Http\Middleware\RequireOpenTill;
 use App\Models\ApprovalRequest;
 use App\Models\AuditLog;
+use App\Models\Group;
 use App\Models\Institution;
 use App\Models\InstitutionSetting;
 use App\Models\SavingsAccount;
 use App\Models\User;
+use App\Support\VicobaRules;
 use Illuminate\Auth\Middleware\Authorize;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -76,12 +78,23 @@ class Approvals
     private function isAlwaysNeeded(Request $request, array $action, Institution $institution): bool
     {
         // Where one person does everything there is nobody to ask; what was done stays in the audit trail.
+        if (isset($action['when']) && ! $this->isCase($action['when'], $request)) {
+            return false;
+        }
         if (($action['always'] ?? null) === 'possible') {
             return $request->user() !== null && $this->someoneElse($request->user(), $institution->id);
         }
         $account = $request->route('account');
 
         return ($action['always'] ?? false) || (($action['asleep'] ?? false) && $account instanceof SavingsAccount && $account->isWatched());
+    }
+
+    private function isCase(string $case, Request $request): bool
+    {
+        $group = $request->route('group');
+
+        return $case === 'rules_of_running_group' && $group instanceof Group && $group->isRunning()
+            && array_intersect_key(VicobaRules::changes($group, VicobaRules::fromRequest($request, $request->only(VicobaRules::OF_MONEY))), array_flip(VicobaRules::OF_MONEY)) !== [];
     }
 
     /** Whether the work going on now is one a second person just agreed to. */

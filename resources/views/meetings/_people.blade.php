@@ -1,0 +1,7 @@
+{{-- Colleagues to choose from, all with one press. --}}
+@php $heading ??= 'Colleagues who come'; @endphp
+<div x-data="{ word: '' }"><div class="flex flex-wrap items-center justify-between gap-2 mb-2"><span class="form-label mb-0!">{{ $heading }}</span>
+        <span class="flex gap-2"><button type="button" class="kade-btn kade-btn-outline kade-btn-xs" @click="$root.querySelectorAll('input[type=checkbox]').forEach(box => { box.checked = true })">Everybody</button><button type="button" class="kade-btn kade-btn-outline kade-btn-xs" @click="$root.querySelectorAll('input[type=checkbox]').forEach(box => { box.checked = false })">Nobody</button></span></div>
+    @if($people->count() > 8)<input type="search" class="kade-input mb-2" placeholder="Search a colleague" aria-label="Search a colleague" x-model="word">@endif
+    <div class="meet-pick">@forelse($people as $one)<label x-show="@js(mb_strtolower($one->name)).includes(word.toLowerCase())"><input type="checkbox" name="staff[]" value="{{ $one->id }}" @checked(in_array((string) $one->id, old('staff', []), true))><x-avatar :of="$one" /><span class="min-w-0"><b class="block font-medium truncate">{{ $one->name }}</b><small class="text-gray-600">{{ $one->phone ?: 'No phone number' }}</small></span></label>@empty<p class="text-sm text-gray-600 p-3">There is no other colleague with an account yet.</p>@endforelse</div>
+    @error('staff')<p class="form-error">{{ $message }}</p>@enderror</div>

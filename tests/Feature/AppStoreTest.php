@@ -2,8 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\Client;
-use App\Models\Group;
 use App\Models\Institution;
 use App\Models\Plan;
 use App\Models\User;
@@ -13,43 +11,6 @@ use Tests\TestCase;
 class AppStoreTest extends TestCase
 {
     use RefreshDatabase;
-
-    public function test_super_admin_without_institution_can_open_app_store(): void
-    {
-        Institution::create(['name' => 'Primary MFI', 'code' => 'PRM', 'is_active' => true]);
-        $user = User::create([
-            'name' => 'Super', 'username' => 'super-admin',
-            'email' => 'super@test.co.tz', 'password' => bcrypt('password'),
-            'institution_id' => null, 'account_type' => 'Super', 'is_active' => true,
-        ]);
-        $this->actingAs($user);
-
-        $this->get(route('app.store.index'))
-            ->assertOk()
-            ->assertSee('Reports')
-            ->assertSee('VICOBA')
-            ->assertSee('Payroll')
-            ->assertSee('Compliance');
-    }
-
-    public function test_super_admin_without_institution_can_open_billing(): void
-    {
-        Institution::create(['name' => 'Primary MFI', 'code' => 'PRM', 'is_active' => true]);
-        $user = User::create([
-            'name' => 'Super', 'username' => 'super-admin-bill',
-            'email' => 'superbill@test.co.tz', 'password' => bcrypt('password'),
-            'institution_id' => null, 'account_type' => 'Super', 'is_active' => true,
-        ]);
-        $this->actingAs($user);
-
-        // Super admin manages all institutions: billing shows the platform notice,
-        // NOT a single tenant's (Primary MFI) subscription details.
-        $this->get(route('billing.index'))
-            ->assertOk()
-            ->assertSee('Plan')
-            ->assertSee(route('saas.institutions'))
-            ->assertSee('Plans and invoices belong to each institution');
-    }
 
     public function test_vicoba_app_lists_all_its_modules(): void
     {
@@ -66,50 +27,12 @@ class AppStoreTest extends TestCase
             ->assertSee('Council Loans')
             ->assertSee('Meeting Ledger')
             ->assertSee('Fund Ledger')
-            ->assertSee('Social Fund Payout')
-            ->assertSee('Fund Adjustments')
+            ->assertSee('Internal Control')
             ->assertSee('Share-Out / Cycle')
             ->assertSee('Cycle Report & PDF')
             ->assertSee('Member Passbook')
             ->assertSee('Share Certificate')
             ->assertSee('Group Settings');
-    }
-
-    public function test_super_admin_without_institution_can_open_vicoba_passbook(): void
-    {
-        $institution = Institution::create(['name' => 'Primary MFI', 'code' => 'PRM', 'is_active' => true]);
-        $user = User::create([
-            'name' => 'Super', 'username' => 'super-admin-vic',
-            'email' => 'supervic@test.co.tz', 'password' => bcrypt('password'),
-            'institution_id' => null, 'account_type' => 'Super', 'is_active' => true,
-        ]);
-        $this->actingAs($user);
-
-        $group = Group::create([
-            'name' => 'SuperVIC', 'code' => 'VG-SV', 'description' => 'test',
-            'institution_id' => $institution->id, 'is_vicoba' => true, 'is_active' => true,
-            'vicoba_config' => ['share_value' => 1000, 'cycle_months' => 12],
-        ]);
-        $client = Client::create([
-            'client_no' => 'CUS-SV-0001', 'first_name' => 'Mema', 'last_name' => 'One',
-            'gender' => 'Female', 'phone' => '+255700000001',
-            'institution_id' => $institution->id, 'is_active' => true,
-        ]);
-        $group->members()->attach($client->id, [
-            'role' => 'Member', 'member_no' => 'MB-SV-01',
-            'share_capital' => 2000, 'social_fund' => 100,
-            'joined_at' => today(), 'institution_id' => $institution->id,
-        ]);
-        $pid = (int) $group->members()->withPivot('id')->first()->pivot->id;
-
-        $this->get(route('vicoba.passbook', ['member' => $pid]))
-            ->assertOk()
-            ->assertSee('Primary MFI')
-            ->assertSee('VICOBA Member Passbook');
-
-        $this->get(route('vicoba.certificate', ['member' => $pid]))
-            ->assertOk()
-            ->assertSee('SuperVIC');
     }
 
     public function test_app_store_lists_all_sidebar_modules(): void
@@ -235,38 +158,5 @@ class AppStoreTest extends TestCase
         ])->assertRedirect(route('saas.plans'));
 
         $this->assertDatabaseHas('plans', ['name' => 'Basic', 'institution_id' => null]);
-    }
-
-    public function test_super_admin_hq_context_switches_tenant_scope(): void
-    {
-        Institution::create(['name' => 'Primary MFI', 'code' => 'PRM', 'is_active' => true]);
-        $user = User::create([
-            'name' => 'Super', 'username' => 'super-admin-hq',
-            'email' => 'superhq@test.co.tz', 'password' => bcrypt('password'),
-            'institution_id' => null, 'account_type' => 'Super', 'is_active' => true,
-        ]);
-        $this->actingAs($user);
-
-        // Platform-wide: no tenant is bound.
-        $this->get(route('app.store.index'))
-            ->assertOk()
-            ->assertSee('Apps are installed separately for each institution');
-
-        // HQ picks a tenant to operate.
-        $institution = Institution::first();
-        $this->post(route('saas.context.set'), ['institution_id' => $institution->id])
-            ->assertRedirect(route('home'));
-        $this->assertSame($institution->id, session('hq_tenant_id'));
-
-        // Now HQ operates that tenant: platform notice gone, tenant apps shown.
-        $this->get(route('app.store.index'))
-            ->assertOk()
-            ->assertDontSee('Apps are installed separately for each institution')
-            ->assertSee('installed');
-
-        // Clearing context restores the platform-wide view.
-        $this->post(route('saas.context.clear'))
-            ->assertRedirect(route('home'));
-        $this->assertFalse(session()->has('hq_tenant_id'));
     }
 }

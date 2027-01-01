@@ -52,7 +52,6 @@ use App\Models\SupplierBill;
 use App\Models\SupplierPayment;
 use App\Models\TaxPayment;
 use App\Models\TillSession;
-use App\Models\VicobaFundLedger;
 use App\Models\VicobaMeeting;
 use App\Models\WithheldTax;
 use App\Models\YearClosing;
@@ -86,6 +85,12 @@ class JournalPoster
     public const LOAN_LOSS_PROVISION = '1510';
 
     public const VICOBA_LOANS = '1520';
+
+    /** Where the groups keep their money. It is theirs, so no till and no bank reconciliation of the institution looks at it. */
+    public const VICOBA_PLACES = ['box' => '1521', 'bank' => '1522', 'mobile' => '1523'];
+
+    /** In the words of a journal about money of a group that came by phone into the account of the institution. */
+    public const VICOBA_WITH_US = 'kept with us';
 
     public const CLIENT_SAVINGS = '2000';
 
@@ -249,6 +254,7 @@ class JournalPoster
         'interest_accrual', 'staff_advance', 'staff_advance_payment', 'asset_purchase', 'asset_purchase_reversal', 'asset_depreciation', 'asset_depreciation_reversal', 'asset_disposal', 'prepaid_release', 'prepaid_release_reversal', 'tax_payment', 'tax_payment_reversal', 'fee_tax', 'income_tax', 'till_difference', 'statutory_payment', 'client_move', 'branch_transfer_out', 'branch_transfer_in', 'branch_transfer_back',
         'supplier_bill', 'supplier_bill_reversal', 'supplier_payment', 'supplier_payment_reversal', 'opening_loan', 'opening_savings',
         'vicoba_meeting', 'vicoba_meeting_reversal', 'vicoba_social_payout', 'vicoba_adjustment', 'vicoba_shareout', 'vicoba_opening', 'vicoba_loan_payment', 'vicoba_fine_payment', 'vicoba_share_withdrawal', 'vicoba_shares_used', 'vicoba_loan_write_off', 'vicoba_transfer',
+        'vicoba_apart', 'vicoba_undo', 'vicoba_transfer_reversal', 'vicoba_write_off_undo', 'vicoba_loan_recovery', 'vicoba_emergency_loan', 'vicoba_social_share',
         'ins_premium', 'ins_treaty', 'ins_receipt', 'ins_receipt_reversal', 'ins_claim', 'ins_settlement', 'ins_closing',
     ];
 
@@ -1167,22 +1173,24 @@ class JournalPoster
 
     /**
      * The groups' money is held for their members, so it is a debt of the
-     * institution and never its own capital, loans or income.
+     * institution and never its own capital, loans or income. It lies in accounts of its own.
      *
      * @param  array{shares: float, social: float, fine: float, repay: float, disb: float}  $totals
+     * @param  array{principal: float, interest: float, social_interest: float}  $repaid
      * @return Draft
      */
-    public function vicobaMeeting(VicobaMeeting $meeting, Group $group, array $totals, float $principalRepaid, ?int $createdBy): array
+    public function vicobaMeeting(VicobaMeeting $meeting, Group $group, array $totals, array $repaid, ?int $createdBy): array
     {
         $cash = $totals['shares'] + $totals['social'] + $totals['fine'] + $totals['repay'] - $totals['disb'];
+        $box = self::VICOBA_PLACES['box'];
 
         return $this->vicobaDraft($group, 'vicoba_meeting', $meeting->id, $meeting->meeting_date->toDateString(), "VICOBA meeting {$meeting->meeting_no}", $createdBy, [
-            $cash >= 0 ? $this->debit(self::CASH, $cash, 'Net cash collected') : $this->credit(self::CASH, -$cash, 'Net cash paid out'),
+            $cash >= 0 ? $this->debit($box, $cash, 'Net cash collected') : $this->credit($box, -$cash, 'Net cash paid out'),
             $this->debit(self::VICOBA_LOANS, $totals['disb'], 'Group loans given'),
-            $this->credit(self::VICOBA_LOANS, $principalRepaid, 'Group loans repaid'),
-            $this->credit(self::VICOBA_SURPLUS, $totals['repay'] - $principalRepaid, 'Interest for the group'),
+            $this->credit(self::VICOBA_LOANS, $repaid['principal'], 'Group loans repaid'),
+            $this->credit(self::VICOBA_SURPLUS, $repaid['interest'] - $repaid['social_interest'], 'Interest for the group'),
             $this->credit(self::VICOBA_SHARES, $totals['shares'], 'Shares bought'),
-            $this->credit(self::VICOBA_SOCIAL_FUND, $totals['social'] + ($meeting->fines_to === 'loan_fund' ? 0 : $totals['fine']), 'Social fund and fines'),
+            $this->credit(self::VICOBA_SOCIAL_FUND, $totals['social'] + $repaid['social_interest'] + ($meeting->fines_to === 'loan_fund' ? 0 : $totals['fine']), 'Social fund and fines'),
             $this->credit(self::VICOBA_SURPLUS, $meeting->fines_to === 'loan_fund' ? $totals['fine'] : 0, 'Fines for the group'),
         ]);
     }
@@ -1199,39 +1207,42 @@ class JournalPoster
             ->map(fn (float $amount, string $account) => $amount >= 0 ? $this->debit($account, $amount, $description) : $this->credit($account, -$amount, $description))->values()->all());
     }
 
-    /** @return Draft */
-    public function vicobaSocialPayout(VicobaFundLedger $entry, Group $group, ?int $createdBy): array
+    /** The account of the money other than a member's own: a lender's, the social fund's or what the group earned. */
+    public static function vicobaFund(string $fund, ?string $category = null): string
     {
-        return $this->vicobaDraft($group, 'vicoba_social_payout', $entry->id, ($entry->happened_on ?? today())->toDateString(), 'VICOBA social fund payout', $createdBy, [
-            $this->debit(self::VICOBA_SOCIAL_FUND, (float) $entry->amount, 'Social fund paid out'),
-            $this->credit(self::CASH, (float) $entry->amount, 'Cash paid out'),
-        ]);
-    }
-
-    /** @return Draft */
-    public function vicobaAdjustment(VicobaFundLedger $entry, Group $group, string $fund, ?int $createdBy): array
-    {
-        $account = match (true) {
-            in_array($entry->category, VicobaMoney::BORROWING, true) => self::VICOBA_BORROWED,
+        return match (true) {
+            in_array($category, VicobaMoney::BORROWING, true) => self::VICOBA_BORROWED,
             $fund === 'social_fund' => self::VICOBA_SOCIAL_FUND,
             default => self::VICOBA_SURPLUS,
         };
-        $amount = (float) $entry->amount;
-
-        return $this->vicobaDraft($group, 'vicoba_adjustment', $entry->id, ($entry->happened_on ?? today())->toDateString(), 'VICOBA fund adjustment', $createdBy, $entry->direction === 'in'
-            ? [$this->debit(self::CASH, $amount, $entry->note), $this->credit($account, $amount, $entry->note)]
-            : [$this->debit($account, $amount, $entry->note), $this->credit(self::CASH, $amount, $entry->note)]);
     }
 
-    /** @return Draft */
-    public function vicobaShareOut(VicobaFundLedger $entry, Group $group, float $shares, float $surplus, ?int $createdBy): array
+    /**
+     * A movement of a group taken back. What was written before the groups' money had its own accounts is taken back there.
+     *
+     * @return Draft
+     */
+    public function vicobaUndo(JournalEntry $original, string $type, int $id, string $reason, ?int $createdBy): array
     {
-        return $this->vicobaDraft($group, 'vicoba_shareout', $entry->id, today()->toDateString(), "VICOBA share-out, cycle {$group->cycle_number}", $createdBy, [
-            $this->debit(self::VICOBA_SHARES, $shares, 'Shares returned to members'),
-            // After a loss the members get back less than they saved.
-            $surplus >= 0 ? $this->debit(self::VICOBA_SURPLUS, $surplus, 'Surplus shared out') : $this->credit(self::VICOBA_SURPLUS, -$surplus, 'Loss carried by the members'),
-            $this->credit(self::CASH, $shares + $surplus, 'Cash paid out'),
-        ]);
+        $draft = $this->reversal($original, $type, $id, $reason, $createdBy);
+        $codes = Coa::withoutGlobalScopes()->whereIn('id', array_column($draft['lines'], 'override'))->pluck('code', 'id');
+        $old = [self::CASH => 'box', self::BANK => 'bank', self::MOBILE_MONEY => 'mobile'];
+        // Money of a group that the institution itself keeps, from a payment by phone, did lie in the account of the institution.
+        $isOurs = str_contains((string) $original->description, self::VICOBA_WITH_US);
+        foreach ($draft['lines'] as &$line) {
+            $place = $old[$codes[$line['override']] ?? ''] ?? null;
+            if ($place && ! $isOurs) {
+                $line = ['account' => self::VICOBA_PLACES[$place], 'override' => null] + $line;
+            }
+        }
+
+        return $draft;
+    }
+
+    /** The newest journal of something that can happen more than once, such as a loan written off, taken back and written off again. */
+    public function newest(string $type, int $id): ?JournalEntry
+    {
+        return JournalEntry::withoutGlobalScopes()->where('reference_type', $type)->where('reference_id', $id)->latest('id')->first();
     }
 
     /**

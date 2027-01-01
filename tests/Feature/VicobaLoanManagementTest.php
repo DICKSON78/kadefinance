@@ -10,6 +10,7 @@ use App\Models\JournalEntryLine;
 use App\Models\User;
 use App\Models\VicobaFundLedger;
 use App\Models\VicobaLoan;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -32,8 +33,8 @@ class VicobaLoanManagementTest extends TestCase
             'name' => 'Usalama VICOBA', 'code' => 'VG-001', 'description' => 'test',
             'institution_id' => $institution->id, 'is_vicoba' => true, 'is_active' => true,
             'loan_fund' => 6000, 'social_fund' => 500,
-            'vicoba_config' => ['share_value' => 1000, 'cycle_months' => 12, 'cycle_weeks' => 52, 'interest_rate' => 10, 'fine_amount' => 500, 'max_loan_multiple' => 3],
-            'cycle_number' => 1, 'cycle_status' => 'Active', 'cycle_started_at' => today(),
+            'vicoba_config' => ['share_value' => 1000, 'cycle_months' => 18, 'cycle_weeks' => 52, 'interest_rate' => 10, 'fine_amount' => 500, 'max_loan_multiple' => 3],
+            'cycle_number' => 1, 'cycle_status' => 'Active', 'cycle_started_at' => '2026-09-01',
         ]);
 
         Coa::create(['code' => '1000', 'name' => 'Cash in Hand', 'type' => 'Asset', 'normal_balance' => 'Debit', 'institution_id' => $institution->id]);
@@ -65,10 +66,11 @@ class VicobaLoanManagementTest extends TestCase
         return (int) $group->members()->withPivot('id')->get()[$index]->pivot->id;
     }
 
+    /** One meeting a day, in the order they are held. */
     private function meetingPost(Group $group, array $items, array $extra = [])
     {
         return $this->post(route('vicoba.meeting.store', $group->id), array_merge([
-            'meeting_date' => '2026-09-24',
+            'meeting_date' => CarbonImmutable::parse('2026-09-24')->addDays($group->meetings()->count())->toDateString(),
             'items' => $items,
         ], $extra));
     }
@@ -161,33 +163,26 @@ class VicobaLoanManagementTest extends TestCase
         $this->assertEquals(500 + 1000, (float) $group->fresh()->social_fund);
     }
 
-    public function test_fund_adjustment_in_and_out_updates_ledger_and_balance(): void
+    public function test_other_money_in_and_out_updates_ledger_and_balance(): void
     {
         $group = $this->makeGroup([4000, 2000]);
+        $money = ['group_id' => $group->id, 'day' => today()->toDateString(), 'note' => 'top-up'];
 
-        $this->post(route('vicoba.fund.adjust', $group->id), [
-            'fund' => 'loan_fund', 'direction' => 'in', 'amount' => 1000, 'note' => 'top-up',
-        ])->assertStatus(302);
+        $this->post(route('vicoba.money.store'), $money + ['fund' => 'loan_fund', 'direction' => 'in', 'category' => 'Grant or gift', 'amount' => 1000])->assertSessionHasNoErrors();
         $this->assertEquals('7000.00', (string) $group->fresh()->loan_fund);
         $this->assertDatabaseHas('vicoba_fund_ledger', ['group_id' => $group->id, 'type' => 'Adjustment', 'direction' => 'in', 'amount' => '1000.00']);
 
-        $this->post(route('vicoba.fund.adjust', $group->id), [
-            'fund' => 'social_fund', 'direction' => 'out', 'amount' => 5000, 'note' => 'withdraw',
-        ])->assertSessionHasErrors('amount');
+        $this->post(route('vicoba.money.store'), $money + ['fund' => 'social_fund', 'direction' => 'out', 'category' => 'Transport', 'amount' => 5000])->assertSessionHasErrors('general');
         $this->assertEquals('500.00', (string) $group->fresh()->social_fund);
     }
 
-    public function test_social_fund_payout_decrements_member_and_group(): void
+    public function test_help_from_the_social_fund_leaves_what_the_member_paid_in(): void
     {
         $group = $this->makeGroup([4000, 2000]);
-        $pid = $this->pivotId($group, 0);
 
-        $this->post(route('vicoba.social.out', $group->id), [
-            'member_id' => $pid, 'amount' => 100, 'note' => 'Hospital support',
-        ])->assertStatus(302);
+        $this->post(route('vicoba.social.help'), ['member_id' => $this->pivotId($group, 0), 'amount' => 100, 'reason' => 'Sickness', 'day' => today()->toDateString()])->assertSessionHasNoErrors();
 
         $this->assertEquals('400.00', (string) $group->fresh()->social_fund);
-        $this->assertSame('0.00', $group->members()->withPivot('social_fund')->get()[0]->pivot->social_fund);
         $this->assertDatabaseHas('vicoba_fund_ledger', ['group_id' => $group->id, 'type' => 'Social_Fund_Out', 'direction' => 'out', 'amount' => '100.00']);
     }
 
@@ -199,7 +194,9 @@ class VicobaLoanManagementTest extends TestCase
         $this->patch(route('vicoba.member.update', [$group->id, $pid]), ['role' => 'Treasurer'])->assertStatus(302);
         $this->assertSame('Treasurer', $group->members()->withPivot('role')->find($group->members()->first()->id)->pivot->role);
 
-        $this->patch(route('vicoba.member.update', [$group->id, $pid]), ['is_active' => '0'])->assertStatus(302);
+        $this->patch(route('vicoba.member.update', [$group->id, $pid]), ['is_active' => '0'])->assertSessionHasErrors('general');
+        $group->vicobaMembers()->whereKey($pid)->update(['share_capital' => 0]);
+        $this->patch(route('vicoba.member.update', [$group->id, $pid]), ['is_active' => '0'])->assertSessionHasNoErrors();
         $this->assertFalse((bool) $group->members()->withPivot('is_active')->get()[0]->pivot->is_active);
     }
 
@@ -318,7 +315,7 @@ class VicobaLoanManagementTest extends TestCase
         $loan = VicobaLoan::sole();
         $this->assertEquals([2200, 'Open'], [$loan->balance, $loan->status]);
         $this->assertEquals(0, JournalEntryLine::whereHas('journal', fn ($journal) => $journal->whereIn('reference_type', ['vicoba_meeting', 'vicoba_meeting_reversal'])->where('reference_id', $latest->id))
-            ->whereHas('coa', fn ($account) => $account->where('code', '1000'))->sum(DB::raw('debit - credit')));
+            ->whereHas('coa', fn ($account) => $account->where('code', '1521'))->sum(DB::raw('debit - credit')));
         $this->get(route('vicoba.show', $group))->assertOk();
         $this->meetingPost($group, [$first => ['shares' => 1]])->assertSessionHasNoErrors();
     }

@@ -21,6 +21,9 @@ class DashboardController extends Controller
     /** The dashboard of the office is its lending; an insurance company has its own. */
     public function index(Request $request): View|RedirectResponse
     {
+        if ($request->user()->isSuperAdmin()) {
+            return redirect()->route('saas.dashboard');
+        }
         if (Tenant::institution()?->isInsurer()) {
             return redirect()->route($request->user()->can('ins.view') ? 'ins.index' : 'home');
         }

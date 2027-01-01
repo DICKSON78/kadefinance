@@ -1,0 +1,6 @@
+@php $key = $of?->id ?? 'new'; $in = $of ? $of->people->pluck('id')->all() : []; @endphp
+<x-field label="Name" :name="'dep_name'.$key" required :error="$errors->first('name')"><x-form.input :id="'dep_name'.$key" name="name" maxlength="80" :value="$of?->name" placeholder="Finance" :list="$of ? null : 'usualDepartments'" autocomplete="off" required /></x-field>
+@unless($of)<datalist id="usualDepartments">@foreach(\App\Models\Department::USUAL as $name)<option value="{{ $name }}"></option>@endforeach</datalist>@endunless
+<x-field label="What it does" :name="'dep_about'.$key"><x-form.input :id="'dep_about'.$key" name="about" maxlength="200" :value="$of?->about" /></x-field>
+<x-field label="Head" :name="'dep_head'.$key" hint="Signs what the department asks, and what is asked of it"><x-form.select :id="'dep_head'.$key" name="head_id"><option value="">Not chosen yet</option>@foreach($people as $one)<option value="{{ $one->id }}" @selected($of?->head_id === $one->id)>{{ $one->name }}</option>@endforeach</x-form.select></x-field>
+<div><p class="form-label">Who works in it</p><div class="pick-people">@foreach($people as $one)<label><input type="checkbox" name="people[]" value="{{ $one->id }}" @checked(in_array($one->id, $in, true))> {{ $one->name }}</label>@endforeach</div></div>

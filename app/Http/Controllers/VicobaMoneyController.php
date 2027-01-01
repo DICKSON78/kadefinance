@@ -7,17 +7,21 @@ use App\Models\AuditLog;
 use App\Models\Client;
 use App\Models\Group;
 use App\Models\InstitutionSetting;
+use App\Models\User;
 use App\Models\VicobaFine;
+use App\Models\VicobaFundLedger;
 use App\Models\VicobaLoan;
 use App\Models\VicobaLoanRequest;
 use App\Models\VicobaMeeting;
 use App\Models\VicobaMember;
+use App\Models\VicobaShareMove;
 use App\Models\VicobaTerm;
 use App\Models\VicobaTransfer;
 use App\Services\SmsService;
 use App\Services\SubscriptionService;
 use App\Services\VicobaFines;
 use App\Services\VicobaLeaders;
+use App\Services\VicobaLoans;
 use App\Services\VicobaMoney;
 use App\Services\VicobaPapers;
 use App\Support\Tenant;
@@ -27,6 +31,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 /** Everything a group does between its meetings: people, shares, loans, fines, help, money moved and papers. */
@@ -49,7 +54,9 @@ class VicobaMoneyController extends Controller
             'people.*.gender' => ['nullable', Rule::in(['Male', 'Female']), 'required_with:people.*.first_name'],
             'people.*.phone' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9 ]{9,16}$/', 'required_with:people.*.first_name'],
             'people.*.id_number' => ['nullable', 'string', 'max:60'],
-        ], attributes: ['people.*.first_name' => 'first name', 'people.*.last_name' => 'last name', 'people.*.gender' => 'gender', 'people.*.phone' => 'phone', 'people.*.id_number' => 'NIDA number']);
+            'people.*.date_of_birth' => ['nullable', 'date', 'before_or_equal:-'.VicobaRules::ADULT.' years', 'after:-120 years'],
+            'people.*.consent' => ['nullable', 'boolean'],
+        ], messages: ['people.*.date_of_birth.before_or_equal' => 'Members of a group must be at least '.VicobaRules::ADULT.' years old.'], attributes: ['people.*.first_name' => 'first name', 'people.*.last_name' => 'last name', 'people.*.gender' => 'gender', 'people.*.phone' => 'phone', 'people.*.id_number' => 'NIDA number', 'people.*.date_of_birth' => 'date of birth']);
         $people = collect($data['people'] ?? [])->filter(fn (array $person) => filled($person['first_name'] ?? null));
         $known = Client::whereIn('id', $data['client_ids'] ?? [])->whereNotIn('id', $group->vicobaMembers()->select('client_id'))->get();
 
@@ -62,28 +69,39 @@ class VicobaMoneyController extends Controller
             return back()->withErrors(['general' => 'Your plan allows '.number_format($institution->limit('clients_limit')).' people. Upgrade the plan to add more.'])->withInput();
         }
 
-        DB::transaction(function () use ($people, $known, $group, $institution): void {
+        $join = fn () => DB::transaction(function () use ($people, $known, $group, $institution): void {
             foreach ($people as $person) {
                 $known->push(Client::create([
                     'client_no' => Client::nextNumber($institution), 'first_name' => $person['first_name'], 'last_name' => $person['last_name'], 'gender' => $person['gender'],
-                    'phone' => preg_replace('/\s+/', '', $person['phone']), 'id_type' => filled($person['id_number'] ?? null) ? 'NIDA' : null, 'id_number' => $person['id_number'] ?? null,
+                    'phone' => preg_replace('/\s+/', '', $person['phone']), 'id_type' => filled($person['id_number'] ?? null) ? 'NIDA' : null, 'id_number' => $person['id_number'] ?? null, 'date_of_birth' => $person['date_of_birth'] ?? null,
+                    'consent_shared' => (bool) ($person['consent'] ?? false), 'consent_date' => ($person['consent'] ?? false) ? today() : null,
                     'institution_id' => $group->institution_id, 'branch_id' => $group->branch_id ?? Auth::user()->branch_id, 'registered_by' => Auth::id(), 'is_active' => true,
                 ]));
             }
             $known->each(fn (Client $client) => VicobaRules::join($group, $client));
             AuditLog::record('CREATE', $group, $group->code, 'Added '.$known->count().' members to '.$group->name);
         });
+        try {
+            $join();
+        } catch (\DomainException $problem) {
+            return back()->withErrors(['general' => $problem->getMessage()])->withInput();
+        }
 
         return redirect()->route('vicoba.members', ['group' => $group->id])->with('success', $known->count().' members were added to '.$group->name.'.');
     }
 
     public function leave(Request $request, VicobaMember $member): RedirectResponse
     {
-        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:160']]);
+        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:160'], ...$this->placeRules(), 'died' => ['nullable', 'boolean'],
+            'died_on' => [Rule::requiredIf($request->boolean('died')), 'nullable', 'date', 'before_or_equal:today'], 'certificate' => [Rule::requiredIf($request->boolean('died')), 'nullable', 'string', 'max:60'], 'paid_to' => ['nullable', 'string', 'max:160']]);
         $this->vicoba($member->group);
 
-        return $this->tried(function () use ($member, $data): string {
-            $paid = $this->money->leave($member->group, $member, $data['reason'], Auth::id());
+        return $this->tried(function () use ($member, $data, $request): string {
+            $death = $request->boolean('died') ? ['died_on' => $data['died_on'], 'certificate' => $data['certificate'], 'to' => $data['paid_to'] ?? null] : null;
+            $paid = $this->money->leave($member->group, $member, $data['reason'], Auth::id(), $data['place'] ?? 'box', $data['reference'] ?? null, $death);
+            if ($death) {
+                return 'The account of '.$member->name.' was closed'.($paid > 0 ? ' and the family was paid TZS '.number_format($paid) : '').'.';
+            }
 
             return $member->name.' left the group'.($paid > 0 ? ' and was paid TZS '.number_format($paid) : '').'.';
         });
@@ -102,8 +120,15 @@ class VicobaMoneyController extends Controller
     {
         $this->vicoba($meeting->group);
         $data = $request->validate(['place' => ['nullable', 'string', 'max:255'], 'agenda' => ['nullable', 'string', 'max:2000'], 'minutes' => ['nullable', 'string', 'max:20000'], 'cash_counted' => ['nullable', 'numeric', 'min:0', 'max:100000000000']]);
+        if ($meeting->status !== 'Open' && ! $request->user()->can('vicoba.decide')) {
+            return back()->withErrors(['general' => 'This meeting is closed. Only a director can still change its count or its minutes.']);
+        }
+        $old = $meeting->only(array_keys($data));
+        $wasClosed = $meeting->status !== 'Open';
         $meeting->update($data);
-        AuditLog::record('UPDATE', $meeting, $meeting->meeting_no, 'Wrote the minutes of '.$meeting->meeting_no.', '.$meeting->group->name);
+        if ($meeting->wasChanged()) {
+            AuditLog::record('UPDATE', $meeting, $meeting->meeting_no, ($wasClosed ? 'Changed after it was closed: ' : 'Wrote the minutes of ').$meeting->meeting_no.', '.$meeting->group->name.AuditLog::changes($meeting), $old, $meeting->only(array_keys($data)));
+        }
 
         return back()->with('success', 'Minutes saved.');
     }
@@ -134,14 +159,14 @@ class VicobaMoneyController extends Controller
 
     public function withdrawShares(Request $request): RedirectResponse
     {
-        $data = $request->validate(['member_id' => $this->memberRule(), 'shares' => ['required', 'integer', 'min:1', 'max:1000000'], 'reason' => ['required', 'string', 'min:3', 'max:160']]);
+        $data = $request->validate(['member_id' => $this->memberRule(), 'shares' => ['required', 'integer', 'min:1', 'max:1000000'], 'reason' => ['required', 'string', 'min:3', 'max:160'], ...$this->placeRules()]);
         $member = $this->member((int) $data['member_id']);
         $amount = $data['shares'] * (float) $member->group->config['share_value'];
 
         return $this->tried(function () use ($member, $amount, $data): string {
-            $this->money->withdrawShares($member->group, $member, $amount, $data['reason'], Auth::id());
+            $paid = $this->money->withdrawShares($member->group, $member, $amount, $data['reason'], Auth::id(), $data['place'] ?? 'box', $data['reference'] ?? null);
 
-            return $member->name.' was paid TZS '.number_format($amount).' for '.$data['shares'].' shares.';
+            return $member->name.' was paid TZS '.number_format($paid).' for '.$data['shares'].' shares'.($paid < $amount ? ' bought for TZS '.number_format($amount).', after the loss of the group' : '').'.';
         });
     }
 
@@ -170,6 +195,9 @@ class VicobaMoneyController extends Controller
             if ($guarantors->count() !== count(array_unique($data['guarantors'] ?? []))) {
                 throw new \DomainException('Guarantors must be other active members of the same group.');
             }
+            $loans = app(VicobaLoans::class);
+            $loans->endsInCycle($member->group, CarbonImmutable::today(), (int) $data['weeks']);
+            $loans->guarantorsStand($member->group, $guarantors->all());
             VicobaLoanRequest::create(['institution_id' => $member->group->institution_id, 'group_id' => $member->group_id, 'member_id' => $member->id, 'amount' => $data['amount'], 'weeks' => $data['weeks'],
                 'purpose' => $data['purpose'] ?? null, 'guarantors' => $guarantors->all(), 'status' => 'Waiting', 'requested_on' => today(), 'created_by' => Auth::id()]);
 
@@ -187,6 +215,9 @@ class VicobaMoneyController extends Controller
                 $one = VicobaLoanRequest::whereKey($loanRequest->id)->lockForUpdate()->firstOrFail();
                 if (! in_array($one->status, $data['decision'] === 'Cancelled' ? ['Waiting', 'Approved'] : ['Waiting'], true)) {
                     throw new \DomainException('This request was already decided.');
+                }
+                if ($data['decision'] === 'Approved' && $one->created_by === Auth::id() && $this->someoneElseDecides($one->group)) {
+                    throw new \DomainException('You wrote this request yourself. Somebody else has to agree to it.');
                 }
                 $needed = (int) $one->group->config['guarantors_needed'];
                 if ($data['decision'] === 'Approved' && count($one->guarantors ?? []) < $needed) {
@@ -206,12 +237,87 @@ class VicobaMoneyController extends Controller
     public function payLoan(Request $request, VicobaLoan $loan): RedirectResponse
     {
         $this->vicoba($loan->group);
-        $data = $request->validate(['amount' => self::AMOUNT, 'day' => $this->dayRule()]);
+        $data = $request->validate(['amount' => self::AMOUNT, 'day' => $this->dayRule(), ...$this->placeRules()]);
 
         return $this->tried(function () use ($loan, $data): string {
-            $this->money->payLoan($loan, round((float) $data['amount'], 2), CarbonImmutable::parse($data['day']), Auth::id());
+            $this->money->payLoan($loan, round((float) $data['amount'], 2), CarbonImmutable::parse($data['day']), Auth::id(), $data['place'] ?? 'box', $data['reference'] ?? null);
 
             return 'Received TZS '.number_format((float) $data['amount']).' for '.$loan->loan_no.'.';
+        });
+    }
+
+    /** Money that came after the loan was written off. */
+    public function recover(Request $request, VicobaLoan $loan): RedirectResponse
+    {
+        $this->vicoba($loan->group);
+        $data = $request->validate(['amount' => self::AMOUNT, 'day' => $this->dayRule(), ...$this->placeRules()]);
+
+        return $this->tried(function () use ($loan, $data): string {
+            $this->money->recover($loan, round((float) $data['amount'], 2), CarbonImmutable::parse($data['day']), Auth::id(), $data['place'] ?? 'box', $data['reference'] ?? null);
+
+            return 'TZS '.number_format((float) $data['amount']).' came back of '.$loan->loan_no.'.';
+        });
+    }
+
+    public function restoreLoan(Request $request, VicobaLoan $loan): RedirectResponse
+    {
+        $this->vicoba($loan->group);
+        $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:160']]);
+
+        return $this->tried(function () use ($loan, $data): string {
+            $this->money->undoWriteOff($loan, $data['reason'], Auth::id());
+
+            return $loan->loan_no.' is open again.';
+        });
+    }
+
+    public function emergency(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['member_id' => $this->memberRule(), 'amount' => self::AMOUNT, 'weeks' => ['required', 'integer', 'min:1', 'max:104'], 'purpose' => ['required', 'string', 'max:160'], 'day' => $this->dayRule(), ...$this->placeRules(), 'guarantors' => ['nullable', 'array', 'max:10'], 'guarantors.*' => $this->memberRule()]);
+        $member = $this->member((int) $data['member_id']);
+
+        return $this->tried(function () use ($member, $data): string {
+            $guarantors = VicobaMember::whereIn('id', $data['guarantors'] ?? [])->where('group_id', $member->group_id)->whereKeyNot($member->id)->pluck('id')->all();
+            $loan = $this->money->emergencyLoan($member->group, $member, round((float) $data['amount'], 2), (int) $data['weeks'], $data['purpose'], $guarantors, CarbonImmutable::parse($data['day']), Auth::id(), $data['place'] ?? 'box', $data['reference'] ?? null);
+
+            return $loan->loan_no.' of TZS '.number_format((float) $loan->principal).' was given to '.$member->name.'.';
+        });
+    }
+
+    /** Money written down wrongly between meetings. */
+    public function undo(Request $request, VicobaFundLedger $entry): RedirectResponse
+    {
+        $this->vicoba($entry->group);
+        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:160']]);
+
+        return $this->tried(function () use ($entry, $data): string {
+            $this->money->undo($entry, $data['reason'], Auth::id());
+
+            return 'TZS '.number_format((float) $entry->amount).' was taken back.';
+        });
+    }
+
+    public function undoMove(Request $request, VicobaTransfer $transfer): RedirectResponse
+    {
+        $this->vicoba($transfer->group);
+        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:160']]);
+
+        return $this->tried(function () use ($transfer, $data): string {
+            $this->money->undoMove($transfer, $data['reason'], Auth::id());
+
+            return 'The move of TZS '.number_format((float) $transfer->amount).' was taken back.';
+        });
+    }
+
+    public function undoGift(Request $request, VicobaShareMove $move): RedirectResponse
+    {
+        $this->vicoba($move->group);
+        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:160']]);
+
+        return $this->tried(function () use ($move, $data): string {
+            $this->money->undoGift($move, $data['reason'], Auth::id());
+
+            return 'The shares went back to '.$move->member->name.'.';
         });
     }
 
@@ -251,10 +357,10 @@ class VicobaMoneyController extends Controller
     public function payFine(Request $request, VicobaFine $fine): RedirectResponse
     {
         $this->vicoba($fine->group);
-        $data = $request->validate(['amount' => self::AMOUNT, 'day' => $this->dayRule()]);
+        $data = $request->validate(['amount' => self::AMOUNT, 'day' => $this->dayRule(), ...$this->placeRules()]);
 
         return $this->tried(function () use ($fine, $data): string {
-            $this->money->payFine($fine, round((float) $data['amount'], 2), CarbonImmutable::parse($data['day']), Auth::id());
+            $this->money->payFine($fine, round((float) $data['amount'], 2), CarbonImmutable::parse($data['day']), Auth::id(), $data['place'] ?? 'box', $data['reference'] ?? null);
 
             return 'Fine of TZS '.number_format((float) $data['amount']).' received.';
         });
@@ -274,11 +380,11 @@ class VicobaMoneyController extends Controller
 
     public function help(Request $request): RedirectResponse
     {
-        $data = $request->validate(['member_id' => $this->memberRule(), 'amount' => self::AMOUNT, 'reason' => ['required', Rule::in(VicobaMoney::HELP)], 'note' => ['nullable', 'string', 'max:200'], 'day' => $this->dayRule()]);
+        $data = $request->validate(['member_id' => $this->memberRule(), 'amount' => self::AMOUNT, 'reason' => ['required', Rule::in(VicobaMoney::HELP)], 'note' => ['nullable', 'string', 'max:200'], 'day' => $this->dayRule(), ...$this->placeRules()]);
         $member = $this->member((int) $data['member_id']);
 
         return $this->tried(function () use ($member, $data): string {
-            $this->money->help($member->group, $member, round((float) $data['amount'], 2), $data['reason'], $data['note'] ?? null, CarbonImmutable::parse($data['day']), Auth::id());
+            $this->money->help($member->group, $member, round((float) $data['amount'], 2), $data['reason'], $data['note'] ?? null, CarbonImmutable::parse($data['day']), Auth::id(), $data['place'] ?? 'box', $data['reference'] ?? null);
 
             return $member->name.' was helped with TZS '.number_format((float) $data['amount']).'.';
         });
@@ -287,7 +393,7 @@ class VicobaMoneyController extends Controller
     public function move(Request $request): RedirectResponse
     {
         $places = array_keys(VicobaTransfer::PLACES);
-        $data = $request->validate(['group_id' => $this->groupRule(), 'from_place' => ['required', Rule::in($places)], 'to_place' => ['required', Rule::in($places), 'different:from_place'], 'amount' => self::AMOUNT, 'day' => $this->dayRule(), 'reference' => ['nullable', 'string', 'max:80'], 'note' => ['nullable', 'string', 'max:200']]);
+        $data = $request->validate(['group_id' => $this->groupRule(), 'from_place' => ['required', Rule::in($places)], 'to_place' => ['required', Rule::in(VicobaTransfer::OWN), 'different:from_place'], 'amount' => self::AMOUNT, 'day' => $this->dayRule(), 'reference' => ['nullable', 'string', 'max:80'], 'note' => ['nullable', 'string', 'max:200']]);
         $group = $this->vicoba(Group::findOrFail($data['group_id']));
 
         return $this->tried(function () use ($group, $data): string {
@@ -300,11 +406,12 @@ class VicobaMoneyController extends Controller
     public function other(Request $request): RedirectResponse
     {
         $data = $request->validate(['group_id' => $this->groupRule(), 'direction' => ['required', Rule::in(['in', 'out'])], 'fund' => ['required', Rule::in(['loan_fund', 'social_fund'])],
-            'category' => ['required', Rule::in($request->input('direction') === 'out' ? VicobaMoney::MONEY_OUT : VicobaMoney::MONEY_IN)], 'amount' => self::AMOUNT, 'note' => ['required', 'string', 'max:200'], 'day' => $this->dayRule()]);
+            'category' => ['required', Rule::in($request->input('direction') === 'out' ? VicobaMoney::MONEY_OUT : VicobaMoney::MONEY_IN)], 'amount' => self::AMOUNT, 'note' => ['required', 'string', 'max:200'], 'day' => $this->dayRule(), ...$this->placeRules(), 'collateral' => ['nullable', 'numeric', 'min:0', 'max:100000000000']]);
+        abort_if($data['direction'] === 'out' && ! $request->user()->can('vicoba.decide'), 403);
         $group = $this->vicoba(Group::findOrFail($data['group_id']));
 
         return $this->tried(function () use ($group, $data): string {
-            $this->money->other($group, $data['fund'], $data['direction'], round((float) $data['amount'], 2), $data['category'], $data['note'], CarbonImmutable::parse($data['day']), Auth::id());
+            $this->money->other($group, $data['fund'], $data['direction'], round((float) $data['amount'], 2), $data['category'], $data['note'], CarbonImmutable::parse($data['day']), Auth::id(), $data['place'] ?? 'box', $data['reference'] ?? null, isset($data['collateral']) ? (float) $data['collateral'] : null);
 
             return 'TZS '.number_format((float) $data['amount']).($data['direction'] === 'in' ? ' received.' : ' paid out.');
         });
@@ -350,6 +457,19 @@ class VicobaMoneyController extends Controller
         }
 
         return ($show ? redirect()->route('vicoba.loans', array_filter(['show' => $show, 'group' => request('group')])) : back())->with('success', $message);
+    }
+
+    /** Whether anybody but the one at work may decide about the loans of this group. */
+    private function someoneElseDecides(Group $group): bool
+    {
+        return User::where('institution_id', $group->institution_id)->where('is_active', true)->whereKeyNot(Auth::id())->with('roles')->get()
+            ->contains(fn (User $user) => Gate::forUser($user)->allows('vicoba.decide'));
+    }
+
+    /** @return array<string, list<mixed>> Where the money was put or taken from, and the number on the slip or the message. */
+    private function placeRules(): array
+    {
+        return ['place' => ['nullable', Rule::in(VicobaTransfer::OWN)], 'reference' => ['nullable', 'string', 'max:80']];
     }
 
     private function vicoba(?Group $group): Group

@@ -9,7 +9,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 
-/** A file kept with a loan, a client, a guarantor, an item of collateral, an employee, or an insured, a policy or a claim. It is stored privately and served by DocumentController. */
+/** A file kept with a loan, a client, a guarantor, an item of collateral, an employee, a file of the office, or an insured, a policy or a claim. It is stored privately and served by DocumentController. */
 class Document extends Model
 {
     public const AGREEMENT = 'Signed agreement';
@@ -44,7 +44,13 @@ class Document extends Model
 
     public const FILES = 'pdf,jpg,jpeg,png,webp,doc,docx';
 
+    /** The office keeps workbooks too. */
+    public const OFFICE_FILES = self::FILES.',xls,xlsx,ppt,pptx,txt';
+
     private const MAX_KB = 5120;
+
+    /** A scanned contract has many pages. */
+    private const OFFICE_MAX_KB = 20480;
 
     protected $fillable = ['institution_id', 'type', 'name', 'path', 'size', 'created_by', 'verdict', 'refusal_reason', 'expires_on', 'checked_by', 'checked_at'];
 
@@ -58,9 +64,9 @@ class Document extends Model
     }
 
     /** The largest file accepted, never more than what PHP itself lets through. */
-    public static function maxKilobytes(): int
+    public static function maxKilobytes(bool $isOffice = false): int
     {
-        return (int) min(self::MAX_KB, UploadedFile::getMaxFilesize() / 1024);
+        return (int) min($isOffice ? self::OFFICE_MAX_KB : self::MAX_KB, UploadedFile::getMaxFilesize() / 1024);
     }
 
     /** The largest request PHP reads; all files of a form have to fit in it together. */
@@ -72,12 +78,12 @@ class Document extends Model
     }
 
     /** @return list<string> */
-    public static function fileRules(): array
+    public static function fileRules(bool $isOffice = false): array
     {
-        return ['file', 'mimes:'.self::FILES, 'max:'.self::maxKilobytes()];
+        return ['file', 'mimes:'.($isOffice ? self::OFFICE_FILES : self::FILES), 'max:'.self::maxKilobytes($isOffice)];
     }
 
-    public static function attach(Loan|Client|SavingsAccount|Guarantor|Collateral|PayrollEmployee|Insurance\Customer|Insurance\Policy|Insurance\Claim|Expense|SupplierBill|Vendor|StaffClaim|JobApplicant $to, UploadedFile $file, string $type): self
+    public static function attach(Loan|Client|SavingsAccount|Guarantor|Collateral|PayrollEmployee|Insurance\Customer|Insurance\Policy|Insurance\Claim|Expense|SupplierBill|Vendor|StaffClaim|JobApplicant|OfficeFile|OfficePaper|OnlineMeeting $to, UploadedFile $file, string $type): self
     {
         return $to->documents()->create([
             'institution_id' => $to->institution_id,

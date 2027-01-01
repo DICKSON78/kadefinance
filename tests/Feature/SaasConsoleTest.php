@@ -2,9 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Models\ClickpesaTransaction;
+use App\Models\BillingInvoice;
 use App\Models\Institution;
-use App\Models\InstitutionSetting;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -44,19 +43,12 @@ class SaasConsoleTest extends TestCase
         $this->actingAs($this->superAdmin());
         $institution = $this->institution();
 
-        ClickpesaTransaction::create([
-            'institution_id' => $institution->id,
-            'order_reference' => 'SAASC000001',
-            'amount' => 1200000,
-            'currency' => 'TZS',
-            'status' => 'Success',
-            'paid_at' => now(),
-        ]);
+        BillingInvoice::create(['institution_id' => $institution->id, 'invoice_no' => 'FD-000001', 'billing_period' => '2027-01', 'amount' => 50000, 'status' => 'Pending', 'issued_at' => today(), 'due_date' => today()->addDays(7)]);
 
         $this->get(route('saas.dashboard'))->assertOk();
         $this->get(route('saas.institutions'))->assertOk()->assertSee('Tenant MFI');
-        $this->get(route('saas.payments'))->assertOk()->assertSee('SAASC000001');
-        $this->get(route('saas.institution.show', $institution))->assertOk()->assertSee('Tenant MFI');
+        $this->get(route('saas.payments'))->assertOk()->assertSee('FD-000001');
+        $this->get(route('saas.institutions.show', $institution))->assertOk()->assertSee('Tenant MFI');
     }
 
     public function test_non_super_admin_is_forbidden_from_saas_console(): void
@@ -66,25 +58,5 @@ class SaasConsoleTest extends TestCase
         $this->get(route('saas.dashboard'))->assertForbidden();
         $this->get(route('saas.institutions'))->assertForbidden();
         $this->get(route('saas.payments'))->assertForbidden();
-    }
-
-    public function test_gateway_settings_saved_per_institution(): void
-    {
-        $admin = $this->superAdmin();
-        $this->actingAs($admin);
-        $institution = $this->institution();
-
-        $response = $this->post(route('saas.institution.gateway', $institution), [
-            'clickpesa_enabled' => '1',
-            'clickpesa_client_id' => 'tenant-client-id',
-            'clickpesa_api_key' => 'tenant-api-key',
-            'clickpesa_webhook_secret' => 'tenant-secret',
-        ]);
-
-        $response->assertSessionHasNoErrors();
-        $this->assertSame('1', InstitutionSetting::getValue($institution->id, 'clickpesa_enabled'));
-        $this->assertSame('tenant-client-id', InstitutionSetting::getValue($institution->id, 'clickpesa_client_id'));
-        $this->assertSame('tenant-api-key', InstitutionSetting::getValue($institution->id, 'clickpesa_api_key'));
-        $this->assertSame('tenant-secret', InstitutionSetting::getValue($institution->id, 'clickpesa_webhook_secret'));
     }
 }

@@ -1,5 +1,11 @@
 <IfModule mod_mime.c>
     AddType application/manifest+json .webmanifest
+    AddType application/wasm .wasm
+</IfModule>
+
+# The grammar checker and the word list are large; packed they are less than half.
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE application/wasm text/plain
 </IfModule>
 
 # The browser must see a new version of the installed app's worker at once.

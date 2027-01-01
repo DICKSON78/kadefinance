@@ -1,171 +1,75 @@
 @extends('layouts.app')
-
-@section('title', $institution->name)
-
+@section('title', $institution->name.' - FedhaDesk')
 @section('content')
-<div class="space-y-6">
-    <x-page-head icon="ph-bank" icon-tone="gold" :title="$institution->name" :subtitle="$institution->code . ' · ' . ($institution->email ?? 'no email')" :back="true" back-url="{{ route('saas.institutions') }}"/>
-    <x-hero :title="$institution->name" icon="ph-bank" over="Institution" :status="$institution->is_active ? 'Active' : 'Inactive'" :tone="$institution->is_active ? 'green' : 'gray'" :facts="[['ph-hash', $institution->code], ['ph-phone', $institution->phone], ['ph-envelope-simple', $institution->email]]" />
+@php
+    $names = ['users_limit' => ['ph-user-gear', 'Users'], 'branches_limit' => ['ph-buildings', 'Branches'], 'clients_limit' => ['ph-users-three', 'Clients']];
+    $mailOn = filled($mail['smtp_host'] ?? null);
+    $now = fn (string $key, string $usual = '') => old($key, $mail[$key] ?? $usual);
+@endphp
+<a href="{{ route('saas.institutions') }}" class="inline-flex items-center gap-2 text-sm font-semibold text-[#4E5186] hover:underline mb-3"><i class="ph ph-arrow-left"></i> Institutions</a>
+<x-hero :title="$institution->name" icon="ph-bank" :over="\App\Models\InstitutionType::ABOUT[$institution->mfi_tier][0] ?? 'Institution'" :status="$institution->is_active ? 'On' : 'Switched off'" :tone="$institution->is_active ? 'green' : 'gray'" :facts="[['ph-hash', $institution->code], ['ph-phone', $institution->phone], ['ph-envelope-simple', $institution->email], ['ph-calendar-blank', 'Joined '.$institution->created_at?->format('d M Y')]]">
+    <button type="button" class="kade-btn kade-btn-outline" onclick="openModal('editInstitution')"><i class="ph ph-pencil-simple"></i> Edit</button>
+    <form method="POST" action="{{ route('saas.institutions.toggle', $institution) }}" data-confirm="{{ $institution->is_active ? 'Switch off '.$institution->name.'? Its people can no longer sign in. Nothing is deleted.' : 'Switch on '.$institution->name.'? Its people can sign in again.' }}">@csrf<button type="submit" class="kade-btn kade-btn-outline"><i class="ph {{ $institution->is_active ? 'ph-prohibit' : 'ph-power' }}"></i> {{ $institution->is_active ? 'Switch off' : 'Switch on' }}</button></form>
+    <x-record-actions kind="institution" :record="$institution" :edit="false" labels />
+</x-hero>
 
-    <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <x-stat-card icon="ph-users-three" tone="blue" label="Clients" :value="number_format($institution->client_count)" hint2="Registered by them" />
-        <x-stat-card icon="ph-money-wavy" tone="brand" label="Loans" :value="number_format($institution->loan_count)" hint2="Since the start" />
-        <x-stat-card icon="ph-chart-pie-slice" tone="red" label="Outstanding" :value="'TZS ' . number_format($institution->outstanding)" hint2="Owed by their borrowers" />
-        <x-stat-card icon="ph-user-gear" tone="purple" label="Users" :value="number_format($institution->user_count)" hint2="Who can sign in" />
-        <x-stat-card icon="ph-check-circle" tone="green" label="Status" :value="$institution->is_active ? 'Active' : 'Inactive'" hint2="Of this institution" />
+@if($asked)<div class="notice notice-info"><span class="flex-1"><strong>{{ $asked['by'] }} asks to connect {{ $asked['address'] }}</strong>{{ $asked['provider'] ? ', kept by '.$asked['provider'] : '' }}. Phone {{ $asked['phone'] }}.</span><button type="button" class="kade-btn kade-btn-primary kade-btn-sm" onclick="openModal('mailServer')"><i class="ph ph-plugs-connected"></i> Connect it</button></div>@endif
+
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+    @foreach($names as $limit => [$icon, $name])@php [$many, $most] = $usage[$limit]; $free = $most >= PHP_INT_MAX; @endphp<x-stat-card :icon="$icon" :label="$name" :value="number_format($many)" :hint2="$free ? 'No limit in the plan' : 'Of '.number_format($most).' in the plan'" />@endforeach
+    <x-stat-card icon="ph-paper-plane-tilt" label="Messages, 30 days" :value="number_format($sent)" :hint2="number_format($failed).' did not go out'" />
+</div>
+
+<div class="grid lg:grid-cols-[minmax(0,1fr)_20rem] gap-4 items-start">
+    <div class="space-y-4 min-w-0">
+        <section class="card"><div class="card-header"><h2 class="font-semibold">Invoices</h2></div><div class="overflow-x-auto">@include('saas._invoices', ['withInstitution' => false])</div></section>
+        <section class="card p-5"><h2 class="font-semibold">Apps</h2><p class="text-sm text-gray-600 mb-4">What the plan gives, and what is switched on. Inside the institution the director decides who sees them.</p>
+            <ul class="grid sm:grid-cols-2 gap-x-6">@foreach($apps as $key => $app)<li class="flex items-center gap-3 py-2.5 border-t border-[#EDF0F9]"><span class="app-mark app-mark-sm" style="--c:{{ $app['color'] }}"><i class="ph-fill {{ $app['icon'] }}"></i></span><span class="flex-1 min-w-0 text-sm font-medium">{{ $app['name'] }}</span>
+                @if($app['core'])<span class="text-xs text-gray-600">Always on</span>@elseif(! $app['inPlan'])<span class="text-xs text-gray-600">Not in the plan</span>
+                @else<form method="POST" action="{{ route('saas.apps.toggle') }}">@csrf<input type="hidden" name="institution_id" value="{{ $institution->id }}"><input type="hidden" name="app_key" value="{{ $key }}"><input type="hidden" name="installed" value="{{ $app['installed'] ? 0 : 1 }}"><label class="toggle"><input type="checkbox" @checked($app['installed']) onchange="this.form.submit()" aria-label="{{ $app['name'] }}"><i></i></label></form>@endif</li>@endforeach</ul></section>
     </div>
-
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div class="space-y-6">
-            @if($asked = json_decode((string) ($gateway['mail_asked'] ?? ''), true))
-                <div class="notice notice-info !mb-0"><span class="flex-1"><strong>{{ $asked['by'] }} asks to connect {{ $asked['address'] }}</strong>{{ $asked['provider'] ? ', kept by '.$asked['provider'] : '' }}. Phone {{ $asked['phone'] }}.</span>
-                    <form method="POST" action="{{ route('saas.context.set') }}">@csrf<input type="hidden" name="institution_id" value="{{ $institution->id }}"><input type="hidden" name="to" value="mail"><button type="submit" class="kade-btn kade-btn-primary kade-btn-sm"><i class="ph ph-plugs-connected"></i> Connect it</button></form></div>
-            @endif
-            <x-data-card title="Subscription" :subtitle="'Current plan and payment history'">
-                @if($subscription)
-                    <div class="p-4 space-y-2 text-sm">
-                        <div class="flex justify-between"><span class="text-gray-500">Plan</span><span class="font-semibold">{{ $subscription->plan?->name ?? '-' }} ({{ $subscription->plan?->code ?? '-' }})</span></div>
-                        <div class="flex justify-between"><span class="text-gray-500">Status</span>
-                            <span class="badge {{ $subscription->status === 'Active' ? 'bg-green-100 text-green-800' : ($subscription->status === 'Trial' ? 'bg-blue-100 text-blue-800' : 'bg-red-100 text-red-800') }}">{{ $subscription->status }}</span>
-                        </div>
-                        <div class="flex justify-between"><span class="text-gray-500">Started</span><span>{{ $subscription->start_date?->format('d M Y') }}</span></div>
-                        <div class="flex justify-between"><span class="text-gray-500">Trial ends</span><span>{{ $subscription->trial_ends_at?->format('d M Y') ?? '-' }}</span></div>
-                        <div class="flex justify-between"><span class="text-gray-500">Price / mo</span><span>TZS {{ number_format($subscription->price_per_month) }}</span></div>
-                    </div>
-                @else
-                    <x-empty icon="ph-receipt" title="No subscription" subtitle="This institution has no subscription record." />
-                @endif
-                @if($subscriptions->count())
-                    <div class="border-t border-gray-200">
-                        <table class="kade-table">
-                            <thead>
-                                <tr><th>Plan</th><th>Status</th><th>Started</th><th>Price</th></tr>
-                            </thead>
-                            <tbody>
-                                @foreach($subscriptions as $s)
-                                    <tr>
-                                        <td>{{ $s->plan?->name ?? '-' }}</td>
-                                        <td><span class="badge badge-blue">{{ $s->status }}</span></td>
-                                        <td>{{ $s->start_date?->format('d M Y') }}</td>
-                                        <td>TZS {{ number_format($s->price_per_month) }}</td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-                @endif
-            </x-data-card>
-
-            <x-data-card title="Billing invoices" :count="$invoices->count()">
-                @if($invoices->count())
-                    <table class="kade-table">
-                        <thead>
-                            <tr><th>Invoice</th><th>Period</th><th>Amount</th><th>Status</th></tr>
-                        </thead>
-                        <tbody>
-                            @foreach($invoices as $invoice)
-                                <tr>
-                                    <td class="font-medium">{{ $invoice->invoice_no }}</td>
-                                    <td>{{ $invoice->billing_period }}</td>
-                                    <td>TZS {{ number_format($invoice->amount) }}</td>
-                                    <td><span class="badge {{ $invoice->status === 'Paid' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800' }}">{{ $invoice->status }}</span></td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                @else
-                    <x-empty icon="ph-invoice" title="No invoices" subtitle="No billing invoices have been generated." />
-                @endif
-            </x-data-card>
-
-            <x-data-card title="Installed apps" :count="$apps->count()">
-                @if($apps->count())
-                    <div class="p-4 flex flex-wrap gap-2">
-                        @foreach($apps as $app)
-                            <span class="badge bg-[#4E5186] text-white">{{ strtoupper($app->app_key) }} @if($app->installed !== false)<i class="ph ph-check ml-1"></i>@endif</span>
-                        @endforeach
-                    </div>
-                @else
-                    <p class="p-4 text-sm text-gray-500">No custom app registrations.</p>
-                @endif
-            </x-data-card>
-
-            <x-data-card title="Recent notifications" :count="$notifications->count()">
-                @if($notifications->count())
-                    <table class="kade-table">
-                        <thead>
-                            <tr><th>Channel</th><th>Recipient</th><th>Subject</th><th>Status</th><th>Sent</th></tr>
-                        </thead>
-                        <tbody>
-                            @foreach($notifications as $notification)
-                                <tr>
-                                    <td><span class="badge badge-blue">{{ $notification->channel }}</span></td>
-                                    <td>{{ $notification->recipient }}</td>
-                                    <td class="max-w-xs truncate">{{ $notification->subject }}</td>
-                                    <td><span class="badge {{ $notification->status === 'Sent' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800' }}">{{ $notification->status }}</span></td>
-                                    <td>{{ optional($notification->sent_at)->format('d M Y H:i') }}</td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                @else
-                    <x-empty icon="ph-bell" title="No notifications" subtitle="Nothing sent to this institution yet." />
-                @endif
-            </x-data-card>
-        </div>
-
-        <div class="space-y-6">
-            <x-data-card title="Mobile payments (Clickpesa)" subtitle="USSD-PUSH collections across this institution" :count="$payments->count()">
-                @if($payments->count())
-                    <table class="kade-table">
-                        <thead>
-                            <tr><th>Ref</th><th>Loan</th><th>Amount</th><th>Status</th><th>Paid</th></tr>
-                        </thead>
-                        <tbody>
-                            @foreach($payments as $payment)
-                                <tr>
-                                    <td class="font-mono text-xs">{{ $payment->order_reference }}</td>
-                                    <td>{{ $payment->loan_no ?? $payment->invoice_no ?? '-' }}</td>
-                                    <td>TZS {{ number_format($payment->amount) }}</td>
-                                    <td><span class="badge {{ match($payment->status) { 'Success' => 'bg-green-100 text-green-800', 'Failed' => 'bg-red-100 text-red-800', default => 'bg-blue-100 text-blue-800' } }}">{{ $payment->status }}</span></td>
-                                    <td>{{ optional($payment->paid_at)->format('d M Y H:i') }}</td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                @else
-                    <x-empty icon="ph-device-mobile" title="No mobile payments" subtitle="No Clickpesa transactions yet for this institution." />
-                @endif
-            </x-data-card>
-
-            <x-data-card title="Gateway settings" subtitle="The institution's own Clickpesa account, where its clients' repayments go" bodyClass="p-0">
-                <form action="{{ route('saas.institution.gateway', $institution) }}" method="POST" class="p-4 space-y-4">
-                    @csrf
-                    <div class="flex items-center justify-between">
-                        <label class="form-label mb-0">Enabled</label>
-                        <label class="inline-flex items-center gap-2 cursor-pointer">
-                            <input type="checkbox" name="clickpesa_enabled" value="1" class="form-checkbox" {{ ($gateway['clickpesa_enabled'] ?? '0') === '1' ? 'checked' : '' }}>
-                            <span class="text-sm text-gray-600">Accept mobile money repayments</span>
-                        </label>
-                    </div>
-                    <div>
-                        <label class="form-label">Client ID</label>
-                        <x-form.input type="text" name="clickpesa_client_id" value="{{ $gateway['clickpesa_client_id'] ?? '' }}" />
-                    </div>
-                    <div>
-                        <label class="form-label">API Key</label>
-                        <x-form.input type="password" name="clickpesa_api_key" autocomplete="new-password" placeholder="{{ filled($gateway['clickpesa_api_key'] ?? null) ? 'Saved, leave blank to keep' : '' }}" />
-                    </div>
-                    <div>
-                        <label class="form-label">Webhook Secret</label>
-                        <x-form.input type="password" name="clickpesa_webhook_secret" autocomplete="new-password" placeholder="{{ filled($gateway['clickpesa_webhook_secret'] ?? null) ? 'Saved, leave blank to keep' : 'Optional shared secret for webhook calls' }}" />
-                    </div>
-                    <div class="flex justify-end">
-                        <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-floppy-disk"></i> Save Gateway Settings</button>
-                    </div>
-                </form>
-            </x-data-card>
-        </div>
+    <div class="space-y-4">
+        <section class="card p-5"><h2 class="font-semibold mb-3">Plan</h2>@include('saas._plan')
+            @if($subscription)<p class="text-sm text-gray-600 mt-3">TZS {{ number_format($subscription->price_per_month) }} a month, since {{ $subscription->start_date?->format('d M Y') }}.</p>@endif</section>
+        <section class="card p-5"><h2 class="font-semibold mb-3">Whom to call</h2><ul class="space-y-3">@forelse($directors as $one)<li><x-person :of="$one" :sub="$one->email" />@if($one->phone)<a href="tel:{{ $one->phone }}" class="inline-flex items-center gap-1.5 text-sm font-medium text-[#4E5186] mt-1.5"><i class="ph ph-phone"></i> {{ $one->phone }}</a>@endif</li>@empty<li class="text-sm text-gray-600">No director can sign in.</li>@endforelse</ul></section>
+        <section class="card p-5"><h2 class="font-semibold mb-1">Mail server</h2><p class="text-sm text-gray-600 mb-3">{{ $mailOn ? 'Emails leave from '.(($mail['smtp_from_address'] ?? null) ?: ($mail['smtp_username'] ?? $mail['smtp_host'])).'.' : 'Not connected. They ask for it in their settings.' }}</p>
+            <div class="flex flex-wrap gap-2"><button type="button" class="kade-btn kade-btn-outline kade-btn-sm" onclick="openModal('mailServer')"><i class="ph ph-plugs-connected"></i> {{ $mailOn ? 'Change' : 'Connect' }}</button>@if($mailOn)<form method="POST" action="{{ route('saas.institutions.mail.check', $institution) }}">@csrf<button type="submit" class="kade-btn kade-btn-outline kade-btn-sm">Check it</button></form>@endif</div></section>
+        <section class="card p-5 flex gap-3 !bg-[#EEF0FA]"><i class="ph-fill ph-lock-simple text-xl text-[#5F6299]"></i><p class="text-sm text-gray-700">Clients, loans, savings, papers and staff files of {{ $institution->name }} are not open to the platform. Only how much of the plan is used is counted.</p></section>
     </div>
 </div>
+@include('saas._paid')
+
+<x-modal id="editInstitution" icon="ph-pencil-simple" title="Edit institution" :subtitle="$institution->name" size="lg">
+    <form method="POST" action="{{ route('saas.institutions.store') }}" class="space-y-5">@csrf<input type="hidden" name="id" value="{{ $institution->id }}">
+        <div class="grid sm:grid-cols-2 gap-4">
+            <x-field label="Name" name="name" required :error="$errors->first('name')"><x-form.input name="name" id="name" :value="old('name', $institution->name)" required /></x-field>
+            <x-field label="Code" name="code" required :error="$errors->first('code')"><x-form.input name="code" id="code" :value="old('code', $institution->code)" required /></x-field>
+            <x-field label="Phone" name="phone" :error="$errors->first('phone')"><x-form.input type="tel" name="phone" id="phone" :value="old('phone', $institution->phone)" /></x-field>
+            <x-field label="Email" name="email" :error="$errors->first('email')"><x-form.input type="email" name="email" id="email" :value="old('email', $institution->email)" /></x-field>
+            <div class="sm:col-span-2"><x-field label="Address" name="address" :error="$errors->first('address')"><x-form.input name="address" id="address" :value="old('address', $institution->address)" /></x-field></div>
+            <x-location-fields :record="$institution" />
+        </div>
+        @include('insurer._buttons', ['modal' => 'editInstitution', 'label' => 'Save'])
+    </form>
+</x-modal>
+
+<x-modal id="mailServer" icon="ph-plugs-connected" title="Mail server" :subtitle="'Of '.$institution->name" size="lg">
+    <form method="POST" action="{{ route('saas.institutions.mail', $institution) }}" class="space-y-6">@csrf
+        <fieldset><legend class="font-semibold text-sm mb-3">Sending (SMTP)</legend><div class="grid sm:grid-cols-2 gap-4">
+            <x-field label="Server" name="smtp_host" required :error="$errors->first('smtp_host')"><x-form.input name="smtp_host" id="smtp_host" :value="$now('smtp_host')" placeholder="mail.office.co.tz" required /></x-field>
+            <x-field label="Port" name="smtp_port" hint="587, or 465" :error="$errors->first('smtp_port')"><x-form.input name="smtp_port" id="smtp_port" inputmode="numeric" :value="$now('smtp_port', '587')" /></x-field>
+            <x-field label="Username" name="smtp_username"><x-form.input name="smtp_username" id="smtp_username" autocomplete="off" :value="$now('smtp_username', $asked['address'] ?? '')" /></x-field>
+            <x-field label="Password" name="smtp_password"><x-form.input type="password" name="smtp_password" id="smtp_password" autocomplete="new-password" :placeholder="in_array('smtp_password', $kept, true) ? 'Saved, leave blank to keep' : ''" /></x-field>
+            <x-field label="Sent from (address)" name="smtp_from_address" hint="Empty uses the username" :error="$errors->first('smtp_from_address')"><x-form.input type="email" name="smtp_from_address" id="smtp_from_address" :value="$now('smtp_from_address')" /></x-field>
+            <x-field label="Sent from (name)" name="smtp_from_name"><x-form.input name="smtp_from_name" id="smtp_from_name" :value="$now('smtp_from_name')" /></x-field></div></fieldset>
+        <fieldset><legend class="font-semibold text-sm mb-3">Incoming (IMAP), for answers of their clients</legend><div class="grid sm:grid-cols-2 gap-4">
+            <x-field label="Server" name="imap_host" :error="$errors->first('imap_host')"><x-form.input name="imap_host" id="imap_host" :value="$now('imap_host')" /></x-field>
+            <div class="grid grid-cols-2 gap-4"><x-field label="Port" name="imap_port" :error="$errors->first('imap_port')"><x-form.input name="imap_port" id="imap_port" inputmode="numeric" :value="$now('imap_port', '993')" /></x-field>
+                <x-field label="Encryption" name="imap_security"><x-form.select name="imap_security" id="imap_security">@foreach(['ssl' => 'SSL/TLS', 'starttls' => 'STARTTLS'] as $value => $text)<option value="{{ $value }}" @selected($now('imap_security', 'ssl') === $value)>{{ $text }}</option>@endforeach</x-form.select></x-field></div>
+            <x-field label="Username" name="imap_username" hint="Empty uses the one for sending"><x-form.input name="imap_username" id="imap_username" autocomplete="off" :value="$now('imap_username')" /></x-field>
+            <x-field label="Password" name="imap_password" hint="Empty uses the one for sending"><x-form.input type="password" name="imap_password" id="imap_password" autocomplete="new-password" :placeholder="in_array('imap_password', $kept, true) ? 'Saved, leave blank to keep' : ''" /></x-field></div></fieldset>
+        @include('insurer._buttons', ['modal' => 'mailServer', 'label' => 'Save'])
+    </form>
+</x-modal>
+@if($errors->hasAny(['name', 'code', 'phone', 'email', 'address']))<script>document.addEventListener('DOMContentLoaded', () => openModal('editInstitution'));</script>@elseif($errors->hasAny(['smtp_host', 'smtp_port', 'smtp_from_address', 'imap_host', 'imap_port']))<script>document.addEventListener('DOMContentLoaded', () => openModal('mailServer'));</script>@endif
 @endsection

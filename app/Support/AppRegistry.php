@@ -4,9 +4,11 @@ namespace App\Support;
 
 use App\Models\Institution;
 use App\Models\User;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
  * Reads config/apps.php for everything that depends on it: which apps a user
@@ -33,7 +35,7 @@ class AppRegistry
 
     /**
      * Whether an app, or one of its screens, is for this kind of institution: `for` is
-     * 'insurers' or 'lenders'; without it, everyone gets it. The platform sees what lenders see.
+     * 'insurers' or 'lenders'; without it, everyone gets it.
      *
      * @param  array<string, mixed>  $item
      */
@@ -75,11 +77,14 @@ class AppRegistry
         $apps = [];
 
         foreach (self::all() as $key => $app) {
-            if ($app['platform'] ?? false ? ! $user->isSuperAdmin() : ($institution ? ! $institution->appInstalled($key) : ! self::suits($app, null))) {
+            if (($app['platform'] ?? false) !== $user->isSuperAdmin()) {
+                continue;
+            }
+            if (! ($app['platform'] ?? false) && ($institution ? ! $institution->appInstalled($key) : ! self::suits($app, null))) {
                 continue;
             }
 
-            $entries = self::entries($key, $user);
+            $entries = app(AppAccess::class)->isClosed($user, $key) ? [] : self::entries($key, $user);
             if ($entries !== []) {
                 $apps[$key] = $app + ['entries' => $entries, 'url' => route($entries[0]['route'])];
             }
@@ -107,6 +112,9 @@ class AppRegistry
      */
     public static function mayOpen(array $item, User $user): bool
     {
+        if (app(AppAccess::class)->isClosed($user, self::forRoute($item['route']))) {
+            return false;
+        }
         if (isset($item['can']) && ! Gate::forUser($user)->allows($item['can'])) {
             return false;
         }
@@ -125,6 +133,18 @@ class AppRegistry
         }
 
         return true;
+    }
+
+    /** Whether an address of this site is outside every app that is closed to this person. */
+    public static function reaches(string $url, User $user): bool
+    {
+        try {
+            $route = Route::getRoutes()->match(Request::create($url))->getName();
+        } catch (HttpExceptionInterface) {
+            return true;
+        }
+
+        return ! app(AppAccess::class)->isClosed($user, self::forRoute($route));
     }
 
     /** @return array<string, string> Plan features that unlock an app, with the app's name. */

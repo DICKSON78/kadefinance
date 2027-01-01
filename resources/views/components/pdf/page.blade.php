@@ -55,7 +55,7 @@ h3{font-size:8.4pt;font-weight:700;text-transform:uppercase;letter-spacing:.6pt;
 .pn:after{content:counter(page)}
 {{ $style ?? '' }}
 </style></head><body>
-<div class="foot">{{ implode(' · ', array_filter([$institution?->name, $institution?->phone, $foot ?? 'Printed '.now()->format('d M Y, H:i'), 'FedhaDesk'])) }} · {{ $lang === 'sw' ? 'Ukurasa' : 'Page' }} <span class="pn"></span></div>
+<div class="foot">{{ implode(' · ', array_filter([$institution?->name, $institution?->phone, $foot ?? ($lang === 'sw' ? 'Imechapishwa '.now()->format('d/m/Y, H:i') : 'Printed '.now()->format('d M Y, H:i')), 'FedhaDesk'])) }} · {{ $lang === 'sw' ? 'Ukurasa' : 'Page' }} <span class="pn"></span></div>
 <table class="top"><tr>
     <td class="brand"><x-pdf.brand :institution="$institution" :lines="$lines" /></td>
     <td class="tr ttl"><h1 class="{{ mb_strlen($title) > 18 ? 'long' : '' }}">{{ $title }}</h1>@if($number)<div class="no">{{ $number }}</div>@endif @if($badge)<span class="badge">{{ $badge }}</span>@endif

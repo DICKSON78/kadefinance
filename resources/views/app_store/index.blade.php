@@ -8,7 +8,8 @@
         @if($platformMode)
             <a href="{{ route('saas.apps') }}" class="kade-btn kade-btn-primary">Manage apps per institution</a>
         @else
-            <a href="{{ route('billing.index') }}" class="kade-btn kade-btn-outline">Compare plans</a>
+            @can('users.manage')<a href="{{ route('users.access', ['show' => 'install']) }}" class="kade-btn kade-btn-outline"><i class="ph ph-eye"></i> Who sees what</a>@endcan
+            @can('billing.manage')<a href="{{ route('billing.index') }}" class="kade-btn kade-btn-outline">Compare plans</a>@endcan
         @endif
     </x-slot:actions>
 </x-page-head>
@@ -35,7 +36,7 @@
                         <span class="text-sm text-gray-500">Set per institution</span>
                     @elseif(! $app['available'])
                         <span class="text-sm text-gray-500">Not in your plan</span>
-                        <a href="{{ route('billing.index') }}" class="kade-btn kade-btn-outline kade-btn-sm">Upgrade</a>
+                        @can('billing.manage')<a href="{{ route('billing.index') }}" class="kade-btn kade-btn-outline kade-btn-sm">Upgrade</a>@endcan
                     @else
                         <span class="badge {{ $app['installed'] ? 'badge-green' : 'badge-gray' }}">{{ $app['installed'] ? 'Installed' : 'Available' }}</span>
                         <form method="POST" action="{{ route('app.store.toggle', $app['key']) }}">

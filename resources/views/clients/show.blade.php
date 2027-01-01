@@ -249,6 +249,7 @@
         </x-section>
 
         <x-section icon="ph-users-three" title="Groups & Centers" subtitle="Memberships held by this client">
+            @if($groupDebts['owed'] > 0)<p class="notice {{ $groupDebts['late'] > 0 ? 'notice-danger' : 'notice-info' }} mb-3">Owes TZS {{ number_format($groupDebts['owed']) }} to {{ implode(', ', $groupDebts['groups']) }}{{ $groupDebts['late'] > 0 ? ', and is late with TZS '.number_format($groupDebts['late']) : '' }}.</p>@elseif($groupDebts['isHidden'])<p class="text-sm text-gray-600 mb-3">What is owed to the group is not shown, because the consent to share credit information is not signed.</p>@endif
             <p class="text-xs font-medium text-gray-400 mb-2">GROUPS</p>
             @forelse($client->groups as $group)
                 <a href="{{ route('clients.groups.show', $group) }}" class="block mb-2 p-3 rounded-lg border border-gray-200 hover:border-[#4E5186] transition-colors">

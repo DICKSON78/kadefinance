@@ -7,7 +7,7 @@
         @endunless
         <a href="{{ route('home') }}" class="header-brand">
             <img src="/images/mark.svg" alt="" width="34" height="34">
-            <span class="hidden sm:block">FedhaDesk<small>{{ $tenant?->isInsurer() ? 'Insurance' : 'Microfinance' }} ERP</small></span>
+            <span class="hidden sm:block">FedhaDesk<small>{{ auth()->user()?->isSuperAdmin() ? 'Platform' : ($tenant?->isInsurer() ? 'Insurance ERP' : 'Microfinance ERP') }}</small></span>
         </a>
     </div>
 
@@ -21,6 +21,9 @@
         <span><i class="ph ph-clock"></i><b x-text="part({ hour: '2-digit', minute: '2-digit' })">{{ now()->format('H:i') }}</b></span>
     </time>
 
+    @if(auth()->user()?->isSuperAdmin())
+    <form method="GET" action="{{ route('saas.institutions') }}" class="header-search max-sm:hidden" role="search"><input type="search" name="search" placeholder="Search institutions by name or code" aria-label="Search institutions"><button type="submit" aria-label="Search"><i class="ph ph-caret-right text-xs"></i></button></form>
+    @elseif(! $tenant || isset($apps[$tenant->isInsurer() ? 'insurer' : 'mfi']))
     <form method="GET" action="{{ $tenant?->isInsurer() ? route('ins.policies.index') : route('clients.index') }}" class="header-search max-sm:hidden" role="search">
         @if($tenant?->isInsurer())
             <input type="hidden" name="status" value="all">
@@ -30,45 +33,16 @@
         @endif
         <button type="submit" aria-label="Search"><i class="ph ph-caret-right text-xs"></i></button>
     </form>
+    @endif
 
     <div class="header-right">
         <a href="{{ route('home') }}" class="header-icon-btn header-icon-sky" title="All apps" aria-label="All apps"><i class="ph ph-squares-four"></i></a>
         <button type="button" class="header-icon-btn header-icon-install max-md:hidden!" data-install hidden title="Install FedhaDesk on this computer" aria-label="Install FedhaDesk on this computer"><i class="ph ph-download-simple"></i></button>
         @include('partials.alerts-bell')
         @can('settings.manage')
-            <a href="{{ route('settings.index') }}" class="header-icon-btn max-sm:hidden" title="Settings" aria-label="Settings"><i class="ph ph-gear-six"></i></a>
+            <a href="{{ route('settings.index') }}" class="header-icon-btn max-md:hidden" title="Settings" aria-label="Settings"><i class="ph ph-gear-six"></i></a>
         @endcan
-        @if($tenants->isNotEmpty())
-            <div class="hq-context" x-data="{ open: false }">
-                <button type="button" class="hq-context-label" @click="open = !open">
-                    <i class="ph ph-bank"></i>
-                    <span class="hq-context-tenant max-sm:hidden">{{ $tenant?->name ?? 'Platform-wide' }}</span>
-                    <i class="ph ph-caret-down text-[10px]"></i>
-                </button>
-                <div class="hq-context-dropdown" x-show="open" @click.outside="open = false" x-cloak>
-                    <div class="hq-context-dropdown-header">
-                        <h3>Work as a tenant</h3>
-                        <p class="text-xs text-gray-500">Pick an institution to open its apps.</p>
-                    </div>
-                    <form method="POST" action="{{ route('saas.context.set') }}" class="hq-context-form">
-                        @csrf
-                        <select name="institution_id" class="hq-context-select" required aria-label="Institution">
-                            <option value="" disabled @selected(! $tenant)>Choose an institution</option>
-                            @foreach($tenants as $option)
-                                <option value="{{ $option->id }}" @selected($tenant?->id === $option->id)>{{ $option->name }}</option>
-                            @endforeach
-                        </select>
-                        <button type="submit" class="kade-btn kade-btn-primary w-full mt-2">Open this tenant</button>
-                    </form>
-                    @if($tenant)
-                        <form method="POST" action="{{ route('saas.context.clear') }}" class="hq-context-form">
-                            @csrf
-                            <button type="submit" class="kade-btn kade-btn-outline w-full">Back to platform-wide</button>
-                        </form>
-                    @endif
-                </div>
-            </div>
-        @elseif($tenant)
+        @if($tenant)
             <span class="hidden xl:block text-sm mr-1" >{{ $tenant->name }}</span>
         @endif
 

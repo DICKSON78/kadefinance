@@ -42,7 +42,7 @@ class ProfileController extends Controller
     {
         $viewer = $request->user();
         // Colleagues see each other, and everybody sees the platform owners who help them.
-        abort_unless($viewer->isSuperAdmin() || $user->institution_id === null || $user->institution_id === $viewer->institution_id, 404);
+        abort_unless($user->institution_id === null || $user->institution_id === $viewer->institution_id, 404);
         abort_unless($user->photoUrl() && Storage::disk('local')->exists($user->photo), 404);
 
         return Storage::disk('local')->response($user->photo, null, ['Cache-Control' => 'private, max-age=86400', 'X-Content-Type-Options' => 'nosniff']);

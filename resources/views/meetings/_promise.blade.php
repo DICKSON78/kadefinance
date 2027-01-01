@@ -1,0 +1,3 @@
+<x-field label="What" name="what" required><x-form.input id="what" name="what" maxlength="255" :value="old('what')" required /></x-field>
+<div class="grid sm:grid-cols-2 gap-4"><x-field label="Who" name="promise_who" required><x-form.select id="promise_who" name="person" required>@foreach($meeting->people as $person)<option value="{{ $person->id }}" @selected(old('person') == $person->id)>{{ $person->name }}</option>@endforeach</x-form.select></x-field>
+<x-field label="By" name="promise_by"><x-form.input type="date" id="promise_by" name="due_on" min="{{ today()->toDateString() }}" :value="old('due_on')" /></x-field></div>

@@ -31,6 +31,7 @@ return [
         'group' => 'Insurance',
         'install' => 'core',
         'feature' => null,
+        'opens' => 'ins.view',
         'menu-order' => 1,
         'routes' => ['ins.*'],
         'menu' => [
@@ -60,6 +61,7 @@ return [
         'group' => 'Accounting',
         'install' => 'side',
         'feature' => 'accounting',
+        'opens' => 'accounting.manage',
         'menu-order' => 20,
         'routes' => ['accounting.*'],
         'menu' => [
@@ -109,6 +111,7 @@ return [
         'group' => 'VICOBA',
         'install' => 'side',
         'feature' => 'vicoba',
+        'opens' => 'vicoba.manage',
         'menu-order' => 40,
         'routes' => ['vicoba.*'],
         'menu' => [
@@ -127,12 +130,11 @@ return [
             ['route' => 'vicoba.share_outs',    'label' => 'Share-Out',            'icon' => 'ph-hand-heart', 'section' => 'Money'],
             ['route' => 'vicoba.papers',        'label' => 'Constitution & Papers', 'icon' => 'ph-scroll', 'section' => 'Papers'],
             ['route' => 'vicoba.quarter',       'label' => 'Quarterly Report',     'icon' => 'ph-chart-bar', 'section' => 'Papers'],
+            ['route' => 'vicoba.control',       'label' => 'Internal Control',     'icon' => 'ph-detective', 'section' => 'Papers'],
             ['route' => 'vicoba.council.index', 'label' => 'Council Loans',        'icon' => 'ph-bank', 'section' => 'Papers'],
             ['route' => 'vicoba.show',          'label' => 'Group Dashboard',      'icon' => 'ph-house', 'scope' => 'group'],
             ['route' => 'vicoba.meeting.create', 'label' => 'Meeting Ledger',       'icon' => 'ph-calendar-dots', 'scope' => 'group'],
             ['route' => 'vicoba.fund',          'label' => 'Fund Ledger',          'icon' => 'ph-scales', 'scope' => 'group'],
-            ['route' => 'vicoba.social.out',    'label' => 'Social Fund Payout',   'icon' => 'ph-first-aid-kit', 'action' => true],
-            ['route' => 'vicoba.fund.adjust',   'label' => 'Fund Adjustments',     'icon' => 'ph-pencil-simple', 'action' => true],
             ['route' => 'vicoba.shareout',      'label' => 'Share-Out / Cycle',    'icon' => 'ph-hand-heart', 'scope' => 'group'],
             ['route' => 'vicoba.reports',       'label' => 'Cycle Report & PDF',   'icon' => 'ph-chart-bar', 'scope' => 'group'],
             ['route' => 'vicoba.council.show',  'label' => 'Council Loan',         'icon' => 'ph-seal-check', 'scope' => 'group'],
@@ -176,6 +178,7 @@ return [
         'group' => 'Payroll',
         'install' => 'side',
         'feature' => 'payroll',
+        'opens' => 'payroll.manage',
         'menu-order' => 50,
         'routes' => ['payroll.*'],
         'menu' => [
@@ -195,6 +198,7 @@ return [
         'group' => 'Compliance',
         'install' => 'side',
         'feature' => 'compliance',
+        'opens' => 'compliance.manage',
         'menu-order' => 60,
         'routes' => ['compliance.*'],
         'menu' => [
@@ -223,6 +227,7 @@ return [
         'group' => 'Credit',
         'install' => 'side',
         'feature' => 'ai_credit_score',
+        'opens' => 'credit.manage',
         'menu-order' => 70,
         'routes' => ['credit.*'],
         'menu' => [
@@ -290,6 +295,7 @@ return [
         'group' => 'Savings',
         'install' => 'side',
         'feature' => 'savings',
+        'opens' => 'savings.view',
         'menu-order' => 10,
         'routes' => ['savings.*'],
         'menu' => [
@@ -316,6 +322,7 @@ return [
         'group' => 'Insurance',
         'install' => 'side',
         'feature' => null,
+        'opens' => 'insurance.view',
         'menu-order' => 15,
         'routes' => ['insurance.*'],
         'menu' => [
@@ -335,6 +342,7 @@ return [
         'group' => 'CRM',
         'install' => 'side',
         'feature' => null,
+        'opens' => 'crm.use',
         'menu-order' => 6,
         'routes' => ['crm.*', 'leads.*', 'letters.*', 'campaigns.*', 'surveys.*'],
         'menu' => [
@@ -347,6 +355,51 @@ return [
             ['route' => 'letters.index', 'label' => 'Letters', 'icon' => 'ph-envelope-open', 'section' => 'Messages'],
             ['route' => 'campaigns.mailings', 'label' => 'Mail', 'icon' => 'ph-envelope-simple', 'section' => 'Messages'],
             ['route' => 'surveys.index', 'label' => 'Surveys', 'icon' => 'ph-clipboard-text', 'section' => 'Messages'],
+        ],
+    ],
+
+    'meetings' => [
+        'name' => 'Online Meetings',
+        'short' => 'Meetings',
+        'icon' => 'ph-video-camera',
+        'color' => '#2f6f9f',
+        'tagline' => 'Video meetings of your own staff, with who came, minutes and who does what.',
+        'group' => 'Office',
+        'install' => 'side',
+        'feature' => null,
+        'opens' => 'meetings.use',
+        'menu-order' => 62,
+        'routes' => ['meet.*'],
+        'menu' => [
+            ['route' => 'meet.index', 'label' => 'Overview', 'icon' => 'ph-gauge'],
+            ['route' => 'meet.tasks', 'label' => 'Follow-ups', 'icon' => 'ph-check-square', 'section' => 'Work'],
+            ['route' => 'meet.records', 'label' => 'Meeting Records', 'icon' => 'ph-notebook', 'section' => 'Records'],
+        ],
+    ],
+
+    'files' => [
+        'name' => 'Office Files',
+        'short' => 'Files',
+        'icon' => 'ph-archive',
+        'color' => '#8a6a2f',
+        'tagline' => 'Write letters and requests, have them signed stage by stage, and keep every paper of the office in its cabinet.',
+        'group' => 'Office',
+        'install' => 'side',
+        'feature' => null,
+        'opens' => 'files.use',
+        'menu-order' => 63,
+        'routes' => ['files.*'],
+        'menu' => [
+            ['route' => 'files.index', 'label' => 'Overview', 'icon' => 'ph-gauge'],
+            ['route' => 'files.written', 'label' => 'Write', 'icon' => 'ph-file-text', 'section' => 'Writing'],
+            ['route' => 'files.requests', 'label' => 'Requests', 'icon' => 'ph-hand-arrow-up', 'section' => 'Writing'],
+            ['route' => 'files.all', 'label' => 'All Files', 'icon' => 'ph-files', 'section' => 'Cabinets'],
+            ['route' => 'files.contracts', 'label' => 'Contracts', 'icon' => 'ph-handshake', 'section' => 'Cabinets'],
+            ['route' => 'files.letters', 'label' => 'Letters', 'icon' => 'ph-envelope-simple-open', 'section' => 'Cabinets'],
+            ['route' => 'files.elsewhere', 'label' => 'In Other Apps', 'icon' => 'ph-squares-four', 'section' => 'Cabinets'],
+            ['route' => 'files.departments', 'label' => 'Departments', 'icon' => 'ph-tree-structure', 'section' => 'Care'],
+            ['route' => 'files.out', 'label' => 'Papers Taken Out', 'icon' => 'ph-hand-arrow-up', 'section' => 'Care'],
+            ['route' => 'files.bin', 'label' => 'Bin', 'icon' => 'ph-trash', 'section' => 'Care'],
         ],
     ],
 
@@ -388,6 +441,7 @@ return [
         'group' => 'Admin',
         'install' => 'core',
         'feature' => null,
+        'opens' => 'audit.view',
         'menu-order' => 85,
         'routes' => ['audit.*', 'admin.audit', 'admin.audit.*', 'admin.logs'],
         'menu' => [
@@ -415,9 +469,9 @@ return [
             ['route' => 'admin.overview', 'label' => 'Overview', 'icon' => 'ph-gauge'],
             ['route' => 'users.index',          'label' => 'Users',            'icon' => 'ph-user-gear', 'section' => 'People'],
             ['route' => 'users.roles', 'label' => 'Roles', 'icon' => 'ph-key', 'can' => 'users.manage', 'section' => 'People'],
+            ['route' => 'users.access', 'label' => 'Who Sees What', 'icon' => 'ph-eye', 'can' => 'users.manage', 'section' => 'People'],
             ['route' => 'approvals.index', 'label' => 'Approvals', 'icon' => 'ph-check-square-offset', 'can' => 'approvals.decide', 'section' => 'People'],
             ['route' => 'admin.branches',       'label' => 'Branches',         'icon' => 'ph-buildings', 'section' => 'Institution'],
-            ['route' => 'admin.institutions',   'label' => 'Institutions',     'icon' => 'ph-bank', 'section' => 'Institution'],
             ['route' => 'billing.index',        'label' => 'Plan & Billing',   'icon' => 'ph-receipt', 'section' => 'Institution'],
             ['route' => 'app.store.index',      'label' => 'App Store',        'icon' => 'ph-storefront', 'section' => 'Institution'],
             ['route' => 'settings.index',       'label' => 'Settings',         'icon' => 'ph-wrench', 'section' => 'Setup'],
@@ -429,8 +483,8 @@ return [
 
     // The platform owner's own app. It never appears in a tenant's App Store.
     'saas' => [
-        'name' => 'SaaS Console',
-        'short' => 'SaaS',
+        'name' => 'Platform',
+        'short' => 'Platform',
         'icon' => 'ph-cloud',
         'color' => '#1b3a39',
         'tagline' => 'Institutions, plans, app catalogue and payments across the platform.',
@@ -442,11 +496,13 @@ return [
         'routes' => ['saas.*'],
         'menu' => [
             ['route' => 'saas.dashboard',    'label' => 'Overview',         'icon' => 'ph-cloud'],
-            ['route' => 'saas.institutions', 'label' => 'Tenants',         'icon' => 'ph-bank', 'section' => 'Customers'],
-            ['route' => 'saas.payments',     'label' => 'Payments',        'icon' => 'ph-credit-card', 'section' => 'Customers'],
+            ['route' => 'saas.institutions', 'label' => 'Institutions',         'icon' => 'ph-bank', 'section' => 'Customers'],
+            ['route' => 'saas.payments', 'label' => 'Invoices & Payments', 'icon' => 'ph-receipt', 'section' => 'Customers'],
             ['route' => 'saas.plans',        'label' => 'Plans & Pricing', 'icon' => 'ph-tag', 'section' => 'Setup'],
             ['route' => 'saas.apps',         'label' => 'App Catalogue',   'icon' => 'ph-storefront', 'section' => 'Setup'],
             ['route' => 'saas.lists',        'label' => 'Shared lists',    'icon' => 'ph-list-bullets', 'section' => 'Setup'],
+            ['route' => 'settings.index', 'label' => 'Settings', 'icon' => 'ph-gear-six', 'section' => 'Setup'],
+            ['route' => 'users.index', 'label' => 'Platform Team', 'icon' => 'ph-users-three', 'section' => 'People'],
         ],
     ],
 ];

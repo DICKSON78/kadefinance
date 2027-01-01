@@ -89,6 +89,9 @@ class GroupController extends Controller
 
     public function edit(Group $group)
     {
+        if ($group->is_vicoba) {
+            return $this->onItsOwnPage($group);
+        }
         $group->load('members');
 
         return view('clients.groups.edit', compact('group'));
@@ -96,6 +99,9 @@ class GroupController extends Controller
 
     public function update(Request $request, Group $group)
     {
+        if ($group->is_vicoba) {
+            return $this->onItsOwnPage($group);
+        }
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'code' => ['nullable', 'string', 'max:50', Tenant::unique('groups')->ignore($group)],
@@ -149,6 +155,9 @@ class GroupController extends Controller
 
     public function addMember(Request $request, Group $group)
     {
+        if ($group->is_vicoba) {
+            return $this->onItsOwnPage($group);
+        }
         $request->validate(['client_id' => ['required', Tenant::exists('clients')]]);
         $group->members()->syncWithoutDetaching([$request->client_id => ['institution_id' => $group->institution_id]]);
 
@@ -157,11 +166,20 @@ class GroupController extends Controller
 
     public function removeMember(Group $group, Client $client)
     {
+        if ($group->is_vicoba) {
+            return $this->onItsOwnPage($group);
+        }
         $member = $group->members()->findOrFail($client->id);
         $this->ensureMayLeave($member);
         $group->members()->detach($member->id);
 
         return back()->with('success', 'Client removed from group.');
+    }
+
+    /** A savings group has rules of its own about who is in it and what it is called, so it changes only there. */
+    private function onItsOwnPage(Group $group): RedirectResponse
+    {
+        return redirect()->route('clients.groups.show', $group)->withErrors(['general' => $group->name.' is a VICOBA group. Its members, its name and its branch are changed in the VICOBA app, under its own rules.']);
     }
 
     private function ensureMayLeave(Client $member): void

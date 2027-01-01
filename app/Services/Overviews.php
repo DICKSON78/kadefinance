@@ -22,6 +22,10 @@ use App\Models\Lead;
 use App\Models\Letter;
 use App\Models\Loan;
 use App\Models\LoanRepayment;
+use App\Models\OfficeFile;
+use App\Models\OfficePaper;
+use App\Models\OnlineMeeting;
+use App\Models\OnlineMeetingTask;
 use App\Models\PayrollEmployee;
 use App\Models\PayrollLeave;
 use App\Models\PayrollRun;
@@ -59,7 +63,7 @@ class Overviews
     {
         $figures = match ($app) {
             'mfi' => $this->lending(), 'savings' => $this->savings(), 'accounting' => $this->accounting(), 'insurance' => $this->loanInsurance(), 'vicoba' => $this->vicoba(), 'hr' => $this->staff(), 'payroll' => $this->payroll(),
-            'compliance' => $this->compliance(), 'credit' => $this->credit(), 'reports' => $this->reports(), 'outreach' => $this->crm(), 'admin' => $this->admin(), 'saas' => $this->platform(), 'insurer' => $this->insurer(), default => [],
+            'compliance' => $this->compliance(), 'credit' => $this->credit(), 'reports' => $this->reports(), 'outreach' => $this->crm(), 'admin' => $this->admin(), 'meetings' => $this->meetings(), 'files' => $this->files(), 'saas' => $this->platform(), 'insurer' => $this->insurer(), default => [],
         };
 
         return collect($figures)->filter(fn (array $figure) => AppRegistry::mayOpen(['route' => $figure[4]], $user))
@@ -232,6 +236,30 @@ class Overviews
             ['ph-user-focus', 'Open leads', number_format(Lead::whereNotIn('status', ['Applied', 'Lost'])->count()), 'Not decided yet', 'crm.board'],
             ['ph-check-square', 'Tasks', number_format(CrmTask::whereNull('done_at')->whereDate('due_on', '<=', today())->count()), 'Due today or late', 'crm.tasks'],
             ['ph-signature', 'Letters', number_format(Letter::where('status', Letter::WAITING)->visibleTo(Auth::user())->count()), 'Waiting for a signature', 'letters.index', ['folder' => 'waiting']],
+        ];
+    }
+
+    private function meetings(): array
+    {
+        $mine = fn () => OnlineMeeting::of(Auth::user());
+
+        return [
+            ['ph-video-camera', 'Running now', number_format($mine()->where('status', 'Live')->count()), 'You can join', 'meet.index'],
+            ['ph-calendar-dots', 'Coming', number_format($mine()->where('status', 'Planned')->where('starts_at', '>=', now())->count()), 'You are asked to', 'meet.index'],
+            ['ph-check-square', 'Follow-ups', number_format(OnlineMeetingTask::whereNull('done_at')->where('user_id', Auth::id())->count()), 'You promised', 'meet.tasks'],
+            ['ph-notebook', 'Records', number_format(OnlineMeeting::query()->readBy(Auth::user())->where('status', 'Ended')->count()), 'Meetings that were held', 'meet.records'],
+        ];
+    }
+
+    private function files(): array
+    {
+        $files = fn () => OfficeFile::query()->openTo(Auth::user());
+
+        return [
+            ['ph-files', 'Files', number_format($files()->count()), 'In the cabinets you open', 'files.all'],
+            ['ph-calendar-x', 'End soon', number_format($files()->ending()->count()), 'Contracts and licences', 'files.contracts', ['show' => 'soon']],
+            ['ph-envelope-simple-open', 'To answer', number_format($files()->unanswered()->count()), 'Letters received', 'files.letters'],
+            ['ph-signature', 'To sign', number_format(OfficePaper::query()->waitingFor(Auth::user())->count()), 'Papers and requests', 'files.requests', ['show' => 'sign']],
         ];
     }
 

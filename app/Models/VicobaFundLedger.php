@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class VicobaFundLedger extends Model
 {
@@ -14,13 +16,15 @@ class VicobaFundLedger extends Model
     protected $fillable = [
         'institution_id', 'group_id', 'meeting_id', 'member_id', 'client_id',
         'type', 'direction', 'amount', 'note',
-        'fund', 'category', 'happened_on', 'cycle_number',
+        'fund', 'category', 'happened_on', 'cycle_number', 'place', 'reference', 'collateral', 'own_part', 'loan_id', 'reversed_at', 'reversed_by', 'reversal_reason',
     ];
 
-    protected $casts = ['happened_on' => 'date', 'amount' => 'decimal:2'];
+    protected $casts = ['happened_on' => 'date', 'amount' => 'decimal:2', 'collateral' => 'decimal:2', 'reversed_at' => 'datetime'];
 
+    /** What was taken back does not count, but stays to be seen. */
     protected static function booted(): void
     {
+        static::addGlobalScope('not_reversed', fn (Builder $query) => $query->whereNull($query->qualifyColumn('reversed_at')));
         static::creating(function (self $entry): void {
             $entry->happened_on ??= $entry->meeting?->meeting_date ?? today();
             $entry->cycle_number ??= $entry->group?->cycle_number ?? 1;
@@ -36,6 +40,18 @@ class VicobaFundLedger extends Model
     public function meeting()
     {
         return $this->belongsTo(VicobaMeeting::class);
+    }
+
+    /** @return BelongsTo<User, $this> Who took the entry back. */
+    public function undoer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reversed_by');
+    }
+
+    /** @return BelongsTo<VicobaLoan, $this> */
+    public function loan(): BelongsTo
+    {
+        return $this->belongsTo(VicobaLoan::class, 'loan_id');
     }
 
     public function member()

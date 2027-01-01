@@ -215,7 +215,7 @@ class RegistrationTest extends TestCase
         $user->roles()->attach($role->id);
 
         $this->actingAs($user);
-        $this->get(route('app.store.index'))->assertOk();
+        $this->get(route('saas.dashboard'))->assertOk();
     }
 
     public function test_a_vicoba_finds_its_group_ready_after_registering(): void

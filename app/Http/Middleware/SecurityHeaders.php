@@ -32,6 +32,10 @@ class SecurityHeaders
         ] as $name => $value) {
             $response->headers->set($name, $value);
         }
+        // Sound and the screen of the computer are open in the room of an online meeting only.
+        if ($request->attributes->has('video')) {
+            $response->headers->set('Permissions-Policy', str_replace('microphone=()', 'microphone=(self), display-capture=(self)', (string) $response->headers->get('Permissions-Policy')));
+        }
         $response->headers->remove('X-Powered-By');
         if (! headers_sent()) {
             header_remove('X-Powered-By');

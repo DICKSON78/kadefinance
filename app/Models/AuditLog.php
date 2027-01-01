@@ -41,7 +41,7 @@ class AuditLog extends Model
         }
     }
 
-    public static function record(string $action, Model $entity, ?string $code, string $summary): void
+    public static function record(string $action, Model $entity, ?string $code, string $summary, ?array $old = null, ?array $new = null): void
     {
         self::create([
             'user_id' => self::$isBySystem ? null : Auth::id(),
@@ -51,8 +51,10 @@ class AuditLog extends Model
             'entity_id' => $entity->getKey(),
             'entity_code' => $code,
             'summary' => $summary,
+            'old_values' => $old,
+            'new_values' => $new,
             'ip_address' => request()->ip(),
-            'institution_id' => $entity->getAttribute('institution_id'),
+            'institution_id' => $entity instanceof Institution ? $entity->getKey() : $entity->getAttribute('institution_id'),
         ]);
     }
 

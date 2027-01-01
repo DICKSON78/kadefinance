@@ -6,12 +6,12 @@
 <x-page-head title="Add members" :subtitle="$group->name.' has '.$count.' active members'" :backUrl="route('vicoba.members', ['group' => $group->id])" />
 @if($count < \App\Support\VicobaRules::MEMBERS[0])<p class="notice notice-info mb-4">A group needs {{ \App\Support\VicobaRules::MEMBERS[0] }} to {{ \App\Support\VicobaRules::MEMBERS[1] }} members to be registered (GN 678 of 2019).@if($room !== null) Your plan has room for {{ number_format($room) }} more people.@endif</p>@endif
 
-<form method="POST" action="{{ route('vicoba.members.store', $group) }}" class="space-y-4" x-data="{ people: @js(array_values(old('people', array_fill(0, 5, ['first_name' => '', 'last_name' => '', 'gender' => '', 'phone' => '', 'id_number' => ''])))) }">
+<form method="POST" action="{{ route('vicoba.members.store', $group) }}" class="space-y-4" x-data="{ people: @js(array_values(old('people', array_fill(0, 5, ['first_name' => '', 'last_name' => '', 'gender' => '', 'phone' => '', 'id_number' => '', 'date_of_birth' => '', 'consent' => false])))) }">
     @csrf
     <section class="card">
-        <div class="card-header"><h2 class="font-semibold">New people</h2><button type="button" class="kade-btn kade-btn-outline kade-btn-sm" @click="Array.from({ length: 5 }).forEach(() => people.push({ first_name: '', last_name: '', gender: '', phone: '', id_number: '' }))"><i class="ph ph-plus"></i> Five more rows</button></div>
+        <div class="card-header"><h2 class="font-semibold">New people</h2><button type="button" class="kade-btn kade-btn-outline kade-btn-sm" @click="Array.from({ length: 5 }).forEach(() => people.push({ first_name: '', last_name: '', gender: '', phone: '', id_number: '', date_of_birth: '', consent: false }))"><i class="ph ph-plus"></i> Five more rows</button></div>
         <div class="overflow-x-auto"><table class="kade-table">
-            <thead><tr><th>First name</th><th>Last name</th><th>Gender</th><th>Phone</th><th>NIDA number</th></tr></thead>
+            <thead><tr><th>First name</th><th>Last name</th><th>Gender</th><th>Phone</th><th>NIDA number</th><th>Born</th><th class="!whitespace-normal min-w-32">Signed the consent</th></tr></thead>
             <tbody>
                 <template x-for="(person, at) in people" :key="at">
                     <tr>
@@ -20,10 +20,13 @@
                         <td class="min-w-32"><select class="kade-input" :name="`people[${at}][gender]`" x-model="person.gender" :required="person.first_name !== ''" :aria-label="`Gender, row ${at + 1}`"><option value=""></option><option value="Female">Female</option><option value="Male">Male</option></select></td>
                         <td class="min-w-40"><input class="kade-input" type="tel" :name="`people[${at}][phone]`" x-model="person.phone" maxlength="20" placeholder="0712 345 678" :required="person.first_name !== ''" :aria-label="`Phone, row ${at + 1}`"></td>
                         <td class="min-w-48"><input class="kade-input" :name="`people[${at}][id_number]`" x-model="person.id_number" maxlength="60" :aria-label="`NIDA number, row ${at + 1}`"></td>
+                        <td class="min-w-40"><input class="kade-input" type="date" :name="`people[${at}][date_of_birth]`" x-model="person.date_of_birth" max="{{ today()->subYears(\App\Support\VicobaRules::ADULT)->toDateString() }}" :aria-label="`Date of birth, row ${at + 1}`"></td>
+                        <td class="text-center"><input type="checkbox" value="1" :name="`people[${at}][consent]`" x-model="person.consent" :aria-label="`Signed the consent, row ${at + 1}`"></td>
                     </tr>
                 </template>
             </tbody>
         </table></div>
+        <p class="px-5 py-3 text-sm text-gray-600 border-t border-gray-100">Members are at least {{ \App\Support\VicobaRules::ADULT }} years old. Each one signs that what they owe may be shown to lenders and credit bureaus (regulation 27 of GN 678 of 2019).</p>
         @if($errors->hasAny(['people.*']))<ul class="p-4 space-y-1">@foreach($errors->get('people.*') as $key => $messages)<li class="form-error">Row {{ (int) explode('.', $key)[1] + 1 }}: {{ $messages[0] }}</li>@endforeach</ul>@endif
     </section>
 

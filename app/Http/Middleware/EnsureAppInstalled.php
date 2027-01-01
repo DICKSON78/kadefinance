@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\AppAccess;
 use App\Support\AppRegistry;
 use App\Support\Tenant;
 use Closure;
@@ -25,6 +26,11 @@ class EnsureAppInstalled
         }
         if ($institution && ! AppRegistry::screenSuits($request->route()?->getName(), $institution)) {
             abort(403, 'This page is not for this kind of institution.');
+        }
+        if ($user && app(AppAccess::class)->isClosed($user, $appKey ?? AppRegistry::forRoute($request->route()?->getName()))) {
+            $message = "{$app['name']} is not among the apps you were given. Ask your director.";
+
+            return $request->expectsJson() || $request->is('api/*') ? response()->json(['ok' => false, 'message' => $message], 403) : abort(403, $message);
         }
         if ($appKey === null) {
             return $next($request);

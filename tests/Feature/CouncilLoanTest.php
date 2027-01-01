@@ -70,9 +70,9 @@ class CouncilLoanTest extends TestCase
             'employment never asked' => [[], ['is_formally_employed' => null], 'Members are not in formal employment', 'missing', 'incomplete'],
             'member without an ID' => [[], ['id_number' => null], 'Identity number for every member', 'missing', 'incomplete'],
             'man in a women group' => [[], ['gender' => 'Male'], 'Members are women', 'review', 'ready'],
-            'youth aged 35' => [['category' => 'youth'], ['date_of_birth' => '-35 years'], 'Members are aged 18 to 35', 'met', 'ready'],
-            'youth aged 36' => [['category' => 'youth'], ['date_of_birth' => '-36 years'], 'Members are aged 18 to 35', 'not_met', 'not_yet'],
-            'youth without a birth date' => [['category' => 'youth'], ['date_of_birth' => null], 'Members are aged 18 to 35', 'missing', 'incomplete'],
+            'youth aged 45' => [['category' => 'youth'], ['date_of_birth' => '-45 years'], 'Members are aged 18 to 45', 'met', 'ready'],
+            'youth aged 46' => [['category' => 'youth'], ['date_of_birth' => '-46 years'], 'Members are aged 18 to 45', 'not_met', 'not_yet'],
+            'youth without a birth date' => [['category' => 'youth'], ['date_of_birth' => null], 'Members are aged 18 to 45', 'missing', 'incomplete'],
             'disability never asked' => [['category' => 'disability'], ['has_disability' => null], 'Members are persons with disabilities', 'missing', 'incomplete'],
             'no category' => [['category' => null], [], 'Group category chosen', 'missing', 'incomplete'],
             'earlier council loan unpaid' => [['owes_council' => true], [], 'No unpaid council loan', 'not_met', 'not_yet'],
@@ -100,11 +100,33 @@ class CouncilLoanTest extends TestCase
         $this->assertSame('not_met', $this->state($group, 'Enough members'));
 
         $this->actingAs($this->createStaff($institution, 'Director'))
-            ->post(route('vicoba.council.limits'), ['min_members' => 4, 'youth_max_age' => 45])->assertSessionHasNoErrors();
+            ->post(route('vicoba.council.limits'), ['min_members' => 4, 'youth_max_age' => 39])->assertSessionHasNoErrors();
 
         $this->assertSame('met', $this->state($group, 'Enough members'));
-        $this->assertSame('met', $this->state($group, 'Members are aged 18 to 45'));
+        $this->assertSame('not_met', $this->state($group, 'Members are aged 18 to 39'));
         $this->assertSame(5, app(GroupReadiness::class)->limits($this->createInstitution('OTH')->id)['min_members']);
+    }
+
+    public function test_two_persons_with_disabilities_are_enough(): void
+    {
+        $profile = ['category' => 'disability'];
+        $group = $this->createGroup($this->createInstitution(), $profile, members: 2);
+
+        $this->assertSame('met', $this->state($group, 'Enough members'));
+        $group->update(['council_profile' => ['category' => 'women'] + self::PROFILE]);
+        $this->assertSame('not_met', $this->state($group, 'Enough members'));
+    }
+
+    public function test_a_group_is_measured_by_how_often_it_agreed_to_meet(): void
+    {
+        $group = $this->createGroup($this->createInstitution());
+        $group->update(['vicoba_config' => ['meeting_every' => 'month']]);
+        foreach ([95, 65, 35, 5] as $at => $ago) {
+            $group->meetings()->create(['institution_id' => $group->institution_id, 'meeting_no' => 'M-'.$at, 'meeting_date' => today()->subDays($ago), 'status' => 'Closed', 'cycle_number' => 1]);
+        }
+
+        $measure = collect(app(GroupReadiness::class)->assess($group->refresh())['performance'])->firstWhere('label', 'Meets every month');
+        $this->assertSame(['good', '100%'], [$measure['grade'], $measure['value']]);
     }
 
     public function test_results_come_from_meetings_and_internal_loans(): void

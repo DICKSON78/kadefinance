@@ -12,9 +12,6 @@ use Illuminate\Validation\Rules\Unique;
 
 class Tenant
 {
-    /** The page that waits until the platform owner has chosen an institution. */
-    public const WANTED = 'tenant_wanted_page';
-
     private const KNOWN = 'tenant_institution';
 
     private const FIRST_PLAN = 'tenant_first_plan';
@@ -56,42 +53,15 @@ class Tenant
             return static::$tenantId;
         }
 
-        $userId = Auth::user()?->institution_id;
-        if ($userId) {
-            return $userId;
-        }
-        $hq = session('hq_tenant_id');
-        if ($hq) {
-            return (int) $hq;
-        }
-
-        return null;
+        return Auth::user()?->institution_id;
     }
 
-    /**
-     * The institution this page is about. The platform owner who has not chosen one is sent home and told so,
-     * for "not found" would not say what is wrong.
-     */
+    /** The institution this page is about. Somebody without one has no such pages and goes to their own first page. */
     public static function require(): int
     {
-        if ($id = static::currentId()) {
-            return $id;
-        }
-        if (request()->isMethod('GET') && ! request()->expectsJson()) {
-            session([self::WANTED => ['url' => request()->fullUrl(), 'app' => AppRegistry::forRoute(request()->route()?->getName()), 'at' => now()->timestamp]]);
-        }
-
-        throw new HttpResponseException(request()->expectsJson()
-            ? response()->json(['message' => 'Choose an institution first.'], 409)
+        return static::currentId() ?? throw new HttpResponseException(request()->expectsJson()
+            ? response()->json(['message' => 'This belongs to an institution.'], 409)
             : redirect()->route('home'));
-    }
-
-    /** @return array{url: string, app: string|null, at: int}|null The page somebody just asked for without having chosen an institution. */
-    public static function wanted(): ?array
-    {
-        $wanted = session(self::WANTED);
-
-        return $wanted && $wanted['at'] > now()->subMinutes(10)->timestamp ? $wanted : null;
     }
 
     public static function institution(): ?Institution
@@ -140,7 +110,7 @@ class Tenant
 
     /**
      * Validation rule: the row must exist and belong to the current institution.
-     * The platform owner browsing without an institution is not restricted.
+     * Without an institution, as in the console of the platform, nothing is restricted.
      */
     public static function exists(string $table, string $column = 'id'): Exists
     {

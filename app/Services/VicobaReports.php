@@ -7,6 +7,7 @@ use App\Models\VicobaAttendance;
 use App\Models\VicobaFundLedger;
 use App\Models\VicobaLoan;
 use App\Models\VicobaMeeting;
+use App\Models\VicobaShareMove;
 use App\Models\VicobaShareOut;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -22,7 +23,10 @@ class VicobaReports
     {
         $start = $start->startOfQuarter();
         $end = $start->endOfQuarter();
-        $members = $group->vicobaMembers()->with('client')->where('is_active', true)->get();
+        // Those who were members on the last day of the quarter, whoever came or left since.
+        $last = $end->min(CarbonImmutable::today()->endOfDay());
+        $members = $group->vicobaMembers()->with('client')->get()->filter(fn ($member) => ($member->joined_at ?? $member->created_at)?->lte($last) !== false
+            && ($member->left_at ? $member->left_at->gt($last) : (bool) $member->is_active));
         $loans = VicobaLoan::where('group_id', $group->id)->whereDate('disbursed_at', '<=', $end)->with(['client', 'repayments' => fn ($query) => $query->whereDate('paid_at', '<=', $end)])->get();
         $byGender = $loans->groupBy(fn (VicobaLoan $loan) => $loan->client?->gender === 'Female' ? 'Females' : 'Males');
         $meetings = VicobaMeeting::where('group_id', $group->id)->whereDate('meeting_date', '>=', $start)->whereDate('meeting_date', '<=', $end)->orderBy('meeting_date')->get();
@@ -96,12 +100,16 @@ class VicobaReports
         $signed = fn (Collection $rows): float => (float) $rows->sum(fn (VicobaFundLedger $row) => $row->direction === 'in' ? $row->amount : -$row->amount);
 
         // Each line as it stood before the quarter, what changed in it, and how it ended.
-        $line = function (callable $sum) use ($start, $end, $ledger, $shareOuts, $loans): array {
+        $moves = VicobaShareMove::where('group_id', $group->id)->where('loss', '>', 0)->whereDate('moved_on', '<=', $end)->get();
+        $ofFund = $loans->where('fund', 'loan_fund');
+        $line = function (callable $sum) use ($start, $end, $ledger, $shareOuts, $ofFund, $moves): array {
             $part = fn (bool $old) => round($sum(
                 $ledger->filter(fn ($row) => $row->happened_on->lt($start) === $old),
                 $shareOuts->filter(fn ($row) => $row->shared_on->lt($start) === $old),
-                $loans->flatMap->repayments->filter(fn ($row) => $row->paid_at->lt($start) === $old),
-                $loans->sum(fn (VicobaLoan $loan) => $old ? $this->lost($loan, null, $start->subDay()->endOfDay()) : $this->lost($loan, $start, $end)),
+                $ofFund->flatMap->repayments->filter(fn ($row) => $row->paid_at->lt($start) === $old),
+                $ofFund->sum(fn (VicobaLoan $loan) => $old ? $this->lost($loan, null, $start->subDay()->endOfDay()) : $this->lost($loan, $start, $end)),
+                // What those who took shares out before the end left behind as their part of a loss.
+                (float) $moves->filter(fn ($row) => $row->moved_on->lt($start) === $old)->sum('loss'),
             ), 2);
             [$before, $during] = [$part(true), $part(false)];
 
@@ -112,7 +120,7 @@ class VicobaReports
         $otherOut = fn (Collection $rows) => $rows->where('type', 'Adjustment')->where('fund', 'loan_fund')->where('direction', 'out')->whereNotIn('category', VicobaMoney::BORROWING);
 
         $contributions = [
-            'Members subscriptions' => $line(fn ($rows, $outs) => $signed($rows->whereIn('type', ['Share', 'Share_Withdrawn', 'Share_Used'])) - $outs->sum(fn ($one) => $one->shares - $one->used_for_debts)),
+            'Members subscriptions' => $line(fn ($rows, $outs, $payments, $lost, $left) => $signed($rows->whereIn('type', ['Share', 'Share_Withdrawn', 'Share_Used'])) - $left - $outs->sum(fn ($one) => $one->shares - $one->used_for_debts)),
             'Other contributions' => $line(fn ($rows) => $signed($rows->where('fund', 'social_fund'))),
         ];
         $borrowed = $line(fn ($rows) => $signed($rows->whereIn('category', VicobaMoney::BORROWING)));
@@ -121,10 +129,10 @@ class VicobaReports
             'Interest income from loans' => $line(fn ($rows, $outs, $payments) => (float) $payments->sum('interest')),
             'Income from group’s economic activities' => $line(fn ($rows) => (float) $of($rows, ['Income of the group’s business'], 'in')->sum('amount')),
             'Grants' => $line(fn ($rows) => (float) $of($rows, ['Grant or gift'], 'in')->sum('amount')),
-            'Fines, fees and other income' => $line(fn ($rows) => (float) $otherIn($rows)->sum('amount') + (float) $rows->where('type', 'Fine')->where('fund', 'loan_fund')->sum('amount')),
+            'Fines, fees and other income' => $line(fn ($rows) => (float) $otherIn($rows)->sum('amount') + (float) $rows->whereIn('type', ['Fine', 'Loan_Recovered'])->where('fund', 'loan_fund')->sum('amount')),
         ];
         $spent = [
-            'Distribution of surplus' => $line(fn ($rows, $outs) => (float) $outs->sum('profit')),
+            'Distribution of surplus' => $line(fn ($rows, $outs, $payments, $lost, $left) => (float) $outs->sum('profit') - $left),
             'Other expenses' => $line(fn ($rows, $outs, $payments, $lost) => (float) $otherOut($rows)->sum('amount') + $lost),
         ];
         $add = fn (array $lines): array => array_map(fn (int $at) => round(array_sum(array_column($lines, $at)), 2), [0, 1, 2]);

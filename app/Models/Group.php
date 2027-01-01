@@ -17,6 +17,7 @@ class Group extends Model
         'is_vicoba', 'loan_fund', 'social_fund', 'vicoba_config',
         'cycle_number', 'cycle_status', 'cycle_started_at', 'last_share_out_at', 'council_profile',
         'bank_money', 'mobile_money', 'borrowed', 'constitution', 'changed_after_meeting_id',
+        'office_money', 'controller', 'reminded_for', 'quarter_sent',
     ];
 
     protected $casts = [
@@ -30,6 +31,9 @@ class Group extends Model
         'bank_money' => 'decimal:2',
         'mobile_money' => 'decimal:2',
         'borrowed' => 'decimal:2',
+        'office_money' => 'decimal:2',
+        'controller' => 'array',
+        'reminded_for' => 'date',
         'cycle_started_at' => 'date',
         'last_share_out_at' => 'date',
     ];
@@ -57,13 +61,29 @@ class Group extends Model
             'loans_need_request' => false,
             'guarantors_needed' => 0,
             'leader_months' => 12,
+            'emergency_max' => 0,
+            'emergency_weeks' => 12,
+            'emergency_rate' => 0,
+            'social_at_end' => 'keep',
         ], $this->vicoba_config ?? []);
     }
 
     /** Cash that should be in the money box: what the group holds, less what is at the bank or on the phone. */
     public function getBoxMoneyAttribute(): float
     {
-        return round((float) $this->loan_fund + (float) $this->social_fund - (float) $this->bank_money - (float) $this->mobile_money, 2);
+        return round((float) $this->loan_fund + (float) $this->social_fund - (float) $this->bank_money - (float) $this->mobile_money - (float) $this->office_money, 2);
+    }
+
+    /** What lies in the box, at the bank, on the phone or with us. */
+    public function held(string $place): float
+    {
+        return $place === 'box' ? $this->box_money : (float) $this->{$place.'_money'};
+    }
+
+    /** Whether members already bought shares or owe loans under the rules as they are. */
+    public function isRunning(): bool
+    {
+        return $this->is_vicoba && $this->cycle_status === 'Active' && ((float) $this->members_share_capital > 0 || $this->openVicobaLoans()->exists());
     }
 
     /** The next day the group meets, counted from its last meeting. */
@@ -98,6 +118,18 @@ class Group extends Model
     public function shareOuts(): HasMany
     {
         return $this->hasMany(VicobaShareOut::class);
+    }
+
+    /** @return HasMany<VicobaRuleChange, $this> */
+    public function ruleChanges(): HasMany
+    {
+        return $this->hasMany(VicobaRuleChange::class);
+    }
+
+    /** @return HasMany<VicobaControlReport, $this> */
+    public function controlReports(): HasMany
+    {
+        return $this->hasMany(VicobaControlReport::class);
     }
 
     /** @return HasMany<VicobaTerm, $this> */

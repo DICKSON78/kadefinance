@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ApprovalRequest;
 use App\Models\AuditLog;
+use App\Models\BillingInvoice;
 use App\Models\ClientMove;
 use App\Models\Dividend;
 use App\Models\DividendLine;
@@ -28,6 +29,7 @@ use App\Models\VicobaTerm;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * The four figures above a list: icon, name, figure, and a line that explains it.
@@ -237,7 +239,7 @@ class ListCards
     /** @return list<Card> */
     public function users(?int $institution): array
     {
-        $users = User::when($institution, fn (Builder $query) => $query->where('institution_id', $institution))->get(['id', 'is_active', 'last_login_at', 'two_factor_confirmed_at', 'created_at']);
+        $users = User::where('institution_id', $institution)->get(['id', 'is_active', 'last_login_at', 'two_factor_confirmed_at', 'created_at']);
         $active = $users->where('is_active', true);
         $seen = $active->where('last_login_at', '>=', today()->subDays(7))->count();
         $safe = $active->whereNotNull('two_factor_confirmed_at')->count();
@@ -451,37 +453,35 @@ class ListCards
         ];
     }
 
-    /**
-     * @param  Collection<int, Institution>  $institutions  with their counts and subscription, as listed
-     * @return list<Card>
-     */
-    public function institutions(Collection $institutions): array
+    /** @return list<Card> */
+    public function institutions(): array
     {
-        $paying = $institutions->filter(fn (Institution $one) => $one->subscription?->status === 'Active');
-        $clients = (int) $institutions->sum('client_count');
+        $all = Institution::with('currentSubscription')->get(['id', 'is_active', 'created_at']);
+        $with = fn (string $status) => $all->filter(fn (Institution $one): bool => $one->currentSubscription?->status === $status);
+        $ended = $all->filter(fn (Institution $one): bool => (bool) $one->currentSubscription?->isLapsed());
 
         return [
-            ['ph-bank', 'Institutions', number_format($institutions->count()), number_format($institutions->where('created_at', '>=', today()->startOfMonth())->count()).' new this month'],
-            ['ph-seal-check', 'On a running plan', number_format($paying->count()), Money::share($paying->count(), $institutions->count(), 'of institutions')],
-            ['ph-users', 'Clients', number_format($clients), 'About '.number_format($institutions->isEmpty() ? 0 : $clients / $institutions->count()).' in each'],
-            ['ph-money-wavy', 'Loans', number_format($institutions->sum('loan_count')), 'By '.$this->count((int) $institutions->sum('user_count'), 'user')],
+            ['ph-bank', 'Institutions', number_format($all->count()), number_format($all->where('created_at', '>=', today()->startOfMonth())->count()).' new this month'],
+            ['ph-seal-check', 'On a paid plan', number_format($with('Active')->count()), Money::share($with('Active')->count(), $all->count(), 'of institutions')],
+            ['ph-hourglass-medium', 'On trial', number_format($with('Trial')->count()), number_format($ended->count()).' ended and did not pay'],
+            ['ph-prohibit', 'Switched off', number_format($all->where('is_active', false)->count()), 'Cannot sign in'],
         ];
     }
 
-    /**
-     * @param  Collection<int, object>  $payments  status and amount of each
-     * @return list<Card>
-     */
-    public function mobilePayments(Collection $payments): array
+    /** @return list<Card> */
+    public function planInvoices(): array
     {
-        $of = fn (string ...$statuses) => $payments->whereIn('status', $statuses);
-        $came = $of('Success');
+        $all = BillingInvoice::get(['amount', 'status', 'due_date', 'paid_at']);
+        $open = $all->whereIn('status', ['Pending', 'Overdue']);
+        $late = $open->filter(fn (BillingInvoice $one): bool => (bool) $one->due_date?->lt(today()));
+        $paid = $all->where('status', 'Paid');
+        $month = $paid->filter(fn (BillingInvoice $one): bool => (bool) $one->paid_at?->gte(today()->startOfMonth()));
 
         return [
-            ['ph-device-mobile', 'Payments', number_format($payments->count()), Money::short($payments->sum('amount')).' asked for'],
-            ['ph-check-circle', 'Came in', Money::short($came->sum('amount')), Money::share($came->count(), $payments->count(), 'of payments')],
-            ['ph-hourglass-medium', 'Waiting', number_format($of('Pending', 'Processing')->count()), 'The payer has not answered'],
-            ['ph-x-circle', 'Failed', number_format($of('Failed')->count()), Money::share($of('Failed')->count(), $payments->count(), 'of payments')],
+            ['ph-money-wavy', 'Paid this month', Money::short($month->sum('amount')), number_format($month->count()).' '.Str::plural('invoice', $month->count())],
+            ['ph-hourglass-medium', 'Waiting', Money::short($open->sum('amount')), number_format($open->count()).' '.Str::plural('invoice', $open->count())],
+            ['ph-warning-circle', 'Late', Money::short($late->sum('amount')), number_format($late->count()).' past the due day'],
+            ['ph-receipt', 'Paid since the start', Money::short($paid->sum('amount')), 'Of '.number_format($all->count()).' invoices'],
         ];
     }
 

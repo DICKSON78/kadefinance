@@ -9,8 +9,12 @@ use Illuminate\Support\Facades\File;
 /** Turns a view into a PDF. The look of the papers is in the component x-pdf.page. */
 class PdfPaper
 {
-    /** @param  array<string, mixed>  $data */
-    public static function render(string $view, array $data, string $orientation = 'portrait', string $size = 'A4'): string
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  string|array{0: float, 1: float, 2: float, 3: float}  $size  A name, or points.
+     * @param  ?\Closure(Dompdf): void  $after  Writes on the finished pages, such as how many there are.
+     */
+    public static function render(string $view, array $data, string $orientation = 'portrait', string|array $size = 'A4', ?\Closure $after = null): string
     {
         // The library writes what it read from the font files here; its own folder is not ours to write in.
         $folder = storage_path('framework/cache/fonts');
@@ -24,6 +28,7 @@ class PdfPaper
         $pdf->loadHtml(view($view, $data)->render());
         $pdf->setPaper($size, $orientation);
         $pdf->render();
+        $after && $after($pdf);
 
         return (string) $pdf->output();
     }

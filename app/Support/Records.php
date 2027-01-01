@@ -560,7 +560,7 @@ class Records
                         DB::table($table)->where('institution_id', $institution->id)->delete();
                     }
                 },
-                'back' => fn () => route('admin.institutions'),
+                'back' => fn () => route('saas.institutions'),
             ],
             'plan' => [
                 'model' => Plan::class, 'name' => 'plan', 'ability' => 'platform.manage', 'platform' => true, 'title' => $name, 'used' => ['subscriptions.plan_id' => 'subscriptions'], 'instead' => 'Deactivate it.',

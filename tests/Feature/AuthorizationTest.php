@@ -13,11 +13,11 @@ class AuthorizationTest extends TestCase
 {
     use CreatesLendingData, RefreshDatabase;
 
-    private const OFFICER = ['letters.write', 'crm.use', 'loans.follow_up', 'clients.manage', 'clients.move', 'loans.apply', 'loans.approve', 'savings.view', 'credit.manage', 'insurance.view'];
+    private const OFFICER = ['meetings.use', 'files.use', 'letters.write', 'crm.use', 'loans.follow_up', 'clients.manage', 'clients.move', 'loans.apply', 'loans.approve', 'savings.view', 'vicoba.manage', 'credit.manage', 'insurance.view'];
 
-    private const CASHIER = ['till.use', 'loans.disburse', 'loans.repay', 'savings.view', 'savings.transact', 'ins.view', 'ins.cash'];
+    private const CASHIER = ['meetings.use', 'files.use', 'till.use', 'loans.disburse', 'loans.repay', 'savings.view', 'savings.transact', 'ins.view', 'ins.cash'];
 
-    private const ACCOUNTANT = ['letters.write', 'securities.manage', 'originators.pay', 'approvals.decide', 'till.review', 'vendors.manage', 'loans.reverse', 'savings.reverse', 'savings.interest', 'accounting.manage', 'payroll.manage', 'hr.manage', 'reports.branches', 'reports.cash_ahead', 'reports.build', 'compliance.manage', 'insurance.view', 'insurance.manage', 'ins.view', 'ins.cash', 'ins.books'];
+    private const ACCOUNTANT = ['meetings.use', 'files.use', 'letters.write', 'securities.manage', 'originators.pay', 'approvals.decide', 'till.review', 'vendors.manage', 'loans.reverse', 'savings.reverse', 'savings.interest', 'accounting.manage', 'payroll.manage', 'hr.manage', 'reports.branches', 'reports.cash_ahead', 'reports.build', 'compliance.manage', 'insurance.view', 'insurance.manage', 'ins.view', 'ins.cash', 'ins.books'];
 
     /** @return array<string, array{string, list<string>}> */
     public static function limitedRoles(): array
@@ -63,7 +63,7 @@ class AuthorizationTest extends TestCase
             'cashier sees accounts' => ['Cashier', 'get', '/accounting/coa'],
             'officer lists users' => ['Loan Officer', 'get', '/users'],
             'cashier changes settings' => ['Cashier', 'post', '/settings'],
-            'director lists institutions' => ['Director', 'get', '/admin/institutions'],
+            'director lists institutions' => ['Director', 'get', '/saas/institutions'],
         ];
     }
 

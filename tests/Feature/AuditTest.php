@@ -84,7 +84,7 @@ class AuditTest extends TestCase
         $open = [];
         foreach (Route::getRoutes() as $route) {
             $name = (string) $route->getName();
-            if (array_intersect(['POST', 'PUT', 'PATCH', 'DELETE'], $route->methods()) === [] || ! in_array('auth', $route->gatherMiddleware(), true) || str_starts_with($name, 'audit.') || str_starts_with($name, 'users.') || in_array($name, ['logout', 'alerts.read'], true)) {
+            if (array_intersect(['POST', 'PUT', 'PATCH', 'DELETE'], $route->methods()) === [] || ! in_array('auth', $route->gatherMiddleware(), true) || str_starts_with($name, 'audit.') || str_starts_with($name, 'users.') || in_array($name, ['logout', 'alerts.read', 'files.locks.close'], true)) { // The last hides again what a code opened for the auditor alone.
                 continue;
             }
             $answer = $this->call($route->methods()[0], '/'.preg_replace('/\{[^}]+\}/', '1', $route->uri()), [], [], [], ['HTTP_ACCEPT' => 'application/json']);

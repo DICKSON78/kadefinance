@@ -118,16 +118,4 @@ class LocationTest extends TestCase
         $this->assertStringContainsString('Region,District,Clients,Women,Men', str_replace('"', '', $csv));
         $this->assertStringContainsString('Arusha,Arusha,2,1,1', $csv);
     }
-
-    public function test_the_platform_owner_sees_institutions_per_place(): void
-    {
-        $sekei = $this->place('Arusha', 'Arusha', 'Sekei', 'Sanawari');
-        $institution = $this->createInstitution();
-        $institution->update($sekei);
-        $this->clientIn($institution, $sekei);
-        $owner = $this->createStaff(null, 'Super');
-
-        $this->assertNull($this->actingAs($this->createStaff($institution, 'Director'))->get(route('reports.areas'))->viewData('institutions'));
-        $this->assertSame([$sekei['region_id'] => 1.0], $this->actingAs($owner)->get(route('reports.areas'))->assertOk()->viewData('institutions'));
-    }
 }

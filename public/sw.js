@@ -1,10 +1,14 @@
 /*
  * The installed app. It keeps only what looks the same for everybody: styles, scripts, fonts, icons and the
  * "no internet" page. Pages and figures always come from the server and are never kept on the computer, because
- * they hold the money and the names of clients and the computer may be shared.
+ * they hold the money and the names of clients and the computer may be shared. The one exception is the page for
+ * recording a group's meeting without internet: the page itself is empty, and what it works with is locked with a PIN
+ * by the page (resources/js/meeting/store.js), not by this worker.
  */
 const SHELL = 'fedhadesk-shell-2';
 const FILES = 'fedhadesk-files-1';
+const MEETING_FILES = 'fedhadesk-meeting-1';
+const MEETING = '/vicoba/meeting-offline';
 const OFFLINE = '/offline.html';
 const FAR = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 const MOST_FILES = 80;
@@ -18,15 +22,15 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
     event.waitUntil(
         caches.keys()
-            .then((names) => Promise.all(names.filter((name) => name.startsWith('fedhadesk-') && ! [SHELL, FILES].includes(name)).map((name) => caches.delete(name))))
+            .then((names) => Promise.all(names.filter((name) => name.startsWith('fedhadesk-') && ! [SHELL, FILES, MEETING_FILES].includes(name)).map((name) => caches.delete(name))))
             .then(() => self.clients.claim()),
     );
 });
 
 async function kept(request, isFar) {
-    const cache = await caches.open(FILES);
-    const found = await cache.match(request.url);
+    const found = await caches.match(request.url, { ignoreVary: true });
     if (found) { return found; }
+    const cache = await caches.open(FILES);
 
     // Asked for openly, a file from another address shows whether it came whole; a hidden failure must not be kept.
     const answer = await fetch(isFar ? new Request(request.url, { mode: 'cors', credentials: 'omit' }) : request);
@@ -39,14 +43,59 @@ async function kept(request, isFar) {
     return answer;
 }
 
+// Brings the meeting page with everything it is drawn with, and only then lets go of the older copy.
+async function keepMeetingPage() {
+    const page = await fetch(MEETING, { cache: 'reload', credentials: 'same-origin', headers: { Accept: 'text/html' } });
+    if (! page.ok || page.redirected) { throw new Error('Not signed in'); }
+
+    const cache = await caches.open(MEETING_FILES);
+    const bring = async (url) => {
+        const answer = await fetch(url, { mode: 'cors', credentials: 'omit' });
+        if (answer.status !== 200) { throw new Error(url); }
+        await cache.put(url, answer.clone());
+
+        return answer;
+    };
+    const tags = [...(await page.clone().text()).matchAll(/<(?:link|script)\b[^>]*>/g)].map(([tag]) => tag).filter((tag) => tag.startsWith('<script') || /rel="(stylesheet|modulepreload|icon)"/.test(tag));
+    const files = [...new Set(tags.map((tag) => tag.match(/\s(?:href|src)="([^"]+)"/)?.[1]).filter(Boolean).map((url) => new URL(url.replaceAll('&amp;', '&'), self.location.origin).href))];
+    const inside = await Promise.all(files.map(async (url) => {
+        const answer = await bring(url);
+        if (! answer.headers.get('content-type')?.includes('css')) { return []; }
+
+        return [...(await answer.text()).matchAll(/url\(["']?([^"')]+\.woff2[^"')]*)["']?\)/g)].map(([, font]) => new URL(font, url).href);
+    }));
+    const fonts = [...new Set(inside.flat())];
+    await Promise.all(fonts.map(bring));
+    await cache.put(MEETING, page);
+
+    const wanted = new Set([...files, ...fonts, new URL(MEETING, self.location.origin).href]);
+    await Promise.all((await cache.keys()).filter((kept) => ! wanted.has(kept.url)).map((kept) => cache.delete(kept)));
+}
+
+self.addEventListener('message', (event) => {
+    if (event.data !== 'keep-meeting-page') { return; }
+    event.waitUntil(keepMeetingPage().then(() => event.ports[0]?.postMessage(true), () => event.ports[0]?.postMessage(false)));
+});
+
+// From the server while it answers, else from the device; where the signal is weak nobody waits long for it.
+async function meetingPage(request) {
+    const found = await caches.match(MEETING, { ignoreVary: true });
+    const fresh = fetch(request);
+    if (! found) { return fresh; }
+    fresh.catch(() => {});
+
+    return Promise.race([fresh, new Promise((yes) => setTimeout(() => yes(found), 5000))]).catch(() => found);
+}
+
 self.addEventListener('fetch', (event) => {
     const { request } = event;
     if (request.method !== 'GET' || request.headers.has('range')) { return; }
 
     if (request.mode === 'navigate') {
         // The browser shows its own message there.
-        if (WEBSITE.test(new URL(request.url).pathname)) { return; }
-        event.respondWith(fetch(request).catch(async () => (await caches.match(OFFLINE)) ?? Response.error()));
+        const path = new URL(request.url).pathname;
+        if (WEBSITE.test(path)) { return; }
+        event.respondWith((path === MEETING ? meetingPage(request) : fetch(request)).catch(async () => (await caches.match(OFFLINE)) ?? Response.error()));
 
         return;
     }

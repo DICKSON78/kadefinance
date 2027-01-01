@@ -9,7 +9,9 @@ use App\Models\Institution;
 use App\Models\Lead;
 use App\Models\Loan;
 use App\Models\LoanProduct;
+use App\Models\OnlineMeetingPerson;
 use App\Models\ShareAccount;
+use App\Models\VicobaMember;
 use App\Services\Alerts;
 use App\Services\ClickpesaService;
 use App\Services\ClientSignIn;
@@ -18,6 +20,7 @@ use App\Services\GatewayPayments;
 use App\Services\LoanOffers;
 use App\Services\RepaymentService;
 use App\Services\SkipRequests;
+use App\Services\VicobaPassbook;
 use App\Support\Tenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -101,6 +104,8 @@ class PortalController extends Controller
             'loans' => $client->loans()->with(['product', 'schedules', 'nextInstallment'])->whereIn('status', self::SHOWN)->orderByRaw("status in ('Disbursed', 'Active') desc")->latest('id')->get(),
             'savings' => $client->savingsAccounts()->with('product')->whereIn('status', ['Active', 'Dormant'])->get(),
             'shares' => ShareAccount::with('product.prices')->where('client_id', $client->id)->where('shares', '>', 0)->get(),
+            'places' => $client->vicobaPlaces()->with('group')->whereHas('group', fn ($query) => $query->where('is_vicoba', true)->where('is_active', true))->where('is_active', true)->withSum(['loans as owed' => fn ($query) => $query->where('status', 'Open')], 'balance')->get(),
+            'meetings' => $this->institution($request)->appInstalled('meetings') ? OnlineMeetingPerson::forClient($client)->whereHas('meeting', fn ($query) => $query->where('status', 'Live')->orWhere(fn ($query) => $query->where('status', 'Planned')->where('starts_at', '>=', today())))->with('meeting.group')->get()->sortBy('meeting.starts_at') : collect(),
             'asked' => Lead::open()->with('product')->where('client_id', $client->id)->get(),
         ]);
     }
@@ -115,6 +120,37 @@ class PortalController extends Controller
 
         return view('portal.loan', ['terms' => $terms, 'mark' => $terms ? $offers->mark($terms) : null, 'answer' => $terms ? $offers->answer($loan) : null, 'loan' => $loan, 'isRunning' => $isRunning, 'payoff' => $isRunning ? app(RepaymentService::class)->payoffAmount($loan, today()) : 0.0,
             'dueNow' => $isRunning ? (float) $loan->schedules->filter(fn ($row) => $row->due_date?->lte(today()))->sum('balance') : 0.0, 'maySkip' => $isRunning && app(SkipRequests::class)->whyNot($loan) === null, 'skips' => $loan->skipRequests, 'canPay' => $isRunning && app(ClickpesaService::class)->isConfigured($loan->institution_id)]);
+    }
+
+    /** What the member holds and owes in a savings group, and everything that was written for them. */
+    public function group(Request $request, string $code, int $place, VicobaPassbook $passbook): View
+    {
+        $member = $this->place($request, $place);
+        $group = $member->group;
+
+        return view('portal.group', ['member' => $member, 'group' => $group, 'book' => $passbook->of($member, $request->integer('cycle') ?: null), 'next' => $group->cycle_status === 'Active' ? $group->nextMeeting() : null,
+            'canPay' => app(ClickpesaService::class)->isConfigured($group->institution_id)]);
+    }
+
+    public function payGroupLoan(Request $request, string $code, int $place, int $loan, GatewayPayments $payments): RedirectResponse
+    {
+        $loan = $this->place($request, $place)->loans()->where('status', 'Open')->findOrFail($loan);
+        $amount = round((float) $request->validate(['amount' => ['required', 'numeric', 'min:500']])['amount']);
+        if ($amount > (float) $loan->balance) {
+            throw ValidationException::withMessages(['amount' => __('This is more than what is owed.')]);
+        }
+        try {
+            $sent = $payments->requestVicobaLoan($loan, $amount, null);
+        } catch (\DomainException $problem) {
+            throw ValidationException::withMessages(['amount' => __('The request could not be sent. Try again, or pay at the meeting.')]);
+        }
+
+        return back()->with('success', $sent['processed'] ? __('Your payment has arrived. Thank you.') : __('Look at your phone and confirm the payment.'));
+    }
+
+    private function place(Request $request, int $id): VicobaMember
+    {
+        return $this->client($request)->vicobaPlaces()->with(['group', 'client'])->whereHas('group', fn ($query) => $query->where('is_vicoba', true))->findOrFail($id);
     }
 
     /** Sends a request to the client's own phone. The payment counts when the gateway says it was made. */

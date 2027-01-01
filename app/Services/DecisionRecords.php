@@ -112,8 +112,10 @@ class DecisionRecords
         $loans = Loan::withoutGlobalScopes()->with('schedules')->where('client_id', $client->id)->whereKeyNot($loan->id)->get();
         $running = $loans->whereIn('status', ['Disbursed', 'Active']);
         $limit = $this->limits->limitOf($client);
+        $groups = $client->vicobaDebts();
 
         return [
+            ['Owed to savings groups', $groups['owed'] > 0 ? $this->money($groups['owed']).' ('.implode(', ', $groups['groups']).')'.($groups['late'] > 0 ? ', late with '.$this->money($groups['late']) : '') : ($groups['isHidden'] ? 'A member of a group, who did not sign that its loans may be shown' : 'Nothing')],
             ['Owed on other loans', $this->money($this->limits->owedBy($client, $loan))], ['Most they may owe', $limit === null ? 'No limit is set' : $this->money($limit)],
             ['Other loans running', $running->isEmpty() ? 'None' : $running->count().': '.$running->pluck('loan_no')->implode(', ')], ['Days late now', (string) (int) $running->max(fn (Loan $one) => $one->daysOverdue())],
             ['Loans repaid before', (string) $loans->where('status', 'Paid')->count()], ['Loans written off', (string) $loans->where('status', 'Written_Off')->count()],

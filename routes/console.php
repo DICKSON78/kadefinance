@@ -8,10 +8,13 @@ use App\Services\Campaigns;
 use App\Services\GatewayPayouts;
 use App\Services\Mailbox;
 use App\Services\Mailings;
+use App\Services\OfficeFiles;
+use App\Services\OnlineMeetings;
 use App\Services\Payroll;
 use App\Services\RateSource;
 use App\Services\SmsDelivery;
 use App\Services\StaffExit;
+use App\Services\VicobaNotices;
 use App\Services\Webhooks;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -97,6 +100,10 @@ Schedule::command('insurance:reminders', ['--quiet'])
 // A new salary agreed for a later day begins on that day.
 Schedule::call(fn () => Payroll::startNewPay())->name('staff:new-pay')->dailyAt('00:05')->timezone('Africa/Dar_es_Salaam');
 
+// Groups that meet tomorrow, where the institution switched the messages on, and quarterly reports not yet sent.
+Schedule::call(fn () => app(VicobaNotices::class)->remindAll())->name('vicoba:remind')->dailyAt('10:00')->timezone('Africa/Dar_es_Salaam')->withoutOverlapping(60);
+Schedule::call(fn () => app(VicobaNotices::class)->quarterWaits())->name('vicoba:quarter')->cron('0 8 5,15,25 1,4,7,10 *')->timezone('Africa/Dar_es_Salaam')->withoutOverlapping(60);
+
 // Contracts and probations about to end.
 Schedule::call(function (): void {
     foreach (['Contract' => 'contract_ends_on', 'Probation' => 'probation_ends_on'] as $what => $column) {
@@ -116,3 +123,10 @@ Schedule::call(function (): void {
 // The journals and the audit trail of the day are sealed, and the whole chain is looked through again.
 Schedule::call(fn () => app(AuditSeals::class)->nightly())->name('audit:seals')->dailyAt('03:00')->timezone('Africa/Dar_es_Salaam')->withoutOverlapping(120);
 Schedule::call(fn () => app(AuditSeals::class)->sealAll())->name('audit:seal')->hourlyAt(20)->withoutOverlapping(60);
+
+// Colleagues hear a quarter of an hour before their video meeting, and a meeting the host forgot to end is ended.
+Schedule::call(fn () => app(OnlineMeetings::class)->remind())->name('meetings:remind')->everyFiveMinutes()->withoutOverlapping(15);
+Schedule::call(fn () => app(OnlineMeetings::class)->closeForgotten())->name('meetings:close')->everyFiveMinutes()->withoutOverlapping(15);
+
+// Contracts and licences of the office about to end, letters not answered, and papers that did not come back.
+Schedule::call(fn () => app(OfficeFiles::class)->remindAll())->name('files:remind')->dailyAt('07:50')->timezone('Africa/Dar_es_Salaam')->withoutOverlapping(60);

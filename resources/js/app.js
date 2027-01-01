@@ -6,6 +6,8 @@ import install from './install';
 import lists from './lists';
 import live from './live';
 import look from './look';
+import { keptMeetings, takeAway } from './meeting/taking';
+import room from './room';
 import photo from './photo';
 import { paperDrop } from './shrink';
 import steps from './steps';
@@ -108,7 +110,31 @@ document.addEventListener('formdata', (event) => {
     event.formData.set('_once', formNumbers.get(form));
 });
 
+// The apps of the first page, two rows at a time as on a phone. The page somebody was on is opened again.
+Alpine.data('appPages', (many) => ({
+    page: 0, per: 16, from: 0,
+    init() {
+        this.fit();
+        try { this.go(Number(sessionStorage.getItem('apps-page') ?? 0)); } catch { /* Kept nowhere: it begins on the first. */ }
+    },
+    get pages() { return Math.ceil(many / this.per); },
+    fit() {
+        const first = this.page * this.per;
+        this.per = (innerWidth >= 1024 ? 8 : innerWidth >= 640 ? 5 : 4) * 2;
+        this.page = Math.floor(first / this.per);
+    },
+    shows(at) { return Math.floor(at / this.per) === this.page; },
+    go(page) {
+        this.page = Math.min(Math.max(0, page || 0), this.pages - 1);
+        try { sessionStorage.setItem('apps-page', this.page); } catch { /* As above. */ }
+    },
+    swipe(to) { if (Math.abs(to - this.from) > 60) { this.go(this.page + (to < this.from ? 1 : -1)); } },
+}));
+
 Alpine.data('mailbox', mailbox);
+Alpine.data('takeAway', takeAway);
+Alpine.data('keptMeetings', keptMeetings);
+Alpine.data('meetingRoom', room);
 Alpine.data('photoField', photo);
 Alpine.data('paperDrop', paperDrop);
 Alpine.data('letterEditor', letterEditor);

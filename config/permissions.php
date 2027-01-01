@@ -65,11 +65,20 @@ return [
     'till.use' => ['director', 'cashier'],
     'till.review' => ['director', 'accountant', 'auditor'],
     'accounting.manage' => ['director', 'accountant', 'auditor'],
+    // Every colleague can hold a meeting and be asked to one; the account of the video is for a director.
+    'meetings.use' => ['director', 'loan_officer', 'cashier', 'accountant', 'auditor', 'underwriter', 'claims_officer'],
+    // Records of meetings they were not at. A meeting that runs stays closed to them like to everybody else.
+    'meetings.records' => ['director', 'auditor'],
+    // Each cabinet says itself which roles open it.
+    'files.use' => ['director', 'loan_officer', 'cashier', 'accountant', 'auditor', 'underwriter', 'claims_officer'],
+    'files.manage' => ['director'],
     'hr.manage' => ['director', 'accountant', 'auditor'],
     'payroll.manage' => ['director', 'accountant', 'auditor'],
     'compliance.manage' => ['director', 'accountant', 'auditor'],
     'credit.manage' => ['director', 'loan_officer', 'auditor'],
-    'vicoba.manage' => ['director', 'auditor'],
+    // Whoever writes what happened at a meeting does not also decide about loans, rules and money that goes out.
+    'vicoba.manage' => ['director', 'loan_officer', 'auditor'],
+    'vicoba.decide' => ['director'],
 
     // An insurance company's own work.
     'ins.view' => ['director', 'underwriter', 'claims_officer', 'accountant', 'cashier', 'auditor'],

@@ -84,6 +84,11 @@ class LendingLimits
             $problems[] = 'The borrower may owe '.$money($limit).' at most. '.($owed > 0 ? $money($owed).' is owed or approved on other loans, so ' : '').$money(max(0, $limit - $owed)).' is left.';
         }
 
+        $groups = $client->vicobaDebts();
+        if ($groups['late'] > 0) {
+            $problems[] = 'The borrower is late with '.$money($groups['late']).' of a loan from '.implode(' and ', $groups['groups']).'.';
+        }
+
         foreach ($loan->coBorrowers as $person) {
             $theirs = $this->limitOf($person);
             if ($theirs !== null && ($debt = $this->owedBy($person, $loan)) + $amount > $theirs) {

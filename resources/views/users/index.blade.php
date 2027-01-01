@@ -5,7 +5,7 @@
 @section('content')
 <div class="space-y-6">
     <div class="flex items-center justify-between">
-        <h1 class="text-2xl font-bold text-gray-900">Users</h1>
+        <h1 class="text-2xl font-bold text-gray-900">{{ auth()->user()->isSuperAdmin() ? 'Platform Team' : 'Users' }}</h1>
         <a href="{{ route('users.create') }}" class="kade-btn kade-btn-primary">
             Add User
         </a>

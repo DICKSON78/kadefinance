@@ -14,8 +14,27 @@ class SafeHtml
 
     private const STYLES = ['color', 'background-color', 'text-align', 'font-size', 'font-family', 'font-weight', 'font-style', 'text-decoration', 'text-decoration-line', 'margin-left', 'padding-left', 'border-left', 'width', 'max-width'];
 
+    /** What a paper of the office has besides: spaces, lines round a cell, and where a page ends. */
+    private const PAPER_STYLES = ['line-height', 'margin', 'margin-top', 'margin-right', 'margin-bottom', 'padding', 'padding-top', 'padding-right', 'padding-bottom', 'text-indent', 'float', 'height', 'vertical-align', 'border', 'border-top', 'border-right', 'border-bottom', 'border-color', 'border-style', 'border-width', 'border-collapse', 'list-style-type', 'letter-spacing', 'text-transform', 'font-variant', 'table-layout'];
+
+    /** The only classes that mean something in a paper. */
+    private const PAPER_CLASSES = ['page-break', 'w-title', 'w-subtitle', 'w-quote', 'w-passport', 'w-contents', 'w-plain', 'w-box', 'w-sign', 'w-ink'];
+
+    private const PAPER_ATTRIBUTES = ['ol' => ['start', 'type'], 'ul' => ['type'], 'td' => ['colspan', 'rowspan'], 'th' => ['colspan', 'rowspan'], 'col' => ['span']];
+
     /** @param  bool  $withFarPictures  Pictures on other sites tell their owner that the message was opened. */
     public static function clean(string $html, bool $withFarPictures = false): string
+    {
+        return self::cleaned($html, $withFarPictures, null);
+    }
+
+    /** The text of a paper of the office. Only pictures that are kept with this paper stay in it. */
+    public static function paper(string $html, int $paperId): string
+    {
+        return self::cleaned($html, false, $paperId);
+    }
+
+    private static function cleaned(string $html, bool $withFarPictures, ?int $paperId): string
     {
         if (trim($html) === '') {
             return '';
@@ -29,24 +48,24 @@ class SafeHtml
         if (! $body) {
             return '';
         }
-        self::walk($body, $withFarPictures);
+        self::walk($body, $withFarPictures, $paperId);
 
         return trim(implode('', array_map(fn (\DOMNode $node) => (string) $page->saveHTML($node), iterator_to_array($body->childNodes))));
     }
 
-    private static function walk(\DOMNode $parent, bool $withFarPictures): void
+    private static function walk(\DOMNode $parent, bool $withFarPictures, ?int $paperId): void
     {
         foreach (iterator_to_array($parent->childNodes) as $node) {
             if ($node instanceof \DOMText && ! $node instanceof \DOMCdataSection) {
                 continue;
             }
             $tag = strtolower($node->nodeName);
-            if (! $node instanceof \DOMElement || in_array($tag, self::GONE, true) || ($tag === 'img' && ! self::isPicture($node->getAttribute('src'), $withFarPictures))) {
+            if (! $node instanceof \DOMElement || in_array($tag, self::GONE, true) || ($tag === 'img' && ! self::isPicture($node->getAttribute('src'), $withFarPictures, $paperId))) {
                 $parent->removeChild($node);
 
                 continue;
             }
-            self::walk($node, $withFarPictures);
+            self::walk($node, $withFarPictures, $paperId);
             if (! in_array($tag, self::TAGS, true)) {
                 while ($node->firstChild) {
                     $parent->insertBefore($node->firstChild, $node);
@@ -55,17 +74,20 @@ class SafeHtml
 
                 continue;
             }
-            self::attributes($node, $tag);
+            self::attributes($node, $tag, $paperId !== null);
         }
     }
 
-    private static function attributes(\DOMElement $node, string $tag): void
+    private static function attributes(\DOMElement $node, string $tag, bool $isPaper): void
     {
+        $allowed = [...self::ATTRIBUTES[$tag] ?? [], ...($isPaper ? self::PAPER_ATTRIBUTES[$tag] ?? [] : [])];
         foreach (iterator_to_array($node->attributes) as $attribute) {
             $name = strtolower($attribute->name);
-            if ($name === 'style' && ($style = self::style($attribute->value)) !== '') {
+            if ($name === 'style' && ($style = self::style($attribute->value, $isPaper)) !== '') {
                 $node->setAttribute('style', $style);
-            } elseif (! in_array($name, self::ATTRIBUTES[$tag] ?? [], true) || ($name === 'href' && ! preg_match('#^(https?://|mailto:|tel:)#i', trim($attribute->value)))) {
+            } elseif ($isPaper && $name === 'class' && ($classes = array_intersect(preg_split('/\s+/', $attribute->value) ?: [], self::PAPER_CLASSES)) !== []) {
+                $node->setAttribute('class', implode(' ', $classes));
+            } elseif (! in_array($name, $allowed, true) || ($name === 'href' && ! preg_match('#^(https?://|mailto:|tel:)#i', trim($attribute->value)))) {
                 $node->removeAttribute($attribute->name);
             }
         }
@@ -75,17 +97,22 @@ class SafeHtml
         }
     }
 
-    private static function isPicture(string $source, bool $withFar): bool
+    private static function isPicture(string $source, bool $withFar, ?int $paperId): bool
     {
+        if ($paperId !== null) {
+            return preg_match('#^(https?://[^/]+)?/office-files/written/'.$paperId.'/(pictures/\d+|ink)$#', $source) === 1;
+        }
+
         return preg_match('#^(https?://[^/]+)?/campaigns/mailings/files/\d+$#', $source) === 1 || preg_match('#^cid:[\w.@+-]+$#', $source) === 1 || ($withFar && preg_match('#^https://#i', $source) === 1);
     }
 
-    private static function style(string $style): string
+    private static function style(string $style, bool $isPaper = false): string
     {
+        $names = $isPaper ? [...self::STYLES, ...self::PAPER_STYLES] : self::STYLES;
         $kept = [];
         foreach (explode(';', $style) as $rule) {
             [$name, $value] = array_map('trim', explode(':', $rule, 2) + [1 => '']);
-            if (in_array(strtolower($name), self::STYLES, true) && preg_match('/^[#\w\s.,%()\'"-]{1,120}$/', $value) && ! preg_match('/url|expression|var|attr/i', $value)) {
+            if (in_array(strtolower($name), $names, true) && preg_match('/^[#\w\s.,%()\'"-]{1,120}$/', $value) && ! preg_match('/url|expression|var|attr/i', $value)) {
                 $kept[] = strtolower($name).':'.$value;
             }
         }

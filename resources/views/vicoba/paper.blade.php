@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html translate="no" lang="{{ $paper === 'constitution' ? 'sw' : 'en' }}">
+<html translate="no" lang="{{ in_array($paper, ['constitution', 'consent'], true) ? 'sw' : 'en' }}">
 @php $legal = app(\App\Services\VicobaPapers::class)->legalName($group); $profile = $group->council_profile ?? []; $lines = max($members->count(), 10); @endphp
 <head><meta name="color-scheme" content="only light"><meta name="google" content="notranslate"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ $legal }}</title>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet"><style>
@@ -16,6 +16,10 @@
     @foreach($sections as $part)<h2>{{ $loop->iteration }}. {{ $part['title'] }}</h2><div>{!! nl2br(e($part['text'])) !!}</div>@endforeach
     <h2>Sahihi za wanachama</h2><p>Sisi wanachama tumeisoma katiba hii, tumeielewa na tumeikubali leo tarehe ______________________.</p>
     <table><thead><tr><th class="n"></th><th>Jina</th><th>Cheo</th><th>Sahihi</th></tr></thead><tbody>@for($at = 0; $at < $lines; $at++)<tr><td>{{ $at + 1 }}</td><td>{{ $members[$at]->name ?? '' }}</td><td>{{ ['Chairperson' => 'Mwenyekiti', 'Secretary' => 'Katibu', 'Treasurer' => 'Mweka Hazina', 'Money counter' => 'Mhesabu fedha', 'Key holder' => 'Mtunza funguo'][$members[$at]->role ?? ''] ?? (isset($members[$at]) ? 'Mwanachama' : '') }}</td><td></td></tr>@endfor</tbody></table>
+@elseif($paper === 'consent')
+    <h1>Ridhaa ya kushirikisha taarifa za mikopo</h1><p class="sub">{{ $legal }}<br>Kanuni ya 27(3) ya GN 678 ya mwaka 2019</p>
+    <p>Sisi wanachama tuliosaini hapa chini tunakiruhusu kikundi chetu kuomba, kupokea na kutoa taarifa zetu za mikopo kwa wakopeshaji na kwa taasisi za kumbukumbu za mikopo (credit reference bureau). Taarifa hizo ni pamoja na jina, kitambulisho, tarehe ya kuzaliwa, makazi, mikopo tunayodaiwa na jinsi tunavyoirejesha.</p>
+    <table><thead><tr><th class="n"></th><th>Jina</th><th>Namba ya kitambulisho</th><th>Sahihi</th><th>Tarehe</th></tr></thead><tbody>@for($at = 0; $at < $lines; $at++)<tr><td>{{ $at + 1 }}</td><td>{{ $members[$at]->name ?? '' }}</td><td>{{ $members[$at]->client->id_number ?? '' }}</td><td></td><td></td></tr>@endfor</tbody></table>
 @elseif($paper === 'resolution')
     <p class="sub">Form No. 1<br>(Made under regulation 8(2)(c))</p><h1>Resolution for formation of a community microfinance group</h1>
     <p>We the undersigned in the meeting held on ______________________ at {{ $group->config['meeting_place'] ?: '______________________' }} have agreed and resolved to form a community microfinance group by the name of <b>{{ $legal }}</b>.</p>

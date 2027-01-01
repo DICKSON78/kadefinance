@@ -8,6 +8,7 @@ use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\ForgetSavedDraft;
 use App\Http\Middleware\LogActivity;
 use App\Http\Middleware\NeedsSecondPerson;
+use App\Http\Middleware\PlatformOnly;
 use App\Http\Middleware\RequireOpenTill;
 use App\Http\Middleware\SaveFormOnce;
 use App\Http\Middleware\SecurityHeaders;
@@ -45,6 +46,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->appendToGroup('web', [
             TenantMiddleware::class,
+            PlatformOnly::class,
             AuditorsOnlyLook::class,
             SaveFormOnce::class,
             ForgetSavedDraft::class,

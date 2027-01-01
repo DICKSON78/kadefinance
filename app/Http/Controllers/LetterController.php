@@ -9,6 +9,7 @@ use App\Models\InstitutionSetting;
 use App\Models\Letter;
 use App\Models\LetterTemplate;
 use App\Models\Loan;
+use App\Models\OfficePaper;
 use App\Models\User;
 use App\Services\Letters;
 use App\Services\Messenger;
@@ -228,7 +229,9 @@ class LetterController extends Controller
         $code = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', (string) $request->query('code')));
         $letter = strlen($code) === 12 ? Letter::withoutGlobalScopes()->with('institution')->where('check_code', $code)->first() : null;
 
-        return view('letters.check', ['code' => $code, 'letter' => $letter, 'isTrue' => $letter?->isUntouched() ?? false]);
+        $paper = ! $letter && strlen($code) === 12 ? OfficePaper::withoutGlobalScopes()->with(['institution', 'toDepartment' => fn ($one) => $one->withoutGlobalScopes(), 'steps' => fn ($one) => $one->withoutGlobalScopes()])->where('check_code', $code)->first() : null;
+
+        return view('letters.check', ['code' => $code, 'letter' => $letter, 'paper' => $paper, 'isTrue' => $letter?->isUntouched() ?? ($paper !== null && $paper->isAgreed() && $paper->isUntouched())]);
     }
 
     public function letterhead(Request $request, Stamp $stamp): View

@@ -5,8 +5,8 @@
 @section('content')
 @php $people = $attendance->keys()->merge($items->keys())->unique()->map(fn ($id) => $attendance->get($id)?->member ?? $items->get($id)->member)->sortBy('name')->values(); $colors = ['Present' => 'green', 'Late' => 'amber', 'Absent' => 'red', 'Excused' => 'gray']; @endphp
 <x-page-head :title="'Meeting of '.$meeting->meeting_date->format('d F Y')" :subtitle="$group->name.', '.$meeting->meeting_no.', cycle '.$meeting->cycle_number" :backUrl="route('vicoba.meetings', ['group' => $group->id])">
-    <x-slot:actions><button type="button" onclick="window.print()" class="kade-btn kade-btn-outline no-print"><i class="ph ph-printer"></i> Print minutes</button>
-        @if($isLast && $group->cycle_status === 'Active')<button type="button" class="kade-btn kade-btn-outline no-print" onclick="openModal('reverse')"><i class="ph ph-arrow-counter-clockwise"></i> Take back</button>@endif</x-slot:actions>
+    <x-slot:actions><a href="{{ route('vicoba.meetings.paper', $meeting) }}" data-look="pdf" data-look-url="{{ route('vicoba.meetings.paper', $meeting) }}" data-look-name="Minutes {{ $meeting->meeting_no }}" class="kade-btn kade-btn-outline"><i class="ph ph-file-pdf"></i> Minutes to sign</a>
+        @if($isLast && $group->cycle_status === 'Active' && auth()->user()->can('vicoba.decide'))<button type="button" class="kade-btn kade-btn-outline no-print" onclick="openModal('reverse')"><i class="ph ph-arrow-counter-clockwise"></i> Take back</button>@endif</x-slot:actions>
 </x-page-head>
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
     <x-stat-card icon="ph-arrow-down" label="Came in" :value="number_format($meeting->cash_in)" hint2="From members" />
@@ -31,15 +31,19 @@
 
 <section class="card p-5"><h2 class="font-semibold mb-3">Minutes</h2>
     <form method="POST" action="{{ route('vicoba.meetings.minutes', $meeting) }}" class="space-y-4 no-print">@csrf @method('PUT')
+        @php $locked = $meeting->status !== 'Open' && ! auth()->user()->can('vicoba.decide'); @endphp
+        @if($meeting->status !== 'Open')<p class="text-sm text-gray-600">{{ $locked ? 'This meeting is closed, so its count and minutes stay as they are.' : 'This meeting is closed. A change is kept in the audit trail with what it was before.' }}</p>@endif
+        <fieldset @disabled($locked) class="space-y-4">
         <div class="grid sm:grid-cols-2 gap-4"><x-field label="Place" name="place"><x-form.input name="place" :value="old('place', $meeting->place)" maxlength="255" /></x-field><x-field label="Cash counted in the box (TZS)" name="cash_counted" :error="$errors->first('cash_counted')"><x-form.input type="number" min="0" name="cash_counted" :value="old('cash_counted', $meeting->cash_counted)" /></x-field></div>
         <x-field label="Agenda" name="agenda"><x-form.textarea name="agenda" rows="3" maxlength="2000">{{ old('agenda', $meeting->agenda) }}</x-form.textarea></x-field>
         <x-field label="What was said and decided" name="minutes"><x-form.textarea name="minutes" rows="8" maxlength="20000">{{ old('minutes', $meeting->minutes) }}</x-form.textarea></x-field>
-        <div class="flex justify-end"><button type="submit" class="kade-btn kade-btn-primary">Save minutes</button></div>
+        <div class="flex justify-end">@unless($locked)<button type="submit" class="kade-btn kade-btn-primary">Save minutes</button>@endunless</div>
+        </fieldset>
     </form>
     <div class="hidden print:block text-sm space-y-3">@if($meeting->place)<p>Place: {{ $meeting->place }}</p>@endif @if($meeting->agenda)<p><b>Agenda</b><br>{!! nl2br(e($meeting->agenda)) !!}</p>@endif<p>{!! nl2br(e($meeting->minutes ?: $meeting->notes ?: '')) !!}</p><p class="pt-12">Chairperson: ______________________ &nbsp;&nbsp; Secretary: ______________________</p></div>
 </section>
 
-@if($isLast && $group->cycle_status === 'Active')
+@if($isLast && $group->cycle_status === 'Active' && auth()->user()->can('vicoba.decide'))
 <x-modal id="reverse" icon="ph-arrow-counter-clockwise" title="Take this meeting back" subtitle="Shares, loans, fines and funds go back to what they were before it"><form method="POST" action="{{ route('vicoba.meeting.reverse', $meeting) }}" class="space-y-4">@csrf
     <x-field label="Reason" name="reversal_reason" required :error="$errors->first('reversal_reason')"><x-form.input name="reversal_reason" required minlength="5" placeholder="e.g. Amounts typed for the wrong member" /></x-field>
     @include('vicoba._foot', ['id' => 'reverse', 'label' => 'Take it back'])</form></x-modal>

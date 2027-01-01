@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\Client;
-use App\Models\Institution;
 use App\Models\Loan;
 use App\Models\LoanRepayment;
 use App\Models\SavingsAccount;
@@ -75,13 +74,6 @@ class AreaAnalysis
         $figures = ['clients', 'women', 'men', 'new', 'loans', 'disbursed', 'collected', 'borrowers', 'portfolio', 'at_risk', 'savings'];
 
         return $this->rated(collect($figures)->mapWithKeys(fn (string $figure) => [$figure => (float) $rows->sum($figure)])->all());
-    }
-
-    /** @return array<int|string, float> Institutions registered in each place, for the platform owner. */
-    public function institutions(): array
-    {
-        return $this->tidy($this->here(Institution::query()->toBase(), 'institutions')
-            ->selectRaw("institutions.{$this->level}_id as area, COUNT(*) as value")->groupBy("institutions.{$this->level}_id")->get());
     }
 
     /** @param  array<string, mixed>  $row */

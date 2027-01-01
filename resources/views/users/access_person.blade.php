@@ -1,0 +1,12 @@
+@extends('layouts.app')
+@section('title', 'Apps of '.$person->name.' - FedhaDesk')
+@section('content')
+<a href="{{ route('users.access', ['show' => 'people']) }}" class="inline-flex items-center gap-2 text-sm font-semibold text-[#4E5186] hover:underline mb-3"><i class="ph ph-arrow-left"></i> Who Sees What</a>
+<x-hero :of="$person" :title="$person->name" over="Apps of one person" :facts="[['ph-identification-badge', $person->roles->pluck('name')->implode(', ')], ['ph-buildings', $person->branch?->name], ['ph-envelope-simple', $person->email]]" />
+@if($isFixed)<section class="card"><x-empty icon="ph-lock-simple" title="Nothing to choose here" subtitle="A director and an auditor always see everything of theirs, and nobody changes what they see themselves." /></section>
+@else<form method="POST" action="{{ route('users.access.person.save', $person) }}" class="card">@csrf @method('PUT')
+    <div class="access-top"><div><h2 class="font-semibold">What this person sees</h2><p class="text-sm text-gray-600">A choice here goes before that of the role, and stays when the role changes.</p></div><button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-check"></i> Save</button></div>
+    <ul class="access-rows">@foreach($rows as $row)@php $now = $row['choice'] === null ? 'role' : ($row['choice'] ? 'yes' : 'no'); @endphp<li class="{{ $row['app'] ? '' : 'is-store' }}"><span class="app-mark app-mark-sm" style="--c:{{ $row['app']['color'] ?? '#5F6299' }}"><i class="ph-fill {{ $row['app']['icon'] ?? 'ph-storefront' }}"></i></span>
+        <span class="access-what"><b>{{ $row['name'] }}</b><small>{{ $row['app']['tagline'] ?? 'Put apps in for everybody, or take them out' }}</small>@if(! $row['role'] && $row['gives'])<small class="is-gives">“Yes” also gives: {{ $row['gives'] }}</small>@endif</span>
+        <span class="access-choice" role="radiogroup" aria-label="{{ $row['name'] }}">@foreach(['role' => 'As the role: '.($row['role'] ? 'yes' : 'no'), 'yes' => 'Yes', 'no' => 'No'] as $value => $label)@php $off = $value === 'yes' && ! $row['role'] && ! $row['can']; @endphp<label class="is-{{ $value }}"><input type="radio" name="choice[{{ $row['key'] }}]" value="{{ $value }}" @checked($now === $value) @disabled($off)><span @if($off) title="You do not have it yourself, or it follows the role alone" @endif>{{ $label }}</span></label>@endforeach</span></li>@endforeach</ul></form>@endif
+@endsection

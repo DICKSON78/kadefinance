@@ -1,6 +1,42 @@
 {
+  "_BinaryModule-DMhzYB6c-DTvlU8z_.js": {
+    "file": "assets/BinaryModule-DMhzYB6c-DTvlU8z_.js",
+    "name": "BinaryModule-DMhzYB6c",
+    "imports": [
+      "resources/js/writer/index.js"
+    ]
+  },
+  "_taking-DAwIfB3_.js": {
+    "file": "assets/taking-DAwIfB3_.js",
+    "name": "taking"
+  },
+  "node_modules/harper.js/dist/harper_wasm_slim_bg.wasm": {
+    "file": "assets/harper_wasm_slim_bg-Ul6ANMTB.wasm",
+    "src": "node_modules/harper.js/dist/harper_wasm_slim_bg.wasm"
+  },
+  "node_modules/harper.js/dist/index.js": {
+    "file": "assets/dist-DvssbA7H.js",
+    "name": "dist",
+    "src": "node_modules/harper.js/dist/index.js",
+    "isDynamicEntry": true,
+    "imports": [
+      "_BinaryModule-DMhzYB6c-DTvlU8z_.js"
+    ]
+  },
+  "node_modules/harper.js/dist/slimBinary.js": {
+    "file": "assets/slimBinary-C_ylmsiS.js",
+    "name": "slimBinary",
+    "src": "node_modules/harper.js/dist/slimBinary.js",
+    "isDynamicEntry": true,
+    "imports": [
+      "_BinaryModule-DMhzYB6c-DTvlU8z_.js"
+    ],
+    "assets": [
+      "assets/harper_wasm_slim_bg-Ul6ANMTB.wasm"
+    ]
+  },
   "resources/css/app.css": {
-    "file": "assets/app-BKTBo-on.css",
+    "file": "assets/app-C06QuVQ_.css",
     "name": "app",
     "names": [
       "app.css"
@@ -9,10 +45,22 @@
     "isEntry": true
   },
   "resources/js/app.js": {
-    "file": "assets/app-KHFVToQk.js",
+    "file": "assets/app-BAtuO6iD.js",
     "name": "app",
     "src": "resources/js/app.js",
-    "isEntry": true
+    "isEntry": true,
+    "imports": [
+      "_taking-DAwIfB3_.js"
+    ]
+  },
+  "resources/js/meeting/page.js": {
+    "file": "assets/page-BsfFNtpj.js",
+    "name": "page",
+    "src": "resources/js/meeting/page.js",
+    "isEntry": true,
+    "imports": [
+      "_taking-DAwIfB3_.js"
+    ]
   },
   "resources/js/site.js": {
     "file": "assets/site-OtwdtYB0.js",
@@ -22,5 +70,34 @@
     "css": [
       "assets/site-B0x2_pkY.css"
     ]
+  },
+  "resources/js/writer/check.js": {
+    "file": "assets/check-DGHOc8UZ.js",
+    "name": "check",
+    "src": "resources/js/writer/check.js",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/writer/index.js"
+    ],
+    "dynamicImports": [
+      "node_modules/harper.js/dist/index.js",
+      "node_modules/harper.js/dist/slimBinary.js"
+    ],
+    "assets": [
+      "assets/sw-D40kQ-TV.txt"
+    ]
+  },
+  "resources/js/writer/index.js": {
+    "file": "assets/index-Dgp0Ma8_.js",
+    "name": "index",
+    "src": "resources/js/writer/index.js",
+    "isEntry": true,
+    "dynamicImports": [
+      "resources/js/writer/check.js"
+    ]
+  },
+  "resources/js/writer/sw.txt": {
+    "file": "assets/sw-D40kQ-TV.txt",
+    "src": "resources/js/writer/sw.txt"
   }
 }

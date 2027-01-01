@@ -32,7 +32,7 @@ class Abilities
             // A role of another institution gives nothing here.
             ->where('institution_id', $user->institution_id);
 
-        return array_values(array_unique([...self::ofCodes($user->roleCodes()), ...$own->flatMap(fn (Role $role) => self::ofRole($role))]));
+        return app(AppAccess::class)->adjust($user, array_values(array_unique([...self::ofCodes($user->roleCodes()), ...$own->flatMap(fn (Role $role) => self::ofRole($role))])));
     }
 
     /**
