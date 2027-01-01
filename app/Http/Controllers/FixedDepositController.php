@@ -6,6 +6,7 @@ use App\Models\Client;
 use App\Models\FixedDeposit;
 use App\Models\SavingsAccount;
 use App\Models\SavingsProduct;
+use App\Services\ComingUp;
 use App\Services\InterestTaxes;
 use App\Services\JournalPoster;
 use App\Services\PdfPaper;
@@ -26,6 +27,7 @@ class FixedDepositController extends Controller
         $query = FixedDeposit::with(['client']);
 
         $query->searched($request->query('search'));
+        $query->when($request->boolean('ending'), fn ($ending) => $ending->ending(ComingUp::SOON));
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }

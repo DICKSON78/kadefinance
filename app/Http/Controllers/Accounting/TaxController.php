@@ -4,24 +4,22 @@ namespace App\Http\Controllers\Accounting;
 
 use App\Http\Controllers\Controller;
 use App\Models\Coa;
-use App\Models\IncomeTaxYear;
 use App\Models\Institution;
 use App\Models\TaxPayment;
 use App\Models\WithheldTax;
 use App\Services\BooksRoutine;
 use App\Services\IncomeTaxes;
-use App\Services\InterestTaxes;
 use App\Services\JournalPoster;
 use App\Services\MoneyAccounts;
 use App\Services\PdfPaper;
 use App\Services\TaxDesk;
 use App\Services\Taxes;
+use App\Services\TaxesOwed;
 use App\Support\Csv;
 use App\Support\Tenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
@@ -31,33 +29,19 @@ class TaxController extends Controller
 {
     public function __construct(private readonly TaxDesk $desk, private readonly Taxes $taxes, private readonly IncomeTaxes $income) {}
 
-    public function index(MoneyAccounts $money): View
+    public function index(MoneyAccounts $money, TaxesOwed $owed): View
     {
         $institution = $this->institution();
-        $months = collect(array_keys(TaxDesk::MONTHLY))->flatMap(fn (string $tax) => $this->desk->months($institution->id, $tax));
-        $owed = $months->where('owed', '>', 0)->map(fn (array $row) => ['key' => $row['tax'], 'name' => $row['name'], 'period' => CarbonImmutable::parse($row['month'].'-01')->format('F Y'), 'month' => $row['month'], 'owed' => $row['owed'], 'due' => $row['due'], 'url' => null]);
         $payroll = Coa::where('code', JournalPoster::TAX_PAYABLE)->value('id');
 
         return view('accounting.taxes', [
-            'owed' => $owed->concat($this->elsewhere($institution))->sortBy('due')->values(),
+            'owed' => $owed->of($institution),
             'payroll' => $payroll ? -$money->balance($payroll) : 0.0,
             'payments' => TaxPayment::with('creator')->latest('paid_on')->latest('id')->listing(),
             'paidThisYear' => (float) TaxPayment::standing()->whereDate('paid_on', '>=', today()->startOfYear())->sum('amount'),
             'rules' => $this->taxes->rules($institution->id), 'incomeAccounts' => Coa::where('type', 'Income')->where('is_active', true)->orderBy('code')->get(['code', 'name']),
             'byThemselves' => BooksRoutine::isOn($institution->id),
         ]);
-    }
-
-    /** Taxes that have a page of their own. @return Collection<int, array<string, mixed>> */
-    private function elsewhere(Institution $institution): Collection
-    {
-        $interest = $institution->isInsurer() ? collect() : app(InterestTaxes::class)->months()->where('owed', '>', 0)
-            ->map(fn (array $row) => ['key' => 'interest', 'name' => 'Tax on the interest of savers', 'period' => $row['due']->subMonth()->format('F Y'), 'owed' => $row['owed'], 'due' => $row['due'], 'url' => route('savings.interest_tax')]);
-        $parts = collect([today()->year - 1, today()->year])->flatMap(fn (int $year) => IncomeTaxYear::where('year', $year)->whereNotNull('estimate')->exists() ? $this->income->year($institution, $year)['parts'] : [])
-            ->filter(fn (array $part) => $part['owed'] > 0 && $part['due'] <= today()->addMonths(3))
-            ->map(fn (array $part) => ['key' => 'income', 'name' => 'Income tax, part '.substr($part['period'], -1).' of 4', 'period' => substr($part['period'], 0, 4), 'owed' => $part['owed'], 'due' => $part['due'], 'url' => route('accounting.income_tax', ['year' => substr($part['period'], 0, 4)])]);
-
-        return $interest->concat($parts);
     }
 
     public function rules(Request $request): RedirectResponse

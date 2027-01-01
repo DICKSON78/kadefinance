@@ -11,7 +11,7 @@
 @include('partials.module-tabs', ['module' => 'payroll'])
 <x-page-head :title="$isFile ? 'Lines in the file' : 'Overtime in the attendance'" :subtitle="'For the salaries of '.$name.'. Nothing is saved yet'">
     <x-slot:actions>
-        @unless($isFile)<form method="GET" action="{{ route('payroll.extras.attendance') }}"><x-form.input type="month" name="month" value="{{ $month }}" class="w-44" aria-label="Month" onchange="this.form.submit()" /></form>@endunless
+        @unless($isFile)<form method="GET" action="{{ route('payroll.extras.attendance') }}"><x-form.input type="month" name="month" value="{{ $month }}" class="w-44" aria-label="Month" /></form>@endunless
         <a href="{{ route('payroll.index', ['month' => $month]) }}#extras" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-left"></i> Back</a>
     </x-slot:actions>
 </x-page-head>

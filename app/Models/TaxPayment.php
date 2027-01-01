@@ -12,6 +12,9 @@ class TaxPayment extends Model
 {
     protected $guarded = ['id'];
 
+    /** Only VAT has something to set against it. */
+    protected $attributes = ['input_used' => 0];
+
     protected $casts = ['amount' => 'float', 'input_used' => 'float', 'paid_on' => 'date', 'reversed_at' => 'datetime'];
 
     /** @return HasMany<WithheldTax, $this> */

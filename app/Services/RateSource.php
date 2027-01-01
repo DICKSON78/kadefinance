@@ -50,10 +50,29 @@ class RateSource
         return isset(self::NAMES[$source]) ? $source : self::OFF;
     }
 
-    /** @return list<string> */
+    /**
+     * Every currency is there from the first day; an institution may choose fewer.
+     *
+     * @return list<string>
+     */
     public static function followed(int $institutionId): array
     {
-        return array_values(array_intersect(array_keys(Currencies::names()), explode(',', (string) InstitutionSetting::getValue($institutionId, self::FOLLOWED, ''))));
+        $all = array_keys(Currencies::names());
+        $chosen = InstitutionSetting::getValue($institutionId, self::FOLLOWED);
+
+        return $chosen === null ? $all : array_values(array_intersect($all, explode(',', (string) $chosen)));
+    }
+
+    /** A new institution has the rates as soon as it looks for them: those read last for everybody, without asking the source. */
+    public function ready(int $institutionId): void
+    {
+        $said = cache()->get('rates-last-'.self::of($institutionId));
+        if (! $said || ExchangeRate::withoutGlobalScopes()->where('institution_id', $institutionId)->exists()) {
+            return;
+        }
+        foreach (array_intersect_key($said['rates'], array_flip(self::followed($institutionId))) as $currency => $rate) {
+            rescue(fn () => AuditLog::bySystem(fn () => $this->currencies->record($institutionId, $currency, $rate, today(), null, source: $this->label(self::of($institutionId), $said['on']))));
+        }
     }
 
     /** @param  list<string>  $currencies */
@@ -64,11 +83,13 @@ class RateSource
         AuditLog::record('UPDATE', $institution, null, 'Exchange rates: '.self::NAMES[$source].($currencies ? ', '.implode(', ', $currencies) : ''));
     }
 
-    /** For everybody who follows a currency. One institution that fails does not stop the others. */
+    /** For every institution at work. One that fails does not stop the others. */
     public function updateAll(): void
     {
-        foreach (InstitutionSetting::withoutGlobalScopes()->where('setting_key', self::FOLLOWED)->where('setting_value', '!=', '')->pluck('institution_id') as $id) {
-            if (! $id || self::of((int) $id) === self::OFF) {
+        // Kept for whoever registers next.
+        rescue(fn () => $this->ask(self::OPEN), report: false);
+        foreach (Institution::withoutGlobalScopes()->where('is_active', true)->pluck('id') as $id) {
+            if (self::of((int) $id) === self::OFF) {
                 continue;
             }
             try {
@@ -127,6 +148,10 @@ class RateSource
                 continue;
             }
             if (! $rate = $published['rates'][$currency] ?? null) {
+                // Who uses the whole list is not told what one source leaves out.
+                if (count($followed) === count(Currencies::names())) {
+                    continue;
+                }
                 $result['problems'][] = $currency.' is not in the list of this source. Write it yourself.';
 
                 continue;
@@ -180,6 +205,8 @@ class RateSource
         if ($on->diffInDays(today(), false) > self::DAYS || $on->gt(today()->addDays(2)) || ! $found['rates']) {
             throw new \RuntimeException('The list of '.$found['on'].' is too old or empty.');
         }
+
+        cache()->put('rates-last-'.$source, $found, now()->addDays(self::DAYS));
 
         return $found;
     }

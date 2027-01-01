@@ -178,6 +178,7 @@
         }
     </script>
 
+    @if(session()->has('ask_code') || request()->routeIs('files.*'))@include('files._ask_code')@endif
     @stack('scripts')
 </body>
 </html>

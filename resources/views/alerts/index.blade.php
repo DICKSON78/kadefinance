@@ -18,7 +18,7 @@
     <ul class="divide-y divide-[#E9EBF4]">
         @foreach($waiting as $item)
             <li>
-                <a href="{{ $item['url'] }}" class="alert-row unread">
+                <a href="{{ $item['url'] }}" @class(['alert-row unread', 'is-late' => $item['late'] ?? false])>
                     <i class="ph {{ $item['icon'] }}"></i>
                     <span class="flex-1 min-w-0"><b>{{ $item['title'] }}</b><span>{{ $item['body'] }}</span></span>
                     <i class="ph ph-caret-right"></i>

@@ -3,6 +3,8 @@
 const FINDERS = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 const CAMERA = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 20, max: 24 }, facingMode: 'user' };
 const SOUND = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+/** What somebody can show without speaking. Only these are taken from another browser. */
+const FACES = { agree: '👍', clap: '👏', laugh: '😂', happy: '😊', love: '❤️', party: '🎉', wow: '😮', sad: '😢', disagree: '👎' };
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** @param {{ enter: string, pulse: string, leave: string, out: string, notes: string, promise: string, writer: ?string, myId: number, withPicture: number, book: object, writerId: number, words: object }} about */
@@ -26,6 +28,7 @@ export default (about) => {
     return {
         step: 'door', problem: '', why: '', seat: null, others: [], mic: true, cam: true, share: false, hand: false, busy: false,
         tab: 'notes', chat: [], words: '', unread: 0, notes: about.book.minutes, tasks: about.book.tasks, writerId: about.writerId, saved: '', task: { what: '', person: '', due_on: '' }, isAdding: false, note: '', isFull: false, clock: '00:00',
+        faces: FACES, isFeeling: false, myFace: '', flying: [],
 
         async init() {
             window.addEventListener('pagehide', () => this.goOut());
@@ -189,7 +192,7 @@ export default (about) => {
             this.others = this.others.filter((one) => seats.includes(one.seat));
             here.filter((one) => one.seat !== this.seat && ! this.others.some((known) => known.seat === one.seat)).forEach((one) => {
                 this.streamOf(one.seat);
-                this.others.push({ ...one, mic: true, cam: false, share: false, hand: false, speaks: false, link: 'looking', since: Date.now(), tries: 0 });
+                this.others.push({ ...one, mic: true, cam: false, share: false, hand: false, face: '', speaks: false, link: 'looking', since: Date.now(), tries: 0 });
                 if (this.calls(one.seat)) { this.call(one.seat); }
             });
             // Whoever calls tries again when nothing came of it.
@@ -312,6 +315,8 @@ export default (about) => {
             if (word.is === 'state') {
                 if (word.hand && ! one.hand) { this.note = say(':name raised a hand.', { name: one.name }); }
                 ['mic', 'cam', 'share', 'hand'].forEach((key) => { one[key] = Boolean(word[key]); });
+            } else if (word.is === 'face') {
+                this.fly(word.face, one.name, one);
             } else if (word.is === 'chat') {
                 this.keep(one.name, String(word.text).slice(0, 1000), false);
             } else if (word.is === 'quiet' && one.isHost && this.mic && sound) {
@@ -334,6 +339,25 @@ export default (about) => {
             this.words = '';
         },
         raise() { this.hand = ! this.hand; this.tell(); },
+        feel(face) {
+            if (Date.now() - (this.felt ?? 0) < 300) { return; }
+            this.felt = Date.now();
+            this.say({ is: 'face', face });
+            this.fly(face, say('You'));
+        },
+        /** The face rises over the room with the name of whoever sent it, and rests on their picture for a moment. */
+        fly(face, name, one = null) {
+            if (! Object.hasOwn(FACES, face) || this.flying.length > 24) { return; }
+            const id = this.flown = (this.flown ?? 0) + 1;
+            this.flying.push({ id, name, icon: FACES[face], left: 4 + Math.random() * 30 });
+            setTimeout(() => { this.flying = this.flying.filter((each) => each.id !== id); }, 3600);
+            const rest = (value) => { if (one) { const now = this.one(one.seat); if (now) { now.face = value; } } else { this.myFace = value; } };
+            rest(FACES[face]);
+            const key = one?.seat ?? 'me';
+            this.resting ??= {};
+            clearTimeout(this.resting[key]);
+            this.resting[key] = setTimeout(() => rest(''), 4500);
+        },
         quiet() { this.say({ is: 'quiet' }); this.note = say('Everybody is muted. Each one can speak again with a press.'); },
         listen() {
             const passed = Math.floor((Date.now() - this.began) / 1000);

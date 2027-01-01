@@ -17,7 +17,7 @@
 @endphp
 <x-page-head :title="$policy->number()" :subtitle="e($policy->product->name).' for '.e($policy->customer->name)" :backUrl="$quote ? route('ins.quotes') : route('ins.policies.index')">
     <x-slot:actions>
-        <a href="{{ route('ins.policies.document', $policy) }}" data-look="page" data-look-url="{{ route('ins.policies.document', $policy) }}" data-look-name="{{ $policy->number() }}" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> {{ $quote ? 'Quotation' : 'Policy document' }}</a>
+        <a href="{{ route('ins.policies.document', $policy) }}" data-look="pdf" data-look-url="{{ route('ins.policies.document', $policy) }}" data-look-name="{{ $policy->number() }}" class="kade-btn kade-btn-outline"><i class="ph ph-printer"></i> {{ $quote ? 'Quotation' : 'Policy document' }}</a>
         @if($quote)
             <x-record-actions kind="ins-quotation" :record="$policy" labels />
             @can('ins.underwrite')

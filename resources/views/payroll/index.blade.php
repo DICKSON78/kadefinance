@@ -16,7 +16,7 @@
 
 <div x-data="{ step: location.hash === '#extras' ? 'prepare' : @js($step) }">
 <x-page-head title="Payroll" :subtitle="'Salaries of '.$name">
-    <x-slot:actions><form method="GET" action="{{ route('payroll.index') }}" class="flex items-center gap-2"><x-form.input type="month" name="month" value="{{ $month }}" class="w-44" aria-label="Month" onchange="this.form.submit()" /></form></x-slot:actions>
+    <x-slot:actions><form method="GET" action="{{ route('payroll.index') }}" class="flex items-center gap-2"><x-form.input type="month" name="month" value="{{ $month }}" class="w-44" aria-label="Month" /></form></x-slot:actions>
 </x-page-head>
 
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">

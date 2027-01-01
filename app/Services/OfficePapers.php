@@ -55,7 +55,7 @@ class OfficePapers
 
             return OfficePaper::create([
                 'institution_id' => $institutionId, 'number' => $mark.sprintf('%04d', $last + 1), 'kind' => $kind, 'title' => $about['title'] ?? $start['title'], 'html' => $html, 'words' => $this->words($html),
-                'settings' => array_merge(OfficePaper::SETTINGS, ['language' => $start['lang'] ?? 'auto'], $about['settings'] ?? []), 'needs' => $about['needs'] ?? $start['needs'] ?? [],
+                'settings' => array_merge(OfficePaper::SETTINGS, ['language' => $start['lang'] ?? 'auto'], $start['settings'] ?? [], $about['settings'] ?? []), 'needs' => $about['needs'] ?? $start['needs'] ?? [],
                 'author_id' => $author->id, 'saved_by' => $author->id, 'from_department_id' => $from?->id, 'to_department_id' => $kind === OfficePaper::REQUEST ? $to?->id : null, 'shared' => 'me',
             ]);
         });

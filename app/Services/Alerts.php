@@ -503,18 +503,22 @@ class Alerts
     public function waitingFor(User $user): array
     {
         // Nothing leads to an app that was closed to them.
-        return array_values(array_filter($this->allWaitingFor($user), fn (array $one): bool => AppRegistry::reaches($one['url'], $user)));
+        $open = array_filter($this->allWaitingFor($user), fn (array $one): bool => AppRegistry::reaches($one['url'], $user));
+
+        // What is past its day stands on top, or a long list would hide it.
+        return collect($open)->sortByDesc(fn (array $one): bool => $one['late'] ?? false)->values()->all();
     }
 
     /** @return list<array<string, mixed>> */
     private function allWaitingFor(User $user): array
     {
+        $coming = app(ComingUp::class)->for($user);
         if (! Tenant::currentId()) {
-            return [];
+            return $coming;
         }
 
         if (Tenant::institution()?->isInsurer()) {
-            return [...$this->insuranceWaiting($user), ...$this->payWaits($user), ...$this->lawWaits($user), ...$this->toSign($user), ...$this->writtenPapers($user), ...$this->secondPerson($user)];
+            return [...$this->insuranceWaiting($user), ...$this->payWaits($user), ...$this->lawWaits($user), ...$this->toSign($user), ...$this->writtenPapers($user), ...$this->secondPerson($user), ...$coming];
         }
 
         $decisions = $user->can('loans.approve') && ! app(Signings::class)->isOn('loan') ? Loan::where('status', 'Pending')->get(['id', 'created_by'])->filter(fn (Loan $loan) => $user->can('loans.approve', $loan)) : collect();
@@ -537,7 +541,20 @@ class Alerts
             ...$this->toSign($user),
             ...$this->writtenPapers($user),
             ...$this->secondPerson($user),
+            ...$coming,
         ]));
+    }
+
+    /** What has its day near rings in the morning too, for those who do not look at the list. It stops asking once the job is done. */
+    public function morning(User $user): int
+    {
+        $due = array_filter($this->waitingFor($user), fn (array $one): bool => $one['rings'] ?? false);
+        foreach ($due as $one) {
+            $known = $user->unreadNotifications()->where('data->title', $one['title'])->where('data->url', $one['url'])->whereDate('created_at', today())->exists();
+            $known || rescue(fn () => $user->notify(new Alert($one['title'], $one['body'], $one['url'], $one['icon'], true)));
+        }
+
+        return count($due);
     }
 
     /** @return array{title: string, body: string, icon: string, url: string, loans: list<string>}|null */
@@ -736,7 +753,7 @@ class Alerts
      */
     public function badge(User $user, array $waiting): int
     {
-        $loans = array_map(fn (string $url): string => Str::before($url, '#'), array_merge(...array_column($waiting, 'loans')));
+        $loans = array_map(fn (string $url): string => Str::before($url, '#'), array_merge(array_column($waiting, 'url'), ...array_column($waiting, 'loans')));
 
         return app(OpenedJobs::class)->countNew($user, $waiting) + $user->unreadNotifications()->where(self::notSupport(...))->get(['data'])->whereNotIn('data.url', $loans)->count();
     }

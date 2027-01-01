@@ -23,6 +23,7 @@ class CurrencyController extends Controller
     public function index(): View
     {
         $id = Tenant::require();
+        $this->source->ready($id);
 
         return view('accounting.currencies', [
             'positions' => $this->currencies->positions($id),

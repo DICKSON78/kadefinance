@@ -16,6 +16,7 @@ use App\Services\Insurance\Rating;
 use App\Services\Insurance\Reinsurance;
 use App\Services\Insurance\Underwriting;
 use App\Services\PdfPaper;
+use App\Services\Stamp;
 use App\Support\Tenant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -113,12 +114,27 @@ class PolicyController extends Controller
         ]);
     }
 
-    /** The quotation or policy schedule on paper. */
-    public function document(Policy $policy, Rating $rating): View
+    /** The quotation, or the policy as the contract it is. */
+    public function document(Policy $policy, Rating $rating): Response
     {
         $policy->load('product', 'customer.region', 'customer.district', 'customer.ward', 'customer.street', 'intermediary', 'items', 'beneficiaries', 'transactions', 'instalmentPlan', 'receipts');
+        $institution = Tenant::institution();
+        $paper = ['policy' => $policy, 'institution' => $institution];
 
-        return view('insurer.policies.document', ['policy' => $policy, 'charges' => $rating->charges($policy, (float) $policy->premium, true)]);
+        if ($policy->isQuote()) {
+            // One that still waits for approval, or was declined, carries no stamp.
+            $stamp = in_array($policy->status, ['Quotation', 'Approved'], true) ? Stamp::onPaper($institution) : null;
+
+            return PdfPaper::show('insurer.policies.quotation_pdf', $paper + ['money' => $rating->charges($policy, (float) $policy->premium, true), 'stamp' => $stamp], 'Quotation_'.$policy->quote_no.'.pdf');
+        }
+
+        // A policy shows what was charged so far.
+        $charged = fn (string $what): float => (float) $policy->transactions->sum($what);
+
+        return PdfPaper::contract('insurer.policies.policy_pdf', $paper + [
+            'money' => ['premium' => $charged('premium'), 'vat' => $charged('vat'), 'levy' => $charged('levy'), 'stamp_duty' => $charged('stamp_duty'), 'total' => $policy->billed()],
+            'stamp' => $policy->status === 'Cancelled' ? null : Stamp::onPaper($institution),
+        ], 'Policy_'.$policy->policy_no.'.pdf');
     }
 
     /** What identifies a vehicle, and the sticker and cover note once the authority's system gave them. */

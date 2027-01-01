@@ -8,8 +8,7 @@
 <x-page-head icon="ph-briefcase" iconTone="brand" title="Portfolio Report" subtitle="Active loan book — value, product & officer breakdown">
     <x-slot:actions>
         <form method="GET" class="flex flex-wrap items-center gap-2">
-            <x-form.input type="date" name="from" value="{{ $from->format('Y-m-d') }}" class="!w-auto" />
-            <x-form.input type="date" name="to" value="{{ $to->format('Y-m-d') }}" class="!w-auto" />
+            <x-range :label="''" :from="$from" :to="$to" />
             <button type="submit" class="kade-btn kade-btn-outline"><i class="ph ph-magnifying-glass"></i> Filter</button>
         </form>
         <button onclick="window.print()" class="kade-btn kade-btn-outline no-print"><i class="ph ph-printer"></i> Print</button>

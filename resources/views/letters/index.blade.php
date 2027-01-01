@@ -7,7 +7,7 @@
     <form method="GET" class="ltr-filter" role="search">@if($folder !== 'all')<input type="hidden" name="folder" value="{{ $folder }}">@endif
         <div class="mail-search"><i class="ph ph-magnifying-glass"></i><input type="search" name="q" value="{{ $filter['q'] ?? '' }}" placeholder="Number, subject or name" aria-label="Search letters"></div>
         <select name="template" class="kade-input" aria-label="Kind of letter"><option value="">All kinds</option>@foreach($templates as $one)<option value="{{ $one->id }}" @selected(($filter['template'] ?? null) == $one->id)>{{ $one->name }}</option>@endforeach</select>
-        <input type="date" name="since" value="{{ $filter['since'] ?? '' }}" class="kade-input" aria-label="From day" title="From day"><input type="date" name="until" value="{{ $filter['until'] ?? '' }}" class="kade-input" aria-label="To day" title="To day">
+        <x-range :label="''" :from="$filter['since'] ?? null" :to="$filter['until'] ?? null" :names="['since', 'until']" />
         @if($isFiltered)<a href="{{ route('letters.index', $folder === 'all' ? [] : ['folder' => $folder]) }}" class="kade-btn kade-btn-outline kade-btn-sm">Clear</a>@endif</form></header>
     @if($letters->isEmpty())<x-empty icon="ph-envelope-open" :title="$isFiltered ? 'Nothing found' : 'No letters here'" :subtitle="$isFiltered ? 'Try other words or days.' : 'Press New letter to write one.'" />
     @else<x-list-tools :rows="$letters" /><div class="overflow-x-auto"><table class="kade-table"><thead><tr><th>Letter</th><th>To</th><th>Signed by</th><th>Date</th><th>Status</th><th></th></tr></thead><tbody>

@@ -411,12 +411,12 @@ class OfficePaperController extends Controller
         return $request->validate(['reason' => ['required', 'string', 'min:3', 'max:255']])['reason'];
     }
 
-    /** The page that asks for the code, or null when it is open. */
-    private function closed(Request $request, OfficePaper $paper): ?View
+    /** Away to where the code is asked, or null when it is open. */
+    private function closed(Request $request, OfficePaper $paper): ?RedirectResponse
     {
         abort_unless($paper->opensFor($request->user()), 404);
         if ($paper->isClosedNow()) {
-            return view('files.locked', ['holder' => $paper, 'kind' => 'paper', 'name' => $paper->number, 'manages' => $request->user()->can('files.manage')]);
+            return app(OfficeLocks::class)->ask($paper, $paper->kind === OfficePaper::REQUEST ? 'files.requests' : 'files.written');
         }
         if ($paper->isLocked() && Cache::add("office-paper-opened:{$paper->id}:{$request->user()->id}", true, now()->addHour())) {
             AuditLog::record('DOCUMENT_OPEN', $paper, $paper->number, 'Read behind its code');

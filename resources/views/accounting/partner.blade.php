@@ -22,9 +22,8 @@
     <x-stat-card icon="ph-chart-line-up" label="Earned in this time" :value="Money::short($rows->sum('interest') + $rows->sum('fees'))" hint2="Their part of interest and fees" />
 </div>
 
-<form method="GET" class="flex flex-wrap items-end gap-3 mb-4 no-print">
-    <div class="w-44"><x-field label="From" name="from"><x-form.input type="date" id="from" name="from" value="{{ $from->toDateString() }}" /></x-field></div>
-    <div class="w-44"><x-field label="To" name="to"><x-form.input type="date" id="to" name="to" value="{{ $to->toDateString() }}" /></x-field></div>
+<form method="GET" class="card filter-card filters no-print">
+    <x-range :from="$from" :to="$to" />
     <button type="submit" class="kade-btn kade-btn-outline">Show</button>
 </form>
 

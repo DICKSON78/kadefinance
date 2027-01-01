@@ -7,9 +7,9 @@
     <a href="{{ $paper }}" data-look="pdf" data-look-url="{{ $paper }}" data-look-name="Register of meetings" class="kade-btn kade-btn-outline"><i class="ph ph-file-pdf"></i> Register</a>
     <button type="button" class="kade-btn kade-btn-primary" onclick="openModal('keepMeeting')"><i class="ph ph-note-pencil"></i> Record a meeting</button></x-slot:actions></x-page-head>
 <x-stat-cards :cards="$cards" />
-<form method="GET" class="record-filter" onchange="this.requestSubmit()">
+<form method="GET" class="filters card filter-card">
     <div class="record-kind">@foreach(['held' => 'Held', 'off' => 'Not held'] as $key => $name)<label class="kade-chip {{ $filter['show'] === $key ? 'active' : '' }}"><input type="radio" name="show" value="{{ $key }}" class="sr-only" @checked($filter['show'] === $key)>{{ $name }}</label>@endforeach</div>
-    <div><label class="form-label" for="from">From</label><x-form.input type="date" id="from" name="from" :value="$filter['from'] ?? ''" /></div><div><label class="form-label" for="to">To</label><x-form.input type="date" id="to" name="to" :value="$filter['to'] ?? ''" /></div>
+    <x-range :from="$filter['from'] ?? null" :to="$filter['to'] ?? null" />
     <div><label class="form-label" for="how">How</label><x-form.select id="how" name="how"><option value="">All</option><option value="online" @selected(($filter['how'] ?? '') === 'online')>Online</option><option value="room" @selected(($filter['how'] ?? '') === 'room')>Face to face</option></x-form.select></div>
     @if($groups->isNotEmpty())<div><label class="form-label" for="group">Group</label><x-form.select id="group" name="group"><option value="">All</option>@foreach($groups as $id => $name)<option value="{{ $id }}" @selected((int) ($filter['group'] ?? 0) === $id)>{{ $name }}</option>@endforeach</x-form.select></div>@endif
     @if($narrow)<a href="{{ route('meet.records', ['show' => $filter['show']]) }}" class="kade-btn kade-btn-outline">Clear</a>@endif<noscript><button class="kade-btn kade-btn-primary">Show</button></noscript></form>

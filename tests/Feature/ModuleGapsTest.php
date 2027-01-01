@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Branch;
 use App\Models\Charge;
 use App\Models\Coa;
 use App\Models\Collection;
@@ -169,6 +170,21 @@ class ModuleGapsTest extends TestCase
 
         $this->assertEquals(0, $this->balance('1100'));
         $this->get(route('accounting.expenses'))->assertViewHas('total', 0.0);
+    }
+
+    public function test_expenses_can_be_narrowed_to_one_branch(): void
+    {
+        $rent = Coa::where('code', '5300')->sole();
+        $branches = collect(['North', 'South'])->map(fn (string $name) => Branch::create(['institution_id' => $rent->institution_id, 'name' => $name, 'code' => strtoupper($name), 'is_active' => true]));
+        foreach ($branches as $at => $branch) {
+            $this->post(route('accounting.expenses.store'), [
+                'coa_id' => $rent->id, 'amount' => 1000 * ($at + 1), 'description' => "{$branch->name} rent", 'expense_date' => today()->toDateString(), 'payment_method' => 'Bank', 'branch_id' => $branch->id,
+            ])->assertSessionHasNoErrors();
+        }
+
+        $this->get(route('accounting.expenses', ['branch' => $branches[1]->id]))->assertOk()
+            ->assertViewHas('total', 2000.0)->assertViewHas('byAccount', fn ($byAccount) => (float) $byAccount->sum() === 2000.0)
+            ->assertSee('South rent')->assertDontSee('North rent');
     }
 
     public function test_expense_cannot_be_booked_to_another_institution_or_an_asset(): void

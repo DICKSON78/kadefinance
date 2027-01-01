@@ -87,7 +87,11 @@ class InsuranceCompanyTest extends TestCase
     {
         $this->saveQuote()->assertSessionHasNoErrors();
         $policy = Policy::sole();
+        $quotation = $this->get(route('ins.policies.document', $policy))->assertOk();
+        $this->assertStringStartsWith('%PDF', $quotation->getContent());
+        $this->assertStringContainsString('Quotation_', (string) $quotation->headers->get('Content-Disposition'));
         $this->post(route('ins.policies.issue', $policy))->assertSessionHasNoErrors();
+        $this->assertStringContainsString('Policy_POL-2027-00001', (string) $this->get(route('ins.policies.document', $policy))->assertOk()->headers->get('Content-Disposition'));
         $this->assertSame('POL-2027-00001', $policy->fresh()->policy_no);
 
         $this->post(route('ins.receipts.store', $policy), ['kind' => 'Receipt', 'amount' => 717500, 'received_on' => '2027-01-01', 'method' => 'Mobile_Money'])->assertSessionHasNoErrors();
@@ -170,6 +174,7 @@ class InsuranceCompanyTest extends TestCase
         $this->actingAs($this->createInsuranceStaff($other));
 
         $this->get(route('ins.policies.show', $claim->policy_id))->assertNotFound();
+        $this->get(route('ins.policies.document', $claim->policy_id))->assertNotFound();
         $this->get(route('ins.claims.show', $claim->id))->assertNotFound();
         $this->post(route('ins.receipts.store', $claim->policy_id), ['kind' => 'Receipt', 'amount' => 1, 'received_on' => '2027-01-01', 'method' => 'Cash'])->assertNotFound();
         $this->post(route('ins.policies.store'), [

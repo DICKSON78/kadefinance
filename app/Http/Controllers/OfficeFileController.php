@@ -15,6 +15,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\OfficeElsewhere;
 use App\Services\OfficeFiles;
+use App\Services\OfficeLocks;
 use App\Services\PdfPaper;
 use App\Support\Abilities;
 use App\Support\Money;
@@ -79,12 +80,12 @@ class OfficeFileController extends Controller
         ]);
     }
 
-    public function cabinet(Request $request, OfficeCabinet $cabinet): View
+    public function cabinet(Request $request, OfficeCabinet $cabinet): View|RedirectResponse
     {
         $user = $request->user();
         abort_unless($cabinet->opensFor($user), 404);
         if ($cabinet->isClosedNow()) {
-            return view('files.locked', ['holder' => $cabinet, 'kind' => 'cabinet', 'name' => $cabinet->name, 'manages' => $user->can('files.manage')]);
+            return app(OfficeLocks::class)->ask($cabinet, 'files.index');
         }
         $cabinet->load(['folders' => fn ($query) => $query->withCount(['files' => fn (Builder $files) => $files->openTo($user)])]);
         $files = fn (): Builder => $cabinet->files()->getQuery()->openTo($user);
@@ -189,14 +190,12 @@ class OfficeFileController extends Controller
         return view('files.bin', ['files' => $this->withAll(OfficeFile::onlyTrashed())->with('remover')->orderByDesc('deleted_at')->listing()]);
     }
 
-    public function show(Request $request, OfficeFile $file): View
+    public function show(Request $request, OfficeFile $file): View|RedirectResponse
     {
         $user = $request->user();
         abort_unless($file->opensFor($user), 404);
         if ($file->isClosedNow()) {
-            $holder = $file->lockHolder();
-
-            return view('files.locked', ['holder' => $holder, 'kind' => $holder instanceof OfficeCabinet ? 'cabinet' : 'file', 'name' => $file->number, 'manages' => $user->can('files.manage')]);
+            return app(OfficeLocks::class)->ask($file, 'files.all');
         }
         $this->office->noteOpened($file, $user);
         $file->load(['cabinet', 'folder', 'owner', 'author', 'employee', 'documents.author', 'loans.user', 'loans.giver', 'out.user']);

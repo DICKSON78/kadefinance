@@ -7,8 +7,12 @@ use App\Models\OfficeCabinet;
 use App\Models\OfficeFile;
 use App\Models\OfficePaper;
 use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * Code numbers on cabinets, files and papers. The number is asked besides the right to open: it keeps out somebody
@@ -31,6 +35,20 @@ class OfficeLocks
 
         // A new code closes it for everybody who had written the old one.
         return is_array($opened) && $opened[0] > now()->timestamp && hash_equals($opened[1], $this->mark($holder));
+    }
+
+    /** Back to the page somebody came from, where the code is asked. A page that may be closed itself is never gone back to. */
+    public function ask(OfficeCabinet|OfficeFile|OfficePaper $closed, string $list): RedirectResponse
+    {
+        $back = url()->previous();
+        try {
+            $from = Route::getRoutes()->match(Request::create($back));
+            $isSafe = str_starts_with($back, url('/').'/') && $back !== request()->fullUrl() && $from->getName() && ! $from->named('files.show', 'files.cabinet', 'files.written.show', 'files.written.edit', 'login', 'login.*');
+        } catch (HttpException) {
+            $isSafe = false;
+        }
+
+        return redirect()->to($isSafe ? $back : route($list))->with('ask_code', $closed->codeAsk(request()->fullUrl()));
     }
 
     /** @throws \DomainException */

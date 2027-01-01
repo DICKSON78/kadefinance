@@ -357,7 +357,8 @@ class OfficeWritingTest extends TestCase
 
         $this->signIn($this->head)->flushSession();
         $this->actingAs($this->head);
-        $this->get(route('files.written.show', $paper))->assertOk()->assertSee('closed with a code')->assertDontSee($paper->title);
+        $this->get(route('files.written.show', $paper))->assertRedirect(route('files.requests'))->assertSessionHas('ask_code.name', $paper->number);
+        $this->followingRedirects()->get(route('files.written.show', $paper))->assertOk()->assertSee('closed with a code')->assertSee($paper->number)->assertDontSee($paper->title);
         $this->get(route('files.written.pdf', $paper))->assertStatus(423);
         $this->get(route('files.requests', ['show' => 'department']))->assertOk()->assertDontSee($paper->title);
         $this->get(route('files.requests', ['show' => 'department', 'search' => 'Laptops']))->assertOk()->assertDontSee($paper->number);
@@ -367,8 +368,44 @@ class OfficeWritingTest extends TestCase
         $this->post(route('files.locks.open', ['paper', $paper]), ['code' => '7392'])->assertSessionHasNoErrors();
         $this->get(route('files.written.show', $paper))->assertOk()->assertSee($paper->title);
         $this->travel(21)->minutes();
-        $this->get(route('files.written.show', $paper))->assertOk()->assertDontSee($paper->title);
+        $this->followingRedirects()->get(route('files.written.show', $paper))->assertOk()->assertDontSee($paper->title);
         $this->assertTrue(AuditLog::withoutGlobalScopes()->where('entity_type', 'OfficePaper')->where('summary', 'like', '%code%')->exists());
+    }
+
+    public function test_the_code_is_asked_over_the_page_somebody_came_from(): void
+    {
+        $paper = $this->approved();
+        $this->signIn($this->officer)->post(route('files.locks.set', ['paper', $paper]), ['code' => '7392', 'again' => '7392'])->assertSessionHasNoErrors();
+        $this->signIn($this->head)->flushSession();
+        $this->actingAs($this->head);
+        $page = route('files.written.show', $paper);
+
+        $this->from(route('alerts.index'))->get($page)->assertRedirect(route('alerts.index'))->assertSessionHas('ask_code.go', $page);
+        // Never back to a page that is closed itself, nor to another site.
+        $this->from($page)->get($page)->assertRedirect(route('files.requests'));
+        $this->from(route('files.written.edit', $paper))->get($page)->assertRedirect(route('files.requests'));
+        $this->from('https://elsewhere.example/alerts')->get($page)->assertRedirect(route('files.requests'));
+
+        $this->postJson(route('files.locks.open', ['paper', $paper]), ['code' => '1111'])->assertUnprocessable()->assertJsonStructure(['message']);
+        $this->postJson(route('files.locks.open', ['paper', $paper]), ['code' => '7392'])->assertOk()->assertJson(['open' => true]);
+        $this->get($page)->assertOk()->assertSee($paper->title);
+    }
+
+    public function test_a_contract_begins_with_sides_clauses_and_places_to_sign(): void
+    {
+        $paper = $this->begin($this->officer, 'contract');
+
+        foreach (['CONTRACT OF SERVICE', 'BETWEEN', $this->institution->name, 'WHEREAS', 'THE SERVICES', 'SIGNATURES', 'Witness of the Client'] as $words) {
+            $this->assertStringContainsString($words, $paper->html);
+        }
+        $this->assertStringStartsWith('%PDF', $this->get(route('files.written.pdf', $paper))->assertOk()->getContent());
+        $this->assertStringContainsString('QUOTATION', $this->begin($this->officer, 'quotation')->html);
+    }
+
+    public function test_every_pattern_is_in_the_language_of_the_system(): void
+    {
+        $this->assertSame(['en'], collect(config('office_papers'))->pluck('lang')->filter()->unique()->values()->all());
+        $this->signIn($this->officer)->get(route('files.written'))->assertOk()->assertSee('Minutes of a meeting')->assertDontSee('Barua ya maombi');
     }
 
     public function test_guessing_the_code_is_stopped(): void

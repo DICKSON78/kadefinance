@@ -19,11 +19,10 @@
 </div>
 
 <section class="card p-4 mb-4">
-    <form method="GET" class="grid grid-cols-2 lg:flex lg:flex-wrap items-end gap-3">
+    <form method="GET" class="filters">
         <input type="hidden" name="status" value="{{ request('status') }}">
-        <div class="col-span-2 lg:w-72"><label class="form-label" for="search">Number or description</label><x-form.input type="search" id="search" name="search" value="{{ request('search') }}" /></div>
-        <div><label class="form-label" for="from">From</label><x-form.input type="date" id="from" name="from" value="{{ request('from') }}" /></div>
-        <div><label class="form-label" for="to">To</label><x-form.input type="date" id="to" name="to" value="{{ request('to') }}" /></div>
+        <div class="filter-words"><label class="form-label" for="search">Number or description</label><x-form.input type="search" id="search" name="search" value="{{ request('search') }}" /></div>
+        <x-range :from="request('from')" :to="request('to')" />
         <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-funnel"></i> Show</button>
         @if(request()->hasAny(['from', 'to', 'search']))<a href="{{ route('accounting.journals') }}" class="kade-btn kade-btn-outline">Clear</a>@endif
     </form>

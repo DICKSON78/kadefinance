@@ -3,10 +3,9 @@
 @section('content')
 @php use App\Support\Money; $rows = $sample['rows']; $picked = $rows->sum('amount'); $keep = ['kind' => $kind, 'size' => $size, 'seed' => $seed] + $period->query(); @endphp
 <x-page-head title="Samples" subtitle="Records to compare with the papers: the largest, and others left to chance"><x-slot:actions><a href="{{ route('audit.sample', $keep + ['export' => 'csv']) }}" class="kade-btn kade-btn-primary"><i class="ph ph-file-csv"></i> Working paper</a></x-slot:actions></x-page-head>
-<section class="card p-4 mb-4 no-print"><form method="GET" data-manual class="grid grid-cols-2 lg:grid-cols-6 items-end gap-3">
+<section class="card p-4 mb-4 no-print"><form method="GET" data-manual class="filters">
     <div><label class="form-label" for="kind">Records</label><x-form.select id="kind" name="kind">@foreach($kinds as $value => $label)<option value="{{ $value }}" @selected($kind === $value)>{{ $label }}</option>@endforeach</x-form.select></div>
-    <div><label class="form-label" for="from">From</label><x-form.input type="date" id="from" name="from" value="{{ $period->start->toDateString() }}" /></div>
-    <div><label class="form-label" for="to">To</label><x-form.input type="date" id="to" name="to" value="{{ $period->end->toDateString() }}" /></div>
+    <x-range :from="$period->start" :to="$period->end" />
     <div><label class="form-label" for="size">How many</label><x-form.input type="number" id="size" name="size" min="3" max="200" value="{{ $size }}" /></div>
     <div><label class="form-label" for="seed">Draw number</label><x-form.input type="number" id="seed" name="seed" min="1" max="999999" value="{{ $seed }}" /></div>
     <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-dice-five"></i> Draw</button></form></section>

@@ -6,6 +6,7 @@ use App\Models\Client;
 use App\Models\RecurringDeposit;
 use App\Models\SavingsAccount;
 use App\Models\SavingsProduct;
+use App\Services\ComingUp;
 use App\Services\InterestTaxes;
 use App\Services\PdfPaper;
 use App\Services\TermDeposits;
@@ -27,6 +28,7 @@ class RecurringDepositController extends Controller
         $query = RecurringDeposit::with(['client']);
 
         $query->searched($request->query('search'));
+        $query->when($request->boolean('ending'), fn ($ending) => $ending->ending(ComingUp::SOON));
 
         $stats = [
             'total' => RecurringDeposit::count(),

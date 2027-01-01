@@ -36,6 +36,6 @@ class LoanPaperController extends Controller
         $data = ['loan' => $loan->load('client', 'product', 'coBorrowers'), 'guarantor' => $guarantor, 'institution' => $loan->institution ?? Tenant::institution()];
         $data += ['face' => LoanPapers::face($guarantor), 'stamp' => $loan->isGranted() ? Stamp::onPaper($data['institution']) : null];
 
-        return PdfPaper::show('loans.guarantor_pdf', $data, 'Guarantor_'.$loan->loan_no.'.pdf');
+        return PdfPaper::contract('loans.guarantor_pdf', $data, 'Guarantor_'.$loan->loan_no.'.pdf');
     }
 }

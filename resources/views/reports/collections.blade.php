@@ -6,8 +6,7 @@
 <x-page-head title="Collections Report" subtitle="Payments received from {{ $from->format('d M Y') }} to {{ $to->format('d M Y') }}">
     <x-slot:actions>
         <form method="GET" class="flex flex-wrap items-center gap-2 no-print">
-            <x-form.input type="date" name="from" value="{{ $from->format('Y-m-d') }}" aria-label="From" class="!w-auto" />
-            <x-form.input type="date" name="to" value="{{ $to->format('Y-m-d') }}" aria-label="To" class="!w-auto" />
+            <x-range :label="''" :from="$from" :to="$to" />
             <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-funnel"></i> Filter</button>
         </form>
         <button type="button" onclick="window.print()" class="kade-btn kade-btn-outline no-print"><i class="ph ph-printer"></i> Print</button>

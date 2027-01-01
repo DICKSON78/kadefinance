@@ -299,6 +299,7 @@ class GoLiveTest extends TestCase
         config(['saas.alerts_to' => 'owner@live.test', 'app.debug' => false]);
         config(['cache.stores.file.path' => sys_get_temp_dir().'/fedhadesk-alerts-'.uniqid()]);
         Cache::purge('file');
+        $this->breaksOnPurpose = true;
         Route::get('/_broken', fn () => throw new \RuntimeException('insert Asha Juma 0712345678'));
         $mailer = Mail::getFacadeRoot()->mailer()->getSymfonyTransport();
 

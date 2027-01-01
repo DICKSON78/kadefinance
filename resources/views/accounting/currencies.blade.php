@@ -12,7 +12,7 @@
     <x-slot:actions> @if($source !== RateSource::OFF && $followed)<form method="POST" action="{{ route('accounting.currencies.refresh') }}">@csrf<button class="kade-btn kade-btn-outline"><i class="ph ph-arrows-clockwise"></i> Read now</button></form>@endif <button type="button" class="kade-btn kade-btn-outline" onclick="openModal('rateSource')"><i class="ph ph-gear"></i> Where rates come from</button><button type="button" class="kade-btn kade-btn-primary" onclick="openModal('newRate')"><i class="ph ph-plus"></i> Write a rate</button> </x-slot:actions>
 </x-page-head>
 <x-stat-cards data-live="cards" :cards="[
-    ['ph-currency-circle-dollar', 'Currencies in use', number_format($positions->count()), $old->isEmpty() ? 'All rates are fresh' : $old->keys()->implode(', ').': the rate is old'],
+    ['ph-currency-circle-dollar', 'Currencies', number_format($positions->count()), $old->isEmpty() ? 'All rates are fresh' : $old->keys()->implode(', ').': the rate is old'],
     ['ph-hand-coins', 'Owed to us', Money::short($worth('owed')), $positions->sum('loans').' '.Str::plural('loan', $positions->sum('loans')).', principal'],
     ['ph-vault', 'Held in accounts', Money::short($worth('held')), 'At the rate of today'],
     ['ph-chart-line-up', $gain < 0 ? 'Lost to exchange this year' : 'Gained from exchange this year', Money::short(abs($gain)), RateSource::NAMES[$source]],

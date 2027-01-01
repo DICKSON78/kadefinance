@@ -17,6 +17,8 @@ class RecurringEntry extends Model
 
     protected $guarded = ['id'];
 
+    protected $attributes = ['is_active' => true, 'times_done' => 0];
+
     protected $casts = ['data' => 'array', 'starts_on' => 'date', 'ends_on' => 'date', 'is_active' => 'boolean', 'every_months' => 'integer', 'times_done' => 'integer'];
 
     /** @return BelongsTo<Branch, $this> */

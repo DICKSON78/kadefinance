@@ -101,6 +101,7 @@ class SupportTest extends TestCase
     public function test_the_real_fault_is_shown_to_support_and_never_to_the_office(): void
     {
         config(['app.debug' => false]);
+        $this->breaksOnPurpose = true;
         Route::middleware(['web', 'auth'])->match(['GET', 'POST'], '/zz-broken', fn () => throw new \RuntimeException('Column zz is missing'))->name('zz.broken');
         $this->actingAs($this->createStaff($this->institution, 'Director'));
         $this->get('/zz-broken')->assertStatus(500)->assertDontSee('Column zz is missing');

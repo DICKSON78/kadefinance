@@ -270,8 +270,7 @@ class StaffController extends Controller
         ];
 
         return $request->query('view') === 'pdf'
-            ? PdfPaper::show('hr.staff._paper_pdf', ['employee' => $employee, 'rows' => $rows, 'title' => 'Particulars of employment',
-                'people' => [['For the employer', 'Name, signature and date', true], ['Employee', $employee->full_name]], 'institution' => Tenant::institution()], 'Particulars_'.$employee->emp_no.'.pdf')
+            ? PdfPaper::contract('hr.staff.particulars_pdf', ['employee' => $employee, 'rows' => $rows, 'institution' => Tenant::institution()], 'Particulars_'.$employee->emp_no.'.pdf')
             : view('hr.staff.particulars', ['employee' => $employee, 'rows' => $rows]);
     }
 

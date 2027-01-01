@@ -15,8 +15,8 @@
         </div>
         <div class="alert-list max-h-96 overflow-y-auto divide-y divide-[#E9EBF4] border-y border-[#E9EBF4]">
             <p class="alert-part" x-show="waiting.length">Waiting for you</p>
-            <template x-for="item in waiting" :key="item.url">
-                <a :href="item.url" class="alert-row unread">
+            <template x-for="item in waiting" :key="item.title + item.url">
+                <a :href="item.url" class="alert-row unread" :class="{ 'is-late': item.late }">
                     <i class="ph" :class="item.icon"></i>
                     <span class="flex-1 min-w-0"><b x-text="item.title"></b><span x-text="item.body"></span></span>
                     <i class="ph ph-caret-right"></i>

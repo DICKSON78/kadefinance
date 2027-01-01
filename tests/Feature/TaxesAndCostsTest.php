@@ -10,6 +10,7 @@ use App\Models\Expense;
 use App\Models\FixedAsset;
 use App\Models\Institution;
 use App\Models\JournalEntry;
+use App\Models\JournalEntryLine;
 use App\Models\PrepaidCost;
 use App\Models\RecurringEntry;
 use App\Models\SupplierBill;
@@ -198,7 +199,10 @@ class TaxesAndCostsTest extends TestCase
         $this->post(route('accounting.income_tax.save', 2027), ['adjustments' => [['label' => 'Fines', 'amount' => 1000000], 99 => ['label' => '']], 'allowance' => 0])->assertSessionHasNoErrors();
         $this->get($url)->assertSee('TZS 3,300,000')->assertSee('Take the figures from the books again');
 
-        $this->post(route('accounting.income_tax.pay', 2027), ['period' => '2027-Q1', 'amount' => 500000, 'payment_method' => 'Bank', 'paid_on' => '2028-04-01'])->assertSessionHasNoErrors();
+        $this->post(route('accounting.income_tax.pay', 2027), ['period' => '2027-Q1', 'amount' => 500000, 'payment_method' => 'Bank', 'paid_on' => '2028-04-01'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertEqualsWithDelta(500000, (float) TaxPayment::sole()->amount, 0.01);
+        $this->assertEqualsWithDelta(0, JournalEntryLine::whereIn('journal_id', JournalEntry::where('reference_type', 'tax_payment')->select('id'))->selectRaw('sum(debit - credit) as gap')->value('gap'), 0.01);
+        $this->assertSame(2, JournalEntryLine::whereIn('journal_id', JournalEntry::where('reference_type', 'tax_payment')->select('id'))->count());
         $this->post(route('accounting.income_tax.charge', 2027))->assertSessionHasNoErrors();
         $this->post(route('accounting.income_tax.charge', 2027))->assertSessionHasErrors('general');
         $this->assertEqualsWithDelta(3300000, $this->balance('6400'), 0.01);

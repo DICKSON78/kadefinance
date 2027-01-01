@@ -20,9 +20,9 @@
 
 <div class="card mb-6 no-print">
     <div class="card-body flex flex-wrap items-end gap-3">
-        <form method="GET" class="flex flex-wrap items-end gap-3">
+        <form method="GET" class="filters">
             <div>
-                <label class="kade-label">As at Date</label>
+                <label class="form-label">As at Date</label>
                 <x-form.input type="date" name="as_of" value="{{ $asOf }}" />
             </div>
         </form>

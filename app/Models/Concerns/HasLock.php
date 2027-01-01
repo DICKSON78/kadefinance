@@ -2,6 +2,8 @@
 
 namespace App\Models\Concerns;
 
+use App\Models\OfficeCabinet;
+use App\Models\OfficeFile;
 use App\Models\User;
 use App\Services\OfficeLocks;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -51,6 +53,24 @@ trait HasLock
     public function publicName(): string
     {
         return $this->isLocked() ? self::HIDDEN_NAME : $this->plainName();
+    }
+
+    /**
+     * What the window that asks for the code has to know (data-code on a link).
+     *
+     * @return array{kind: string, name: string, by: ?string, open: string, set: string, go: string}
+     */
+    public function codeAsk(string $go): array
+    {
+        $holder = $this->lockHolder();
+        $kind = match (true) {
+            $holder instanceof OfficeCabinet => 'cabinet', $holder instanceof OfficeFile => 'file', default => 'paper'
+        };
+
+        return [
+            'kind' => $kind, 'name' => (string) ($this->number ?? $this->name), 'by' => $holder?->locker?->name,
+            'open' => route('files.locks.open', [$kind, $holder?->id]), 'set' => route('files.locks.set', [$kind, $holder?->id]), 'go' => $go,
+        ];
     }
 
     public function plainName(): string

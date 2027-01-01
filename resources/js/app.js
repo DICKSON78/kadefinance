@@ -2,6 +2,7 @@ import Alpine from 'alpinejs';
 import mailbox from './mailbox';
 import { letterEditor, letterStart, signaturePad } from './letters';
 import accounts from './accounts';
+import days from './days';
 import install from './install';
 import lists from './lists';
 import live from './live';
@@ -144,6 +145,7 @@ Alpine.data('letterStart', letterStart);
 Alpine.data('signaturePad', signaturePad);
 
 Alpine.start();
+days();
 steps();
 accounts();
 install();

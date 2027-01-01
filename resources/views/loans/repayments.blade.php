@@ -18,19 +18,12 @@
 </div>
 
 <div class="filter-bar">
-    <form method="GET" class="flex flex-wrap items-end gap-4">
-        <div class="flex-1 min-w-[200px]">
+    <form method="GET" class="filters">
+        <div class="filter-words">
             <label class="form-label">Search</label>
             <x-form.input icon="ph-magnifying-glass" type="text" name="search" value="{{ request('search') }}" placeholder="Receipt/loan number..."/>
         </div>
-        <div class="w-48">
-            <label class="form-label">Start Date</label>
-            <x-form.input type="date" name="from" value="{{ request('from') }}"/>
-        </div>
-        <div class="w-48">
-            <label class="form-label">End Date</label>
-            <x-form.input type="date" name="to" value="{{ request('to') }}"/>
-        </div>
+        <x-range :from="request('from')" :to="request('to')" />
         <button type="submit" class="kade-btn kade-btn-gold"><i class="ph ph-magnifying-glass"></i> Search</button>
     </form>
 </div>

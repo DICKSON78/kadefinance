@@ -25,8 +25,8 @@
 
 <div class="flex flex-wrap items-end justify-between gap-3 mb-4">
     <div class="flex gap-2">@foreach([ComplianceFiling::CASH => 'Cash', ComplianceFiling::TRANSFER => 'Transfers'] as $value => $label)<a href="{{ route('compliance.ctr', $is(['kind' => $value])) }}" class="kade-chip !px-4 !py-2 !text-sm {{ $kind === $value ? 'active' : '' }}">{{ $label }} ({{ $counts[$value] }})</a>@endforeach</div>
-    <form method="GET" class="flex flex-wrap items-end gap-3"><input type="hidden" name="kind" value="{{ $kind }}">
-        <div><label class="form-label" for="from">From</label><x-form.input type="date" id="from" name="from" value="{{ $from }}" /></div><div><label class="form-label" for="to">To</label><x-form.input type="date" id="to" name="to" value="{{ $to }}" /></div><button type="submit" class="kade-btn kade-btn-outline">Show</button></form>
+    <form method="GET"><input type="hidden" name="kind" value="{{ $kind }}">
+        <x-range :label="''" :from="$from" :to="$to" /><button type="submit" class="kade-btn kade-btn-outline">Show</button></form>
 </div>
 <section class="card">
     <x-list-tools :rows="$rows" />

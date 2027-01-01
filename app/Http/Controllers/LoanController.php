@@ -54,6 +54,7 @@ use App\Services\Messenger;
 use App\Services\MoneySendings;
 use App\Services\NewTerms;
 use App\Services\PdfPaper;
+use App\Services\RateSource;
 use App\Services\RecordKeeper;
 use App\Services\Recoveries;
 use App\Services\RepaymentService;
@@ -120,11 +121,14 @@ class LoanController extends Controller
 
     public function active(Request $request)
     {
-        $query = Loan::withOwed()->with(['client', 'product'])->whereIn('status', ['Disbursed', 'Active']);
+        // Those with an installment in the next days, where the bell leads.
+        $until = $request->integer('due') > 0 ? today()->addDays(min(31, $request->integer('due'))) : null;
+        $query = Loan::withOwed()->with(['client', 'product'])->whereIn('status', ['Disbursed', 'Active'])
+            ->when($until, fn ($loans) => $loans->whereHas('schedules', fn ($part) => $part->where('balance', '>', 0)->whereDate('due_date', '>=', today())->whereDate('due_date', '<=', $until)));
 
         $loans = $query->orderByDesc('id')->listing();
 
-        return view('loans.active', compact('loans') + ['cards' => app(ListCards::class)->activeLoans()]);
+        return view('loans.active', compact('loans', 'until') + ['cards' => app(ListCards::class)->activeLoans()]);
     }
 
     /** Kept for links to the page this once was. */
@@ -285,6 +289,7 @@ class LoanController extends Controller
     private function applicationForm(Loan $loan, ?Lead $lead = null): View
     {
         $institution = auth()->user()?->institution_id;
+        $institution && app(RateSource::class)->ready($institution);
 
         return view('loans.form', [
             'loan' => $loan, 'lead' => $lead, 'rates' => $institution ? Currencies::rates($institution) : [],
@@ -550,7 +555,7 @@ class LoanController extends Controller
         $paper += ['face' => LoanPapers::face($loan->client), 'stamp' => $loan->isGranted() && ! $paper['signing'] ? Stamp::onPaper($institution) : null];
         $name = 'Loan_Agreement_'.$loan->loan_no.'.pdf';
 
-        return PdfPaper::show('loans.agreement_pdf', $paper, $name);
+        return PdfPaper::contract('loans.agreement_pdf', $paper, $name);
     }
 
     public function approve(Request $request, Loan $loan): RedirectResponse

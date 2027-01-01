@@ -27,7 +27,7 @@ class ExpenseController extends Controller
     {
         $period = ReportPeriod::fromRequest($request);
         $expenses = Expense::whereDate('expense_date', '>=', $period->start)->whereDate('expense_date', '<=', $period->end)
-            ->when($request->filled('branch'), fn ($query) => $query->where('branch_id', $request->integer('branch')));
+            ->when($request->filled('branch'), fn ($query) => $query->where('expenses.branch_id', $request->integer('branch')));
         $kept = (clone $expenses)->whereNull('reversed_at');
         $institutionId = Tenant::currentId();
 

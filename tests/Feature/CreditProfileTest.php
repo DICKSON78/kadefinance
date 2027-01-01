@@ -63,7 +63,8 @@ class CreditProfileTest extends TestCase
         $this->assertStringContainsString('2026-08-10', $sheet);
 
         $this->assertFalse(app(BureauFile::class)->isWaiting());
-        $this->post(route('compliance.crb_sent'), ['sent_on' => '2026-08-15', 'reference' => 'CRB-1'])->assertSessionHasNoErrors();
+        $this->post(route('compliance.crb_sent'), ['sent_on' => '2026-08-15', 'reference' => 'CRB-1'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('audit_logs', ['action' => 'SEND', 'entity_type' => 'ComplianceFiling', 'entity_code' => 'BUREAU', 'institution_id' => $this->institution->id]);
         $this->assertSame('CRB-1', ComplianceFiling::sole()->reference);
         $this->assertFalse(app(BureauFile::class)->isWaiting());
         $this->travelTo('2026-09-02 09:00');

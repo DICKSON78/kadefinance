@@ -23,6 +23,7 @@ use App\Services\RateSource;
 use App\Services\Reconciliations;
 use App\Services\RepaymentService;
 use App\Support\ReportPeriod;
+use App\Support\Tenant;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -295,6 +296,24 @@ class CurrencyTest extends TestCase
         $this->postJson(route('accounting.currencies.live'))->assertJson(['read' => false]);
         $this->assertEqualsWithDelta(2520, Currencies::rate($this->institution->id, 'USD'), 0.01);
         $this->actingAs($this->createStaff($this->institution, 'Loan Officer'))->postJson(route('accounting.currencies.live'))->assertForbidden();
+    }
+
+    public function test_a_new_institution_has_every_currency_without_choosing_any(): void
+    {
+        $list = ['date' => '2026-07-10', 'tzs' => collect(Currencies::names())->keys()->mapWithKeys(fn (string $one, int $at) => [strtolower($one) => 1 / ($at + 20)])->all()];
+        Http::fake(['cdn.jsdelivr.net/*' => Http::response($list)]);
+        app(RateSource::class)->updateAll();
+
+        // It registers after the hour's reading and finds them at once, without another question to the source.
+        $other = $this->createInstitution('OTH');
+        Tenant::clear();
+        $this->actingAs($this->createStaff($other, 'Director'))->get(route('accounting.currencies'))->assertOk()->assertSee('US dollar')->assertSee('Japanese yen');
+        $this->assertEqualsCanonicalizing(array_keys(Currencies::names()), array_keys(Currencies::rates($other->id)));
+        Http::assertSentCount(1);
+
+        // Whoever wants fewer, or writes them alone, is left in peace.
+        app(RateSource::class)->choose($other, RateSource::OPEN, []);
+        $this->assertSame([], RateSource::followed($other->id));
     }
 
     public function test_every_currency_has_a_flag(): void

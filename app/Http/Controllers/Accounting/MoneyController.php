@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\Currencies;
 use App\Services\MoneyAccounts;
 use App\Services\MoneyTrail;
+use App\Services\RateSource;
 use App\Support\MoneyPlaces;
 use App\Support\ReportPeriod;
 use App\Support\Tenant;
@@ -57,6 +58,7 @@ class MoneyController extends Controller
     public function accounts(): View
     {
         $accounts = $this->accounts->all($this->institution());
+        app(RateSource::class)->ready($this->institution());
 
         return view('accounting.money.accounts', [
             'accounts' => $accounts,

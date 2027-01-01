@@ -22,13 +22,13 @@
 
 <div class="card mb-6 no-print">
     <div class="card-body flex flex-wrap items-end gap-3">
-        <form method="GET" class="flex items-end gap-3">
+        <form method="GET" class="filters">
             <div>
-                <label class="kade-label">Inactive for (days)</label>
+                <label class="form-label">Inactive for (days)</label>
                 <x-form.input type="number" name="days" min="30" value="{{ $days }}" />
             </div>
             <div>
-                <label class="kade-label">Last Activity Before</label>
+                <label class="form-label">Last Activity Before</label>
                 <x-form.input type="date" disabled value="{{ now()->subDays($days)->format('Y-m-d') }}" />
             </div>
         </form>

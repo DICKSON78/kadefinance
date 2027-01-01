@@ -30,7 +30,7 @@ class OfficeLockController extends Controller
         return $request->expectsJson() ? response()->json(['open' => true]) : back();
     }
 
-    public function set(Request $request, string $kind, int $id): RedirectResponse
+    public function set(Request $request, string $kind, int $id): RedirectResponse|JsonResponse
     {
         $holder = $this->find($request, $kind, $id);
         $this->mustHold($request, $holder);
@@ -38,6 +38,10 @@ class OfficeLockController extends Controller
             'code.digits_between' => 'The code is 4 to 8 numbers.', 'code.not_regex' => 'Choose numbers that are harder to guess.', 'code.not_in' => 'Choose numbers that are harder to guess.', 'again.same' => 'The two codes are not the same.',
         ])['code'];
         $this->locks->set($holder, $request->user(), $code);
+
+        if ($request->expectsJson()) {
+            return response()->json(['open' => true]);
+        }
 
         return back()->with('success', 'It is closed with your code. Keep the number: only a director can put a new one.');
     }

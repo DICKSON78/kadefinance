@@ -14,20 +14,23 @@
         'This year' => ['from' => $today->startOfYear()->toDateString(), 'to' => $today->toDateString()],
     ];
     $current = array_filter(['from' => $from, 'to' => $to]);
+    // On the first days of a year several choices mean the same dates; only the first of them is lit.
+    $lit = collect($choices)->search(fn ($choice) => $choice == $current || ($choice === [] && ! $from && (! $to || $to === $today->toDateString())));
     $kept = array_filter(request()->only($keep));
 @endphp
-<section class="card p-4 mb-4 no-print">
-    <form method="GET" action="{{ route($route) }}" class="grid grid-cols-2 lg:flex lg:flex-wrap items-end gap-3">
+<section class="card filter-card no-print">
+    <form method="GET" action="{{ route($route) }}" class="filters">
+        @if($asOf)
+            <div class="filter-day"><label class="form-label" for="to">As at</label><x-form.input type="date" id="to" name="to" value="{{ $to }}" /></div>
+        @else
+            <x-range :from="$from" :to="$to" :empty="['The beginning', 'Today']" />
+        @endif
         {{ $slot }}
-        @unless($asOf)
-            <div><label class="form-label" for="from">From</label><x-form.input type="date" id="from" name="from" value="{{ $from }}" /></div>
-        @endunless
-        <div><label class="form-label" for="to">{{ $asOf ? 'As at' : 'To' }}</label><x-form.input type="date" id="to" name="to" value="{{ $to }}" /></div>
         <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-funnel"></i> Show</button>
     </form>
-    <div class="flex flex-wrap items-center gap-2 mt-4">
+    <div class="filter-chips">
         @foreach($choices as $label => $choice)
-            <a href="{{ route($route, $kept + $choice) }}" class="kade-chip {{ $choice == $current || ($choice === [] && ! $from && (! $to || $to === $today->toDateString())) ? 'active' : '' }}">{{ $label }}</a>
+            <a href="{{ route($route, $kept + $choice) }}" class="kade-chip {{ $label === $lit ? 'active' : '' }}">{{ $label }}</a>
         @endforeach
     </div>
 </section>

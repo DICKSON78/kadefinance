@@ -236,6 +236,30 @@ class LoanPapersTest extends TestCase
         $this->assertSame(0, $this->loan->schedules()->count());
     }
 
+    public function test_the_agreement_names_every_side_and_has_only_the_clauses_this_loan_needs(): void
+    {
+        $read = function (): string {
+            $data = [];
+            view()->composer('loans.agreement_pdf', function ($view) use (&$data): void {
+                $data = $view->getData();
+            });
+            $this->actingAs($this->officer)->get(route('loans.agreement', $this->loan))->assertOk();
+
+            return view('loans.agreement_pdf', $data)->render();
+        };
+        $alone = $read();
+        $this->assertStringContainsString('BETWEEN', $alone);
+        $this->assertStringContainsString($this->loan->client->full_name, $alone);
+        $this->assertStringNotContainsString('Guarantor', $alone);
+
+        $guarantor = Guarantor::create(['first_name' => 'Asha', 'last_name' => 'Ali', 'phone' => '0711111111', 'institution_id' => $this->institution->id, 'is_active' => true]);
+        $this->loan->update(['guarantor1_id' => $guarantor->id]);
+        $this->loan = $this->loan->fresh();
+        $guaranteed = $read();
+        $this->assertStringContainsString('“the Guarantor”', $guaranteed);
+        $this->assertStringContainsString($guarantor->full_name, $guaranteed);
+    }
+
     public function test_the_list_of_agreements_shows_the_ones_not_returned(): void
     {
         $this->ask([]);

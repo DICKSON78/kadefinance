@@ -20,7 +20,7 @@
 <!-- Filters -->
 <div class="card mb-6">
     <div class="card-body">
-        <form method="GET" action="{{ route('admin.audit') }}" class="grid grid-cols-2 md:grid-cols-6 gap-4 items-end">
+        <form method="GET" action="{{ route('admin.audit') }}" class="filters">
             <div>
                 <label class="form-label">Action</label>
                 <x-form.select name="action">
@@ -43,19 +43,12 @@
                 <label class="form-label">Entity ID</label>
                 <x-form.input type="number" name="entity_id" value="{{ request('entity_id') }}" placeholder="e.g. 12" />
             </div>
-            <div>
-                <label class="form-label">Date From</label>
-                <x-form.input type="date" name="date_from" value="{{ request('date_from') }}" />
-            </div>
-            <div>
-                <label class="form-label">Date To</label>
-                <x-form.input type="date" name="date_to" value="{{ request('date_to') }}" />
-            </div>
+            <x-range :from="request('date_from')" :to="request('date_to')" :names="['date_from', 'date_to']" />
             <div>
                 <label class="form-label">Search</label>
                 <x-form.input type="text" name="search" value="{{ request('search') }}" placeholder="User, summary..." />
             </div>
-            <div class="col-span-2 md:col-span-6 flex gap-2">
+            <div class="filter-end">
                 <button type="submit" class="kade-btn kade-btn-primary"><i class="ph ph-funnel"></i> Filter</button>
                 <a href="{{ route('admin.audit') }}" class="kade-btn kade-btn-outline"><i class="ph ph-arrow-counter-clockwise"></i> Reset</a>
             </div>

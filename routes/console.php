@@ -108,6 +108,9 @@ Schedule::call(fn () => Payroll::startNewPay())->name('staff:new-pay')->dailyAt(
 Schedule::call(fn () => app(VicobaNotices::class)->remindAll())->name('vicoba:remind')->dailyAt('10:00')->timezone('Africa/Dar_es_Salaam')->withoutOverlapping(60);
 Schedule::call(fn () => app(VicobaNotices::class)->quarterWaits())->name('vicoba:quarter')->cron('0 8 5,15,25 1,4,7,10 *')->timezone('Africa/Dar_es_Salaam')->withoutOverlapping(60);
 
+// Bills, taxes, deposits and papers whose day is near ring in the morning with those who look after them.
+Schedule::command('alerts:morning', ['--quiet'])->dailyAt('07:35')->timezone('Africa/Dar_es_Salaam')->withoutOverlapping(60);
+
 // Contracts and probations about to end.
 Schedule::call(function (): void {
     foreach (['Contract' => 'contract_ends_on', 'Probation' => 'probation_ends_on'] as $what => $column) {

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Support\DepositInterest;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -36,6 +37,12 @@ class FixedDeposit extends Model
     ];
 
     public const INTEREST_EVERY = ['end' => 'At the end', 'month' => 'Every month', 'quarter' => 'Every three months'];
+
+    /** Ended, or ending within so many days, and nobody said what happens then: somebody has to pay it back. */
+    public function scopeEnding(Builder $query, int $days): void
+    {
+        $query->where(fn (Builder $any) => $any->where('status', 'Matured')->orWhere(fn (Builder $wait) => $wait->where('status', 'Active')->where(fn (Builder $how) => $how->whereNull('at_maturity')->orWhere('at_maturity', 'wait'))->whereDate('maturity_date', '<=', today()->addDays($days))));
+    }
 
     /** Interest for the days held, up to maturity. */
     public function interestEarnedBy(Carbon $date): float

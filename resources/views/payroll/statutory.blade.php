@@ -12,8 +12,8 @@
 
 <x-page-head title="Statutory returns" subtitle="What was kept back or is owed for the month, and who gets it" />
 
-<form method="GET" class="card p-4 mb-4 flex flex-wrap items-end gap-3 no-print">
-    <div class="w-48"><label class="form-label" for="month">Month</label><x-form.input type="month" id="month" name="month" value="{{ $month }}" /></div>
+<form method="GET" class="card filter-card filters no-print">
+    <div class="filter-day"><label class="form-label" for="month">Month</label><x-form.input type="month" id="month" name="month" value="{{ $month }}" /></div>
     <button type="submit" class="kade-btn kade-btn-primary">Show</button>
 </form>
 

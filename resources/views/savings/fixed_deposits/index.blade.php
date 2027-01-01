@@ -6,8 +6,9 @@
 
 @include('partials.module-tabs', ['module' => 'savings'])
 
-<x-page-head icon="ph-clock" title="Fixed Deposits" subtitle="Management of fixed deposits and their interest">
+<x-page-head icon="ph-clock" title="Fixed Deposits" :subtitle="request()->boolean('ending') ? 'Ended or ending this week, to be paid back' : 'Management of fixed deposits and their interest'">
     <x-slot:actions>
+        @if(request()->boolean('ending'))<a href="{{ route('savings.fixed_deposits') }}" class="kade-btn kade-btn-outline"><i class="ph ph-list"></i> Show all</a>@endif
         @can('savings.transact')
         <a href="{{ route('savings.fixed_deposits.create') }}" class="kade-btn kade-btn-primary">
             <i class="ph ph-plus"></i>

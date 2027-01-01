@@ -82,8 +82,8 @@ class BureauFile
         if ($count === 0) {
             throw new \DomainException('There is nobody to tell the bureau of.');
         }
-        ComplianceFiling::create(['institution_id' => Tenant::require(), 'kind' => ComplianceFiling::BUREAU, 'about' => $sentOn->format('Y-m').', '.$count.' loans', 'sent_on' => $sentOn, 'reference' => $reference, 'created_by' => Auth::id()]);
-        AuditLog::record('SEND', null, 'BUREAU', "The file of the credit bureau was sent, {$count} loans");
+        $filing = ComplianceFiling::create(['institution_id' => Tenant::require(), 'kind' => ComplianceFiling::BUREAU, 'about' => $sentOn->format('Y-m').', '.$count.' loans', 'sent_on' => $sentOn, 'reference' => $reference, 'created_by' => Auth::id()]);
+        AuditLog::record('SEND', $filing, 'BUREAU', "The file of the credit bureau was sent, {$count} loans");
     }
 
     /** What a bureau cannot do without, to know who it is. @return list<string> */

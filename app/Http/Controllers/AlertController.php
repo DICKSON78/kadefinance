@@ -39,7 +39,7 @@ class AlertController extends Controller
 
         return response()->json([
             'badge' => $alerts->badge($user, $waiting),
-            'waiting' => array_map(fn (array $item) => Arr::except($item, 'loans'), $waiting),
+            'waiting' => array_map(fn (array $item) => Arr::except($item, ['loans', 'rings']), $waiting),
             'unread' => $alerts->badge($user, $waiting),
             'support' => $desk->inHeader($user),
             // It rings for either icon.

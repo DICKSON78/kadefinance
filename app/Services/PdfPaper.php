@@ -43,6 +43,20 @@ class PdfPaper
         return self::answer(self::render($view, $data, $orientation, $size), $name);
     }
 
+    /**
+     * A paper that binds (x-pdf.contract). Each page says how many there are, so that none can be taken out unseen.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function contract(string $view, array $data, string $name): Response
+    {
+        return self::answer(self::render($view, $data, after: function (Dompdf $pdf): void {
+            $canvas = $pdf->getCanvas();
+            $font = $pdf->getFontMetrics()->getFont('Poppins');
+            $canvas->page_text($canvas->get_width() - 104, $canvas->get_height() - 39, 'Page {PAGE_NUM} of {PAGE_COUNT}', $font, 6.8, [.27, .27, .27]);
+        }), $name);
+    }
+
     public static function answer(string $pdf, string $name): Response
     {
         $as = request()->boolean('download') ? 'attachment' : 'inline';

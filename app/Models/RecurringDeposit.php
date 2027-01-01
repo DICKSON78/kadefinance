@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Support\DepositInterest;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -34,6 +35,12 @@ class RecurringDeposit extends Model
     public static function dueOn(Carbon $start, int $number, string $every): Carbon
     {
         return $every === 'weekly' ? $start->copy()->addWeeks($number) : $start->copy()->addMonthsNoOverflow($number * ($every === 'quarterly' ? 3 : 1));
+    }
+
+    /** Ended, or ending within so many days, and nobody said what happens then: somebody has to pay it back. */
+    public function scopeEnding(Builder $query, int $days): void
+    {
+        $query->where(fn (Builder $any) => $any->where('status', 'Matured')->orWhere(fn (Builder $wait) => $wait->where('status', 'Active')->where(fn (Builder $how) => $how->whereNull('at_maturity')->orWhere('at_maturity', 'wait'))->whereDate('maturity_date', '<=', today()->addDays($days))));
     }
 
     /** Interest on each contribution from the day it was paid, up to maturity. */
