@@ -7,6 +7,7 @@ use App\Models\InstitutionSetting;
 use App\Models\MailAccount;
 use App\Models\SystemSetting;
 use App\Services\Alerts;
+use App\Services\LoanLadder;
 use App\Services\Mail\MailCheck;
 use App\Services\SmsService;
 use App\Support\Tenant;
@@ -62,6 +63,7 @@ class SettingsController extends Controller
         }
 
         return view('settings.index', compact('settings', 'institution', 'storedSecrets') + [
+            'ladder' => $institution && ! $institution->isInsurer() ? LoanLadder::formValues($institution->id) : null,
             'support' => collect(self::SUPPORT)->mapWithKeys(fn (string $key) => [Str::after($key, 'support_') => SystemSetting::getValue($key)])->filter()->all(),
             'asked' => $institution ? json_decode((string) InstitutionSetting::getValue($institution->id, 'mail_asked'), true) : null,
             'mailAccount' => $institution ? MailAccount::where('institution_id', $institution->id)->first() : null,
@@ -112,11 +114,12 @@ class SettingsController extends Controller
         return $isInstitution ? array_values(array_diff([...self::KEYS, ...self::OWN_KEYS], self::MAIL)) : [...self::KEYS, ...self::SUPPORT, ...self::SIGN_IN];
     }
 
-    public function save(Request $request)
+    public function save(Request $request, LoanLadder $ladder)
     {
         $institution = Tenant::institution();
 
-        $request->validate([
+        $data = $request->validate([
+            ...($institution && ! $institution->isInsurer() ? LoanLadder::formRules() : []),
             'company_name' => ['nullable', 'string', 'max:255'],
             'company_phone' => ['nullable', 'string', 'max:50'],
             'company_email' => ['nullable', 'email'],
@@ -166,6 +169,9 @@ class SettingsController extends Controller
         }
 
         if ($institution) {
+            if (! $institution->isInsurer()) {
+                $ladder->saveForm($institution->id, $data);
+            }
             $institution->update(array_filter([
                 'name' => $request->company_name,
                 'phone' => $request->company_phone,

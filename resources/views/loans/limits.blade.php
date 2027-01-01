@@ -11,18 +11,12 @@
         <div class="card-header"><h2 class="font-semibold">Every borrower</h2></div>
         <div class="grid sm:grid-cols-2 gap-4 p-5 max-w-3xl">
             <x-field label="The most one borrower may owe (TZS)" name="client_limit" hint="Principal of all loans together. Empty means no limit. A borrower can have a limit of their own." :error="$errors->first('client_limit')"><x-form.input type="number" id="client_limit" name="client_limit" min="1000" step="any" value="{{ old('client_limit', $settings['client_limit']) }}" /></x-field>
-            <x-field label="How complete a profile must be (%)" name="min_profile" required hint="Ten essential things count, such as the ID, the address, next of kin and photos. 0 turns the rule off." :error="$errors->first('min_profile')"><x-form.input type="number" id="min_profile" name="min_profile" min="0" max="100" value="{{ old('min_profile', $minProfile) }}" required /></x-field>
             <x-field label="Days to make good a shortfall" name="cure_days" required hint="When collateral becomes worth too little. After that it may be sold." :error="$errors->first('cure_days')"><x-form.input type="number" id="cure_days" name="cure_days" min="0" max="365" value="{{ old('cure_days', $settings['cure_days']) }}" required /></x-field>
         </div>
     </section>
     <section class="card">
-        <div class="card-header"><div><h2 class="font-semibold">First loans and larger ones</h2><p class="text-sm text-gray-600">A new borrower starts small and climbs by paying well. A director may go beyond a step, with a written reason.</p></div></div>
-        <div class="grid sm:grid-cols-2 gap-4 p-5 max-w-3xl">
-            <x-field label="A new borrower starts with (TZS)" name="first" hint="At most. Each of these raises it by one step: a complete profile, savings of a tenth of it, and six months as a client. 0 means no steps." :error="$errors->first('first')"><x-form.input type="number" id="first" name="first" min="0" step="any" value="{{ old('first', (float) $ladder['first']) }}" /></x-field>
-            <x-field label="One step is (%)" name="growth" required hint="Added to the last loan when it was repaid on time. The same step is used for the offers under Next Loans." :error="$errors->first('growth')"><x-form.input type="number" id="growth" name="growth" min="0" max="200" value="{{ old('growth', $growth) }}" required /></x-field>
-            <x-field label="Profile needed for a larger loan (%)" name="complete" required hint="Below it, the borrower gets the same amount as before." :error="$errors->first('complete')"><x-form.input type="number" id="complete" name="complete" min="0" max="100" value="{{ old('complete', $ladder['complete']) }}" required /></x-field>
-            <x-field label="A second loan while one is open" name="repeat" required :error="$errors->first('repeat')"><x-form.select id="repeat" name="repeat">@foreach(\App\Services\LoanLadder::REPEATS as $value => $label)<option value="{{ $value }}" @selected(old('repeat', $ladder['repeat']) === $value)>{{ $label }}</option>@endforeach</x-form.select></x-field>
-        </div>
+        <div class="card-header"><div><h2 class="font-semibold">Who may get a loan, and how much</h2><p class="text-sm text-gray-600">A new borrower starts small and climbs by paying well. A director may go beyond a step, with a written reason.</p></div></div>
+        <div class="p-5 max-w-3xl">@include('loans._ladder_fields')</div>
     </section>
     <section class="card">
         <div class="card-header"><div><h2 class="font-semibold">Papers a loan needs</h2><p class="text-sm text-gray-600">A loan stops when one is missing. A director may go on, with a written reason. A product can ask for others.</p></div></div>

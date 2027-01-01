@@ -46,6 +46,15 @@
             </x-section>
         </div>
 
+        @if($ladder)
+            <div data-step="Loans" data-icon="ph-hand-coins" data-note="{{ $ladder['ladder_first'] > 0 ? 'Starts at '.number_format($ladder['ladder_first']) : 'No starting limit' }}" data-done>
+                <x-section icon="ph-hand-coins" title="Loans" subtitle="Who may get a loan here, how much a new borrower starts with, and how it grows">
+                    <x-slot:actions><a href="{{ route('loans.limits') }}" class="kade-btn kade-btn-outline"><i class="ph ph-gauge"></i> All lending limits</a></x-slot:actions>
+                    @include('loans._ladder_fields')
+                </x-section>
+            </div>
+        @endif
+
         @php $mailOn = filled($settings['smtp_host'] ?? null); $inOn = filled($settings['imap_host'] ?? null); @endphp
         <div data-step="Email" data-icon="ph-envelope-simple" data-note="{{ $mailOn ? ($inOn || ! $institution ? 'Connected' : 'Sending only') : ($asked ? 'Asked, we call you' : 'Not connected') }}" @if($mailOn) data-done @endif>
             @if(! $institution)

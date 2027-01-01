@@ -122,7 +122,7 @@ class LoanLadderTest extends TestCase
         $other = $this->createLoanProduct($this->institution, ['name' => 'School', 'code' => 'SCH']);
         $this->apply(300000, ['product_id' => $other->id])->assertSessionHasNoErrors();
 
-        app(LoanLadder::class)->save($this->institution->id, ['repeat' => 'any']);
+        app(LoanLadder::class)->saveForm($this->institution->id, ['ladder_repeat' => 'any']);
         $third = $this->createLoanProduct($this->institution, ['name' => 'Farm', 'code' => 'FRM']);
         $this->apply(300000, ['product_id' => $third->id])->assertSessionHasErrors('client_id');
     }
@@ -177,11 +177,30 @@ class LoanLadderTest extends TestCase
     public function test_the_director_sets_the_rules_and_the_client_page_shows_them(): void
     {
         $this->get(route('clients.show', $this->client))->assertOk()->assertSee('20%')->assertSee('A loan needs 80%')->assertSee('First loan up to TZS 500,000')->assertSee('Missing in the profile');
-        $this->post(route('loans.limits.update'), ['min_profile' => 10, 'repeat' => 'allow', 'first' => 200000, 'complete' => 90, 'growth' => 50, 'cure_days' => 7, 'notice_days' => 14, 'recovery_costs' => 'As the law allows.'])->assertSessionHasNoErrors();
+        $this->post(route('loans.limits.update'), ['ladder_profile' => 10, 'ladder_repeat' => 'allow', 'ladder_first' => 200000, 'ladder_complete' => 90, 'ladder_growth' => 50, 'ladder_saves' => 0, 'ladder_months' => 0, 'cure_days' => 7, 'notice_days' => 14, 'recovery_costs' => 'As the law allows.'])->assertSessionHasNoErrors();
         $this->assertSame(10, ClientProfile::needed($this->institution->id));
         $this->assertSame(200000.0, app(LoanLadder::class)->of($this->client->fresh())['steady']);
         $this->assertSame(300000.0, app(LoanLadder::class)->of($this->client->fresh())['raised']);
-        $this->get(route('loans.limits'))->assertOk()->assertSee('First loans and larger ones');
+        $this->get(route('loans.limits'))->assertOk()->assertSee('Who may get a loan, and how much');
         $this->getJson(route('loans.borrowers', ['id' => $this->client->id]))->assertOk()->assertJsonPath('0.step.new', true)->assertJsonPath('0.profile.photo.done', false);
+    }
+
+    public function test_every_institution_keeps_its_own_amounts_in_settings(): void
+    {
+        $other = $this->createInstitution('OTH');
+        $before = LoanLadder::formValues($other->id);
+        $this->get(route('settings.index'))->assertOk()->assertSee('A new borrower starts with (TZS)');
+        $this->post(route('settings.save'), ['ladder_first' => 300000, 'ladder_months' => 3])->assertSessionHasNoErrors();
+
+        $own = LoanLadder::formValues($this->institution->id);
+        $this->assertSame([300000.0, 3, 80, 25, 'product'], [$own['ladder_first'], $own['ladder_months'], $own['ladder_profile'], $own['ladder_growth'], $own['ladder_repeat']]);
+        $this->assertSame($before, LoanLadder::formValues($other->id));
+        $this->assertSame(300000.0, app(LoanLadder::class)->of($this->client->fresh())['steady']);
+
+        // Another part of the settings leaves them as they are, and a wrong figure is refused.
+        $this->post(route('settings.save'), ['company_phone' => '0222000000'])->assertSessionHasNoErrors();
+        $this->assertSame($own, LoanLadder::formValues($this->institution->id));
+        $this->post(route('settings.save'), ['ladder_profile' => 150])->assertSessionHasErrors('ladder_profile');
+        $this->actingAs($this->createStaff($this->institution, 'Loan Officer'))->post(route('settings.save'), ['ladder_first' => 1])->assertForbidden();
     }
 }

@@ -8,6 +8,8 @@ use App\Models\InstitutionSetting;
 use App\Models\Loan;
 use App\Support\Tenant;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 /**
  * How much a borrower starts with and how it grows: a new borrower starts small, more is lent only to somebody
@@ -20,12 +22,7 @@ class LoanLadder
     public const REPEATS = ['product' => 'Not the same kind of loan twice', 'any' => 'Only one loan at a time, of any kind', 'allow' => 'Allowed'];
 
     /** What a new borrower starts with, until the institution chooses its own. */
-    private const START = ['repeat' => 'product', 'first' => 500000.0, 'complete' => 100];
-
-    /** A new borrower who saves this part of the starting amount, or is a client this long, starts higher. */
-    private const SAVES = 0.1;
-
-    private const KNOWN_MONTHS = 6;
+    private const START = ['repeat' => 'product', 'first' => 500000.0, 'complete' => 100, 'saves' => 10, 'months' => 6];
 
     private const OPEN = ['Pending', 'Approved_Level1', 'Approved', 'Disbursed', 'Active'];
 
@@ -33,17 +30,62 @@ class LoanLadder
 
     public function __construct(private readonly ClientCare $care, private readonly ClientProfile $profiles) {}
 
-    /** @return array{repeat: string, first: float, complete: int} `first` 0 is no limit, `complete` is the profile a larger loan needs. */
+    /**
+     * `first` 0 is no limit, and `complete` is the profile a larger loan needs. A new borrower who saves `saves` percent
+     * of the starting amount, or is a client for so many `months`, starts a step higher; 0 leaves that out.
+     *
+     * @return array{repeat: string, first: float, complete: int, saves: int, months: int}
+     */
     public static function settings(int $institutionId): array
     {
         return [...self::START, ...(json_decode((string) InstitutionSetting::getValue($institutionId, self::SETTING), true) ?: [])];
     }
 
-    /** @param  array<string, mixed>  $settings */
-    public function save(int $institutionId, array $settings): void
+    /** @return array<string, list<mixed>> What the form `loans._ladder_fields` sends; a form without it changes nothing. */
+    public static function formRules(): array
     {
-        InstitutionSetting::setValue($institutionId, self::SETTING, (string) json_encode([...self::settings($institutionId), ...$settings]));
-        AuditLog::record('UPDATE', Tenant::institution(), 'LIMITS', 'Changed the steps of amounts for borrowers');
+        $number = fn (int $most): array => ['sometimes', 'required', 'integer', 'between:0,'.$most];
+
+        return [
+            'ladder_repeat' => ['sometimes', 'required', Rule::in(array_keys(self::REPEATS))], 'ladder_first' => ['sometimes', 'required', 'numeric', 'between:0,1000000000'],
+            'ladder_profile' => $number(100), 'ladder_complete' => $number(100), 'ladder_growth' => $number(200), 'ladder_saves' => $number(100), 'ladder_months' => $number(120),
+        ];
+    }
+
+    /** @return array<string, int|float|string> What the form shows, every institution its own. */
+    public static function formValues(int $institutionId): array
+    {
+        $rules = self::settings($institutionId);
+
+        return [
+            'ladder_repeat' => $rules['repeat'], 'ladder_first' => (float) $rules['first'], 'ladder_complete' => $rules['complete'], 'ladder_saves' => $rules['saves'], 'ladder_months' => $rules['months'],
+            'ladder_profile' => ClientProfile::needed($institutionId), 'ladder_growth' => ClientCare::rules($institutionId)['growth'],
+        ];
+    }
+
+    /** @param  array<string, mixed>  $sent  Validated with formRules(). */
+    public function saveForm(int $institutionId, array $sent): void
+    {
+        $sent = array_intersect_key($sent, self::formRules());
+        $old = self::formValues($institutionId);
+        $new = array_map(fn (mixed $value, string $key): int|float|string => match ($key) {
+            'ladder_repeat' => (string) $value, 'ladder_first' => (float) $value, default => (int) $value
+        }, $sent, array_keys($sent));
+        $new = [...$old, ...array_combine(array_keys($sent), $new)];
+        if ($new === $old) {
+            return;
+        }
+        DB::transaction(function () use ($institutionId, $old, $new): void {
+            InstitutionSetting::setValue($institutionId, self::SETTING, (string) json_encode([
+                'repeat' => $new['ladder_repeat'], 'first' => $new['ladder_first'], 'complete' => $new['ladder_complete'], 'saves' => $new['ladder_saves'], 'months' => $new['ladder_months'],
+            ]));
+            InstitutionSetting::setValue($institutionId, ClientProfile::SETTING, (string) $new['ladder_profile']);
+            if ($new['ladder_growth'] !== $old['ladder_growth']) {
+                $this->care->saveRules($institutionId, ['growth' => $new['ladder_growth']] + ClientCare::rules($institutionId));
+            }
+            $changes = array_filter($new, fn (mixed $value, string $key): bool => $value !== $old[$key], ARRAY_FILTER_USE_BOTH);
+            AuditLog::record('UPDATE', Tenant::institution(), 'LIMITS', 'Changed who may get a loan: '.implode(', ', array_map(fn (string $key): string => substr($key, 7).' from '.$old[$key].' to '.$new[$key], array_keys($changes))));
+        });
     }
 
     /**
@@ -60,8 +102,8 @@ class LoanLadder
         $lent = $client->loans->whereIn('status', self::LENT)->whereNull('credit_line_id')->sortByDesc('id');
 
         if ($lent->isEmpty()) {
-            $known = (float) $client->savingsAccounts->where('status', 'Active')->sum('balance') >= $first * self::SAVES ? 1 : 0;
-            $known += $client->created_at?->lte(now()->subMonths(self::KNOWN_MONTHS)) ? 1 : 0;
+            $known = ($rules['saves'] > 0 && (float) $client->savingsAccounts->where('status', 'Active')->sum('balance') >= $first * $rules['saves'] / 100 ? 1 : 0)
+                + ($rules['months'] > 0 && $client->created_at?->lte(now()->subMonths($rules['months'])) ? 1 : 0);
             $step = fn (int $met): ?float => $first > 0 ? $this->round($first * (1 + ($growth - 1) * $met)) : null;
 
             return ['new' => true, 'last' => 0.0, 'steady' => $step($known), 'raised' => $step($known + 1), 'paysWell' => false];
